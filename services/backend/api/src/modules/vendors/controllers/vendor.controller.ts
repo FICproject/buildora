@@ -5963,6 +5963,7 @@ export class VendorController implements OnModuleInit {
     }
 
     const before = Number(prod.stockCount || 0);
+    const reservedStock = Math.max(0, Number(prod.reservedStock || 0));
     let after = before;
     let delta = qty;
 
@@ -5970,16 +5971,27 @@ export class VendorController implements OnModuleInit {
       after = before + qty;
       delta = qty;
     } else if (body.adjustmentType === 'SUBTRACT') {
-      after = Math.max(0, before - qty);
-      delta = -(before - after);
+      if (qty > before) {
+        throw new BadRequestException(
+          `Cannot deduct ${qty} units from current stock (${before}). Negative stock is not allowed.`
+        );
+      }
+      after = before - qty;
+      delta = -qty;
     } else {
       after = qty;
       delta = qty - before;
     }
 
+    if (after < reservedStock) {
+      throw new BadRequestException(
+        `Cannot reduce total stock to ${after} below reserved order quantity (${reservedStock}).`
+      );
+    }
+
     prod.stockCount = after;
     prod.stock = after;
-    prod.inStock = Math.max(0, after - Number(prod.reservedStock || 0)) > 0;
+    prod.inStock = Math.max(0, after - reservedStock) > 0;
     prod.updatedAt = new Date().toISOString();
 
     if (body.warehouseId) {

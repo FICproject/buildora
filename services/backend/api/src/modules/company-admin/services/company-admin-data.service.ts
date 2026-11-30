@@ -149,13 +149,13 @@ export interface CompanyQuotationRecord {
   siteAddress: string;
   pincode: string;
   status:
-    | 'INCOMING'
-    | 'VENDOR_ASSIGNED'
-    | 'QUOTES_RECEIVED'
-    | 'UNDER_NEGOTIATION'
-    | 'APPROVED'
-    | 'CONVERTED_TO_ORDER'
-    | 'REJECTED';
+  | 'INCOMING'
+  | 'VENDOR_ASSIGNED'
+  | 'QUOTES_RECEIVED'
+  | 'UNDER_NEGOTIATION'
+  | 'APPROVED'
+  | 'CONVERTED_TO_ORDER'
+  | 'REJECTED';
   items: Array<{
     productId: string;
     sku: string;
@@ -193,12 +193,12 @@ export interface CompanyContentRecord {
   id: string;
   tenantId: string;
   contentType:
-    | 'BANNER'
-    | 'HOMEPAGE_SECTION'
-    | 'ANNOUNCEMENT'
-    | 'DEAL'
-    | 'NEW_LAUNCH'
-    | 'CATEGORY_NAV';
+  | 'BANNER'
+  | 'HOMEPAGE_SECTION'
+  | 'ANNOUNCEMENT'
+  | 'DEAL'
+  | 'NEW_LAUNCH'
+  | 'CATEGORY_NAV';
   title: string;
   subtitle: string;
   badge?: string;
@@ -1458,8 +1458,8 @@ export class CompanyAdminDataService implements OnModuleInit {
       .toUpperCase();
     const gstStatus: 'REGISTERED' | 'NOT_REGISTERED' | 'APPLIED' =
       explicitGstStatus === 'REGISTERED' ||
-      explicitGstStatus === 'NOT_REGISTERED' ||
-      explicitGstStatus === 'APPLIED'
+        explicitGstStatus === 'NOT_REGISTERED' ||
+        explicitGstStatus === 'APPLIED'
         ? (explicitGstStatus as any)
         : rawGstin
           ? 'REGISTERED'
@@ -1481,8 +1481,8 @@ export class CompanyAdminDataService implements OnModuleInit {
       .toUpperCase();
     const msmeStatus: 'REGISTERED' | 'NOT_REGISTERED' | 'APPLIED' =
       explicitMsmeStatus === 'REGISTERED' ||
-      explicitMsmeStatus === 'NOT_REGISTERED' ||
-      explicitMsmeStatus === 'APPLIED'
+        explicitMsmeStatus === 'NOT_REGISTERED' ||
+        explicitMsmeStatus === 'APPLIED'
         ? (explicitMsmeStatus as any)
         : rawUdyam
           ? 'REGISTERED'
@@ -1525,23 +1525,23 @@ export class CompanyAdminDataService implements OnModuleInit {
 
       const sanitizedPrevVersions = Array.isArray(d.previousVersions)
         ? d.previousVersions.map((pv: any) => ({
-            id: pv.id,
-            version: pv.version,
-            fileName: pv.fileName,
-            fileSize: pv.fileSize,
-            mimeType: pv.mimeType,
-            identificationNumberMasked: pv.identificationNumberMasked || identificationNumberMasked,
-            uploadedAt: pv.uploadedAt,
-            uploadedBy: pv.uploadedBy,
-            verificationStatus: pv.verificationStatus || 'PENDING',
-            rejectionReason: pv.rejectionReason,
-            additionalInstructions: pv.additionalInstructions,
-            reviewedAt: pv.reviewedAt,
-            reviewedBy: pv.reviewedBy,
-            rejectedAt: pv.rejectedAt || (pv.verificationStatus === 'REJECTED' ? pv.reviewedAt : undefined),
-            rejectedBy: pv.rejectedBy || (pv.verificationStatus === 'REJECTED' ? pv.reviewedBy : undefined),
-            replacedAt: pv.replacedAt,
-          }))
+          id: pv.id,
+          version: pv.version,
+          fileName: pv.fileName,
+          fileSize: pv.fileSize,
+          mimeType: pv.mimeType,
+          identificationNumberMasked: pv.identificationNumberMasked || identificationNumberMasked,
+          uploadedAt: pv.uploadedAt,
+          uploadedBy: pv.uploadedBy,
+          verificationStatus: pv.verificationStatus || 'PENDING',
+          rejectionReason: pv.rejectionReason,
+          additionalInstructions: pv.additionalInstructions,
+          reviewedAt: pv.reviewedAt,
+          reviewedBy: pv.reviewedBy,
+          rejectedAt: pv.rejectedAt || (pv.verificationStatus === 'REJECTED' ? pv.reviewedAt : undefined),
+          rejectedBy: pv.rejectedBy || (pv.verificationStatus === 'REJECTED' ? pv.reviewedBy : undefined),
+          replacedAt: pv.replacedAt,
+        }))
         : [];
 
       return {
@@ -1657,8 +1657,8 @@ export class CompanyAdminDataService implements OnModuleInit {
       : '';
     const bankStatusRaw = rawBank
       ? String(
-          rawBank.verificationStatus || (rawBank.isVerified ? 'VERIFIED' : 'PENDING')
-        ).toUpperCase()
+        rawBank.verificationStatus || (rawBank.isVerified ? 'VERIFIED' : 'PENDING')
+      ).toUpperCase()
       : 'PENDING';
 
     // Link masked bank account number to bank proof document if present
@@ -1838,22 +1838,22 @@ export class CompanyAdminDataService implements OnModuleInit {
 
     const bankAccount = rawBank
       ? {
-          accountHolderName: rawBank.accountHolderName || '',
-          bankName: rawBank.bankName || '',
-          ifsc: rawBank.ifsc || rawBank.ifscCode || '',
-          ifscCode: rawBank.ifscCode || rawBank.ifsc || '',
-          accountType: rawBank.accountType || 'CURRENT',
-          branch: rawBank.branch || '',
-          isVerified: bankStatusRaw === 'VERIFIED',
-          verificationStatus: bankStatusRaw,
-          rejectionReason: rawBank.rejectionReason || undefined,
-          reviewedAt: rawBank.reviewedAt || undefined,
-          reviewedBy: rawBank.reviewedBy || undefined,
-          accountNumberMasked: bankAccountNumberMasked,
-          proofDocumentId: bankProofDoc?.id || rawBank.proofDocumentId || null,
-          proofFileName: bankProofDoc?.fileName || rawBank.proofFileName || null,
-          proofStatus: bankProofDoc?.displayStatus || (bankProofDoc ? bankProofDoc.verificationStatus : 'NOT_UPLOADED'),
-        }
+        accountHolderName: rawBank.accountHolderName || '',
+        bankName: rawBank.bankName || '',
+        ifsc: rawBank.ifsc || rawBank.ifscCode || '',
+        ifscCode: rawBank.ifscCode || rawBank.ifsc || '',
+        accountType: rawBank.accountType || 'CURRENT',
+        branch: rawBank.branch || '',
+        isVerified: bankStatusRaw === 'VERIFIED',
+        verificationStatus: bankStatusRaw,
+        rejectionReason: rawBank.rejectionReason || undefined,
+        reviewedAt: rawBank.reviewedAt || undefined,
+        reviewedBy: rawBank.reviewedBy || undefined,
+        accountNumberMasked: bankAccountNumberMasked,
+        proofDocumentId: bankProofDoc?.id || rawBank.proofDocumentId || null,
+        proofFileName: bankProofDoc?.fileName || rawBank.proofFileName || null,
+        proofStatus: bankProofDoc?.displayStatus || (bankProofDoc ? bankProofDoc.verificationStatus : 'NOT_UPLOADED'),
+      }
       : null;
 
     return {
@@ -1963,6 +1963,7 @@ export class CompanyAdminDataService implements OnModuleInit {
   getTenantProducts(tenantId: string) {
     const tenantVendors = this.getTenantVendors(tenantId);
     const tenantVendorIds = new Set(tenantVendors.map((v) => v.id));
+    const vendorMap = new Map(tenantVendors.map((v) => [v.id, v]));
     const vendorNameMap = new Map(tenantVendors.map((v) => [v.id, v.businessName]));
     const merged: any[] = [];
     const seenIds = new Set<string>();
@@ -1972,18 +1973,53 @@ export class CompanyAdminDataService implements OnModuleInit {
       const vpTenant = anyVp.tenantId || DEFAULT_TENANT_ID;
       if (vpTenant === tenantId || tenantVendorIds.has(vp.vendorId)) {
         const custProd = dbStore.products.find((cp) => cp.id === vp.id || cp.sku === vp.sku) as any;
-        const normalizedStock = Number(anyVp.stock ?? vp.stockCount ?? 0);
+        const totalStock = Math.max(0, Number(anyVp.stockCount ?? anyVp.stock ?? 0));
+        const reservedStock = Math.max(0, Number(anyVp.reservedStock ?? 0));
+        const availableStock = Math.max(0, totalStock - reservedStock);
+        const lowStockThreshold = Number(vp.lowStockThreshold ?? 25);
+        const stockHealth =
+          availableStock <= 0
+            ? 'OUT_OF_STOCK'
+            : availableStock <= lowStockThreshold
+              ? 'LOW_STOCK'
+              : 'HEALTHY';
         const normalizedPrice = Number(anyVp.sellingPrice ?? vp.price ?? 0);
+        const mrpNum = Number(anyVp.mrp ?? normalizedPrice);
+        const vendorObj = vendorMap.get(vp.vendorId);
+        const vendorActive =
+          !vendorObj ||
+          vendorObj.approvalStatus === 'APPROVED' ||
+          (vendorObj.approvalStatus as string) === 'ACTIVE';
+        const isSuspended = Boolean(anyVp.isSuspended);
+        const approvalStatus = vp.approvalStatus || 'APPROVED';
+        const storefrontVisible =
+          approvalStatus === 'APPROVED' && vp.isActive !== false && !isSuspended && vendorActive;
+
         merged.push({
           ...vp,
-          stock: normalizedStock,
-          stockCount: normalizedStock,
+          stock: totalStock,
+          stockCount: totalStock,
+          totalStock,
+          reservedStock,
+          availableStock,
+          stockHealth,
+          mrp: mrpNum,
           sellingPrice: normalizedPrice,
           price: normalizedPrice,
-          lowStockThreshold: Number(vp.lowStockThreshold ?? 25),
+          discount:
+            anyVp.discount ??
+            (mrpNum > normalizedPrice && mrpNum > 0
+              ? Math.round(((mrpNum - normalizedPrice) / mrpNum) * 100)
+              : 0),
+          lowStockThreshold,
           tenantId: vpTenant,
           vendorName: vendorNameMap.get(vp.vendorId) || 'Apex Building Supplies',
-          isVisibleOnStorefront: custProd ? custProd.inStock !== false && vp.isActive : false,
+          vendorStatus: vendorObj?.approvalStatus || 'APPROVED',
+          isSuspended,
+          storefrontVisible,
+          isVisibleOnStorefront: custProd
+            ? storefrontVisible && availableStock > 0 && custProd.inStock !== false
+            : false,
         });
         seenIds.add(vp.id);
       }
@@ -1993,30 +2029,59 @@ export class CompanyAdminDataService implements OnModuleInit {
       for (const cp of dbStore.products) {
         const anyCp = cp as any;
         if (seenIds.has(cp.id) || merged.some((m) => m.sku === cp.sku)) continue;
+        const totalStock = Math.max(0, Number(cp.stockCount ?? 0));
+        const reservedStock = Math.max(0, Number(anyCp.reservedStock ?? 0));
+        const availableStock = Math.max(0, totalStock - reservedStock);
+        const lowStockThreshold = Number(anyCp.lowStockThreshold ?? 25);
+        const stockHealth =
+          availableStock <= 0
+            ? 'OUT_OF_STOCK'
+            : availableStock <= lowStockThreshold
+              ? 'LOW_STOCK'
+              : 'HEALTHY';
+        const isSuspended = Boolean(anyCp.isSuspended);
+        const approvalStatus = anyCp.approvalStatus || 'APPROVED';
+        const storefrontVisible =
+          approvalStatus === 'APPROVED' && anyCp.isActive !== false && !isSuspended;
+
         merged.push({
           id: cp.id,
           vendorId: anyCp.vendorId || DEFAULT_VENDOR_ID,
           tenantId: DEFAULT_TENANT_ID,
           vendorName: anyCp.vendorName || 'Apex Building Supplies',
+          vendorStatus: 'APPROVED',
           name: cp.name,
           slug: cp.slug,
           sku: cp.sku,
           brand: cp.brand || 'Buildora',
+          description: anyCp.description || '',
           categoryId: cp.categorySlug || 'cat-cement',
           categoryName: cp.category || 'Building Materials',
+          mainCategoryName: anyCp.mainCategoryName,
+          childCategoryName: anyCp.childCategoryName || cp.category,
+          productTypeName: anyCp.productTypeName || cp.subcategory,
           unit: cp.unit || 'Unit',
           packSize: cp.packSize || 'Standard',
           mrp: cp.mrp,
           sellingPrice: cp.price,
+          price: cp.price,
+          discount: cp.discount ?? 0,
           gstRate: cp.gstRate || 18,
-          stock: cp.stockCount ?? 0,
-          reservedStock: 0,
-          lowStockThreshold: 25,
+          stock: totalStock,
+          stockCount: totalStock,
+          totalStock,
+          reservedStock,
+          availableStock,
+          stockHealth,
+          lowStockThreshold,
           isActive: anyCp.isActive !== false && cp.inStock !== false,
-          approvalStatus: anyCp.approvalStatus || 'APPROVED',
-          isVisibleOnStorefront: anyCp.isActive !== false && cp.inStock !== false,
+          isSuspended,
+          approvalStatus,
+          storefrontVisible,
+          isVisibleOnStorefront: storefrontVisible && availableStock > 0 && cp.inStock !== false,
           images: cp.images || [],
           specifications: cp.specifications || {},
+          attributes: anyCp.attributes || [],
           bulkPricing: cp.bulkPricing || [],
           variants: cp.variants || [],
           createdAt: anyCp.createdAt || new Date().toISOString(),
@@ -2026,6 +2091,154 @@ export class CompanyAdminDataService implements OnModuleInit {
     }
 
     return merged;
+  }
+
+  getTenantProductDetail(tenantId: string, productId: string) {
+    const allProducts = this.getTenantProducts(tenantId);
+    const product = allProducts.find((p) => p.id === productId || p.sku === productId);
+    if (!product) return null;
+
+    const vendors = this.getTenantVendors(tenantId);
+    const vendor = vendors.find((v) => v.id === product.vendorId) || null;
+    const warehouses = this.getTenantWarehouses(tenantId);
+    const vendorWarehousesList = warehouses.filter(
+      (w: any) => !w.vendorId || w.vendorId === product.vendorId
+    );
+    const fallbackWh = vendorWarehousesList.find((w: any) => w.isPrimary) || vendorWarehousesList[0] || warehouses[0];
+    const whMap = new Map(warehouses.map((w: any) => [w.id, w]));
+
+    const rawWarehouseStocks: Record<string, number> =
+      product.warehouseStocks && Object.keys(product.warehouseStocks).length > 0
+        ? product.warehouseStocks
+        : fallbackWh
+          ? { [fallbackWh.id]: Number(product.totalStock ?? product.stockCount ?? 0) }
+          : {};
+
+    const warehouseBreakdown = Object.entries(rawWarehouseStocks).map(([whId, qty]) => {
+      const wh = whMap.get(whId);
+      return {
+        warehouseId: whId,
+        warehouseName: wh?.name || whId,
+        city: wh?.city || '',
+        pincode: wh?.pincode || '',
+        isActive: wh ? wh.isActive !== false : true,
+        quantity: Math.max(0, Number(qty || 0)),
+      };
+    });
+
+    const vendorBreakdown = allProducts
+      .filter((p) => p.sku === product.sku || p.id === product.id)
+      .map((p) => ({
+        productId: p.id,
+        vendorId: p.vendorId,
+        vendorName: p.vendorName,
+        vendorStatus: p.vendorStatus || 'APPROVED',
+        totalStock: p.totalStock,
+        reservedStock: p.reservedStock,
+        availableStock: p.availableStock,
+        sellingPrice: p.sellingPrice,
+        approvalStatus: p.approvalStatus,
+      }));
+
+    const movements = this.getTenantStockMovements(tenantId).filter(
+      (m: any) => m.productId === product.id || m.sku === product.sku
+    );
+
+    const approvalHistory: Array<{
+      action: string;
+      status: string;
+      timestamp?: string;
+      actor?: string;
+      remarks?: string;
+    }> = [];
+
+    if (Array.isArray(product.versionHistory) && product.versionHistory.length > 0) {
+      for (const vh of product.versionHistory) {
+        approvalHistory.push({
+          action: vh.action || 'UPDATED',
+          status: vh.action || product.approvalStatus,
+          timestamp: vh.timestamp,
+          actor: vh.actor,
+          remarks: vh.notes || vh.reason,
+        });
+      }
+    } else {
+      if (product.createdAt) {
+        approvalHistory.push({
+          action: 'SUBMITTED',
+          status: 'PENDING_APPROVAL',
+          timestamp: product.createdAt,
+          actor: product.vendorName,
+        });
+      }
+      if (product.approvedAt) {
+        approvalHistory.push({
+          action: 'APPROVED',
+          status: 'APPROVED',
+          timestamp: product.approvedAt,
+          actor: product.approvedBy,
+          remarks: 'Approved for Customer Storefront',
+        });
+      }
+      if (product.rejectedAt || product.rejectionReason) {
+        approvalHistory.push({
+          action: 'REJECTED',
+          status: 'REJECTED',
+          timestamp: product.rejectedAt || product.updatedAt,
+          actor: product.rejectedBy,
+          remarks: product.rejectionReason,
+        });
+      }
+      if (product.resubmissionReason) {
+        approvalHistory.push({
+          action: 'CORRECTION_REQUESTED',
+          status: 'RESUBMISSION_REQUIRED',
+          timestamp: product.updatedAt,
+          remarks: product.resubmissionReason,
+        });
+      }
+      if (product.isSuspended || product.suspendedAt || product.suspensionReason) {
+        approvalHistory.push({
+          action: 'SUSPENDED',
+          status: 'SUSPENDED',
+          timestamp: product.suspendedAt || product.updatedAt,
+          remarks: product.suspensionReason,
+        });
+      }
+    }
+
+    return {
+      product,
+      vendor: vendor
+        ? {
+            id: vendor.id,
+            businessName: vendor.businessName,
+            storeName: vendor.storeName || vendor.businessName,
+            email: vendor.email,
+            phone: vendor.phone,
+            city: vendor.city,
+            state: vendor.state,
+            approvalStatus: vendor.approvalStatus,
+            isActive: vendor.isActive,
+          }
+        : {
+            id: product.vendorId,
+            businessName: product.vendorName,
+            approvalStatus: product.vendorStatus || 'APPROVED',
+          },
+      stockOverview: {
+        totalStock: product.totalStock,
+        availableStock: product.availableStock,
+        reservedStock: product.reservedStock,
+        lowStockThreshold: product.lowStockThreshold,
+        unit: product.unit,
+        packSize: product.packSize,
+        warehouseBreakdown,
+        vendorBreakdown,
+      },
+      movements,
+      approvalHistory,
+    };
   }
 
   getTenantOrders(tenantId: string) {
@@ -2047,8 +2260,8 @@ export class CompanyAdminDataService implements OnModuleInit {
             typeof addr === 'string'
               ? addr
               : [addr?.building, addr?.street, addr?.area, addr?.city, addr?.pincode]
-                  .filter(Boolean)
-                  .join(', '),
+                .filter(Boolean)
+                .join(', '),
           dispatchInfo: assignment || null,
         };
         results.push(mapped);
@@ -2130,10 +2343,20 @@ export class CompanyAdminDataService implements OnModuleInit {
   }
 
   getTenantStockMovements(tenantId: string) {
-    const tenantVendorIds = new Set(this.getTenantVendors(tenantId).map((v) => v.id));
+    const vendors = this.getTenantVendors(tenantId);
+    const tenantVendorIds = new Set(vendors.map((v) => v.id));
+    const vendorNameMap = new Map(vendors.map((v) => [v.id, v.businessName]));
     return vendorStockMovements
-      .map((m: any) => ({ ...m, vendorId: m.vendorId || DEFAULT_VENDOR_ID }))
-      .filter((m) => tenantVendorIds.has(m.vendorId));
+      .map((m: any) => {
+        const vendorId = m.vendorId || DEFAULT_VENDOR_ID;
+        return {
+          ...m,
+          vendorId,
+          vendorName: m.vendorName || vendorNameMap.get(vendorId) || 'Verified Vendor',
+        };
+      })
+      .filter((m) => tenantVendorIds.has(m.vendorId))
+      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
   }
 
   getTenantInvoices(tenantId: string) {

@@ -237,10 +237,13 @@ export class CompanyAdminController {
     const rejectedProducts = products.filter((p) => p.approvalStatus === 'REJECTED');
     const liveProducts = approvedProducts.filter((p) => p.isActive);
     const lowStockAlerts = products.filter((p) => {
-      const stock = Number(p.stock ?? p.stockCount ?? 0);
-      return stock > 0 && stock <= Number(p.lowStockThreshold || 25);
+      const avail = Number(p.availableStock ?? Math.max(0, Number(p.stock ?? p.stockCount ?? 0) - Number(p.reservedStock ?? 0)));
+      return avail > 0 && avail <= Number(p.lowStockThreshold || 25);
     });
-    const outOfStockProducts = products.filter((p) => Number(p.stock ?? p.stockCount ?? 0) <= 0);
+    const outOfStockProducts = products.filter((p) => {
+      const avail = Number(p.availableStock ?? Math.max(0, Number(p.stock ?? p.stockCount ?? 0) - Number(p.reservedStock ?? 0)));
+      return avail <= 0;
+    });
 
     // Customers count is resolved dynamically from MongoDB aggregation above
 
@@ -1819,24 +1822,58 @@ export class CompanyAdminController {
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
     @Query('status') status?: string,
+    @Query('stockStatus') stockStatus?: string,
     @Query('categoryId') categoryId?: string,
     @Query('vendorId') vendorId?: string,
-    @Query('search') search?: string
+    @Query('vendorSearch') vendorSearch?: string,
+    @Query('search') search?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortDir') sortDir?: string,
+    @Query('includeMeta') includeMeta?: string,
+    @Query('page') pageStr?: string,
+    @Query('limit') limitStr?: string
   ) {
     const { tenantId } = this.requireAdmin(authHeader, 'products:read', headerTenantId);
-    let list = companyAdminDataService.getTenantProducts(tenantId);
+    const allTenantProducts = companyAdminDataService.getTenantProducts(tenantId);
+    let list = [...allTenantProducts];
 
     if (status && status !== 'ALL') {
-      list = list.filter((p) => p.approvalStatus === status);
+      if (status === 'SUSPENDED') {
+        list = list.filter((p) => Boolean(p.isSuspended));
+      } else {
+        list = list.filter((p) => p.approvalStatus === status);
+      }
+    }
+    if (stockStatus && stockStatus !== 'ALL') {
+      if (stockStatus === 'RESERVED') {
+        list = list.filter((p) => Number(p.reservedStock || 0) > 0);
+      } else {
+        list = list.filter((p) => p.stockHealth === stockStatus);
+      }
     }
     if (categoryId && categoryId !== 'ALL') {
-      list = list.filter((p) => p.categoryId === categoryId || p.categoryName === categoryId);
+      list = list.filter(
+        (p) =>
+          p.mainCategoryId === categoryId ||
+          p.childCategoryId === categoryId ||
+          p.productTypeId === categoryId ||
+          p.categoryId === categoryId ||
+          p.categoryName === categoryId
+      );
     }
     if (vendorId && vendorId !== 'ALL') {
       list = list.filter((p) => p.vendorId === vendorId);
     }
-    if (search) {
-      const q = search.toLowerCase();
+    if (vendorSearch && vendorSearch.trim()) {
+      const vq = vendorSearch.trim().toLowerCase();
+      list = list.filter(
+        (p) =>
+          p.vendorName?.toLowerCase().includes(vq) ||
+          p.vendorId?.toLowerCase().includes(vq)
+      );
+    }
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
       list = list.filter(
         (p) =>
           p.name?.toLowerCase().includes(q) ||
@@ -1845,7 +1882,60 @@ export class CompanyAdminController {
           p.vendorName?.toLowerCase().includes(q)
       );
     }
+
+    if (sortBy) {
+      const dir = sortDir === 'desc' ? -1 : 1;
+      list.sort((a, b) => {
+        if (sortBy === 'sellingPrice' || sortBy === 'availableStock' || sortBy === 'reservedStock') {
+          return (Number(a[sortBy] || 0) - Number(b[sortBy] || 0)) * dir;
+        }
+        if (sortBy === 'updatedAt') {
+          return (new Date(a.updatedAt || 0).getTime() - new Date(b.updatedAt || 0).getTime()) * dir;
+        }
+        return String(a.name || '').localeCompare(String(b.name || '')) * dir;
+      });
+    }
+
+    if (includeMeta === '1') {
+      const total = list.length;
+      const page = Math.max(1, Number(pageStr || 1));
+      const limit = Math.min(100, Math.max(1, Number(limitStr || 20)));
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const safePage = Math.min(page, totalPages);
+      const paged = list.slice((safePage - 1) * limit, safePage * limit);
+      const summary = {
+        totalProducts: allTenantProducts.length,
+        totalAvailableStock: allTenantProducts.reduce((s, p) => s + Number(p.availableStock || 0), 0),
+        lowStockCount: allTenantProducts.filter((p) => p.stockHealth === 'LOW_STOCK').length,
+        outOfStockCount: allTenantProducts.filter((p) => p.stockHealth === 'OUT_OF_STOCK').length,
+        reservedStockUnits: allTenantProducts.reduce((s, p) => s + Number(p.reservedStock || 0), 0),
+        reservedProductsCount: allTenantProducts.filter((p) => Number(p.reservedStock || 0) > 0).length,
+      };
+      return {
+        success: true,
+        data: {
+          items: paged,
+          summary,
+          meta: { total, page: safePage, limit, totalPages },
+        },
+      };
+    }
+
     return { success: true, data: list };
+  }
+
+  @Get('products/:id')
+  getProductDetail(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
+  ) {
+    const { tenantId } = this.requireAdmin(authHeader, 'products:read', headerTenantId);
+    const detail = companyAdminDataService.getTenantProductDetail(tenantId, id);
+    if (!detail) {
+      throw new NotFoundException('Product not found in this company.');
+    }
+    return { success: true, data: detail };
   }
 
   private findTenantProduct(tenantId: string, productId: string) {
@@ -3716,33 +3806,89 @@ export class CompanyAdminController {
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
     @Query('filter') filter?: string,
-    @Query('search') search?: string
+    @Query('search') search?: string,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('vendorId') vendorId?: string,
+    @Query('movementType') movementType?: string,
+    @Query('referenceNumber') referenceNumber?: string,
+    @Query('from') fromDate?: string,
+    @Query('to') toDate?: string
   ) {
     const { tenantId } = this.requireAdmin(authHeader, 'inventory:read', headerTenantId);
-    let items = companyAdminDataService.getTenantProducts(tenantId);
+    const allItems = companyAdminDataService.getTenantProducts(tenantId);
+    let items = [...allItems];
     const warehouses = companyAdminDataService.getTenantWarehouses(tenantId);
-    const movements = companyAdminDataService.getTenantStockMovements(tenantId);
+    let movements = companyAdminDataService.getTenantStockMovements(tenantId);
 
     if (filter === 'LOW_STOCK') {
-      items = items.filter((i) => i.stock > 0 && i.stock <= (i.lowStockThreshold || 25));
+      items = items.filter((i) => i.stockHealth === 'LOW_STOCK');
     } else if (filter === 'OUT_OF_STOCK') {
-      items = items.filter((i) => i.stock <= 0);
+      items = items.filter((i) => i.stockHealth === 'OUT_OF_STOCK');
     } else if (filter === 'RESERVED') {
       items = items.filter((i) => (i.reservedStock || 0) > 0);
+    } else if (filter === 'HEALTHY') {
+      items = items.filter((i) => i.stockHealth === 'HEALTHY');
     }
-    if (search) {
-      const q = search.toLowerCase();
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
       items = items.filter(
-        (i) => i.name.toLowerCase().includes(q) || i.sku.toLowerCase().includes(q)
+        (i) =>
+          i.name?.toLowerCase().includes(q) ||
+          i.sku?.toLowerCase().includes(q) ||
+          i.vendorName?.toLowerCase().includes(q)
+      );
+      movements = movements.filter(
+        (m) =>
+          m.productName?.toLowerCase().includes(q) ||
+          m.sku?.toLowerCase().includes(q) ||
+          m.referenceNumber?.toLowerCase().includes(q) ||
+          m.reason?.toLowerCase().includes(q)
       );
     }
+    if (warehouseId && warehouseId !== 'ALL') {
+      movements = movements.filter((m) => m.warehouseId === warehouseId);
+    }
+    if (vendorId && vendorId !== 'ALL') {
+      movements = movements.filter((m) => m.vendorId === vendorId);
+    }
+    if (movementType && movementType !== 'ALL') {
+      movements = movements.filter((m) => String(m.type || '').toUpperCase() === movementType);
+    }
+    if (referenceNumber && referenceNumber.trim()) {
+      const rq = referenceNumber.trim().toLowerCase();
+      movements = movements.filter((m) =>
+        String(m.referenceNumber || m.id || '').toLowerCase().includes(rq)
+      );
+    }
+    if (fromDate) {
+      const fromTs = new Date(fromDate).getTime();
+      if (!Number.isNaN(fromTs)) {
+        movements = movements.filter((m) => new Date(m.createdAt || 0).getTime() >= fromTs);
+      }
+    }
+    if (toDate) {
+      const toTs = new Date(toDate).getTime() + 86400000 - 1;
+      if (!Number.isNaN(toTs)) {
+        movements = movements.filter((m) => new Date(m.createdAt || 0).getTime() <= toTs);
+      }
+    }
+
+    const summary = {
+      totalProducts: allItems.length,
+      totalAvailableStock: allItems.reduce((s, p) => s + Number(p.availableStock || 0), 0),
+      lowStockCount: allItems.filter((p) => p.stockHealth === 'LOW_STOCK').length,
+      outOfStockCount: allItems.filter((p) => p.stockHealth === 'OUT_OF_STOCK').length,
+      reservedStockUnits: allItems.reduce((s, p) => s + Number(p.reservedStock || 0), 0),
+      reservedProductsCount: allItems.filter((p) => Number(p.reservedStock || 0) > 0).length,
+    };
 
     return {
       success: true,
       data: {
+        summary,
         items,
         warehouses,
-        movements: movements.slice(0, 60),
+        movements: movements.slice(0, 200),
       },
     };
   }
@@ -3757,24 +3903,82 @@ export class CompanyAdminController {
       adjustmentType: 'ADD' | 'SUBTRACT' | 'SET';
       quantity: number;
       reason?: string;
+      remarks?: string;
+      warehouseId?: string;
     },
     @Req() req?: any
   ) {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'inventory:manage', headerTenantId);
-    if (!body?.productId || typeof body?.quantity !== 'number' || body.quantity < 0) {
+    const qty = Number(body?.quantity);
+    if (!body?.productId || Number.isNaN(qty) || !Number.isFinite(qty) || qty < 0) {
       throw new BadRequestException('Valid productId and non-negative quantity are required.');
+    }
+    if ((body.adjustmentType === 'ADD' || body.adjustmentType === 'SUBTRACT') && qty <= 0) {
+      throw new BadRequestException('Adjustment quantity must be greater than zero for ADD or SUBTRACT.');
     }
 
     const { product } = this.findTenantProduct(tenantId, body.productId);
-    const prevStock = Number(product.stock ?? product.stockCount ?? 0);
+    const prevStock = Number(product.stockCount ?? product.stock ?? 0);
+    const reservedStock = Math.max(0, Number(product.reservedStock ?? 0));
     let nextStock = prevStock;
-    if (body.adjustmentType === 'ADD') nextStock = prevStock + body.quantity;
-    else if (body.adjustmentType === 'SUBTRACT') nextStock = Math.max(0, prevStock - body.quantity);
-    else if (body.adjustmentType === 'SET') nextStock = body.quantity;
 
+    if (body.adjustmentType === 'ADD') {
+      nextStock = prevStock + qty;
+    } else if (body.adjustmentType === 'SUBTRACT') {
+      if (qty > prevStock) {
+        throw new BadRequestException(
+          `Cannot reduce ${qty} units from current total stock (${prevStock}). Negative stock is not permitted.`
+        );
+      }
+      nextStock = prevStock - qty;
+    } else if (body.adjustmentType === 'SET') {
+      nextStock = qty;
+    } else {
+      throw new BadRequestException('Invalid adjustmentType. Allowed: ADD, SUBTRACT, SET.');
+    }
+
+    if (nextStock < 0) {
+      throw new BadRequestException('Stock quantity cannot be negative.');
+    }
+    if (nextStock < reservedStock) {
+      throw new BadRequestException(
+        `Cannot reduce total stock to ${nextStock} below active reserved quantity (${reservedStock}).`
+      );
+    }
+
+    const tenantWarehouses = companyAdminDataService.getTenantWarehouses(tenantId);
+    let resolvedWh: any = null;
+    if (body.warehouseId) {
+      resolvedWh = tenantWarehouses.find((w: any) => w.id === body.warehouseId);
+      if (!resolvedWh) {
+        throw new BadRequestException('Selected warehouse was not found in this company tenant.');
+      }
+    } else {
+      const vendorWhs = tenantWarehouses.filter((w: any) => w.vendorId === product.vendorId);
+      resolvedWh = vendorWhs.find((w: any) => w.isPrimary) || vendorWhs[0] || tenantWarehouses[0];
+    }
+
+    const warehouseId = resolvedWh?.id || 'wh-blr-01';
+    const warehouseName = resolvedWh?.name || 'Central Hub';
+    const delta = nextStock - prevStock;
+
+    // Synchronize warehouse-level stock breakdown alongside total product stock
+    const currentWhMap: Record<string, number> =
+      product.warehouseStocks && Object.keys(product.warehouseStocks).length > 0
+        ? { ...product.warehouseStocks }
+        : { [warehouseId]: prevStock };
+    const prevWhQty = Number(currentWhMap[warehouseId] || 0);
+    if (body.adjustmentType === 'SET' && Object.keys(currentWhMap).length <= 1) {
+      currentWhMap[warehouseId] = nextStock;
+    } else {
+      currentWhMap[warehouseId] = Math.max(0, prevWhQty + delta);
+    }
+    product.warehouseStocks = currentWhMap;
+
+    const availableStock = Math.max(0, nextStock - reservedStock);
     product.stock = nextStock;
     product.stockCount = nextStock;
-    product.inStock = nextStock > 0;
+    product.inStock = availableStock > 0;
     product.updatedAt = new Date().toISOString();
     companyAdminDataService.syncCustomerPortalProduct(product);
     await platformPersistenceService.upsert(PlatformProductModel, product);
@@ -3782,8 +3986,18 @@ export class CompanyAdminController {
     const cp = dbStore.products.find((p) => p.id === product.id || p.sku === product.sku);
     if (cp) {
       cp.stockCount = nextStock;
-      cp.inStock = nextStock > 0;
+      cp.inStock = availableStock > 0;
     }
+
+    const cleanReason = String(body.reason || '').trim() || `Company Admin adjustment (${body.adjustmentType})`;
+    const cleanRemarks = String(body.remarks || '').trim();
+    const combinedReason = cleanRemarks ? `${cleanReason} — ${cleanRemarks}` : cleanReason;
+    const movementType =
+      body.adjustmentType === 'ADD'
+        ? 'INWARD'
+        : body.adjustmentType === 'SUBTRACT'
+          ? 'OUTWARD'
+          : 'ADJUSTMENT';
 
     const movement: any = {
       id: `stk-${Date.now()}`,
@@ -3791,44 +4005,46 @@ export class CompanyAdminController {
       productId: product.id,
       productName: product.name,
       sku: product.sku,
-      warehouseId: 'wh-blr-01',
-      warehouseName: 'Central Hub',
-      type: 'ADJUSTMENT',
-      quantityDelta: nextStock - prevStock,
+      warehouseId,
+      warehouseName,
+      type: movementType,
+      quantityDelta: delta,
       quantityBefore: prevStock,
       quantityAfter: nextStock,
-      reason: body.reason || `Company Admin adjustment (${body.adjustmentType})`,
+      reason: combinedReason,
+      remarks: cleanRemarks || undefined,
+      referenceNumber: `ADM-ADJ-${Date.now().toString().slice(-6)}`,
       performedBy: admin.email,
       createdAt: new Date().toISOString(),
     };
     vendorStockMovements.unshift(movement);
     await platformPersistenceService.upsert(PlatformStockMovementModel, movement);
 
-    const threshold = Number(product.lowStockThreshold ?? 15);
-    if (nextStock <= threshold && product.vendorId) {
+    const threshold = Number(product.lowStockThreshold ?? 25);
+    if (availableStock <= threshold && product.vendorId) {
       await platformNotificationService.dispatch({
         tenantId,
         recipientRole: 'VENDOR',
         recipientId: product.vendorId,
         type: 'STOCK',
-        title: nextStock === 0 ? `Out of Stock: ${product.name}` : `Low Stock Alert: ${product.name}`,
-        message: `Available stock is ${nextStock} units (threshold: ${threshold}).`,
-        severity: nextStock === 0 ? 'CRITICAL' : 'WARNING',
+        title: availableStock === 0 ? `Out of Stock: ${product.name}` : `Low Stock Alert: ${product.name}`,
+        message: `Available stock is ${availableStock} units (threshold: ${threshold}).`,
+        severity: availableStock === 0 ? 'CRITICAL' : 'WARNING',
         actionUrl: '/inventory',
-        metadata: { productId: product.id, stockCount: nextStock },
+        metadata: { productId: product.id, stockCount: nextStock, availableStock },
       });
     }
 
     realtimeBus.emitPublic(
       'inventory.updated',
-      { productId: product.id, sku: product.sku, stockCount: nextStock, inStock: nextStock > 0 },
+      { productId: product.id, sku: product.sku, stockCount: nextStock, availableStock, inStock: availableStock > 0 },
       tenantId
     );
     if (product.vendorId) {
       realtimeBus.emitVendorAndAdmin(
         product.vendorId,
         'inventory.updated',
-        { productId: product.id, sku: product.sku, stockCount: nextStock, movement },
+        { productId: product.id, sku: product.sku, stockCount: nextStock, availableStock, movement },
         tenantId
       );
     }
@@ -3842,7 +4058,7 @@ export class CompanyAdminController {
       module: 'Inventory',
       entityType: 'Product',
       entityId: product.id,
-      details: `${product.sku}: ${prevStock} -> ${nextStock} (${body.reason || body.adjustmentType}).`,
+      details: `${product.sku} @ ${warehouseName}: ${prevStock} -> ${nextStock} (${combinedReason}).`,
       ipAddress: req?.ip || '127.0.0.1',
     });
 
@@ -3859,13 +4075,44 @@ export class CompanyAdminController {
     const products = companyAdminDataService.getTenantProducts(tenantId);
     return {
       success: true,
-      data: warehouses.map((w: any) => ({
-        ...w,
-        skuCount: products.filter((p) => p.vendorId === (w.vendorId || DEFAULT_VENDOR_ID)).length,
-        totalUnits: products
-          .filter((p) => p.vendorId === (w.vendorId || DEFAULT_VENDOR_ID))
-          .reduce((s, p) => s + Number(p.stock || 0), 0),
-      })),
+      data: warehouses.map((w: any) => {
+        const matchedProducts = products
+          .map((p) => {
+            const whMap = p.warehouseStocks as Record<string, number> | undefined;
+            if (whMap && Object.keys(whMap).length > 0) {
+              if (whMap[w.id] === undefined) return null;
+              return {
+                id: p.id,
+                name: p.name,
+                sku: p.sku,
+                unit: p.unit,
+                packSize: p.packSize,
+                quantity: Number(whMap[w.id] || 0),
+                availableStock: p.availableStock,
+                reservedStock: p.reservedStock,
+              };
+            }
+            if (p.vendorId !== (w.vendorId || DEFAULT_VENDOR_ID)) return null;
+            return {
+              id: p.id,
+              name: p.name,
+              sku: p.sku,
+              unit: p.unit,
+              packSize: p.packSize,
+              quantity: Number(p.totalStock ?? p.stock ?? 0),
+              availableStock: p.availableStock,
+              reservedStock: p.reservedStock,
+            };
+          })
+          .filter(Boolean) as any[];
+
+        return {
+          ...w,
+          skuCount: matchedProducts.length,
+          totalUnits: matchedProducts.reduce((s, p) => s + Number(p.quantity || 0), 0),
+          products: matchedProducts,
+        };
+      }),
     };
   }
 

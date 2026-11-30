@@ -47,14 +47,21 @@ export interface NavItem {
   icon: React.ReactNode;
   permission: string;
   group: 'Command' | 'Supply & Orders' | 'Customers & Finance' | 'Administration';
+  matchPaths?: string[];
   children?: Array<{ path: string; label: string; icon?: React.ReactNode; end?: boolean }>;
 }
 
 const NAV_ITEMS: NavItem[] = [
   { path: '/', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" />, permission: 'dashboard:read', group: 'Command' },
   { path: '/vendors', label: 'Vendors', icon: <Store className="w-4 h-4" />, permission: 'vendors:read', group: 'Supply & Orders' },
-  { path: '/products', label: 'Products & Catalog', icon: <Package className="w-4 h-4" />, permission: 'products:read', group: 'Supply & Orders' },
-  { path: '/inventory', label: 'Inventory', icon: <Boxes className="w-4 h-4" />, permission: 'inventory:read', group: 'Supply & Orders' },
+  {
+    path: '/products',
+    label: 'Products & Inventory',
+    icon: <Package className="w-4 h-4" />,
+    permission: 'products:read',
+    group: 'Supply & Orders',
+    matchPaths: ['/products', '/inventory', '/catalog'],
+  },
   { path: '/warehouses', label: 'Warehouses', icon: <Warehouse className="w-4 h-4" />, permission: 'warehouses:read', group: 'Supply & Orders' },
   { path: '/orders', label: 'Orders & Returns', icon: <ShoppingCart className="w-4 h-4" />, permission: 'orders:read', group: 'Supply & Orders' },
   { path: '/quotations', label: 'Bulk Quotations', icon: <FileSpreadsheet className="w-4 h-4" />, permission: 'quotations:read', group: 'Supply & Orders' },
@@ -123,12 +130,21 @@ export const AdminLayout: React.FC = () => {
     };
   }, [location.pathname]);
 
-  const allowedNav = NAV_ITEMS.filter((item) => hasPermission(item.permission));
-  const currentNav = NAV_ITEMS.find((n) =>
-    n.path === '/'
-      ? location.pathname === '/'
-      : location.pathname.startsWith(n.path) || Boolean(n.children?.some((c) => location.pathname.startsWith(c.path)))
+  const isNavItemActive = (item: NavItem) => {
+    if (item.path === '/') return location.pathname === '/';
+    if (item.matchPaths?.some((p) => location.pathname.startsWith(p))) return true;
+    return (
+      location.pathname.startsWith(item.path) ||
+      Boolean(item.children?.some((c) => location.pathname.startsWith(c.path)))
+    );
+  };
+
+  const allowedNav = NAV_ITEMS.filter(
+    (item) =>
+      hasPermission(item.permission) ||
+      (item.path === '/products' && hasPermission('inventory:read'))
   );
+  const currentNav = NAV_ITEMS.find((n) => isNavItemActive(n));
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -288,36 +304,41 @@ export const AdminLayout: React.FC = () => {
                   );
                 }
 
+                const itemMatches = isNavItemActive(item);
                 return (
                   <NavLink
                     key={item.path}
                     to={item.path}
                     end={item.path === '/'}
                     onClick={() => isMobile && setMobileOpen(false)}
-                    className={({ isActive }) =>
-                      `group relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
-                        isActive
+                    className={({ isActive }) => {
+                      const active = isActive || itemMatches;
+                      return `group relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
+                        active
                           ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold shadow-sm border border-[#EFD30B]'
                           : 'text-[#E5E4DC] font-medium hover:bg-[#262624] hover:text-white border border-transparent'
-                      }`
-                    }
+                      }`;
+                    }}
                     title={collapsed && !isMobile ? item.label : undefined}
                   >
-                    {({ isActive }) => (
-                      <>
-                        {isActive && (
-                          <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#1A1A19]/75" />
-                        )}
-                        <span
-                          className={`shrink-0 transition-colors ${
-                            isActive ? 'text-[#1A1A19]' : 'text-[#A8A69C] group-hover:text-white'
-                          }`}
-                        >
-                          {item.icon}
-                        </span>
-                        {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
-                      </>
-                    )}
+                    {({ isActive }) => {
+                      const active = isActive || itemMatches;
+                      return (
+                        <>
+                          {active && (
+                            <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#1A1A19]/75" />
+                          )}
+                          <span
+                            className={`shrink-0 transition-colors ${
+                              active ? 'text-[#1A1A19]' : 'text-[#A8A69C] group-hover:text-white'
+                            }`}
+                          >
+                            {item.icon}
+                          </span>
+                          {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
+                        </>
+                      );
+                    }}
                   </NavLink>
                 );
               })}

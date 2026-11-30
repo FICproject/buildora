@@ -47,11 +47,13 @@ export function App() {
         >
           <Route index element={<DashboardPage />} />
           <Route path="vendors" element={<VendorsPage />} />
-          {/* Centralized Products & Catalog Routes */}
+          {/* Unified Products & Inventory Routes */}
           <Route path="products" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="ALL" />} />
           <Route path="products/pending" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="PENDING_APPROVAL" />} />
           <Route path="products/approved" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="APPROVED" />} />
           <Route path="products/rejected" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="REJECTED" />} />
+          <Route path="products/warehouses" element={<CatalogProductsPage initialSection="WAREHOUSES" />} />
+          <Route path="products/movements" element={<CatalogProductsPage initialSection="MOVEMENTS" />} />
           <Route path="products/navigation" element={<CatalogProductsPage initialSection="NAVIGATION" />} />
           <Route path="products/categories" element={<CatalogProductsPage initialSection="CATEGORY_MANAGEMENT" />} />
           <Route path="products/main-categories" element={<Navigate to="/products/categories" replace />} />
@@ -59,7 +61,7 @@ export function App() {
           <Route path="products/product-types" element={<CatalogProductsPage initialSection="PRODUCT_TYPES" />} />
           <Route path="products/filters" element={<CatalogProductsPage initialSection="FILTERS" />} />
           <Route path="products/new-launches" element={<CatalogProductsPage initialSection="NEW_LAUNCHES" />} />
-          {/* Legacy /catalog/* route redirects */}
+          {/* Legacy /catalog/* & /inventory route compatibility */}
           <Route path="catalog" element={<Navigate to="/products" replace />} />
           <Route path="catalog/navigation" element={<Navigate to="/products/navigation" replace />} />
           <Route path="catalog/categories" element={<Navigate to="/products/categories" replace />} />
@@ -68,7 +70,7 @@ export function App() {
           <Route path="catalog/product-types" element={<Navigate to="/products/product-types" replace />} />
           <Route path="catalog/filters" element={<Navigate to="/products/filters" replace />} />
           <Route path="catalog/new-launches" element={<Navigate to="/products/new-launches" replace />} />
-          <Route path="inventory" element={<InventoryPage defaultTab="INVENTORY" />} />
+          <Route path="inventory" element={<CatalogProductsPage initialSection="PRODUCTS" initialStockTab="ALL" />} />
           <Route path="warehouses" element={<InventoryPage defaultTab="WAREHOUSES" />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="quotations" element={<QuotationsPage />} />

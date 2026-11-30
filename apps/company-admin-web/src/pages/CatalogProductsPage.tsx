@@ -26,22 +26,35 @@ import {
   Home,
   ChevronRight,
   ChevronDown,
+  Warehouse,
+  History,
+  Boxes,
+  ArrowUpDown,
 } from 'lucide-react';
 import { STANDARD_CHECKLIST_FILTERS } from '@buildora/constants';
 import { adminApi, formatINR, formatDate } from '../services/adminApi';
 import { NewLaunchesAdminSection } from '../components/NewLaunchesAdminSection';
+import { ProductInventoryDetailDrawer } from '../components/ProductInventoryDetailDrawer';
+import {
+  WarehousesSectionPanel,
+  MovementLogsSectionPanel,
+} from '../components/WarehouseAndMovementsSection';
+import { parseProductPackaging } from '../utils/stockFormat';
 import {
   Card,
   Badge,
   Button,
   Modal,
   EmptyState,
+  TablePagination,
   statusBadgeVariant,
   useToastStore,
 } from '../components/ui';
 
 export type CatalogSectionTab =
   | 'PRODUCTS'
+  | 'WAREHOUSES'
+  | 'MOVEMENTS'
   | 'NAVIGATION'
   | 'CATEGORY_MANAGEMENT'
   | 'PRODUCT_TYPES'
@@ -51,17 +64,36 @@ export type CatalogSectionTab =
 export const CatalogProductsPage: React.FC<{
   initialSection?: CatalogSectionTab;
   initialStatusFilter?: string;
+  initialStockTab?: 'ALL' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'RESERVED';
 }> = ({
   initialSection = 'PRODUCTS',
   initialStatusFilter = 'ALL',
+  initialStockTab = 'ALL',
 }) => {
   const navigate = useNavigate();
   const pushToast = useToastStore((s) => s.push);
   const [sectionTab, setSectionTab] = useState<CatalogSectionTab>(initialSection);
   const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
+  const [stockTab, setStockTab] = useState<'ALL' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'RESERVED'>(initialStockTab);
+  const [stockFilter, setStockFilter] = useState('ALL');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [vendorSearch, setVendorSearch] = useState('');
+  const [sortBy, setSortBy] = useState('name');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState({ total: 0, page: 1, limit: 15, totalPages: 1 });
+  const [summary, setSummary] = useState({
+    totalProducts: 0,
+    totalAvailableStock: 0,
+    lowStockCount: 0,
+    outOfStockCount: 0,
+    reservedStockUnits: 0,
+    reservedProductsCount: 0,
+  });
   const [products, setProducts] = useState<any[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [viewProductId, setViewProductId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [taxonomyLoading, setTaxonomyLoading] = useState(true);
   const [taxonomyError, setTaxonomyError] = useState<string | null>(null);
@@ -152,10 +184,18 @@ export const CatalogProductsPage: React.FC<{
 
   useEffect(() => {
     setStatusFilter(initialStatusFilter || 'ALL');
+    setPage(1);
   }, [initialStatusFilter]);
+
+  useEffect(() => {
+    setStockTab(initialStockTab || 'ALL');
+    setPage(1);
+  }, [initialStockTab]);
 
   const TAB_ROUTE_MAP: Record<CatalogSectionTab, string> = {
     PRODUCTS: '/products',
+    WAREHOUSES: '/products/warehouses',
+    MOVEMENTS: '/products/movements',
     NAVIGATION: '/products/navigation',
     CATEGORY_MANAGEMENT: '/products/categories',
     PRODUCT_TYPES: '/products/product-types',
@@ -169,11 +209,29 @@ export const CatalogProductsPage: React.FC<{
     if (route) navigate(route);
   };
 
-  const loadProducts = async (st = statusFilter, q = search) => {
+  const loadProducts = async (overridePage?: number) => {
     setLoading(true);
     try {
-      const list = await adminApi.getProducts(st, q);
-      setProducts(list || []);
+      const effectiveStockStatus = stockTab !== 'ALL' ? stockTab : stockFilter;
+      const res = await adminApi.getProducts(statusFilter, search, {
+        stockStatus: effectiveStockStatus !== 'ALL' ? effectiveStockStatus : undefined,
+        categoryId: categoryFilter !== 'ALL' ? categoryFilter : undefined,
+        vendorSearch: vendorSearch.trim() || undefined,
+        sortBy,
+        sortDir,
+        includeMeta: true,
+        page: overridePage ?? page,
+        limit: 15,
+      });
+      if (Array.isArray(res)) {
+        setProducts(res);
+      } else if (res && Array.isArray(res.items)) {
+        setProducts(res.items);
+        if (res.summary) setSummary(res.summary);
+        if (res.meta) setMeta(res.meta);
+      } else {
+        setProducts([]);
+      }
     } finally {
       setLoading(false);
     }
@@ -243,11 +301,11 @@ export const CatalogProductsPage: React.FC<{
 
   useEffect(() => {
     loadTaxonomy();
-    if (sectionTab === 'PRODUCTS' || sectionTab === 'NEW_LAUNCHES') loadProducts();
+    if (sectionTab === 'PRODUCTS' || sectionTab === 'NEW_LAUNCHES') void loadProducts();
 
     const onRealtime = (evt: Event) => {
       const detail = (evt as CustomEvent).detail || {};
-      if (sectionTab === 'PRODUCTS') loadProducts();
+      if (sectionTab === 'PRODUCTS') void loadProducts();
       if (
         detail.event === 'filters.updated' ||
         detail.event === 'taxonomy.published' ||
@@ -258,7 +316,7 @@ export const CatalogProductsPage: React.FC<{
     };
     window.addEventListener('buildora:admin:realtime', onRealtime);
     return () => window.removeEventListener('buildora:admin:realtime', onRealtime);
-  }, [sectionTab, statusFilter]);
+  }, [sectionTab, statusFilter, stockTab, stockFilter, categoryFilter, sortBy, sortDir, page]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -446,15 +504,17 @@ export const CatalogProductsPage: React.FC<{
     <div className="space-y-5">
       <div className="space-y-3">
         <h1 className="text-xl sm:text-2xl font-bold text-[#25251F] tracking-tight">
-          Products & Catalog Management
+          Products & Inventory Management
         </h1>
 
         <nav
-          aria-label="Products & Catalog sections"
+          aria-label="Products & Inventory sections"
           className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-[#E8E5D9] whitespace-nowrap"
         >
           {[
-            { id: 'PRODUCTS' as CatalogSectionTab, label: 'Products', icon: <Package className="w-3.5 h-3.5" /> },
+            { id: 'PRODUCTS' as CatalogSectionTab, label: 'Products & Stock', icon: <Boxes className="w-3.5 h-3.5" /> },
+            { id: 'WAREHOUSES' as CatalogSectionTab, label: 'Warehouses', icon: <Warehouse className="w-3.5 h-3.5" /> },
+            { id: 'MOVEMENTS' as CatalogSectionTab, label: 'Movement Logs', icon: <History className="w-3.5 h-3.5" /> },
             { id: 'NAVIGATION' as CatalogSectionTab, label: 'Desktop Navigation', icon: <Monitor className="w-3.5 h-3.5" /> },
             { id: 'CATEGORY_MANAGEMENT' as CatalogSectionTab, label: 'Category Management', icon: <FolderTree className="w-3.5 h-3.5" /> },
             { id: 'PRODUCT_TYPES' as CatalogSectionTab, label: 'Product Types', icon: <Compass className="w-3.5 h-3.5" /> },
@@ -493,177 +553,364 @@ export const CatalogProductsPage: React.FC<{
         </div>
       )}
 
-      {sectionTab === 'PRODUCTS' ? (
+      {sectionTab === 'WAREHOUSES' ? (
+        <WarehousesSectionPanel onWarehouseChanged={() => void loadProducts()} />
+      ) : sectionTab === 'MOVEMENTS' ? (
+        <MovementLogsSectionPanel />
+      ) : sectionTab === 'PRODUCTS' ? (
         <>
+          {/* Summary Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card">
+              <p className="text-[11px] font-medium text-[#6F6E65]">Total Products</p>
+              <p className="text-xl font-bold text-[#25251F] mt-1">
+                {summary.totalProducts.toLocaleString('en-IN')}
+              </p>
+            </div>
+            <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card">
+              <p className="text-[11px] font-medium text-[#6F6E65]">Total Available Stock</p>
+              <p className="text-xl font-bold text-[#16845B] mt-1">
+                {summary.totalAvailableStock.toLocaleString('en-IN')}
+              </p>
+            </div>
+            <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card">
+              <p className="text-[11px] font-medium text-[#6F6E65]">Low Stock Products</p>
+              <p className="text-xl font-bold text-[#D97706] mt-1">
+                {summary.lowStockCount.toLocaleString('en-IN')}
+              </p>
+            </div>
+            <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card">
+              <p className="text-[11px] font-medium text-[#6F6E65]">Out of Stock Products</p>
+              <p className="text-xl font-bold text-[#DC4444] mt-1">
+                {summary.outOfStockCount.toLocaleString('en-IN')}
+              </p>
+            </div>
+            <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card col-span-2 sm:col-span-1">
+              <p className="text-[11px] font-medium text-[#6F6E65]">Reserved Stock</p>
+              <p className="text-xl font-bold text-[#25251F] mt-1">
+                {summary.reservedStockUnits.toLocaleString('en-IN')}
+              </p>
+              <p className="text-[10px] text-[#6F6E65]">
+                {summary.reservedProductsCount} product(s)
+              </p>
+            </div>
+          </div>
+
+          {/* Main Tabs & Actions */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1.5">
               {[
-                { id: 'ALL', label: 'All Products', path: '/products' },
-                { id: 'PENDING_APPROVAL', label: 'Pending Approvals', path: '/products/pending' },
-                { id: 'APPROVED', label: 'Approved', path: '/products/approved' },
-                { id: 'REJECTED', label: 'Rejected', path: '/products/rejected' },
+                { id: 'ALL' as const, label: 'All Products & Stock', count: summary.totalProducts },
+                { id: 'LOW_STOCK' as const, label: 'Low Stock', count: summary.lowStockCount },
+                { id: 'OUT_OF_STOCK' as const, label: 'Out of Stock', count: summary.outOfStockCount },
+                { id: 'RESERVED' as const, label: 'Reserved', count: summary.reservedProductsCount },
               ].map((t) => (
                 <button
                   key={t.id}
+                  type="button"
                   onClick={() => {
-                    setStatusFilter(t.id);
-                    navigate(t.path);
+                    setStockTab(t.id);
+                    setStockFilter(t.id);
+                    setPage(1);
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${statusFilter === t.id
-                    ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B] shadow-sm'
-                    : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
-                    }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                    stockTab === t.id
+                      ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B] shadow-sm'
+                      : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
+                  }`}
                 >
-                  {t.label}
+                  {t.label} ({t.count})
                 </button>
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-              {selectedIds.length > 0 && (
-                <Button size="sm" variant="dark" onClick={handleBulkApprove}>
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Bulk Approve ({selectedIds.length})
-                </Button>
-              )}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  loadProducts();
-                }}
-                className="flex items-center gap-2 w-full sm:w-auto"
-              >
-                <div className="relative flex-1 sm:flex-initial min-w-0">
-                  <Search className="w-4 h-4 text-[#6F6E65] absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search SKU, name, vendor..."
-                    className="pl-9 pr-3 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg w-full sm:w-60 focus:outline-none focus:border-[#EFD30B]"
-                  />
-                </div>
-                <Button type="submit" size="sm" variant="secondary">
-                  Filter
-                </Button>
-              </form>
-            </div>
+            {selectedIds.length > 0 && (
+              <Button size="sm" variant="dark" onClick={handleBulkApprove}>
+                <CheckCircle2 className="w-3.5 h-3.5" /> Bulk Approve ({selectedIds.length})
+              </Button>
+            )}
           </div>
 
+          {/* Search, Filters & Sorting */}
+          <Card>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setPage(1);
+                void loadProducts(1);
+              }}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs"
+            >
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#6F6E65] absolute left-2.5 top-2.5" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Product name or SKU..."
+                  className="w-full pl-8 pr-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+                />
+              </div>
+
+              <input
+                type="text"
+                value={vendorSearch}
+                onChange={(e) => setVendorSearch(e.target.value)}
+                placeholder="Search vendor..."
+                className="w-full px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+              />
+
+              <select
+                value={categoryFilter}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="w-full px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                aria-label="Category filter"
+              >
+                <option value="ALL">All Categories</option>
+                {taxonomy.mainCategories.map((mc) => (
+                  <option key={mc.id} value={mc.id}>
+                    {mc.name}
+                  </option>
+                ))}
+                {taxonomy.childCategories.map((cc) => (
+                  <option key={cc.id} value={cc.id}>
+                    ↳ {cc.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={stockTab !== 'ALL' ? stockTab : stockFilter}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === 'LOW_STOCK' || val === 'OUT_OF_STOCK' || val === 'RESERVED') {
+                    setStockTab(val);
+                  } else {
+                    setStockTab('ALL');
+                  }
+                  setStockFilter(val);
+                  setPage(1);
+                }}
+                className="w-full px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                aria-label="Stock status filter"
+              >
+                <option value="ALL">All Stock Statuses</option>
+                <option value="HEALTHY">Healthy Stock</option>
+                <option value="LOW_STOCK">Low Stock</option>
+                <option value="OUT_OF_STOCK">Out of Stock</option>
+                <option value="RESERVED">Reserved</option>
+              </select>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  const nextStatus = e.target.value;
+                  setStatusFilter(nextStatus);
+                  setPage(1);
+                  const statusPathMap: Record<string, string> = {
+                    ALL: '/products',
+                    PENDING_APPROVAL: '/products/pending',
+                    APPROVED: '/products/approved',
+                    REJECTED: '/products/rejected',
+                  };
+                  if (statusPathMap[nextStatus]) navigate(statusPathMap[nextStatus]);
+                }}
+                className="w-full px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                aria-label="Product approval filter"
+              >
+                <option value="ALL">All Product Statuses</option>
+                <option value="PENDING_APPROVAL">Pending Approval</option>
+                <option value="APPROVED">Approved</option>
+                <option value="REJECTED">Rejected</option>
+                <option value="SUSPENDED">Suspended</option>
+              </select>
+
+              <div className="flex gap-1.5">
+                <select
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value);
+                    setPage(1);
+                  }}
+                  className="flex-1 min-w-0 px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                  aria-label="Sort by"
+                >
+                  <option value="name">Sort: Name</option>
+                  <option value="availableStock">Sort: Available Stock</option>
+                  <option value="reservedStock">Sort: Reserved</option>
+                  <option value="sellingPrice">Sort: Price</option>
+                  <option value="updatedAt">Sort: Updated</option>
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                  title="Toggle sort order"
+                >
+                  <ArrowUpDown className="w-3.5 h-3.5" />
+                </Button>
+                <Button type="submit" size="sm" variant="primary">
+                  Go
+                </Button>
+              </div>
+            </form>
+          </Card>
+
           <Card noPadding>
-            {loading ? (
-              <div className="py-12 text-center text-xs text-[#6F6E65]">Loading catalog...</div>
+            {loading && products.length === 0 ? (
+              <div className="py-12 text-center text-xs text-[#6F6E65]">
+                Loading products & inventory...
+              </div>
             ) : products.length === 0 ? (
               <EmptyState
                 icon={<Package className="w-5 h-5" />}
-                title="No products found"
-                description="Try switching the approval filter or search keyword."
+                title="No matching products or stock records"
+                description="Try adjusting your tab, category, approval status, or search filter."
               />
             ) : (
-              <div className="overflow-x-auto rounded-xl">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
-                      <th className="py-3 px-3 w-8"></th>
-                      <th className="py-3 px-3">Product / SKU</th>
-                      <th className="py-3 px-3">Vendor & Category</th>
-                      <th className="py-3 px-3">MRP / Selling (GST)</th>
-                      <th className="py-3 px-3">Stock</th>
-                      <th className="py-3 px-3">Status & Visibility</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E8E5D9] text-xs bg-white">
-                    {products.map((p) => (
-                      <tr key={p.id} className="hover:bg-[#FEFCE8] transition-colors">
-                        <td className="py-3 px-3">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(p.id)}
-                            onChange={() => toggleSelect(p.id)}
-                            className="rounded border-[#E8E5D9]"
-                          />
-                        </td>
-                        <td className="py-3 px-3">
-                          <p className="font-semibold text-[#25251F]">{p.name}</p>
-                          <p className="text-[#6F6E65] font-mono">
-                            {p.sku} • {p.brand}
-                          </p>
-                        </td>
-                        <td className="py-3 px-3">
-                          <p className="text-[#25251F] font-medium">{p.vendorName}</p>
-                          <p className="text-[#6F6E65] text-[11px]">
-                            {p.mainCategoryName ? `${p.mainCategoryName} → ` : ''}
-                            {p.childCategoryName || p.categoryName}
-                            {p.productTypeName ? ` • ${p.productTypeName}` : ''}
-                          </p>
-                        </td>
-                        <td className="py-3 px-3">
-                          <p className="font-semibold text-[#25251F]">
-                            {formatINR(p.sellingPrice)}{' '}
-                            <span className="line-through text-[#6F6E65] font-normal">
-                              {formatINR(p.mrp)}
-                            </span>
-                          </p>
-                          <p className="text-[#6F6E65]">GST {p.gstRate}%</p>
-                        </td>
-                        <td className="py-3 px-3">
-                          <span className="font-semibold">{p.stock}</span> {p.unit}
-                        </td>
-                        <td className="py-3 px-3 space-y-1">
-                          <div>
-                            <Badge variant={statusBadgeVariant(p.approvalStatus)}>
-                              {p.approvalStatus}
-                            </Badge>
-                          </div>
-                          <div>
-                            <Badge variant={p.isActive ? 'info' : 'error'}>
-                              {p.isActive ? 'Storefront Visible' : 'Hidden'}
-                            </Badge>
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 text-right space-x-1 whitespace-nowrap">
-                          {p.approvalStatus === 'PENDING_APPROVAL' && (
-                            <>
-                              <Button size="sm" variant="success" onClick={() => handleApproveOne(p)}>
-                                Approve
-                              </Button>
+              <>
+                <div className="overflow-x-auto rounded-t-xl">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[10px] font-semibold text-[#25251F] uppercase tracking-tight">
+                        <th className="py-2.5 px-2.5">Product / SKU</th>
+                        <th className="py-2.5 px-2.5">Vendor</th>
+                        <th className="py-2.5 px-2.5">Category</th>
+                        <th className="py-2.5 px-2.5">Selling Price</th>
+                        <th className="py-2.5 px-2.5">Available Stock</th>
+                        <th className="py-2.5 px-2">Reserved Stock</th>
+                        <th className="py-2.5 px-2">Stock Health</th>
+                        <th className="py-2.5 px-2">Product Status</th>
+                        <th className="py-2.5 px-2">Storefront Visibility</th>
+                        <th className="py-2.5 px-2.5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E8E5D9] text-xs bg-white">
+                      {products.map((p) => {
+                        const availQty = Number(
+                          p.availableStock ??
+                            Math.max(0, Number(p.stock ?? p.stockCount ?? 0) - Number(p.reservedStock ?? 0))
+                        );
+                        const reservedQty = Number(p.reservedStock ?? 0);
+                        const packInfo = parseProductPackaging(availQty, p.unit, p.packSize);
+                        const health =
+                          p.stockHealth ||
+                          (availQty <= 0
+                            ? 'OUT_OF_STOCK'
+                            : availQty <= Number(p.lowStockThreshold || 25)
+                              ? 'LOW_STOCK'
+                              : 'HEALTHY');
+                        const productStatusLabel = p.isSuspended
+                          ? 'Suspended'
+                          : p.approvalStatus === 'PENDING_APPROVAL'
+                            ? 'Pending'
+                            : p.approvalStatus === 'REJECTED'
+                              ? 'Rejected'
+                              : 'Approved';
+                        const productStatusVariant = p.isSuspended
+                          ? 'error'
+                          : statusBadgeVariant(p.approvalStatus);
+                        const isVisible =
+                          p.storefrontVisible !== undefined
+                            ? Boolean(p.storefrontVisible)
+                            : p.approvalStatus === 'APPROVED' && p.isActive !== false && !p.isSuspended;
+
+                        return (
+                          <tr key={p.id} className="hover:bg-[#FEFCE8] transition-colors">
+                            <td className="py-2.5 px-2.5 max-w-[190px]">
+                              <div className="flex items-start gap-1.5">
+                                {p.approvalStatus === 'PENDING_APPROVAL' && (
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedIds.includes(p.id)}
+                                    onChange={() => toggleSelect(p.id)}
+                                    className="mt-1 rounded border-[#E8E5D9]"
+                                    aria-label={`Select ${p.name}`}
+                                  />
+                                )}
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-[#25251F] line-clamp-2">{p.name}</p>
+                                  <p className="text-[#6F6E65] font-mono text-[11px] truncate">{p.sku}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-2.5 font-medium text-[#25251F] max-w-[130px]">
+                              <span className="line-clamp-2">{p.vendorName}</span>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-[#6F6E65] text-[11px] max-w-[150px]">
+                              <span className="line-clamp-2">
+                                {[
+                                  p.mainCategoryName,
+                                  p.childCategoryName || p.categoryName,
+                                  p.productTypeName,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' → ') || 'Uncategorized'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-2.5 whitespace-nowrap">
+                              <p className="font-semibold text-[#25251F]">
+                                {formatINR(p.sellingPrice)}
+                              </p>
+                              <p className="text-[11px] text-[#6F6E65]">GST {p.gstRate ?? 18}%</p>
+                            </td>
+                            <td className="py-2.5 px-2.5 font-semibold text-[#25251F] max-w-[140px]">
+                              {packInfo.formattedQuantityUnit}
+                            </td>
+                            <td className="py-2.5 px-2 font-medium text-[#6F6E65]">
+                              {reservedQty}
+                            </td>
+                            <td className="py-2.5 px-2 whitespace-nowrap">
+                              <Badge
+                                variant={
+                                  health === 'OUT_OF_STOCK'
+                                    ? 'error'
+                                    : health === 'LOW_STOCK'
+                                      ? 'warning'
+                                      : 'success'
+                                }
+                              >
+                                {health === 'OUT_OF_STOCK'
+                                  ? 'Out of Stock'
+                                  : health === 'LOW_STOCK'
+                                    ? 'Low Stock'
+                                    : 'Healthy'}
+                              </Badge>
+                            </td>
+                            <td className="py-2.5 px-2 whitespace-nowrap">
+                              <Badge variant={productStatusVariant}>{productStatusLabel}</Badge>
+                            </td>
+                            <td className="py-2.5 px-2 whitespace-nowrap">
+                              <Badge variant={isVisible ? 'info' : 'error'}>
+                                {isVisible ? 'Visible' : 'Hidden'}
+                              </Badge>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                               <Button
                                 size="sm"
-                                variant="danger"
-                                onClick={() => setRejectModal(p)}
+                                variant="outline"
+                                onClick={() => setViewProductId(p.id)}
                               >
-                                Reject
+                                <Eye className="w-3.5 h-3.5" /> View
                               </Button>
-                            </>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleVisibilityToggle(p)}
-                            title="Toggle Customer Website Visibility"
-                          >
-                            {p.isActive ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant={p.isSuspended ? 'success' : 'danger'}
-                            onClick={() => handleSuspendToggle(p)}
-                          >
-                            {p.isSuspended ? 'Unsuspend' : 'Suspend'}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setEditModal({ ...p })}
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <TablePagination
+                  total={meta.total}
+                  page={page}
+                  pageSize={meta.limit}
+                  onPageChange={(nextPage) => setPage(nextPage)}
+                />
+              </>
             )}
           </Card>
         </>
@@ -3356,6 +3603,14 @@ export const CatalogProductsPage: React.FC<{
           </div>
         )}
       </Modal>
+
+      <ProductInventoryDetailDrawer
+        productId={viewProductId}
+        onClose={() => setViewProductId(null)}
+        onUpdated={() => loadProducts()}
+        onEditProduct={(prod) => setEditModal(prod)}
+        onRejectProduct={(prod) => setRejectModal(prod)}
+      />
     </div>
   );
 };

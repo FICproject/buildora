@@ -193,22 +193,22 @@ export const adminApi = {
     notesOrPayload?:
       | string
       | {
-          notes?: string;
-          reason?: string;
-          additionalInstructions?: string;
-        }
+        notes?: string;
+        reason?: string;
+        additionalInstructions?: string;
+      }
   ) => {
     const payload =
       typeof notesOrPayload === 'string'
         ? { status, notes: notesOrPayload, reason: notesOrPayload }
         : {
-            status,
-            ...(notesOrPayload?.notes ? { notes: notesOrPayload.notes } : {}),
-            ...(notesOrPayload?.reason ? { reason: notesOrPayload.reason } : {}),
-            ...(notesOrPayload?.additionalInstructions
-              ? { additionalInstructions: notesOrPayload.additionalInstructions }
-              : {}),
-          };
+          status,
+          ...(notesOrPayload?.notes ? { notes: notesOrPayload.notes } : {}),
+          ...(notesOrPayload?.reason ? { reason: notesOrPayload.reason } : {}),
+          ...(notesOrPayload?.additionalInstructions
+            ? { additionalInstructions: notesOrPayload.additionalInstructions }
+            : {}),
+        };
     return rawRequest<any>(
       `/company-admin/vendors/${encodeURIComponent(vendorId)}/documents/${encodeURIComponent(docId)}/verify`,
       {
@@ -261,9 +261,8 @@ export const adminApi = {
     download = false
   ): Promise<{ blob: Blob; contentType: string; fileName: string }> => {
     const store = useAdminAuthStore.getState();
-    const url = `${API_BASE}/company-admin/vendors/${encodeURIComponent(vendorId)}/documents/${encodeURIComponent(docId)}/file${
-      download ? '?download=true' : ''
-    }`;
+    const url = `${API_BASE}/company-admin/vendors/${encodeURIComponent(vendorId)}/documents/${encodeURIComponent(docId)}/file${download ? '?download=true' : ''
+      }`;
     const res = await fetch(url, {
       method: 'GET',
       cache: 'no-store',
@@ -289,10 +288,33 @@ export const adminApi = {
   resolveApiStreamUrl: (relativePath: string) => `${API_BASE}${relativePath}`,
 
   // Products & Catalog
-  getProducts: (status = 'ALL', search = '') =>
-    rawRequest<any[]>(
-      `/company-admin/products?status=${encodeURIComponent(status)}&search=${encodeURIComponent(search)}`
-    ),
+  getProducts: (status = 'ALL', search = '', extra?: {
+    stockStatus?: string;
+    categoryId?: string;
+    vendorId?: string;
+    vendorSearch?: string;
+    sortBy?: string;
+    sortDir?: 'asc' | 'desc';
+    includeMeta?: boolean;
+    page?: number;
+    limit?: number;
+  }) => {
+    const q = new URLSearchParams();
+    q.set('status', status);
+    if (search) q.set('search', search);
+    if (extra?.stockStatus) q.set('stockStatus', extra.stockStatus);
+    if (extra?.categoryId) q.set('categoryId', extra.categoryId);
+    if (extra?.vendorId) q.set('vendorId', extra.vendorId);
+    if (extra?.vendorSearch) q.set('vendorSearch', extra.vendorSearch);
+    if (extra?.sortBy) q.set('sortBy', extra.sortBy);
+    if (extra?.sortDir) q.set('sortDir', extra.sortDir);
+    if (extra?.includeMeta) q.set('includeMeta', '1');
+    if (extra?.page) q.set('page', String(extra.page));
+    if (extra?.limit) q.set('limit', String(extra.limit));
+    return rawRequest<any>(`/company-admin/products?${q.toString()}`);
+  },
+  getProductDetail: (id: string) =>
+    rawRequest<any>(`/company-admin/products/${encodeURIComponent(id)}`),
   approveProduct: (id: string) =>
     rawRequest<any>(`/company-admin/products/${id}/approve`, { method: 'PATCH' }),
   rejectProduct: (id: string, reason: string) =>
@@ -588,15 +610,36 @@ export const adminApi = {
     }),
 
   // Inventory & Warehouses
-  getInventory: (filter = 'ALL', search = '') =>
-    rawRequest<any>(
-      `/company-admin/inventory?filter=${encodeURIComponent(filter)}&search=${encodeURIComponent(search)}`
-    ),
+  getInventory: (
+    filter = 'ALL',
+    search = '',
+    extra?: {
+      warehouseId?: string;
+      vendorId?: string;
+      movementType?: string;
+      referenceNumber?: string;
+      from?: string;
+      to?: string;
+    }
+  ) => {
+    const q = new URLSearchParams();
+    q.set('filter', filter);
+    if (search) q.set('search', search);
+    if (extra?.warehouseId) q.set('warehouseId', extra.warehouseId);
+    if (extra?.vendorId) q.set('vendorId', extra.vendorId);
+    if (extra?.movementType) q.set('movementType', extra.movementType);
+    if (extra?.referenceNumber) q.set('referenceNumber', extra.referenceNumber);
+    if (extra?.from) q.set('from', extra.from);
+    if (extra?.to) q.set('to', extra.to);
+    return rawRequest<any>(`/company-admin/inventory?${q.toString()}`);
+  },
   adjustInventory: (payload: {
     productId: string;
     adjustmentType: 'ADD' | 'SUBTRACT' | 'SET';
     quantity: number;
     reason?: string;
+    remarks?: string;
+    warehouseId?: string;
   }) =>
     rawRequest<any>('/company-admin/inventory/adjust', {
       method: 'POST',
@@ -830,15 +873,15 @@ export const adminApi = {
     payload:
       | string
       | {
-          status: string;
-          vendorOrderId?: string;
-          location?: string;
-          note?: string;
-          delayReason?: string;
-          failureReason?: string;
-          otp?: string;
-          recipientName?: string;
-        }
+        status: string;
+        vendorOrderId?: string;
+        location?: string;
+        note?: string;
+        delayReason?: string;
+        failureReason?: string;
+        otp?: string;
+        recipientName?: string;
+      }
   ) =>
     rawRequest<any>(`/company-admin/delivery/assignments/${encodeURIComponent(orderId)}/status`, {
       method: 'PATCH',
