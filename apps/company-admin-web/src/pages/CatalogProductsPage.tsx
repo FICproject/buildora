@@ -26,8 +26,6 @@ import {
   Home,
   ChevronRight,
   ChevronDown,
-  Warehouse,
-  History,
   Boxes,
   ArrowUpDown,
 } from 'lucide-react';
@@ -35,10 +33,6 @@ import { STANDARD_CHECKLIST_FILTERS } from '@buildora/constants';
 import { adminApi, formatINR, formatDate } from '../services/adminApi';
 import { NewLaunchesAdminSection } from '../components/NewLaunchesAdminSection';
 import { ProductInventoryDetailDrawer } from '../components/ProductInventoryDetailDrawer';
-import {
-  WarehousesSectionPanel,
-  MovementLogsSectionPanel,
-} from '../components/WarehouseAndMovementsSection';
 import { parseProductPackaging } from '../utils/stockFormat';
 import {
   Card,
@@ -53,8 +47,6 @@ import {
 
 export type CatalogSectionTab =
   | 'PRODUCTS'
-  | 'WAREHOUSES'
-  | 'MOVEMENTS'
   | 'NAVIGATION'
   | 'CATEGORY_MANAGEMENT'
   | 'PRODUCT_TYPES'
@@ -194,8 +186,6 @@ export const CatalogProductsPage: React.FC<{
 
   const TAB_ROUTE_MAP: Record<CatalogSectionTab, string> = {
     PRODUCTS: '/products',
-    WAREHOUSES: '/products/warehouses',
-    MOVEMENTS: '/products/movements',
     NAVIGATION: '/products/navigation',
     CATEGORY_MANAGEMENT: '/products/categories',
     PRODUCT_TYPES: '/products/product-types',
@@ -513,8 +503,6 @@ export const CatalogProductsPage: React.FC<{
         >
           {[
             { id: 'PRODUCTS' as CatalogSectionTab, label: 'Products & Stock', icon: <Boxes className="w-3.5 h-3.5" /> },
-            { id: 'WAREHOUSES' as CatalogSectionTab, label: 'Warehouses', icon: <Warehouse className="w-3.5 h-3.5" /> },
-            { id: 'MOVEMENTS' as CatalogSectionTab, label: 'Movement Logs', icon: <History className="w-3.5 h-3.5" /> },
             { id: 'NAVIGATION' as CatalogSectionTab, label: 'Desktop Navigation', icon: <Monitor className="w-3.5 h-3.5" /> },
             { id: 'CATEGORY_MANAGEMENT' as CatalogSectionTab, label: 'Category Management', icon: <FolderTree className="w-3.5 h-3.5" /> },
             { id: 'PRODUCT_TYPES' as CatalogSectionTab, label: 'Product Types', icon: <Compass className="w-3.5 h-3.5" /> },
@@ -553,11 +541,7 @@ export const CatalogProductsPage: React.FC<{
         </div>
       )}
 
-      {sectionTab === 'WAREHOUSES' ? (
-        <WarehousesSectionPanel onWarehouseChanged={() => void loadProducts()} />
-      ) : sectionTab === 'MOVEMENTS' ? (
-        <MovementLogsSectionPanel />
-      ) : sectionTab === 'PRODUCTS' ? (
+      {sectionTab === 'PRODUCTS' ? (
         <>
           {/* Summary Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">

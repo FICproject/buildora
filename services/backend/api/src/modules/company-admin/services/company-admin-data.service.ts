@@ -2101,28 +2101,24 @@ export class CompanyAdminDataService implements OnModuleInit {
     const vendors = this.getTenantVendors(tenantId);
     const vendor = vendors.find((v) => v.id === product.vendorId) || null;
     const warehouses = this.getTenantWarehouses(tenantId);
-    const vendorWarehousesList = warehouses.filter(
-      (w: any) => !w.vendorId || w.vendorId === product.vendorId
-    );
-    const fallbackWh = vendorWarehousesList.find((w: any) => w.isPrimary) || vendorWarehousesList[0] || warehouses[0];
     const whMap = new Map(warehouses.map((w: any) => [w.id, w]));
+    const allocations = this.resolveProductWarehouseAllocations(product, warehouses);
 
-    const rawWarehouseStocks: Record<string, number> =
-      product.warehouseStocks && Object.keys(product.warehouseStocks).length > 0
-        ? product.warehouseStocks
-        : fallbackWh
-          ? { [fallbackWh.id]: Number(product.totalStock ?? product.stockCount ?? 0) }
-          : {};
-
-    const warehouseBreakdown = Object.entries(rawWarehouseStocks).map(([whId, qty]) => {
-      const wh = whMap.get(whId);
+    const warehouseBreakdown = allocations.map((alloc) => {
+      const wh = whMap.get(alloc.warehouseId);
       return {
-        warehouseId: whId,
-        warehouseName: wh?.name || whId,
+        warehouseId: alloc.warehouseId,
+        warehouseCode: wh?.code || alloc.warehouseId.toUpperCase(),
+        warehouseName:
+          alloc.warehouseId === 'unassigned'
+            ? 'Unassigned / In Transit'
+            : wh?.name || alloc.warehouseId,
         city: wh?.city || '',
         pincode: wh?.pincode || '',
         isActive: wh ? wh.isActive !== false : true,
-        quantity: Math.max(0, Number(qty || 0)),
+        quantity: alloc.physicalQty,
+        reservedStock: alloc.reservedQty,
+        availableStock: alloc.availableQty,
       };
     });
 
@@ -2211,21 +2207,21 @@ export class CompanyAdminDataService implements OnModuleInit {
       product,
       vendor: vendor
         ? {
-            id: vendor.id,
-            businessName: vendor.businessName,
-            storeName: vendor.storeName || vendor.businessName,
-            email: vendor.email,
-            phone: vendor.phone,
-            city: vendor.city,
-            state: vendor.state,
-            approvalStatus: vendor.approvalStatus,
-            isActive: vendor.isActive,
-          }
+          id: vendor.id,
+          businessName: vendor.businessName,
+          storeName: vendor.storeName || vendor.businessName,
+          email: vendor.email,
+          phone: vendor.phone,
+          city: vendor.city,
+          state: vendor.state,
+          approvalStatus: vendor.approvalStatus,
+          isActive: vendor.isActive,
+        }
         : {
-            id: product.vendorId,
-            businessName: product.vendorName,
-            approvalStatus: product.vendorStatus || 'APPROVED',
-          },
+          id: product.vendorId,
+          businessName: product.vendorName,
+          approvalStatus: product.vendorStatus || 'APPROVED',
+        },
       stockOverview: {
         totalStock: product.totalStock,
         availableStock: product.availableStock,
@@ -2336,10 +2332,532 @@ export class CompanyAdminDataService implements OnModuleInit {
   }
 
   getTenantWarehouses(tenantId: string) {
-    const tenantVendorIds = new Set(this.getTenantVendors(tenantId).map((v) => v.id));
+    const vendors = this.getTenantVendors(tenantId);
+    const tenantVendorIds = new Set(vendors.map((v) => v.id));
     return vendorWarehouses
-      .map((w: any) => ({ ...w, vendorId: w.vendorId || DEFAULT_VENDOR_ID }))
-      .filter((w) => tenantVendorIds.has(w.vendorId));
+      .filter((w: any) => {
+        const wTenant = w.tenantId || DEFAULT_TENANT_ID;
+        if (wTenant !== tenantId) return false;
+        const explicitList = Array.isArray(w.assignedVendorIds) ? w.assignedVendorIds : [];
+        if (explicitList.length > 0) {
+          return explicitList.some((vid: string) => tenantVendorIds.has(vid)) || wTenant === tenantId;
+        }
+        return !w.vendorId || tenantVendorIds.has(w.vendorId) || wTenant === tenantId;
+      })
+      .map((w: any) => {
+        const rawIds: string[] = Array.isArray(w.assignedVendorIds)
+          ? w.assignedVendorIds
+          : [w.vendorId || DEFAULT_VENDOR_ID];
+        const assignedVendorIds = Array.from(
+          new Set(rawIds.filter((vid) => Boolean(vid) && tenantVendorIds.has(vid)))
+        );
+        return {
+          ...w,
+          tenantId: w.tenantId || DEFAULT_TENANT_ID,
+          code: w.code || String(w.id || '').toUpperCase(),
+          country: w.country || 'India',
+          district: w.district || w.city || 'Bengaluru',
+          vendorId: assignedVendorIds[0] || w.vendorId || DEFAULT_VENDOR_ID,
+          assignedVendorIds,
+        };
+      });
+  }
+
+  resolveProductWarehouseAllocations(product: any, tenantWarehouses: any[]) {
+    const totalPhysical = Math.max(0, Number(product.totalStock ?? product.stockCount ?? product.stock ?? 0));
+    const totalReserved = Math.max(0, Math.min(totalPhysical, Number(product.reservedStock ?? 0)));
+    const whMap = new Map(tenantWarehouses.map((w: any) => [w.id, w]));
+
+    const rawStocks: Record<string, number> =
+      product.warehouseStocks && Object.keys(product.warehouseStocks).length > 0
+        ? product.warehouseStocks
+        : {};
+
+    let entries = Object.entries(rawStocks)
+      .map(([whId, qty]) => ({ warehouseId: whId, physicalQty: Math.max(0, Number(qty || 0)) }))
+      .filter((e) => whMap.has(e.warehouseId) || e.physicalQty > 0);
+
+    if (entries.length === 0) {
+      const vendorWhs = tenantWarehouses.filter(
+        (w: any) =>
+          (Array.isArray(w.assignedVendorIds) && w.assignedVendorIds.includes(product.vendorId)) ||
+          w.vendorId === product.vendorId
+      );
+      const primaryWh = vendorWhs.find((w: any) => w.isPrimary) || vendorWhs[0];
+      entries = [{ warehouseId: primaryWh?.id || 'unassigned', physicalQty: totalPhysical }];
+    } else {
+      const sumWh = entries.reduce((s, e) => s + e.physicalQty, 0);
+      if (sumWh !== totalPhysical && sumWh >= 0) {
+        const diff = totalPhysical - sumWh;
+        if (diff > 0) {
+          entries[0].physicalQty += diff;
+        }
+      }
+    }
+
+    const explicitRes = (product.warehouseReservedStocks || {}) as Record<string, number>;
+    const hasExplicitRes = Object.keys(explicitRes).length > 0;
+    let remainingReserved = totalReserved;
+
+    return entries.map((e, idx) => {
+      let reservedQty = 0;
+      if (hasExplicitRes && explicitRes[e.warehouseId] !== undefined) {
+        reservedQty = Math.max(0, Math.min(e.physicalQty, Number(explicitRes[e.warehouseId] || 0)));
+        remainingReserved = Math.max(0, remainingReserved - reservedQty);
+      } else if (remainingReserved > 0) {
+        reservedQty = idx === entries.length - 1
+          ? Math.min(e.physicalQty, remainingReserved)
+          : Math.min(e.physicalQty, remainingReserved);
+        remainingReserved = Math.max(0, remainingReserved - reservedQty);
+      }
+      return {
+        warehouseId: e.warehouseId,
+        physicalQty: e.physicalQty,
+        reservedQty,
+        availableQty: Math.max(0, e.physicalQty - reservedQty),
+      };
+    });
+  }
+
+  getWarehouseDirectory(
+    tenantId: string,
+    filters?: { search?: string; vendorId?: string; city?: string; status?: string }
+  ) {
+    const warehouses = this.getTenantWarehouses(tenantId);
+    const vendors = this.getTenantVendors(tenantId);
+    const vendorMap = new Map(vendors.map((v) => [v.id, v]));
+    const products = this.getTenantProducts(tenantId);
+
+    const perWhProducts = new Map<string, any[]>();
+    for (const w of warehouses) perWhProducts.set(w.id, []);
+
+    for (const p of products) {
+      const allocations = this.resolveProductWarehouseAllocations(p, warehouses);
+      for (const alloc of allocations) {
+        if (!perWhProducts.has(alloc.warehouseId)) continue;
+        perWhProducts.get(alloc.warehouseId)!.push({
+          ...p,
+          warehouseId: alloc.warehouseId,
+          warehousePhysicalStock: alloc.physicalQty,
+          warehouseReservedStock: alloc.reservedQty,
+          warehouseAvailableStock: alloc.availableQty,
+          warehouseValuation: alloc.availableQty * Number(p.sellingPrice || 0),
+          warehouseHealth:
+            alloc.availableQty <= 0
+              ? 'OUT_OF_STOCK'
+              : alloc.availableQty <= Number(p.lowStockThreshold || 25)
+                ? 'LOW_STOCK'
+                : 'HEALTHY',
+        });
+      }
+    }
+
+    let enriched = warehouses.map((w: any) => {
+      const whItems = perWhProducts.get(w.id) || [];
+      const assignedVendorIds: string[] = Array.isArray(w.assignedVendorIds) ? w.assignedVendorIds : [];
+      const assignedVendors = assignedVendorIds
+        .map((vid) => vendorMap.get(vid))
+        .filter(Boolean)
+        .map((v: any) => ({
+          id: v.id,
+          businessName: v.businessName,
+          email: v.email,
+          phone: v.phone,
+          gstin: v.gstin || '',
+          approvalStatus: v.approvalStatus,
+        }));
+
+      const totalPhysicalUnits = whItems.reduce((s, i) => s + Number(i.warehousePhysicalStock || 0), 0);
+      const availableUnits = whItems.reduce((s, i) => s + Number(i.warehouseAvailableStock || 0), 0);
+      const reservedUnits = whItems.reduce((s, i) => s + Number(i.warehouseReservedStock || 0), 0);
+      const valuation = whItems.reduce((s, i) => s + Number(i.warehouseValuation || 0), 0);
+      const lowStockCount = whItems.filter((i) => i.warehouseHealth === 'LOW_STOCK').length;
+      const outOfStockCount = whItems.filter((i) => i.warehouseHealth === 'OUT_OF_STOCK').length;
+
+      return {
+        ...w,
+        assignedVendors,
+        assignedVendorCount: assignedVendors.length,
+        skuCount: whItems.length,
+        totalUnits: totalPhysicalUnits,
+        totalPhysicalUnits,
+        availableUnits,
+        reservedUnits,
+        lowStockCount,
+        outOfStockCount,
+        valuation,
+        products: whItems.map((i) => ({
+          id: i.id,
+          name: i.name,
+          sku: i.sku,
+          vendorId: i.vendorId,
+          vendorName: i.vendorName,
+          unit: i.unit,
+          packSize: i.packSize,
+          quantity: i.warehousePhysicalStock,
+          availableStock: i.warehouseAvailableStock,
+          reservedStock: i.warehouseReservedStock,
+          sellingPrice: i.sellingPrice,
+          health: i.warehouseHealth,
+        })),
+      };
+    });
+
+    const cities = Array.from(new Set(enriched.map((w) => w.city).filter(Boolean))).sort();
+    const vendorAssignedCount = filters?.vendorId && filters.vendorId !== 'ALL'
+      ? enriched.filter((w) => w.assignedVendorIds.includes(filters.vendorId!)).length
+      : enriched.length;
+
+    if (filters?.search && filters.search.trim()) {
+      const q = filters.search.trim().toLowerCase();
+      enriched = enriched.filter(
+        (w) =>
+          String(w.name || '').toLowerCase().includes(q) ||
+          String(w.code || '').toLowerCase().includes(q) ||
+          String(w.id || '').toLowerCase().includes(q) ||
+          String(w.city || '').toLowerCase().includes(q) ||
+          String(w.pincode || '').toLowerCase().includes(q)
+      );
+    }
+    if (filters?.vendorId && filters.vendorId !== 'ALL') {
+      enriched = enriched.filter((w) => w.assignedVendorIds.includes(filters.vendorId!));
+    }
+    if (filters?.city && filters.city !== 'ALL') {
+      enriched = enriched.filter((w) => String(w.city || '').toLowerCase() === filters.city!.toLowerCase());
+    }
+    if (filters?.status && filters.status !== 'ALL') {
+      const wantActive = filters.status === 'ACTIVE';
+      enriched = enriched.filter((w) => (w.isActive !== false) === wantActive);
+    }
+
+    return {
+      warehouses: enriched,
+      cities,
+      vendorAssignedCount,
+    };
+  }
+
+  getWarehouseDetail(
+    tenantId: string,
+    warehouseId: string,
+    filters?: { filter?: string; search?: string; vendorId?: string }
+  ) {
+    const dir = this.getWarehouseDirectory(tenantId);
+    const warehouse = dir.warehouses.find(
+      (w: any) => w.id === warehouseId || String(w.code || '').toLowerCase() === warehouseId.toLowerCase()
+    );
+    if (!warehouse) return null;
+
+    const allProducts = this.getTenantProducts(tenantId);
+    const tenantWarehouses = this.getTenantWarehouses(tenantId);
+    const vendors = this.getTenantVendors(tenantId);
+    const vendorMap = new Map(vendors.map((v) => [v.id, v]));
+
+    const rawWarehouseItems: any[] = [];
+    for (const p of allProducts) {
+      const allocations = this.resolveProductWarehouseAllocations(p, tenantWarehouses);
+      const match = allocations.find((a) => a.warehouseId === warehouse.id);
+      if (!match) continue;
+      const health =
+        match.availableQty <= 0
+          ? 'OUT_OF_STOCK'
+          : match.availableQty <= Number(p.lowStockThreshold || 25)
+            ? 'LOW_STOCK'
+            : 'HEALTHY';
+      rawWarehouseItems.push({
+        id: p.id,
+        productId: p.id,
+        name: p.name,
+        sku: p.sku,
+        brand: p.brand,
+        vendorId: p.vendorId,
+        vendorName: p.vendorName,
+        unit: p.unit,
+        packSize: p.packSize,
+        sellingPrice: p.sellingPrice,
+        lowStockThreshold: p.lowStockThreshold,
+        totalStock: match.physicalQty,
+        availableStock: match.availableQty,
+        reservedStock: match.reservedQty,
+        valuation: match.availableQty * Number(p.sellingPrice || 0),
+        stockHealth: health,
+        approvalStatus: p.approvalStatus,
+      });
+    }
+
+    const kpis = {
+      totalSkus: rawWarehouseItems.length,
+      totalPhysicalUnits: rawWarehouseItems.reduce((s, i) => s + i.totalStock, 0),
+      totalAvailableUnits: rawWarehouseItems.reduce((s, i) => s + i.availableStock, 0),
+      reservedUnits: rawWarehouseItems.reduce((s, i) => s + i.reservedStock, 0),
+      lowStockProducts: rawWarehouseItems.filter((i) => i.stockHealth === 'LOW_STOCK').length,
+      outOfStockProducts: rawWarehouseItems.filter((i) => i.stockHealth === 'OUT_OF_STOCK').length,
+      totalValuation: rawWarehouseItems.reduce((s, i) => s + i.valuation, 0),
+    };
+
+    const assignedVendors = (warehouse.assignedVendorIds || []).map((vid: string) => {
+      const v = vendorMap.get(vid);
+      const vItems = rawWarehouseItems.filter((i) => i.vendorId === vid);
+      return {
+        id: vid,
+        businessName: v?.businessName || vid,
+        email: v?.email || '',
+        phone: v?.phone || '',
+        gstin: v?.gstin || '',
+        approvalStatus: v?.approvalStatus || 'APPROVED',
+        productCount: vItems.length,
+        availableStock: vItems.reduce((s, i) => s + i.availableStock, 0),
+        reservedStock: vItems.reduce((s, i) => s + i.reservedStock, 0),
+      };
+    });
+
+    let items = [...rawWarehouseItems];
+    if (filters?.filter === 'LOW_STOCK') {
+      items = items.filter((i) => i.stockHealth === 'LOW_STOCK');
+    } else if (filters?.filter === 'OUT_OF_STOCK') {
+      items = items.filter((i) => i.stockHealth === 'OUT_OF_STOCK');
+    } else if (filters?.filter === 'RESERVED') {
+      items = items.filter((i) => i.reservedStock > 0);
+    }
+    if (filters?.vendorId && filters.vendorId !== 'ALL') {
+      items = items.filter((i) => i.vendorId === filters.vendorId);
+    }
+    if (filters?.search && filters.search.trim()) {
+      const q = filters.search.trim().toLowerCase();
+      items = items.filter(
+        (i) =>
+          String(i.name || '').toLowerCase().includes(q) ||
+          String(i.sku || '').toLowerCase().includes(q) ||
+          String(i.vendorName || '').toLowerCase().includes(q)
+      );
+    }
+
+    return {
+      warehouse,
+      assignedVendors,
+      kpis,
+      items,
+      tabCounts: {
+        ALL: rawWarehouseItems.length,
+        LOW_STOCK: kpis.lowStockProducts,
+        OUT_OF_STOCK: kpis.outOfStockProducts,
+        RESERVED: rawWarehouseItems.filter((i) => i.reservedStock > 0).length,
+      },
+    };
+  }
+
+  private mapMovementCategory(m: any): { category: string; activityType: string } {
+    const t = String(m.type || 'ADJUSTMENT').toUpperCase();
+    const reason = String(m.reason || '').toLowerCase();
+    if (t === 'TRANSFER' || reason.includes('transfer')) {
+      return { category: 'STOCK_TRANSFERS', activityType: 'Stock Transfer' };
+    }
+    if (reason.includes('reserved')) {
+      return { category: 'STOCK_RESERVATIONS', activityType: 'Stock Reservation' };
+    }
+    if (reason.includes('committed') || reason.includes('payment verification')) {
+      return { category: 'PAYMENT_COMMITMENTS', activityType: 'Payment Stock Commitment' };
+    }
+    if (t === 'RETURN' || reason.includes('cancel') || reason.includes('restock') || reason.includes('return')) {
+      return { category: 'RETURNS_RESTOCKING', activityType: 'Return & Restocking' };
+    }
+    if (t === 'DISPATCH' || (t === 'OUTWARD' && (reason.includes('order #') || reason.includes('dispatch')))) {
+      return { category: 'ORDER_DISPATCH_DEDUCTIONS', activityType: 'Order Dispatch Deduction' };
+    }
+    return { category: 'INVENTORY_ADJUSTMENTS', activityType: 'Inventory Adjustment' };
+  }
+
+  private mapAuditCategory(l: CompanyAuditLogRecord): { category: string; activityType: string } {
+    const action = String(l.action || '').toUpperCase();
+    const mod = String(l.module || '').toUpperCase();
+    if (action.includes('KYC') || action.includes('DOCUMENT') || action.includes('BANK_VERIF')) {
+      return { category: 'KYC_ACTIVITIES', activityType: l.action };
+    }
+    if (action.includes('WAREHOUSE')) {
+      return { category: 'WAREHOUSE_ACTIVITIES', activityType: l.action };
+    }
+    if (action.includes('TRANSFER')) {
+      return { category: 'STOCK_TRANSFERS', activityType: l.action };
+    }
+    if (action.includes('PRODUCT_APPROVED') || action.includes('PRODUCT_REJECTED') || action.includes('BULK_APPROVED')) {
+      return { category: 'PRODUCT_APPROVALS', activityType: l.action };
+    }
+    if (mod === 'CATALOG' || action.includes('PRODUCT')) {
+      return { category: 'PRODUCT_ACTIVITIES', activityType: l.action };
+    }
+    if (mod === 'VENDORS' || action.includes('VENDOR')) {
+      return { category: 'VENDOR_ACTIVITIES', activityType: l.action };
+    }
+    if (mod === 'INVENTORY' || action.includes('STOCK')) {
+      return { category: 'INVENTORY_ADJUSTMENTS', activityType: l.action };
+    }
+    if (mod === 'FINANCE' || action.includes('PAYMENT') || action.includes('SETTLEMENT')) {
+      return { category: 'PAYMENT_COMMITMENTS', activityType: l.action };
+    }
+    if (mod === 'SECURITY' || mod === 'TEAM' || mod === 'SETTINGS' || action.includes('ADMIN') || action.includes('CUSTOMER')) {
+      return { category: 'ADMIN_ACTIONS', activityType: l.action };
+    }
+    return { category: 'OTHER_OPERATIONS', activityType: l.action };
+  }
+
+  getGlobalLogs(
+    tenantId: string,
+    filters?: {
+      category?: string;
+      warehouseId?: string;
+      vendorId?: string;
+      productSearch?: string;
+      performedBy?: string;
+      from?: string;
+      to?: string;
+      search?: string;
+      page?: number;
+      limit?: number;
+    }
+  ) {
+    const vendors = this.getTenantVendors(tenantId);
+    const vendorMap = new Map(vendors.map((v) => [v.id, v.businessName]));
+    const warehouses = this.getTenantWarehouses(tenantId);
+    const whMap = new Map(warehouses.map((w: any) => [w.id, w.name]));
+    const products = this.getTenantProducts(tenantId);
+    const prodMap = new Map(products.map((p) => [p.id, p]));
+
+    const entries: any[] = [];
+    const movements = this.getTenantStockMovements(tenantId);
+
+    for (const m of movements) {
+      const { category, activityType } = this.mapMovementCategory(m);
+      const refStr = String(m.referenceNumber || m.id || '');
+      const orderId =
+        m.orderNumber ||
+        m.orderId ||
+        (/^(BLD|ORD)-/i.test(refStr) ? refStr : undefined);
+      entries.push({
+        id: `mov-${m.id}`,
+        source: 'STOCK_MOVEMENT',
+        category,
+        activityType,
+        productId: m.productId,
+        productName: m.productName,
+        sku: m.sku,
+        referenceId: refStr,
+        orderId: orderId || null,
+        warehouseId: m.warehouseId || null,
+        warehouseName: m.warehouseName || (m.warehouseId ? whMap.get(m.warehouseId) : null) || '—',
+        vendorId: m.vendorId || null,
+        vendorName: m.vendorName || (m.vendorId ? vendorMap.get(m.vendorId) : null) || '—',
+        previousQuantity: m.quantityBefore ?? null,
+        quantityDelta: m.quantityDelta ?? null,
+        updatedQuantity: m.quantityAfter ?? null,
+        performedBy: m.performedBy || 'System',
+        reason: m.reason || '',
+        createdAt: m.createdAt,
+        metadata: m,
+      });
+    }
+
+    for (const l of this.auditLogs.filter((a) => a.tenantId === tenantId)) {
+      // Avoid duplicating simple STOCK_ADJUSTED wrapper when matching stock movement exists
+      if (l.action === 'STOCK_ADJUSTED') continue;
+      const { category, activityType } = this.mapAuditCategory(l);
+      const isWh = l.entityType === 'Warehouse';
+      const isVendor = l.entityType === 'Vendor';
+      const isProd = l.entityType === 'Product';
+      const prod = isProd ? prodMap.get(l.entityId) : undefined;
+      entries.push({
+        id: `aud-${l.id}`,
+        source: 'AUDIT_LOG',
+        category,
+        activityType,
+        productId: isProd ? l.entityId : null,
+        productName: prod?.name || (l.entityType !== 'Warehouse' && l.entityType !== 'Vendor' ? l.entityType : null),
+        sku: prod?.sku || null,
+        referenceId: l.entityId || l.id,
+        orderId: l.entityType === 'Order' ? l.entityId : null,
+        warehouseId: isWh ? l.entityId : null,
+        warehouseName: isWh ? whMap.get(l.entityId) || l.entityId : '—',
+        vendorId: isVendor ? l.entityId : prod?.vendorId || null,
+        vendorName: isVendor
+          ? vendorMap.get(l.entityId) || l.entityId
+          : prod?.vendorName || '—',
+        previousQuantity: null,
+        quantityDelta: null,
+        updatedQuantity: null,
+        performedBy: `${l.actorName} (${l.actorRole})`,
+        reason: l.details,
+        createdAt: l.createdAt,
+        metadata: l,
+      });
+    }
+
+    entries.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+
+    let filtered = entries;
+    if (filters?.category && filters.category !== 'ALL') {
+      filtered = filtered.filter((e) => e.category === filters.category);
+    }
+    if (filters?.warehouseId && filters.warehouseId !== 'ALL') {
+      filtered = filtered.filter((e) => e.warehouseId === filters.warehouseId);
+    }
+    if (filters?.vendorId && filters.vendorId !== 'ALL') {
+      filtered = filtered.filter((e) => e.vendorId === filters.vendorId);
+    }
+    if (filters?.productSearch && filters.productSearch.trim()) {
+      const pq = filters.productSearch.trim().toLowerCase();
+      filtered = filtered.filter(
+        (e) =>
+          String(e.productName || '').toLowerCase().includes(pq) ||
+          String(e.sku || '').toLowerCase().includes(pq) ||
+          String(e.referenceId || '').toLowerCase().includes(pq)
+      );
+    }
+    if (filters?.performedBy && filters.performedBy.trim()) {
+      const aq = filters.performedBy.trim().toLowerCase();
+      filtered = filtered.filter((e) => String(e.performedBy || '').toLowerCase().includes(aq));
+    }
+    if (filters?.from) {
+      const fromTs = new Date(filters.from).getTime();
+      if (!Number.isNaN(fromTs)) {
+        filtered = filtered.filter((e) => new Date(e.createdAt || 0).getTime() >= fromTs);
+      }
+    }
+    if (filters?.to) {
+      const toTs = new Date(filters.to).getTime() + 86400000 - 1;
+      if (!Number.isNaN(toTs)) {
+        filtered = filtered.filter((e) => new Date(e.createdAt || 0).getTime() <= toTs);
+      }
+    }
+    if (filters?.search && filters.search.trim()) {
+      const q = filters.search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (e) =>
+          String(e.activityType || '').toLowerCase().includes(q) ||
+          String(e.productName || '').toLowerCase().includes(q) ||
+          String(e.sku || '').toLowerCase().includes(q) ||
+          String(e.referenceId || '').toLowerCase().includes(q) ||
+          String(e.orderId || '').toLowerCase().includes(q) ||
+          String(e.warehouseName || '').toLowerCase().includes(q) ||
+          String(e.vendorName || '').toLowerCase().includes(q) ||
+          String(e.performedBy || '').toLowerCase().includes(q) ||
+          String(e.reason || '').toLowerCase().includes(q)
+      );
+    }
+
+    const total = filtered.length;
+    const page = Math.max(1, Number(filters?.page || 1));
+    const limit = Math.min(100, Math.max(1, Number(filters?.limit || 25)));
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const items = filtered.slice((safePage - 1) * limit, safePage * limit);
+
+    return {
+      items,
+      meta: { total, page: safePage, limit, totalPages },
+      categoryCounts: entries.reduce((acc: Record<string, number>, e) => {
+        acc[e.category] = (acc[e.category] || 0) + 1;
+        return acc;
+      }, {}),
+    };
   }
 
   getTenantStockMovements(tenantId: string) {

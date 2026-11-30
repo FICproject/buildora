@@ -53,11 +53,23 @@ const PlatformSettlementSchema = new Schema(
   { collection: 'platform_settlements', strict: false }
 );
 const PlatformStockMovementSchema = new Schema(
-  { id: { type: String, required: true, unique: true, index: true }, productId: { type: String, index: true } },
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    productId: { type: String, index: true },
+    warehouseId: { type: String, index: true },
+    vendorId: { type: String, index: true },
+    createdAt: { type: String, index: true },
+  },
   { collection: 'platform_stock_movements', strict: false }
 );
 const PlatformWarehouseSchema = new Schema(
-  { id: { type: String, required: true, unique: true, index: true }, vendorId: { type: String, index: true } },
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    code: { type: String, index: true },
+    tenantId: { type: String, index: true },
+    vendorId: { type: String, index: true },
+    assignedVendorIds: [{ type: String, index: true }],
+  },
   { collection: 'platform_warehouses', strict: false }
 );
 const PlatformWalletTxnSchema = new Schema(

@@ -635,17 +635,84 @@ export const adminApi = {
   },
   adjustInventory: (payload: {
     productId: string;
-    adjustmentType: 'ADD' | 'SUBTRACT' | 'SET';
+    adjustmentType: 'ADD' | 'SUBTRACT' | 'SET' | 'RESERVE' | 'RELEASE' | 'RETURN';
     quantity: number;
     reason?: string;
     remarks?: string;
     warehouseId?: string;
+    referenceNumber?: string;
   }) =>
     rawRequest<any>('/company-admin/inventory/adjust', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getWarehouses: () => rawRequest<any[]>('/company-admin/warehouses'),
+  transferWarehouseStock: (payload: {
+    productId: string;
+    fromWarehouseId: string;
+    toWarehouseId: string;
+    quantity: number;
+    reason?: string;
+    remarks?: string;
+  }) =>
+    rawRequest<any>('/company-admin/warehouses/transfer', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getWarehouses: (filters?: {
+    search?: string;
+    vendorId?: string;
+    city?: string;
+    status?: string;
+    includeMeta?: boolean;
+  }) => {
+    const q = new URLSearchParams();
+    if (filters?.search) q.set('search', filters.search);
+    if (filters?.vendorId && filters.vendorId !== 'ALL') q.set('vendorId', filters.vendorId);
+    if (filters?.city && filters.city !== 'ALL') q.set('city', filters.city);
+    if (filters?.status && filters.status !== 'ALL') q.set('status', filters.status);
+    if (filters?.includeMeta) q.set('includeMeta', '1');
+    const qs = q.toString();
+    return rawRequest<any>(`/company-admin/warehouses${qs ? `?${qs}` : ''}`);
+  },
+  getWarehouseDetail: (
+    id: string,
+    filters?: { filter?: string; search?: string; vendorId?: string }
+  ) => {
+    const q = new URLSearchParams();
+    if (filters?.filter && filters.filter !== 'ALL') q.set('filter', filters.filter);
+    if (filters?.search) q.set('search', filters.search);
+    if (filters?.vendorId && filters.vendorId !== 'ALL') q.set('vendorId', filters.vendorId);
+    const qs = q.toString();
+    return rawRequest<any>(
+      `/company-admin/warehouses/${encodeURIComponent(id)}${qs ? `?${qs}` : ''}`
+    );
+  },
+  getGlobalLogs: (params?: {
+    category?: string;
+    warehouseId?: string;
+    vendorId?: string;
+    productSearch?: string;
+    performedBy?: string;
+    from?: string;
+    to?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const q = new URLSearchParams();
+    if (params?.category && params.category !== 'ALL') q.set('category', params.category);
+    if (params?.warehouseId && params.warehouseId !== 'ALL') q.set('warehouseId', params.warehouseId);
+    if (params?.vendorId && params.vendorId !== 'ALL') q.set('vendorId', params.vendorId);
+    if (params?.productSearch) q.set('productSearch', params.productSearch);
+    if (params?.performedBy) q.set('performedBy', params.performedBy);
+    if (params?.from) q.set('from', params.from);
+    if (params?.to) q.set('to', params.to);
+    if (params?.search) q.set('search', params.search);
+    if (params?.page) q.set('page', String(params.page));
+    if (params?.limit) q.set('limit', String(params.limit));
+    const qs = q.toString();
+    return rawRequest<any>(`/company-admin/logs${qs ? `?${qs}` : ''}`);
+  },
   createWarehouse: (payload: any) =>
     rawRequest<any>('/company-admin/warehouses', {
       method: 'POST',

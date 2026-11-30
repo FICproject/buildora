@@ -42,7 +42,7 @@ export const ProductInventoryDetailDrawer: React.FC<ProductInventoryDetailDrawer
   const [showAdjustPanel, setShowAdjustPanel] = useState(false);
   const [adjustSubmitting, setAdjustSubmitting] = useState(false);
   const [adjustForm, setAdjustForm] = useState({
-    adjustmentType: 'ADD' as 'ADD' | 'SUBTRACT' | 'SET',
+    adjustmentType: 'ADD' as 'ADD' | 'SUBTRACT' | 'SET' | 'RESERVE' | 'RELEASE' | 'RETURN',
     quantity: 10,
     warehouseId: '',
     reason: 'Warehouse cycle count adjustment',
@@ -275,9 +275,12 @@ export const ProductInventoryDetailDrawer: React.FC<ProductInventoryDetailDrawer
                     }
                     className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   >
-                    <option value="ADD">Add Stock (+)</option>
-                    <option value="SUBTRACT">Reduce Stock (-)</option>
+                    <option value="ADD">Add / Receive Stock (+)</option>
+                    <option value="SUBTRACT">Reduce / Dispatch Stock (-)</option>
                     <option value="SET">Correct / Set Quantity (=)</option>
+                    <option value="RESERVE">Reserve Stock</option>
+                    <option value="RELEASE">Release Reserved Stock</option>
+                    <option value="RETURN">Return & Restock (+)</option>
                   </select>
                 </div>
                 <div>

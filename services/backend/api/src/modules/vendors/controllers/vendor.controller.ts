@@ -6086,7 +6086,9 @@ export class VendorController implements OnModuleInit {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     const mine = vendorWarehouses.filter(
-      (w: any) => !w.vendorId || w.vendorId === vendor.id
+      (w: any) =>
+        (Array.isArray(w.assignedVendorIds) && w.assignedVendorIds.includes(vendor.id)) ||
+        (!Array.isArray(w.assignedVendorIds) && (!w.vendorId || w.vendorId === vendor.id))
     );
     const myProds = vendorProducts.filter((p) => p.vendorId === vendor.id) as any[];
     const primaryWh = mine.find((w: any) => w.isPrimary) || mine[0];

@@ -1036,14 +1036,24 @@ export interface VendorBusinessInfo {
 
 export interface VendorWarehouse {
   id: string;
+  code?: string;
+  tenantId?: string;
+  vendorId?: string;
+  assignedVendorIds?: string[];
   name: string;
   address: string;
+  country?: string;
   city: string;
+  district?: string;
   state: string;
   pincode: string;
   contactPerson?: string;
   phone?: string;
+  servicePincodes?: string[];
   isPrimary?: boolean;
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type VendorGstStatus = 'REGISTERED' | 'NOT_REGISTERED' | 'APPLIED';

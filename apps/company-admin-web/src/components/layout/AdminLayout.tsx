@@ -36,6 +36,7 @@ import {
   Compass,
   Sliders,
   Sparkles,
+  History,
 } from 'lucide-react';
 import { useAdminAuthStore } from '../../store/useAdminAuthStore';
 import { ToastContainer, Modal, Button, useToastStore, inputClassName } from '../ui';
@@ -74,6 +75,7 @@ const NAV_ITEMS: NavItem[] = [
   { path: '/team', label: 'Team & Roles', icon: <UserCheck className="w-4 h-4" />, permission: 'team:read', group: 'Administration' },
   { path: '/support', label: 'Support & Alerts', icon: <BellRing className="w-4 h-4" />, permission: 'dashboard:read', group: 'Administration' },
   { path: '/settings', label: 'Company Settings', icon: <Settings className="w-4 h-4" />, permission: 'settings:read', group: 'Administration' },
+  { path: '/logs', label: 'Logs', icon: <History className="w-4 h-4" />, permission: 'dashboard:read', group: 'Administration' },
 ];
 
 const NAV_GROUPS: NavItem['group'][] = [

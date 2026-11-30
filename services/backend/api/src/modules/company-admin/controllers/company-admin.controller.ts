@@ -566,6 +566,37 @@ export class CompanyAdminController {
     return { success: true, data: logs.slice(0, 150) };
   }
 
+  @Get('logs')
+  getGlobalActivityLogs(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Query('category') category?: string,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('vendorId') vendorId?: string,
+    @Query('productSearch') productSearch?: string,
+    @Query('performedBy') performedBy?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('search') search?: string,
+    @Query('page') pageStr?: string,
+    @Query('limit') limitStr?: string
+  ) {
+    const { tenantId } = this.requireAdmin(authHeader, 'dashboard:read', headerTenantId);
+    const data = companyAdminDataService.getGlobalLogs(tenantId, {
+      category,
+      warehouseId,
+      vendorId,
+      productSearch,
+      performedBy,
+      from,
+      to,
+      search,
+      page: pageStr ? Number(pageStr) : 1,
+      limit: limitStr ? Number(limitStr) : 25,
+    });
+    return { success: true, data };
+  }
+
   // ==================== 2. VENDOR MANAGEMENT ====================
 
   @Get('vendors')
@@ -3900,11 +3931,12 @@ export class CompanyAdminController {
     @Body()
     body?: {
       productId: string;
-      adjustmentType: 'ADD' | 'SUBTRACT' | 'SET';
+      adjustmentType: 'ADD' | 'SUBTRACT' | 'SET' | 'RESERVE' | 'RELEASE' | 'RETURN';
       quantity: number;
       reason?: string;
       remarks?: string;
       warehouseId?: string;
+      referenceNumber?: string;
     },
     @Req() req?: any
   ) {
@@ -3913,40 +3945,17 @@ export class CompanyAdminController {
     if (!body?.productId || Number.isNaN(qty) || !Number.isFinite(qty) || qty < 0) {
       throw new BadRequestException('Valid productId and non-negative quantity are required.');
     }
-    if ((body.adjustmentType === 'ADD' || body.adjustmentType === 'SUBTRACT') && qty <= 0) {
-      throw new BadRequestException('Adjustment quantity must be greater than zero for ADD or SUBTRACT.');
+    if (body.adjustmentType !== 'SET' && qty <= 0) {
+      throw new BadRequestException('Adjustment quantity must be greater than zero.');
     }
 
     const { product } = this.findTenantProduct(tenantId, body.productId);
-    const prevStock = Number(product.stockCount ?? product.stock ?? 0);
-    const reservedStock = Math.max(0, Number(product.reservedStock ?? 0));
-    let nextStock = prevStock;
-
-    if (body.adjustmentType === 'ADD') {
-      nextStock = prevStock + qty;
-    } else if (body.adjustmentType === 'SUBTRACT') {
-      if (qty > prevStock) {
-        throw new BadRequestException(
-          `Cannot reduce ${qty} units from current total stock (${prevStock}). Negative stock is not permitted.`
-        );
-      }
-      nextStock = prevStock - qty;
-    } else if (body.adjustmentType === 'SET') {
-      nextStock = qty;
-    } else {
-      throw new BadRequestException('Invalid adjustmentType. Allowed: ADD, SUBTRACT, SET.');
-    }
-
-    if (nextStock < 0) {
-      throw new BadRequestException('Stock quantity cannot be negative.');
-    }
-    if (nextStock < reservedStock) {
-      throw new BadRequestException(
-        `Cannot reduce total stock to ${nextStock} below active reserved quantity (${reservedStock}).`
-      );
-    }
-
     const tenantWarehouses = companyAdminDataService.getTenantWarehouses(tenantId);
+    const prevAllocations = companyAdminDataService.resolveProductWarehouseAllocations(
+      product,
+      tenantWarehouses
+    );
+
     let resolvedWh: any = null;
     if (body.warehouseId) {
       resolvedWh = tenantWarehouses.find((w: any) => w.id === body.warehouseId);
@@ -3954,30 +3963,111 @@ export class CompanyAdminController {
         throw new BadRequestException('Selected warehouse was not found in this company tenant.');
       }
     } else {
-      const vendorWhs = tenantWarehouses.filter((w: any) => w.vendorId === product.vendorId);
-      resolvedWh = vendorWhs.find((w: any) => w.isPrimary) || vendorWhs[0] || tenantWarehouses[0];
+      const firstAlloc = prevAllocations.find((a) => a.warehouseId !== 'unassigned');
+      resolvedWh =
+        (firstAlloc && tenantWarehouses.find((w: any) => w.id === firstAlloc.warehouseId)) ||
+        tenantWarehouses.find(
+          (w: any) =>
+            (Array.isArray(w.assignedVendorIds) && w.assignedVendorIds.includes(product.vendorId)) ||
+            w.vendorId === product.vendorId
+        ) ||
+        tenantWarehouses[0];
     }
 
-    const warehouseId = resolvedWh?.id || 'wh-blr-01';
+    const warehouseId = resolvedWh?.id || 'wh-1';
     const warehouseName = resolvedWh?.name || 'Central Hub';
-    const delta = nextStock - prevStock;
 
-    // Synchronize warehouse-level stock breakdown alongside total product stock
-    const currentWhMap: Record<string, number> =
-      product.warehouseStocks && Object.keys(product.warehouseStocks).length > 0
-        ? { ...product.warehouseStocks }
-        : { [warehouseId]: prevStock };
-    const prevWhQty = Number(currentWhMap[warehouseId] || 0);
-    if (body.adjustmentType === 'SET' && Object.keys(currentWhMap).length <= 1) {
-      currentWhMap[warehouseId] = nextStock;
-    } else {
-      currentWhMap[warehouseId] = Math.max(0, prevWhQty + delta);
+    // Reconstruct deterministic physical + reserved maps per warehouse without double-counting
+    const currentWhMap: Record<string, number> = {};
+    const currentResMap: Record<string, number> = {};
+    for (const a of prevAllocations) {
+      const targetId = a.warehouseId === 'unassigned' ? warehouseId : a.warehouseId;
+      currentWhMap[targetId] = (currentWhMap[targetId] || 0) + a.physicalQty;
+      currentResMap[targetId] = (currentResMap[targetId] || 0) + a.reservedQty;
     }
-    product.warehouseStocks = currentWhMap;
+    if (currentWhMap[warehouseId] === undefined) currentWhMap[warehouseId] = 0;
+    if (currentResMap[warehouseId] === undefined) currentResMap[warehouseId] = 0;
 
-    const availableStock = Math.max(0, nextStock - reservedStock);
-    product.stock = nextStock;
-    product.stockCount = nextStock;
+    const prevWhQty = currentWhMap[warehouseId];
+    const prevWhRes = currentResMap[warehouseId];
+    const prevTotalStock = Object.values(currentWhMap).reduce((s, n) => s + n, 0);
+    const prevTotalReserved = Math.max(0, Number(product.reservedStock ?? 0));
+
+    let nextWhQty = prevWhQty;
+    let nextWhRes = prevWhRes;
+    let nextTotalStock = prevTotalStock;
+    let nextTotalReserved = prevTotalReserved;
+    let movementType: string = 'ADJUSTMENT';
+    let autoPrefix = '';
+
+    if (body.adjustmentType === 'ADD' || body.adjustmentType === 'RETURN') {
+      nextWhQty = prevWhQty + qty;
+      nextTotalStock = prevTotalStock + qty;
+      movementType = body.adjustmentType === 'RETURN' ? 'RETURN' : 'INWARD';
+    } else if (body.adjustmentType === 'SUBTRACT') {
+      if (qty > prevWhQty) {
+        throw new BadRequestException(
+          `Cannot reduce ${qty} units from ${warehouseName} (current physical stock: ${prevWhQty}). Negative stock is not permitted.`
+        );
+      }
+      if (prevWhQty - qty < prevWhRes) {
+        throw new BadRequestException(
+          `Cannot reduce stock at ${warehouseName} below reserved quantity (${prevWhRes}).`
+        );
+      }
+      nextWhQty = prevWhQty - qty;
+      nextTotalStock = prevTotalStock - qty;
+      movementType = 'OUTWARD';
+    } else if (body.adjustmentType === 'SET') {
+      if (qty < prevWhRes) {
+        throw new BadRequestException(
+          `Cannot set stock at ${warehouseName} to ${qty} below active reserved quantity (${prevWhRes}).`
+        );
+      }
+      nextWhQty = qty;
+      nextTotalStock = prevTotalStock + (qty - prevWhQty);
+      movementType = 'ADJUSTMENT';
+    } else if (body.adjustmentType === 'RESERVE') {
+      const whAvailable = Math.max(0, prevWhQty - prevWhRes);
+      if (qty > whAvailable) {
+        throw new BadRequestException(
+          `Cannot reserve ${qty} units at ${warehouseName}. Only ${whAvailable} available units.`
+        );
+      }
+      nextWhRes = prevWhRes + qty;
+      nextTotalReserved = prevTotalReserved + qty;
+      movementType = 'ADJUSTMENT';
+      autoPrefix = `Stock reserved (${qty} units) `;
+    } else if (body.adjustmentType === 'RELEASE') {
+      const releasable = Math.max(0, Math.min(prevWhRes, prevTotalReserved));
+      if (qty > prevTotalReserved || (prevWhRes > 0 && qty > releasable)) {
+        throw new BadRequestException(
+          `Cannot release ${qty} units; reserved quantity is ${prevWhRes || prevTotalReserved}.`
+        );
+      }
+      nextWhRes = Math.max(0, prevWhRes - qty);
+      nextTotalReserved = Math.max(0, prevTotalReserved - qty);
+      movementType = 'RETURN';
+      autoPrefix = `Reserved stock released (${qty} units) `;
+    } else {
+      throw new BadRequestException(
+        'Invalid adjustmentType. Allowed: ADD, SUBTRACT, SET, RESERVE, RELEASE, RETURN.'
+      );
+    }
+
+    if (nextTotalStock < 0 || nextTotalReserved < 0 || nextTotalStock < nextTotalReserved) {
+      throw new BadRequestException('Resulting stock or reservation invariant failed.');
+    }
+
+    currentWhMap[warehouseId] = nextWhQty;
+    currentResMap[warehouseId] = nextWhRes;
+    product.warehouseStocks = currentWhMap;
+    product.warehouseReservedStocks = currentResMap;
+
+    const availableStock = Math.max(0, nextTotalStock - nextTotalReserved);
+    product.stock = nextTotalStock;
+    product.stockCount = nextTotalStock;
+    product.reservedStock = nextTotalReserved;
     product.inStock = availableStock > 0;
     product.updatedAt = new Date().toISOString();
     companyAdminDataService.syncCustomerPortalProduct(product);
@@ -3985,22 +4075,19 @@ export class CompanyAdminController {
 
     const cp = dbStore.products.find((p) => p.id === product.id || p.sku === product.sku);
     if (cp) {
-      cp.stockCount = nextStock;
+      cp.stockCount = nextTotalStock;
+      (cp as any).reservedStock = nextTotalReserved;
       cp.inStock = availableStock > 0;
     }
 
-    const cleanReason = String(body.reason || '').trim() || `Company Admin adjustment (${body.adjustmentType})`;
+    const cleanReason =
+      String(body.reason || '').trim() || `Company Admin adjustment (${body.adjustmentType})`;
     const cleanRemarks = String(body.remarks || '').trim();
-    const combinedReason = cleanRemarks ? `${cleanReason} — ${cleanRemarks}` : cleanReason;
-    const movementType =
-      body.adjustmentType === 'ADD'
-        ? 'INWARD'
-        : body.adjustmentType === 'SUBTRACT'
-          ? 'OUTWARD'
-          : 'ADJUSTMENT';
+    const combinedReason = `${autoPrefix}${cleanRemarks ? `${cleanReason} — ${cleanRemarks}` : cleanReason}`;
 
+    const isReservationOp = body.adjustmentType === 'RESERVE' || body.adjustmentType === 'RELEASE';
     const movement: any = {
-      id: `stk-${Date.now()}`,
+      id: `stk-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
       vendorId: product.vendorId || DEFAULT_VENDOR_ID,
       productId: product.id,
       productName: product.name,
@@ -4008,12 +4095,13 @@ export class CompanyAdminController {
       warehouseId,
       warehouseName,
       type: movementType,
-      quantityDelta: delta,
-      quantityBefore: prevStock,
-      quantityAfter: nextStock,
+      quantityDelta: isReservationOp ? 0 : nextWhQty - prevWhQty,
+      quantityBefore: isReservationOp ? prevWhRes : prevWhQty,
+      quantityAfter: isReservationOp ? nextWhRes : nextWhQty,
       reason: combinedReason,
       remarks: cleanRemarks || undefined,
-      referenceNumber: `ADM-ADJ-${Date.now().toString().slice(-6)}`,
+      referenceNumber:
+        String(body.referenceNumber || '').trim() || `ADM-ADJ-${Date.now().toString().slice(-6)}`,
       performedBy: admin.email,
       createdAt: new Date().toISOString(),
     };
@@ -4031,20 +4119,27 @@ export class CompanyAdminController {
         message: `Available stock is ${availableStock} units (threshold: ${threshold}).`,
         severity: availableStock === 0 ? 'CRITICAL' : 'WARNING',
         actionUrl: '/inventory',
-        metadata: { productId: product.id, stockCount: nextStock, availableStock },
+        metadata: { productId: product.id, stockCount: nextTotalStock, availableStock },
       });
     }
 
     realtimeBus.emitPublic(
       'inventory.updated',
-      { productId: product.id, sku: product.sku, stockCount: nextStock, availableStock, inStock: availableStock > 0 },
+      {
+        productId: product.id,
+        sku: product.sku,
+        stockCount: nextTotalStock,
+        availableStock,
+        reservedStock: nextTotalReserved,
+        inStock: availableStock > 0,
+      },
       tenantId
     );
     if (product.vendorId) {
       realtimeBus.emitVendorAndAdmin(
         product.vendorId,
         'inventory.updated',
-        { productId: product.id, sku: product.sku, stockCount: nextStock, availableStock, movement },
+        { productId: product.id, sku: product.sku, stockCount: nextTotalStock, availableStock, movement },
         tenantId
       );
     }
@@ -4058,62 +4153,195 @@ export class CompanyAdminController {
       module: 'Inventory',
       entityType: 'Product',
       entityId: product.id,
-      details: `${product.sku} @ ${warehouseName}: ${prevStock} -> ${nextStock} (${combinedReason}).`,
+      details: `${product.sku} @ ${warehouseName}: ${prevWhQty} -> ${nextWhQty} (${combinedReason}).`,
       ipAddress: req?.ip || '127.0.0.1',
     });
 
     return { success: true, data: { product, movement } };
   }
 
+  @Post('warehouses/transfer')
+  async transferWarehouseStock(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Body()
+    body?: {
+      productId: string;
+      fromWarehouseId: string;
+      toWarehouseId: string;
+      quantity: number;
+      reason?: string;
+      remarks?: string;
+    },
+    @Req() req?: any
+  ) {
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'inventory:manage', headerTenantId);
+    const qty = Number(body?.quantity);
+    if (!body?.productId || !body?.fromWarehouseId || !body?.toWarehouseId || !Number.isFinite(qty) || qty <= 0) {
+      throw new BadRequestException('productId, fromWarehouseId, toWarehouseId, and positive quantity are required.');
+    }
+    if (body.fromWarehouseId === body.toWarehouseId) {
+      throw new BadRequestException('Source and destination warehouses must be different.');
+    }
+
+    const { product } = this.findTenantProduct(tenantId, body.productId);
+    const tenantWarehouses = companyAdminDataService.getTenantWarehouses(tenantId);
+    const fromWh = tenantWarehouses.find((w: any) => w.id === body.fromWarehouseId);
+    const toWh = tenantWarehouses.find((w: any) => w.id === body.toWarehouseId);
+    if (!fromWh || !toWh) {
+      throw new BadRequestException('Both source and destination warehouses must belong to this company tenant.');
+    }
+    if (toWh.isActive === false) {
+      throw new BadRequestException('Destination warehouse is inactive.');
+    }
+
+    const allocations = companyAdminDataService.resolveProductWarehouseAllocations(product, tenantWarehouses);
+    const whMap: Record<string, number> = {};
+    const resMap: Record<string, number> = {};
+    for (const a of allocations) {
+      if (a.warehouseId !== 'unassigned') {
+        whMap[a.warehouseId] = a.physicalQty;
+        resMap[a.warehouseId] = a.reservedQty;
+      }
+    }
+
+    const fromPhysical = Number(whMap[fromWh.id] || 0);
+    const fromReserved = Number(resMap[fromWh.id] || 0);
+    const fromAvailable = Math.max(0, fromPhysical - fromReserved);
+    if (qty > fromAvailable) {
+      throw new BadRequestException(
+        `Cannot transfer ${qty} units from ${fromWh.name}. Only ${fromAvailable} available units (reserved: ${fromReserved}).`
+      );
+    }
+
+    const toPhysical = Number(whMap[toWh.id] || 0);
+    whMap[fromWh.id] = fromPhysical - qty;
+    whMap[toWh.id] = toPhysical + qty;
+    product.warehouseStocks = whMap;
+    product.warehouseReservedStocks = resMap;
+
+    const totalStock = Object.values(whMap).reduce((s, n) => s + n, 0);
+    const totalReserved = Math.max(0, Number(product.reservedStock || 0));
+    product.stock = totalStock;
+    product.stockCount = totalStock;
+    product.inStock = Math.max(0, totalStock - totalReserved) > 0;
+    product.updatedAt = new Date().toISOString();
+    companyAdminDataService.syncCustomerPortalProduct(product);
+    await platformPersistenceService.upsert(PlatformProductModel, product);
+
+    const refNo = `TRF-${Date.now().toString().slice(-6)}`;
+    const nowIso = new Date().toISOString();
+    const note = [String(body.reason || 'Inter-warehouse stock transfer').trim(), body.remarks]
+      .filter(Boolean)
+      .join(' — ');
+
+    const outMove: any = {
+      id: `stk-${Date.now()}-out`,
+      vendorId: product.vendorId || DEFAULT_VENDOR_ID,
+      productId: product.id,
+      productName: product.name,
+      sku: product.sku,
+      warehouseId: fromWh.id,
+      warehouseName: fromWh.name,
+      type: 'TRANSFER',
+      quantityDelta: -qty,
+      quantityBefore: fromPhysical,
+      quantityAfter: whMap[fromWh.id],
+      reason: `Transfer out to ${toWh.name}: ${note}`,
+      referenceNumber: refNo,
+      performedBy: admin.email,
+      createdAt: nowIso,
+    };
+    const inMove: any = {
+      id: `stk-${Date.now()}-in`,
+      vendorId: product.vendorId || DEFAULT_VENDOR_ID,
+      productId: product.id,
+      productName: product.name,
+      sku: product.sku,
+      warehouseId: toWh.id,
+      warehouseName: toWh.name,
+      type: 'TRANSFER',
+      quantityDelta: qty,
+      quantityBefore: toPhysical,
+      quantityAfter: whMap[toWh.id],
+      reason: `Transfer in from ${fromWh.name}: ${note}`,
+      referenceNumber: refNo,
+      performedBy: admin.email,
+      createdAt: nowIso,
+    };
+    vendorStockMovements.unshift(inMove, outMove);
+    await Promise.all([
+      platformPersistenceService.upsert(PlatformStockMovementModel, outMove),
+      platformPersistenceService.upsert(PlatformStockMovementModel, inMove),
+    ]);
+
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: 'STOCK_TRANSFERRED',
+      module: 'Warehouses',
+      entityType: 'Product',
+      entityId: product.id,
+      details: `Transferred ${qty} unit(s) of ${product.sku} from ${fromWh.name} to ${toWh.name} (${refNo}).`,
+      ipAddress: req?.ip || '127.0.0.1',
+    });
+
+    if (product.vendorId) {
+      realtimeBus.emitVendorAndAdmin(
+        product.vendorId,
+        'inventory.updated',
+        { productId: product.id, sku: product.sku, transferRef: refNo, fromWarehouseId: fromWh.id, toWarehouseId: toWh.id },
+        tenantId
+      );
+    }
+
+    return { success: true, data: { product, transferRef: refNo, movements: [outMove, inMove] } };
+  }
+
   @Get('warehouses')
   listWarehouses(
     @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Query('search') search?: string,
+    @Query('vendorId') vendorId?: string,
+    @Query('city') city?: string,
+    @Query('status') status?: string,
+    @Query('includeMeta') includeMeta?: string
   ) {
     const { tenantId } = this.requireAdmin(authHeader, 'warehouses:read', headerTenantId);
-    const warehouses = companyAdminDataService.getTenantWarehouses(tenantId);
-    const products = companyAdminDataService.getTenantProducts(tenantId);
-    return {
-      success: true,
-      data: warehouses.map((w: any) => {
-        const matchedProducts = products
-          .map((p) => {
-            const whMap = p.warehouseStocks as Record<string, number> | undefined;
-            if (whMap && Object.keys(whMap).length > 0) {
-              if (whMap[w.id] === undefined) return null;
-              return {
-                id: p.id,
-                name: p.name,
-                sku: p.sku,
-                unit: p.unit,
-                packSize: p.packSize,
-                quantity: Number(whMap[w.id] || 0),
-                availableStock: p.availableStock,
-                reservedStock: p.reservedStock,
-              };
-            }
-            if (p.vendorId !== (w.vendorId || DEFAULT_VENDOR_ID)) return null;
-            return {
-              id: p.id,
-              name: p.name,
-              sku: p.sku,
-              unit: p.unit,
-              packSize: p.packSize,
-              quantity: Number(p.totalStock ?? p.stock ?? 0),
-              availableStock: p.availableStock,
-              reservedStock: p.reservedStock,
-            };
-          })
-          .filter(Boolean) as any[];
+    const result = companyAdminDataService.getWarehouseDirectory(tenantId, {
+      search,
+      vendorId,
+      city,
+      status,
+    });
+    if (includeMeta === '1') {
+      return { success: true, data: result };
+    }
+    return { success: true, data: result.warehouses };
+  }
 
-        return {
-          ...w,
-          skuCount: matchedProducts.length,
-          totalUnits: matchedProducts.reduce((s, p) => s + Number(p.quantity || 0), 0),
-          products: matchedProducts,
-        };
-      }),
-    };
+  @Get('warehouses/:id')
+  getWarehouseDetail(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Query('filter') filter?: string,
+    @Query('search') search?: string,
+    @Query('vendorId') vendorId?: string
+  ) {
+    const { tenantId } = this.requireAdmin(authHeader, 'warehouses:read', headerTenantId);
+    const detail = companyAdminDataService.getWarehouseDetail(tenantId, id, {
+      filter,
+      search,
+      vendorId,
+    });
+    if (!detail) {
+      throw new NotFoundException('Warehouse not found in this company.');
+    }
+    return { success: true, data: detail };
   }
 
   @Post('warehouses')
@@ -4123,36 +4351,72 @@ export class CompanyAdminController {
     @Body()
     body?: {
       name: string;
+      code?: string;
       vendorId?: string;
+      assignedVendorIds?: string[];
       address: string;
+      country?: string;
+      district?: string;
       city: string;
       state: string;
       pincode: string;
       contactPerson: string;
       phone: string;
       servicePincodes?: string[];
+      isActive?: boolean;
     },
     @Req() req?: any
   ) {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'warehouses:manage', headerTenantId);
-    if (!body?.name || !body?.pincode) {
+    if (!body?.name?.trim() || !body?.pincode?.trim()) {
       throw new BadRequestException('Warehouse name and pincode are required.');
     }
-    const vendorId =
-      body.vendorId || companyAdminDataService.getTenantVendors(tenantId)[0]?.id || DEFAULT_VENDOR_ID;
+
+    const existingTenantWarehouses = companyAdminDataService.getTenantWarehouses(tenantId);
+    const normalizedCode = (
+      String(body.code || '').trim() || `WH-${Date.now().toString().slice(-6)}`
+    ).toUpperCase();
+    if (
+      existingTenantWarehouses.some(
+        (w: any) => String(w.code || '').toUpperCase() === normalizedCode
+      )
+    ) {
+      throw new BadRequestException(`Warehouse code "${normalizedCode}" already exists in this company.`);
+    }
+
+    const tenantVendorIds = new Set(
+      companyAdminDataService.getTenantVendors(tenantId).map((v) => v.id)
+    );
+    const rawAssigned = Array.isArray(body.assignedVendorIds)
+      ? body.assignedVendorIds
+      : body.vendorId
+        ? [body.vendorId]
+        : [];
+    const assignedVendorIds = Array.from(new Set(rawAssigned.filter(Boolean)));
+    for (const vid of assignedVendorIds) {
+      if (!tenantVendorIds.has(vid)) {
+        throw new BadRequestException(`Vendor "${vid}" is not registered under this company tenant.`);
+      }
+    }
+
     const wh: any = {
       id: `wh-${Date.now()}`,
-      vendorId,
-      name: body.name,
-      address: body.address || `${body.city || 'Bengaluru'}, ${body.state || 'Karnataka'}`,
-      city: body.city || 'Bengaluru',
-      state: body.state || 'Karnataka',
-      pincode: body.pincode,
-      contactPerson: body.contactPerson || admin.name,
-      phone: body.phone || '+91 98450 00000',
-      servicePincodes: body.servicePincodes || [body.pincode],
+      code: normalizedCode,
+      tenantId,
+      vendorId: assignedVendorIds[0] || DEFAULT_VENDOR_ID,
+      assignedVendorIds,
+      name: body.name.trim(),
+      address: body.address?.trim() || `${body.city || 'Bengaluru'}, ${body.state || 'Karnataka'}`,
+      country: body.country?.trim() || 'India',
+      district: body.district?.trim() || body.city?.trim() || 'Bengaluru',
+      city: body.city?.trim() || 'Bengaluru',
+      state: body.state?.trim() || 'Karnataka',
+      pincode: body.pincode.trim(),
+      contactPerson: body.contactPerson?.trim() || admin.name,
+      phone: body.phone?.trim() || '+91 98450 00000',
+      servicePincodes: body.servicePincodes || [body.pincode.trim()],
       isPrimary: false,
-      isActive: true,
+      isActive: body.isActive !== false,
       createdAt: new Date().toISOString(),
     };
     vendorWarehouses.push(wh);
@@ -4167,10 +4431,11 @@ export class CompanyAdminController {
       module: 'Warehouses',
       entityType: 'Warehouse',
       entityId: wh.id,
-      details: `Added warehouse ${wh.name} (${wh.pincode}).`,
+      details: `Added warehouse ${wh.name} (${wh.code}, ${wh.pincode}) with ${assignedVendorIds.length} assigned vendor(s).`,
       ipAddress: req?.ip || '127.0.0.1',
     });
     realtimeBus.emitPublic('serviceability.updated', { warehouseId: wh.id }, tenantId);
+    realtimeBus.emitToAdmin('inventory.updated', { warehouseId: wh.id }, tenantId);
     return { success: true, data: wh };
   }
 
@@ -4179,17 +4444,87 @@ export class CompanyAdminController {
     @Param('id') id: string,
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
-    @Body() body?: Record<string, any>
+    @Body() body?: Record<string, any>,
+    @Req() req?: any
   ) {
-    const { tenantId } = this.requireAdmin(authHeader, 'warehouses:manage', headerTenantId);
-    const wh = vendorWarehouses.find((w: any) => w.id === id) as any;
-    if (!wh) throw new NotFoundException('Warehouse not found.');
-    for (const k of ['name', 'address', 'city', 'state', 'pincode', 'contactPerson', 'phone', 'servicePincodes', 'isActive', 'avgDispatchMins']) {
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'warehouses:manage', headerTenantId);
+    const wh = vendorWarehouses.find(
+      (w: any) =>
+        (w.id === id || String(w.code || '').toLowerCase() === id.toLowerCase()) &&
+        (w.tenantId || DEFAULT_TENANT_ID) === tenantId
+    ) as any;
+    if (!wh) throw new NotFoundException('Warehouse not found in this company.');
+
+    if (body?.code !== undefined) {
+      const nextCode = String(body.code).trim().toUpperCase();
+      if (!nextCode) throw new BadRequestException('Warehouse code cannot be empty.');
+      const conflict = companyAdminDataService
+        .getTenantWarehouses(tenantId)
+        .find((other: any) => other.id !== wh.id && String(other.code || '').toUpperCase() === nextCode);
+      if (conflict) {
+        throw new BadRequestException(`Warehouse code "${nextCode}" is already assigned to another warehouse.`);
+      }
+      wh.code = nextCode;
+    }
+
+    if (Array.isArray(body?.assignedVendorIds)) {
+      const tenantVendorIds = new Set(
+        companyAdminDataService.getTenantVendors(tenantId).map((v) => v.id)
+      );
+      const uniqueIds = Array.from(new Set(body.assignedVendorIds.filter(Boolean))) as string[];
+      for (const vid of uniqueIds) {
+        if (!tenantVendorIds.has(vid)) {
+          throw new BadRequestException(`Vendor "${vid}" is not registered under this company tenant.`);
+        }
+      }
+      wh.assignedVendorIds = uniqueIds;
+      wh.vendorId = uniqueIds[0] || wh.vendorId || DEFAULT_VENDOR_ID;
+    }
+
+    const prevActive = wh.isActive !== false;
+    for (const k of [
+      'name',
+      'address',
+      'country',
+      'district',
+      'city',
+      'state',
+      'pincode',
+      'contactPerson',
+      'phone',
+      'servicePincodes',
+      'isActive',
+      'avgDispatchMins',
+    ]) {
       if (body && body[k] !== undefined) wh[k] = body[k];
     }
+    wh.tenantId = wh.tenantId || tenantId;
     wh.updatedAt = new Date().toISOString();
     await platformPersistenceService.upsert(PlatformWarehouseModel, wh);
+
+    const nextActive = wh.isActive !== false;
+    const actionName =
+      prevActive !== nextActive
+        ? nextActive
+          ? 'WAREHOUSE_ACTIVATED'
+          : 'WAREHOUSE_DEACTIVATED'
+        : 'WAREHOUSE_UPDATED';
+
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: actionName,
+      module: 'Warehouses',
+      entityType: 'Warehouse',
+      entityId: wh.id,
+      details: `Updated warehouse ${wh.name} (${wh.code || wh.id})${prevActive !== nextActive ? ` -> ${nextActive ? 'ACTIVE' : 'INACTIVE'}` : ''}.`,
+      ipAddress: req?.ip || '127.0.0.1',
+    });
+
     realtimeBus.emitPublic('serviceability.updated', { warehouseId: wh.id }, tenantId);
+    realtimeBus.emitToAdmin('inventory.updated', { warehouseId: wh.id }, tenantId);
     return { success: true, data: wh };
   }
 
@@ -4197,14 +4532,31 @@ export class CompanyAdminController {
   async deleteWarehouse(
     @Param('id') id: string,
     @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Req() req?: any
   ) {
-    const { tenantId } = this.requireAdmin(authHeader, 'warehouses:manage', headerTenantId);
-    const idx = vendorWarehouses.findIndex((w: any) => w.id === id);
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'warehouses:manage', headerTenantId);
+    const idx = vendorWarehouses.findIndex(
+      (w: any) => w.id === id && (w.tenantId || DEFAULT_TENANT_ID) === tenantId
+    );
     if (idx < 0) throw new NotFoundException('Warehouse not found.');
+    const removed = vendorWarehouses[idx] as any;
     vendorWarehouses.splice(idx, 1);
     await platformPersistenceService.remove(PlatformWarehouseModel, id);
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: 'WAREHOUSE_DELETED',
+      module: 'Warehouses',
+      entityType: 'Warehouse',
+      entityId: id,
+      details: `Removed warehouse ${removed.name || id}.`,
+      ipAddress: req?.ip || '127.0.0.1',
+    });
     realtimeBus.emitPublic('serviceability.updated', { deletedWarehouseId: id }, tenantId);
+    realtimeBus.emitToAdmin('inventory.updated', { deletedWarehouseId: id }, tenantId);
     return { success: true, data: { id, deleted: true } };
   }
 

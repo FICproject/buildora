@@ -14,6 +14,8 @@ import { PricingPromotionsPage } from './pages/PricingPromotionsPage';
 import { WebsiteContentPage } from './pages/WebsiteContentPage';
 import { CustomersPage, DeliveryLogisticsPage } from './pages/CustomersLogisticsPage';
 import { FinancePage, ReportsPage } from './pages/FinanceReportsPage';
+import { WarehouseDetailPage } from './pages/WarehouseDetailPage';
+import { GlobalLogsPage } from './pages/GlobalLogsPage';
 import {
   TeamAccessPage,
   SupportNotificationsPage,
@@ -52,8 +54,8 @@ export function App() {
           <Route path="products/pending" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="PENDING_APPROVAL" />} />
           <Route path="products/approved" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="APPROVED" />} />
           <Route path="products/rejected" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="REJECTED" />} />
-          <Route path="products/warehouses" element={<CatalogProductsPage initialSection="WAREHOUSES" />} />
-          <Route path="products/movements" element={<CatalogProductsPage initialSection="MOVEMENTS" />} />
+          <Route path="products/warehouses" element={<Navigate to="/warehouses" replace />} />
+          <Route path="products/movements" element={<Navigate to="/logs" replace />} />
           <Route path="products/navigation" element={<CatalogProductsPage initialSection="NAVIGATION" />} />
           <Route path="products/categories" element={<CatalogProductsPage initialSection="CATEGORY_MANAGEMENT" />} />
           <Route path="products/main-categories" element={<Navigate to="/products/categories" replace />} />
@@ -72,6 +74,8 @@ export function App() {
           <Route path="catalog/new-launches" element={<Navigate to="/products/new-launches" replace />} />
           <Route path="inventory" element={<CatalogProductsPage initialSection="PRODUCTS" initialStockTab="ALL" />} />
           <Route path="warehouses" element={<InventoryPage defaultTab="WAREHOUSES" />} />
+          <Route path="warehouses/:id" element={<WarehouseDetailPage />} />
+          <Route path="logs" element={<GlobalLogsPage />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="quotations" element={<QuotationsPage />} />
           <Route path="pricing" element={<PricingPromotionsPage />} />
