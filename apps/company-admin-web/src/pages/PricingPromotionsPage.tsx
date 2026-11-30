@@ -104,24 +104,24 @@ export const PricingPromotionsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Coupons */}
         <Card title="Storefront Coupons" subtitle="Live at Customer Website checkout">
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(data.coupons || []).map((c: any) => (
               <div key={c.code} className="py-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <p className="font-mono font-bold text-[#AE887B]">{c.code}</p>
+                    <p className="font-mono font-bold text-[#1A1A19]">{c.code}</p>
                     <Badge variant={c.isActive !== false ? 'success' : 'error'}>
                       {c.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
                     </Badge>
                   </div>
-                  <p className="text-[#6E6859]">{c.description}</p>
+                  <p className="text-[#6F6E65]">{c.description}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <div className="text-right mr-1">
                     <Badge variant="orange">
                       {c.discountType === 'PERCENTAGE' ? `${c.discountValue}% OFF` : `${formatINR(c.discountValue)} OFF`}
                     </Badge>
-                    <p className="text-[11px] text-[#6E6859] mt-0.5">
+                    <p className="text-[11px] text-[#6F6E65] mt-0.5">
                       Min {formatINR(c.minOrderValue)}
                     </p>
                   </div>
@@ -174,12 +174,12 @@ export const PricingPromotionsPage: React.FC = () => {
 
         {/* Vendor Promotional Campaigns */}
         <Card title="Platform & Vendor Campaigns" subtitle="Approve or pause active promotional offers">
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(data.vendorPromotions || []).map((vp: any) => (
               <div key={vp.id} className="py-3 flex items-center justify-between gap-2">
                 <div>
-                  <p className="font-semibold text-[#5E5946]">{vp.title}</p>
-                  <p className="text-[#6E6859]">{vp.description}</p>
+                  <p className="font-semibold text-[#25251F]">{vp.title}</p>
+                  <p className="text-[#6F6E65]">{vp.description}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Badge variant={statusBadgeVariant(vp.status)}>{vp.status}</Badge>
@@ -204,12 +204,12 @@ export const PricingPromotionsPage: React.FC = () => {
 
       {/* Bulk Pricing Catalog Overview */}
       <Card title="Bulk Tiered Pricing Matrix" subtitle="Edit contractor volume discount ladders per SKU">
-        <div className="divide-y divide-[#E5DCD3] text-xs">
+        <div className="divide-y divide-[#E8E5D9] text-xs">
           {(data.productsWithBulkPricing || []).slice(0, 15).map((p: any) => (
             <div key={p.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="font-semibold text-[#5E5946]">{p.name}</p>
-                <p className="text-[#6E6859]">Base: {formatINR(p.sellingPrice || p.price)} / {p.unit}</p>
+                <p className="font-semibold text-[#25251F]">{p.name}</p>
+                <p className="text-[#6F6E65]">Base: {formatINR(p.sellingPrice || p.price)} / {p.unit}</p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {(p.bulkPricing || []).map((tier: any, idx: number) => (
@@ -253,13 +253,13 @@ export const PricingPromotionsPage: React.FC = () => {
             placeholder="Coupon Code (e.g. STEEL500)"
             value={couponForm.code}
             onChange={(e) => setCouponForm({ ...couponForm, code: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg uppercase font-mono disabled:bg-[#FAF7F4]"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg uppercase font-mono disabled:bg-[#F9F8F4]"
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <select
               value={couponForm.type}
               onChange={(e) => setCouponForm({ ...couponForm, type: e.target.value as any })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             >
               <option value="PERCENTAGE">Percentage (%)</option>
               <option value="FIXED">Flat (₹)</option>
@@ -270,26 +270,26 @@ export const PricingPromotionsPage: React.FC = () => {
               placeholder="Discount Value"
               value={couponForm.value}
               onChange={(e) => setCouponForm({ ...couponForm, value: Number(e.target.value) })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label className="block text-[11px] text-[#6E6859] mb-0.5">Min Order Value (₹)</label>
+              <label className="block text-[11px] text-[#6F6E65] mb-0.5">Min Order Value (₹)</label>
               <input
                 type="number"
                 value={couponForm.minOrderValue}
                 onChange={(e) => setCouponForm({ ...couponForm, minOrderValue: Number(e.target.value) })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-[#6E6859] mb-0.5">Max Discount Cap (₹)</label>
+              <label className="block text-[11px] text-[#6F6E65] mb-0.5">Max Discount Cap (₹)</label>
               <input
                 type="number"
                 value={couponForm.maxDiscount}
                 onChange={(e) => setCouponForm({ ...couponForm, maxDiscount: Number(e.target.value) })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
           </div>
@@ -298,7 +298,7 @@ export const PricingPromotionsPage: React.FC = () => {
             placeholder="Description"
             value={couponForm.description}
             onChange={(e) => setCouponForm({ ...couponForm, description: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <label className="flex items-center gap-2">
             <input
@@ -324,20 +324,20 @@ export const PricingPromotionsPage: React.FC = () => {
             placeholder="Campaign Title (e.g. Monsoon Waterproofing Sale)"
             value={promoForm.title}
             onChange={(e) => setPromoForm({ ...promoForm, title: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             required
             placeholder="Description"
             value={promoForm.description}
             onChange={(e) => setPromoForm({ ...promoForm, description: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <select
               value={promoForm.discountType}
               onChange={(e) => setPromoForm({ ...promoForm, discountType: e.target.value as any })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             >
               <option value="PERCENTAGE">Percentage (%)</option>
               <option value="FLAT">Flat Discount (₹)</option>
@@ -348,7 +348,7 @@ export const PricingPromotionsPage: React.FC = () => {
               placeholder="Discount Value"
               value={promoForm.discountValue}
               onChange={(e) => setPromoForm({ ...promoForm, discountValue: Number(e.target.value) })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -356,13 +356,13 @@ export const PricingPromotionsPage: React.FC = () => {
               type="date"
               value={promoForm.startDate}
               onChange={(e) => setPromoForm({ ...promoForm, startDate: e.target.value })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
             <input
               type="date"
               value={promoForm.endDate}
               onChange={(e) => setPromoForm({ ...promoForm, endDate: e.target.value })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -378,7 +378,7 @@ export const PricingPromotionsPage: React.FC = () => {
         {bulkModal && (
           <div className="space-y-3 text-xs">
             {bulkTiers.map((t, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 sm:p-0 rounded-lg bg-[#FAF7F4] sm:bg-transparent">
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 sm:p-0 rounded-lg bg-[#F9F8F4] sm:bg-transparent">
                 <input
                   type="number"
                   min={2}
@@ -389,7 +389,7 @@ export const PricingPromotionsPage: React.FC = () => {
                     setBulkTiers(next);
                   }}
                   placeholder="Min Qty"
-                  className="sm:col-span-5 w-full px-2.5 py-1.5 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="sm:col-span-5 w-full px-2.5 py-1.5 bg-white border border-[#E8E5D9] rounded-lg"
                 />
                 <input
                   type="number"
@@ -401,7 +401,7 @@ export const PricingPromotionsPage: React.FC = () => {
                     setBulkTiers(next);
                   }}
                   placeholder="Unit Price (₹)"
-                  className="sm:col-span-5 w-full px-2.5 py-1.5 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="sm:col-span-5 w-full px-2.5 py-1.5 bg-white border border-[#E8E5D9] rounded-lg"
                 />
                 <Button
                   size="sm"

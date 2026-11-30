@@ -159,10 +159,10 @@ export const OrdersPage: React.FC = () => {
             {kpis.exceptions.slice(0, 6).map((ex: any) => (
               <div key={ex.id} className="p-2.5 bg-white border border-amber-200 rounded-lg flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="font-bold text-[#5E5946] break-words">
+                  <p className="font-bold text-[#25251F] break-words">
                     {ex.orderNumber} • {ex.type.replace(/_/g, ' ')}
                   </p>
-                  <p className="text-[#6E6859] mt-0.5 break-words">{ex.message}</p>
+                  <p className="text-[#6F6E65] mt-0.5 break-words">{ex.message}</p>
                 </div>
                 <Badge variant={ex.severity === 'CRITICAL' ? 'error' : 'warning'}>{ex.severity}</Badge>
               </div>
@@ -184,8 +184,8 @@ export const OrdersPage: React.FC = () => {
               }}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
                 activeTab === tab.id
-                  ? 'bg-[#5E5946] text-white border-[#5E5946]'
-                  : 'bg-white text-[#6E6859] border-[#E5DCD3] hover:bg-[#FAF7F4]'
+                  ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#1A1A19]'
+                  : 'bg-white text-[#6F6E65] border-[#E8E5D9] hover:bg-[#F2F0E8]'
               }`}
             >
               {tab.label}
@@ -202,7 +202,7 @@ export const OrdersPage: React.FC = () => {
           className="flex gap-2 w-full lg:w-80"
         >
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#6E6859] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#6F6E65] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -221,10 +221,10 @@ export const OrdersPage: React.FC = () => {
           ) : (
             <div className="space-y-2 text-xs">
               {returnsList.map((r: any) => (
-                <div key={r.id} className="p-3 border border-[#E5DCD3] rounded-lg flex flex-wrap items-center justify-between gap-2">
+                <div key={r.id} className="p-3 border border-[#E8E5D9] rounded-lg flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="font-bold text-[#5E5946]">{r.orderNumber} • {r.customerName}</p>
-                    <p className="text-[#6E6859]">{r.comments || r.items?.[0]?.reason} • {formatINR(r.totalRefundAmount)}</p>
+                    <p className="font-bold text-[#25251F]">{r.orderNumber} • {r.customerName}</p>
+                    <p className="text-[#6F6E65]">{r.comments || r.items?.[0]?.reason} • {formatINR(r.totalRefundAmount)}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={statusBadgeVariant(r.status)}>{r.status}</Badge>
@@ -263,18 +263,18 @@ export const OrdersPage: React.FC = () => {
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E5DCD3]">
+                  <tbody className="divide-y divide-[#E8E5D9]">
                     {pagedOrders.map((ord) => {
                       const splits: any[] = ord.vendorSplits || [];
                       return (
-                        <tr key={ord.id} className="hover:bg-[#FAF7F4]/60">
+                        <tr key={ord.id} className="hover:bg-[#FEFCE8]">
                           <td className="py-3 px-4">
-                            <p className="font-bold text-[#5E5946]">{ord.orderNumber}</p>
-                            <p className="text-[11px] text-[#6E6859]">{formatDateTime(ord.createdAt)}</p>
+                            <p className="font-bold text-[#25251F]">{ord.orderNumber}</p>
+                            <p className="text-[11px] text-[#6F6E65]">{formatDateTime(ord.createdAt)}</p>
                           </td>
                           <td className="py-3 px-4">
-                            <p className="font-semibold text-[#5E5946]">{ord.customerName}</p>
-                            <p className="text-[11px] text-[#6E6859]">
+                            <p className="font-semibold text-[#25251F]">{ord.customerName}</p>
+                            <p className="text-[11px] text-[#6F6E65]">
                               {ord.deliveryAddress?.city || 'Bengaluru'} {ord.deliveryAddress?.pincode || ''}
                               {ord.gstin ? ` • GSTIN: ${ord.gstin}` : ''}
                             </p>
@@ -285,21 +285,21 @@ export const OrdersPage: React.FC = () => {
                                 {splits.map((sp) => (
                                   <span
                                     key={sp.vendorOrderId}
-                                    className="px-2 py-0.5 rounded bg-[#F9F2EC] border border-[#E5DCD3] text-[10px] font-medium"
+                                    className="px-2 py-0.5 rounded bg-[#F2F0E8] border border-[#E8E5D9] text-[10px] font-medium"
                                   >
                                     {sp.vendorName}: {sp.status}
                                   </span>
                                 ))}
                               </div>
                             ) : (
-                              <span className="text-[#6E6859]">1 Supplier</span>
+                              <span className="text-[#6F6E65]">1 Supplier</span>
                             )}
                           </td>
                           <td className="py-3 px-4">
-                            <p className="font-bold text-[#5E5946]">
+                            <p className="font-bold text-[#25251F]">
                               {formatINR(ord.grandTotal ?? ord.payableAmount ?? ord.totalAmount)}
                             </p>
-                            <p className="text-[11px] text-[#6E6859]">
+                            <p className="text-[11px] text-[#6F6E65]">
                               {ord.paymentMethod} • {ord.paymentStatus}
                             </p>
                           </td>
@@ -349,15 +349,15 @@ export const OrdersPage: React.FC = () => {
         {selectedOrder && (
           <div className="space-y-5 text-xs">
             {/* Customer + Actions */}
-            <div className="p-3.5 rounded-xl bg-[#FAF7F4] border border-[#E5DCD3] flex flex-wrap items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-[#F9F8F4] border border-[#E8E5D9] flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-bold text-[#5E5946]">{selectedOrder.customerName} ({selectedOrder.customerPhone})</p>
-                <p className="text-[#6E6859]">
+                <p className="font-bold text-[#25251F]">{selectedOrder.customerName} ({selectedOrder.customerPhone})</p>
+                <p className="text-[#6F6E65]">
                   {[selectedOrder.deliveryAddress?.line1 || selectedOrder.deliveryAddress?.building, selectedOrder.deliveryAddress?.city, selectedOrder.deliveryAddress?.pincode]
                     .filter(Boolean)
                     .join(', ')}
                 </p>
-                {selectedOrder.gstin && <p className="font-mono text-[#5E5946] mt-0.5">Buyer GSTIN: {selectedOrder.gstin}</p>}
+                {selectedOrder.gstin && <p className="font-mono text-[#25251F] mt-0.5">Buyer GSTIN: {selectedOrder.gstin}</p>}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <Button
@@ -389,28 +389,28 @@ export const OrdersPage: React.FC = () => {
 
             {/* Vendor Fulfilment Splits */}
             <div className="space-y-2">
-              <p className="font-bold uppercase text-[11px] text-[#6E6859]">
+              <p className="font-bold uppercase text-[11px] text-[#6F6E65]">
                 Vendor Fulfilment Splits ({(selectedOrder.vendorSplits || []).length})
               </p>
               {(selectedOrder.vendorSplits || []).map((sp: any) => (
-                <div key={sp.vendorOrderId} className="p-3 border border-[#E5DCD3] rounded-xl space-y-2">
+                <div key={sp.vendorOrderId} className="p-3 border border-[#E8E5D9] rounded-xl space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-[#5E5946] flex flex-wrap items-center gap-1.5 min-w-0">
-                      <Building2 className="w-4 h-4 text-[#AE887B]" /> {sp.vendorName}
-                      {sp.vendorGstin ? <span className="font-mono text-[10px] text-[#6E6859]">({sp.vendorGstin})</span> : null}
+                    <span className="font-bold text-[#25251F] flex flex-wrap items-center gap-1.5 min-w-0">
+                      <Building2 className="w-4 h-4 text-[#25251F]" /> {sp.vendorName}
+                      {sp.vendorGstin ? <span className="font-mono text-[10px] text-[#6F6E65]">({sp.vendorGstin})</span> : null}
                     </span>
                     <Badge variant={statusBadgeVariant(sp.status)}>{sp.status}</Badge>
                   </div>
-                  <div className="text-[#6E6859]">
+                  <div className="text-[#6F6E65]">
                     {(sp.items || []).map((it: any) => `${it.name} × ${it.quantity}`).join(', ')}
                   </div>
                   {sp.packingDetails && (
-                    <p className="text-[11px] text-[#5E5946]">
+                    <p className="text-[11px] text-[#25251F]">
                       Packed Weight: <strong>{sp.packingDetails.totalWeightKg} kg</strong> • Packages: {sp.packingDetails.packageCount}
                     </p>
                   )}
                   {sp.shipment && (
-                    <p className="text-[11px] text-[#6E6859]">
+                    <p className="text-[11px] text-[#6F6E65]">
                       Shipment: {sp.shipment.vehicleType} ({sp.shipment.vehicleNumber || 'Unassigned'}) • OTP: <strong>{sp.shipment.deliveryOtp}</strong>
                     </p>
                   )}
@@ -420,20 +420,20 @@ export const OrdersPage: React.FC = () => {
 
             {/* GST Invoices */}
             <div className="space-y-2">
-              <p className="font-bold uppercase text-[11px] text-[#6E6859]">
+              <p className="font-bold uppercase text-[11px] text-[#6F6E65]">
                 Vendor GST Tax Invoices ({(selectedOrder.invoices || []).length})
               </p>
               {(selectedOrder.invoices || []).length === 0 ? (
-                <p className="text-[#6E6859]">Invoices generate upon vendor dispatch or delivery confirmation.</p>
+                <p className="text-[#6F6E65]">Invoices generate upon vendor dispatch or delivery confirmation.</p>
               ) : (
                 <div className="space-y-2">
                   {(selectedOrder.invoices || []).map((inv: any) => (
-                    <div key={inv.id} className="p-3 border border-[#E5DCD3] rounded-xl flex flex-wrap items-center justify-between gap-2 bg-[#FAF7F4]">
+                    <div key={inv.id} className="p-3 border border-[#E8E5D9] rounded-xl flex flex-wrap items-center justify-between gap-2 bg-[#F9F8F4]">
                       <div className="min-w-0 flex-1">
-                        <p className="font-bold text-[#5E5946] flex items-center gap-1.5">
+                        <p className="font-bold text-[#25251F] flex items-center gap-1.5">
                           <FileText className="w-3.5 h-3.5" /> {inv.invoiceNumber}
                         </p>
-                        <p className="text-[11px] text-[#6E6859]">
+                        <p className="text-[11px] text-[#6F6E65]">
                           {inv.supplierDetails?.legalBusinessName} ({inv.supplierDetails?.gstin}) • {formatINR(inv.totalAmount)}
                         </p>
                       </div>
@@ -453,13 +453,13 @@ export const OrdersPage: React.FC = () => {
             {/* History Timeline */}
             {Array.isArray(selectedOrder.timeline) && selectedOrder.timeline.length > 0 && (
               <div className="space-y-1.5">
-                <p className="font-bold uppercase text-[11px] text-[#6E6859]">Audit & Timeline</p>
-                <div className="border-l-2 border-[#E5DCD3] pl-3 space-y-2">
+                <p className="font-bold uppercase text-[11px] text-[#6F6E65]">Audit & Timeline</p>
+                <div className="border-l-2 border-[#E8E5D9] pl-3 space-y-2">
                   {selectedOrder.timeline.map((t: any, i: number) => (
                     <div key={i}>
-                      <p className="font-semibold text-[#5E5946]">{t.title || t.status}</p>
-                      <p className="text-[#6E6859]">{t.description}</p>
-                      <p className="text-[10px] text-[#8E8577]">{formatDateTime(t.timestamp)}</p>
+                      <p className="font-semibold text-[#25251F]">{t.title || t.status}</p>
+                      <p className="text-[#6F6E65]">{t.description}</p>
+                      <p className="text-[10px] text-[#6F6E65]">{formatDateTime(t.timestamp)}</p>
                     </div>
                   ))}
                 </div>
@@ -518,7 +518,7 @@ export const OrdersPage: React.FC = () => {
         title={`Verify Site Delivery OTP • ${otpModalOrder?.orderNumber || ''}`}
       >
         <form onSubmit={handleConfirmDeliveryOtp} className="space-y-3 text-xs">
-          <p className="text-[#6E6859]">
+          <p className="text-[#6F6E65]">
             Delivery completion is enforced via the customer 4-digit site OTP. Issuing confirmation finalizes GST Tax Invoices and closes COD/settlement.
           </p>
           <input
@@ -541,7 +541,7 @@ export const OrdersPage: React.FC = () => {
             onChange={(e) => setOtpForm({ ...otpForm, notes: e.target.value })}
             className={inputClassName}
           />
-          <label className="flex items-center gap-2 font-semibold text-[#5E5946]">
+          <label className="flex items-center gap-2 font-semibold text-[#25251F]">
             <input
               type="checkbox"
               checked={otpForm.markCompleted}

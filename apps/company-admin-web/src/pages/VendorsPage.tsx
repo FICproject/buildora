@@ -317,7 +317,7 @@ export const VendorsPage: React.FC = () => {
       label: 'Total Vendors',
       value: summary.totalVendors,
       icon: <Users className="w-4 h-4" />,
-      tone: 'bg-[#F0DED0] text-[#5E5946]',
+      tone: 'bg-[#F2F0E8] text-[#25251F]',
       filter: 'ALL',
     },
     {
@@ -331,28 +331,28 @@ export const VendorsPage: React.FC = () => {
       label: 'Pending KYC',
       value: summary.pendingKyc,
       icon: <Clock className="w-4 h-4" />,
-      tone: 'bg-[#AE887B]/15 text-[#AE887B]',
+      tone: 'bg-[#FEFCE8] text-[#1A1A19] border border-[#EFD30B]/60',
       filter: 'PENDING_VERIFICATION',
     },
     {
       label: 'Docs Awaiting Review',
       value: summary.documentsAwaitingVerification,
       icon: <FileCheck2 className="w-4 h-4" />,
-      tone: 'bg-[#F9F2EC] text-[#5E5946]',
+      tone: 'bg-[#F2F0E8] text-[#25251F]',
       filter: 'PENDING_VERIFICATION',
     },
     {
       label: 'Approved Vendors',
       value: summary.approvedVendors,
       icon: <CheckCircle2 className="w-4 h-4" />,
-      tone: 'bg-[#ECFDF5] text-[#15966B]',
+      tone: 'bg-[#ECFDF5] text-[#16845B]',
       filter: 'APPROVED',
     },
     {
       label: 'Rejected / Suspended',
       value: summary.rejectedOrSuspendedVendors,
       icon: <Ban className="w-4 h-4" />,
-      tone: 'bg-[#FEF2F2] text-[#C94444]',
+      tone: 'bg-[#FEF2F2] text-[#DC4444]',
       filter: 'REJECTED_OR_SUSPENDED',
     },
   ];
@@ -441,19 +441,19 @@ export const VendorsPage: React.FC = () => {
         description="Manage vendor registrations, review KYC documents, and monitor vendor verification status."
         actions={
           <div className="relative w-full md:w-80 lg:w-96">
-            <Search className="w-4 h-4 text-[#6E6859] absolute left-3 top-2.5 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#6F6E65] absolute left-3 top-2.5 pointer-events-none" />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search by name, email, phone, GSTIN, Aadhaar or address..."
-              className="w-full pl-9 pr-8 py-2 text-xs bg-white border border-[#E5DCD3] rounded-lg focus:outline-none focus:border-[#AE887B] text-[#5E5946]"
+              className="w-full pl-9 pr-8 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B] text-[#25251F]"
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput('')}
-                className="absolute right-2.5 top-2 text-[#6E6859] hover:text-[#5E5946] cursor-pointer"
+                className="absolute right-2.5 top-2 text-[#6F6E65] hover:text-[#25251F] cursor-pointer"
                 title="Clear search"
                 aria-label="Clear search"
               >
@@ -475,17 +475,17 @@ export const VendorsPage: React.FC = () => {
               onClick={() => selectTab(card.filter)}
               className={`text-left bg-white border rounded-xl p-3.5 shadow-card transition-all cursor-pointer ${
                 isActive
-                  ? 'border-[#AE887B] ring-1 ring-[#AE887B]/30'
-                  : 'border-[#E5DCD3] hover:border-[#AE887B]/60'
+                  ? 'border-[#EFD30B] ring-1 ring-[#EFD30B]/40'
+                  : 'border-[#E8E5D9] hover:border-[#EFD30B]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-[#6E6859] truncate">{card.label}</span>
+                <span className="text-[11px] font-medium text-[#6F6E65] truncate">{card.label}</span>
                 <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${card.tone}`}>
                   {card.icon}
                 </div>
               </div>
-              <p className="text-xl font-bold text-[#5E5946] mt-1.5">{card.value}</p>
+              <p className="text-xl font-bold text-[#25251F] mt-1.5">{card.value}</p>
             </button>
           );
         })}
@@ -504,15 +504,15 @@ export const VendorsPage: React.FC = () => {
                 onClick={() => selectTab(t.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
                   active
-                    ? 'bg-[#AE887B] text-white border-[#AE887B] shadow-sm'
-                    : 'bg-white text-[#5E5946] border-[#E5DCD3] hover:bg-[#F0DED0]/45'
+                    ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B] shadow-sm'
+                    : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
                 }`}
               >
                 <span>{t.label}</span>
                 {typeof count === 'number' && (
                   <span
                     className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                      active ? 'bg-white/25 text-white' : 'bg-[#F0DED0]/70 text-[#5E5946]'
+                      active ? 'bg-white/25 text-white' : 'bg-[#F2F0E8] text-[#25251F]'
                     }`}
                   >
                     {count}
@@ -524,7 +524,7 @@ export const VendorsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
-          <label htmlFor="vendor-sort" className="text-xs text-[#6E6859] font-medium">
+          <label htmlFor="vendor-sort" className="text-xs text-[#6F6E65] font-medium">
             Sort:
           </label>
           <select
@@ -534,7 +534,7 @@ export const VendorsPage: React.FC = () => {
               setSortBy(e.target.value as any);
               setPage(1);
             }}
-            className="w-full sm:w-auto max-w-full px-3 py-1.5 text-xs bg-white border border-[#E5DCD3] rounded-lg text-[#5E5946] focus:outline-none focus:border-[#AE887B]"
+            className="w-full sm:w-auto max-w-full px-3 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg text-[#25251F] focus:outline-none focus:border-[#EFD30B]"
           >
             <option value="newest">Newest KYC Application First</option>
             <option value="oldest">Oldest First</option>
@@ -546,7 +546,7 @@ export const VendorsPage: React.FC = () => {
       {/* Improved Vendor List Table */}
       <Card noPadding>
         {loading && vendors.length === 0 ? (
-          <div className="py-12 text-center text-xs text-[#6E6859]">Loading vendor directory...</div>
+          <div className="py-12 text-center text-xs text-[#6F6E65]">Loading vendor directory...</div>
         ) : vendors.length === 0 ? (
           <EmptyState
             icon={<Store className="w-5 h-5" />}
@@ -574,7 +574,7 @@ export const VendorsPage: React.FC = () => {
             <div className="overflow-x-auto rounded-t-xl">
               <table className="w-full min-w-[920px] text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#F0DED0]/75 border-b border-[#E5DCD3] text-[11px] font-semibold text-[#5E5946] uppercase">
+                  <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
                     <th className="py-3 px-4">Vendor / Business</th>
                     <th className="py-3 px-3">Contact Details</th>
                     <th className="py-3 px-3">GSTIN</th>
@@ -586,7 +586,7 @@ export const VendorsPage: React.FC = () => {
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E5DCD3] text-xs bg-white">
+                <tbody className="divide-y divide-[#E8E5D9] text-xs bg-white">
                   {vendors.map((v) => {
                     const verifiedCount = v.kycSummary?.verifiedCount ?? 0;
                     const totalReq = v.kycSummary?.totalRequired ?? 4;
@@ -594,24 +594,24 @@ export const VendorsPage: React.FC = () => {
                     const docUpdatedDate = v.lastDocumentUploadedAt || v.lastKycUpdatedAt || v.updatedAt;
 
                     return (
-                      <tr key={v.id} className="hover:bg-[#FAF7F4] transition-colors">
+                      <tr key={v.id} className="hover:bg-[#FEFCE8] transition-colors">
                         <td className="py-3 px-4">
-                          <p className="font-semibold text-[#5E5946]">{v.businessName}</p>
-                          <p className="text-[11px] text-[#6E6859]">{v.contactPerson || '—'}</p>
+                          <p className="font-semibold text-[#25251F]">{v.businessName}</p>
+                          <p className="text-[11px] text-[#6F6E65]">{v.contactPerson || '—'}</p>
                         </td>
                         <td className="py-3 px-3">
-                          <p className="text-[#5E5946]">{v.email}</p>
-                          <p className="text-[11px] text-[#6E6859]">{v.phone || '—'}</p>
+                          <p className="text-[#25251F]">{v.email}</p>
+                          <p className="text-[11px] text-[#6F6E65]">{v.phone || '—'}</p>
                         </td>
-                        <td className="py-3 px-3 font-mono text-[#5E5946]">
+                        <td className="py-3 px-3 font-mono text-[#25251F]">
                           {v.gstin || 'Pending'}
                         </td>
                         <td className="py-3 px-3">
-                          <p className="text-[#5E5946]">
+                          <p className="text-[#25251F]">
                             {v.city}, {v.state}
                           </p>
                           {v.pincode && (
-                            <p className="text-[11px] text-[#6E6859] font-mono">{v.pincode}</p>
+                            <p className="text-[11px] text-[#6F6E65] font-mono">{v.pincode}</p>
                           )}
                         </td>
                         <td className="py-3 px-3">
@@ -627,15 +627,15 @@ export const VendorsPage: React.FC = () => {
                             {verifiedCount}/{totalReq} Documents Verified
                           </Badge>
                           {(v.kycSummary?.uploadedCount ?? 0) > 0 && verifiedCount < totalReq && (
-                            <p className="text-[10px] text-[#6E6859] mt-0.5">
+                            <p className="text-[10px] text-[#6F6E65] mt-0.5">
                               {v.kycSummary.uploadedCount}/{totalReq} uploaded
                             </p>
                           )}
                         </td>
-                        <td className="py-3 px-3 whitespace-nowrap text-[#5E5946]">
-                          {appDate ? formatDateTime(appDate) : <span className="text-[#6E6859]">Not submitted</span>}
+                        <td className="py-3 px-3 whitespace-nowrap text-[#25251F]">
+                          {appDate ? formatDateTime(appDate) : <span className="text-[#6F6E65]">Not submitted</span>}
                         </td>
-                        <td className="py-3 px-3 whitespace-nowrap text-[#6E6859]">
+                        <td className="py-3 px-3 whitespace-nowrap text-[#6F6E65]">
                           {docUpdatedDate ? formatDateTime(docUpdatedDate) : '—'}
                         </td>
                         <td className="py-3 px-3">
@@ -668,10 +668,10 @@ export const VendorsPage: React.FC = () => {
             </div>
 
             {/* Pagination Bar */}
-            <div className="px-4 py-3 border-t border-[#E5DCD3] bg-[#FAF7F4] rounded-b-xl flex flex-wrap items-center justify-between gap-3 text-xs text-[#6E6859]">
+            <div className="px-4 py-3 border-t border-[#E8E5D9] bg-[#F9F8F4] rounded-b-xl flex flex-wrap items-center justify-between gap-3 text-xs text-[#6F6E65]">
               <span>
-                Showing <strong className="text-[#5E5946]">{vendors.length}</strong> of{' '}
-                <strong className="text-[#5E5946]">{meta.total}</strong> vendor(s)
+                Showing <strong className="text-[#25251F]">{vendors.length}</strong> of{' '}
+                <strong className="text-[#25251F]">{meta.total}</strong> vendor(s)
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -682,7 +682,7 @@ export const VendorsPage: React.FC = () => {
                 >
                   <ChevronLeft className="w-3.5 h-3.5" /> Prev
                 </Button>
-                <span className="font-medium text-[#5E5946]">
+                <span className="font-medium text-[#25251F]">
                   Page {meta.page} of {meta.totalPages}
                 </span>
                 <Button
@@ -728,54 +728,54 @@ export const VendorsPage: React.FC = () => {
           return (
           <div className="space-y-6">
             {/* Section A: Business Information */}
-            <div className="p-4 border border-[#E5DCD3] rounded-xl bg-[#FAF7F4] space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DCD3] pb-2.5">
-                <h4 className="text-sm font-semibold text-[#5E5946]">A. Business Information</h4>
+            <div className="p-4 border border-[#E8E5D9] rounded-xl bg-[#F9F8F4] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E5D9] pb-2.5">
+                <h4 className="text-sm font-semibold text-[#25251F]">A. Business Information</h4>
                 <Badge variant={statusBadgeVariant(v.approvalStatus)}>
                   {String(v.approvalStatus || '').replace(/_/g, ' ')}
                 </Badge>
               </div>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
                 <div>
-                  <dt className="text-[#6E6859]">Business Name</dt>
-                  <dd className="font-semibold text-[#5E5946]">{v.businessName}</dd>
+                  <dt className="text-[#6F6E65]">Business Name</dt>
+                  <dd className="font-semibold text-[#25251F]">{v.businessName}</dd>
                 </div>
                 <div>
-                  <dt className="text-[#6E6859]">Contact Person</dt>
-                  <dd className="font-semibold text-[#5E5946]">{v.contactPerson || '—'}</dd>
+                  <dt className="text-[#6F6E65]">Contact Person</dt>
+                  <dd className="font-semibold text-[#25251F]">{v.contactPerson || '—'}</dd>
                 </div>
                 <div>
-                  <dt className="text-[#6E6859]">Registered Email</dt>
-                  <dd className="font-medium text-[#5E5946] break-all">{v.email}</dd>
+                  <dt className="text-[#6F6E65]">Registered Email</dt>
+                  <dd className="font-medium text-[#25251F] break-all">{v.email}</dd>
                 </div>
                 <div>
-                  <dt className="text-[#6E6859]">Phone Number</dt>
-                  <dd className="font-medium text-[#5E5946]">{v.phone || '—'}</dd>
+                  <dt className="text-[#6F6E65]">Phone Number</dt>
+                  <dd className="font-medium text-[#25251F]">{v.phone || '—'}</dd>
                 </div>
                 <div>
-                  <dt className="text-[#6E6859]">Business Type</dt>
-                  <dd className="font-medium text-[#5E5946]">
+                  <dt className="text-[#6F6E65]">Business Type</dt>
+                  <dd className="font-medium text-[#25251F]">
                     {v.vendorType || '—'}
                     {v.businessRegistrationType ? ` (${v.businessRegistrationType})` : ''}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[#6E6859]">Registration Date</dt>
-                  <dd className="font-medium text-[#5E5946]">{formatDateTime(v.createdAt)}</dd>
+                  <dt className="text-[#6F6E65]">Registration Date</dt>
+                  <dd className="font-medium text-[#25251F]">{formatDateTime(v.createdAt)}</dd>
                 </div>
                 <div className="sm:col-span-2">
-                  <dt className="text-[#6E6859]">Registered Address</dt>
-                  <dd className="font-medium text-[#5E5946]">{v.fullAddress || '—'}</dd>
+                  <dt className="text-[#6F6E65]">Registered Address</dt>
+                  <dd className="font-medium text-[#25251F]">{v.fullAddress || '—'}</dd>
                 </div>
                 <div>
-                  <dt className="text-[#6E6859]">City / District / State / Pincode</dt>
-                  <dd className="font-medium text-[#5E5946]">
+                  <dt className="text-[#6F6E65]">City / District / State / Pincode</dt>
+                  <dd className="font-medium text-[#25251F]">
                     {[v.city, v.district, v.state, v.pincode].filter(Boolean).join(', ')}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[#6E6859]">Latest KYC Application Date</dt>
-                  <dd className="font-semibold text-[#5E5946]">
+                  <dt className="text-[#6F6E65]">Latest KYC Application Date</dt>
+                  <dd className="font-semibold text-[#25251F]">
                     {v.applicationSubmittedAt
                       ? formatDateTime(v.applicationSubmittedAt)
                       : 'Draft / Not submitted'}
@@ -784,13 +784,13 @@ export const VendorsPage: React.FC = () => {
               </dl>
 
               {/* Identification Information */}
-              <div className="pt-3 border-t border-[#E5DCD3] space-y-2.5">
-                <h5 className="text-xs font-semibold text-[#5E5946]">Identification Information</h5>
+              <div className="pt-3 border-t border-[#E8E5D9] space-y-2.5">
+                <h5 className="text-xs font-semibold text-[#25251F]">Identification Information</h5>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                  <div className="p-2.5 rounded-lg bg-white border border-[#E5DCD3] flex items-center justify-between gap-2">
+                  <div className="p-2.5 rounded-lg bg-white border border-[#E8E5D9] flex items-center justify-between gap-2">
                     <div>
-                      <p className="text-[11px] text-[#6E6859]">PAN Number (Masked)</p>
-                      <p className="font-mono font-semibold text-[#5E5946]">
+                      <p className="text-[11px] text-[#6F6E65]">PAN Number (Masked)</p>
+                      <p className="font-mono font-semibold text-[#25251F]">
                         {idSummary.panMasked || v.panMasked || 'Not Provided'}
                       </p>
                     </div>
@@ -799,10 +799,10 @@ export const VendorsPage: React.FC = () => {
                     </Badge>
                   </div>
 
-                  <div className="p-2.5 rounded-lg bg-white border border-[#E5DCD3] flex items-center justify-between gap-2">
+                  <div className="p-2.5 rounded-lg bg-white border border-[#E8E5D9] flex items-center justify-between gap-2">
                     <div>
-                      <p className="text-[11px] text-[#6E6859]">Aadhaar Number (Masked)</p>
-                      <p className="font-mono font-semibold text-[#5E5946]">
+                      <p className="text-[11px] text-[#6F6E65]">Aadhaar Number (Masked)</p>
+                      <p className="font-mono font-semibold text-[#25251F]">
                         {idSummary.aadhaarMasked || v.aadhaarMasked || 'Not Provided'}
                       </p>
                     </div>
@@ -811,11 +811,11 @@ export const VendorsPage: React.FC = () => {
                     </Badge>
                   </div>
 
-                  <div className="p-2.5 rounded-lg bg-white border border-[#E5DCD3] flex items-center justify-between gap-2">
+                  <div className="p-2.5 rounded-lg bg-white border border-[#E8E5D9] flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[11px] text-[#6E6859]">
+                      <p className="text-[11px] text-[#6F6E65]">
                         GST Status:{' '}
-                        <span className="font-semibold text-[#5E5946]">
+                        <span className="font-semibold text-[#25251F]">
                           {v.gstStatus === 'REGISTERED'
                             ? 'REGISTERED'
                             : v.gstStatus === 'APPLIED'
@@ -823,7 +823,7 @@ export const VendorsPage: React.FC = () => {
                               : 'NOT REGISTERED'}
                         </span>
                       </p>
-                      <p className="font-mono font-semibold text-[#5E5946] truncate">
+                      <p className="font-mono font-semibold text-[#25251F] truncate">
                         {v.gstStatus === 'REGISTERED'
                           ? `GSTIN: ${v.gstin || 'Not Provided'}`
                           : v.gstStatus === 'APPLIED'
@@ -836,11 +836,11 @@ export const VendorsPage: React.FC = () => {
                     </Badge>
                   </div>
 
-                  <div className="p-2.5 rounded-lg bg-white border border-[#E5DCD3] flex items-center justify-between gap-2">
+                  <div className="p-2.5 rounded-lg bg-white border border-[#E8E5D9] flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[11px] text-[#6E6859]">
+                      <p className="text-[11px] text-[#6F6E65]">
                         MSME Status:{' '}
-                        <span className="font-semibold text-[#5E5946]">
+                        <span className="font-semibold text-[#25251F]">
                           {v.msmeStatus === 'REGISTERED'
                             ? 'YES – REGISTERED'
                             : v.msmeStatus === 'APPLIED'
@@ -848,7 +848,7 @@ export const VendorsPage: React.FC = () => {
                               : 'NOT REGISTERED'}
                         </span>
                       </p>
-                      <p className="font-mono font-semibold text-[#5E5946] truncate">
+                      <p className="font-mono font-semibold text-[#25251F] truncate">
                         {v.msmeStatus === 'REGISTERED'
                           ? `Udyam: ${v.udyamNumber || 'Not Provided'}`
                           : v.msmeStatus === 'APPLIED'
@@ -865,9 +865,9 @@ export const VendorsPage: React.FC = () => {
             </div>
 
             {/* Section B: KYC Verification Progress */}
-            <div className="p-4 border border-[#E5DCD3] rounded-xl bg-white space-y-3">
+            <div className="p-4 border border-[#E8E5D9] rounded-xl bg-white space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-sm font-semibold text-[#5E5946]">B. KYC Verification Progress</h4>
+                <h4 className="text-sm font-semibold text-[#25251F]">B. KYC Verification Progress</h4>
                 <Badge
                   variant={
                     (kycSummary.totalApplicable || 0) > 0 &&
@@ -881,34 +881,34 @@ export const VendorsPage: React.FC = () => {
                 </Badge>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
-                <div className="p-2 rounded-lg bg-[#FAF7F4] border border-[#E5DCD3]">
-                  <span className="text-[#6E6859] block">Total Applicable</span>
-                  <strong className="text-[#5E5946]">{kycSummary.totalApplicable ?? 0}</strong>
+                <div className="p-2 rounded-lg bg-[#F9F8F4] border border-[#E8E5D9]">
+                  <span className="text-[#6F6E65] block">Total Applicable</span>
+                  <strong className="text-[#25251F]">{kycSummary.totalApplicable ?? 0}</strong>
                 </div>
-                <div className="p-2 rounded-lg bg-[#ECFDF5] border border-[#15966B]/20">
-                  <span className="text-[#15966B] block">Verified</span>
-                  <strong className="text-[#15966B]">{kycSummary.verifiedCount ?? 0}</strong>
+                <div className="p-2 rounded-lg bg-[#ECFDF5] border border-[#16845B]/20">
+                  <span className="text-[#16845B] block">Verified</span>
+                  <strong className="text-[#16845B]">{kycSummary.verifiedCount ?? 0}</strong>
                 </div>
                 <div className="p-2 rounded-lg bg-[#FFFBEB] border border-[#B45309]/20">
                   <span className="text-[#B45309] block">Pending</span>
                   <strong className="text-[#B45309]">{kycSummary.pendingCount ?? 0}</strong>
                 </div>
-                <div className="p-2 rounded-lg bg-[#FEF2F2] border border-[#C94444]/20">
-                  <span className="text-[#C94444] block">Rejected</span>
-                  <strong className="text-[#C94444]">{kycSummary.rejectedCount ?? 0}</strong>
+                <div className="p-2 rounded-lg bg-[#FEF2F2] border border-[#DC4444]/20">
+                  <span className="text-[#DC4444] block">Rejected</span>
+                  <strong className="text-[#DC4444]">{kycSummary.rejectedCount ?? 0}</strong>
                 </div>
-                <div className="p-2 rounded-lg bg-[#F8F7F5] border border-[#E5DCD3]">
-                  <span className="text-[#6E6859] block">Not Applicable</span>
-                  <strong className="text-[#5E5946]">{kycSummary.notApplicableCount ?? 0}</strong>
+                <div className="p-2 rounded-lg bg-[#F9F8F4] border border-[#E8E5D9]">
+                  <span className="text-[#6F6E65] block">Not Applicable</span>
+                  <strong className="text-[#25251F]">{kycSummary.notApplicableCount ?? 0}</strong>
                 </div>
               </div>
-              <div className="divide-y divide-[#F0EAE2] border border-[#E5DCD3] rounded-lg text-xs">
+              <div className="divide-y divide-[#E8E5D9] border border-[#E8E5D9] rounded-lg text-xs">
                 {slots.map((slot: any) => (
                   <div key={slot.type} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <span className="font-medium text-[#5E5946]">{slot.title}</span>
+                      <span className="font-medium text-[#25251F]">{slot.title}</span>
                       {slot.identificationMasked && (
-                        <span className="ml-2 font-mono text-[11px] text-[#6E6859]">
+                        <span className="ml-2 font-mono text-[11px] text-[#6F6E65]">
                           ({slot.identificationMasked})
                         </span>
                       )}
@@ -929,9 +929,9 @@ export const VendorsPage: React.FC = () => {
 
             {/* Section C: KYC & Compliance Documents */}
             <div>
-              <h4 className="text-sm font-semibold text-[#5E5946] mb-2">C. KYC & Compliance Documents</h4>
+              <h4 className="text-sm font-semibold text-[#25251F] mb-2">C. KYC & Compliance Documents</h4>
               {docs.length === 0 && missingApplicableSlots.length === 0 ? (
-                <p className="text-xs text-[#6E6859] p-3 border border-[#E5DCD3] rounded-lg">
+                <p className="text-xs text-[#6F6E65] p-3 border border-[#E8E5D9] rounded-lg">
                   No KYC documents uploaded yet.
                 </p>
               ) : (
@@ -945,7 +945,7 @@ export const VendorsPage: React.FC = () => {
                     return (
                       <div
                         key={doc.id}
-                        className="p-3.5 border border-[#E5DCD3] rounded-xl text-xs bg-white space-y-2.5 hover:border-[#AE887B]/60 transition-colors"
+                        className="p-3.5 border border-[#E8E5D9] rounded-xl text-xs bg-white space-y-2.5 hover:border-[#EFD30B] transition-colors"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <button
@@ -954,20 +954,20 @@ export const VendorsPage: React.FC = () => {
                             className="flex items-start gap-2.5 text-left min-w-0 flex-1 group cursor-pointer"
                             title="Click to inspect uploaded KYC document"
                           >
-                            <div className="w-8 h-8 rounded-lg bg-[#F9F2EC] border border-[#E5DCD3] flex items-center justify-center text-[#AE887B] shrink-0 group-hover:bg-[#F0DED0]">
+                            <div className="w-8 h-8 rounded-lg bg-[#F2F0E8] border border-[#E8E5D9] flex items-center justify-center text-[#25251F] shrink-0 group-hover:bg-[#F2F0E8]">
                               <FileText className="w-4 h-4" />
                             </div>
                             <div className="min-w-0">
-                              <p className="font-semibold text-[#5E5946] group-hover:text-[#AE887B] transition-colors">
+                              <p className="font-semibold text-[#25251F] group-hover:text-[#25251F] transition-colors">
                                 {doc.title || doc.type}
                                 {doc.version ? (
-                                  <span className="ml-1.5 text-[10px] font-mono text-[#6E6859]">
+                                  <span className="ml-1.5 text-[10px] font-mono text-[#6F6E65]">
                                     v{doc.version}
                                   </span>
                                 ) : null}
                               </p>
-                              <p className="text-[#6E6859] truncate">
-                                File: <span className="font-medium text-[#5E5946]">{doc.fileName}</span>
+                              <p className="text-[#6F6E65] truncate">
+                                File: <span className="font-medium text-[#25251F]">{doc.fileName}</span>
                                 {doc.fileSize
                                   ? ` • ${Math.max(1, Math.round(doc.fileSize / 1024))} KB`
                                   : ''}
@@ -975,7 +975,7 @@ export const VendorsPage: React.FC = () => {
                                   ? ` • Linked ID: ${doc.identificationNumberMasked}`
                                   : ''}
                               </p>
-                              <p className="text-[11px] text-[#6E6859]">
+                              <p className="text-[11px] text-[#6F6E65]">
                                 Uploaded: {doc.uploadedAt ? formatDateTime(doc.uploadedAt) : '—'}
                                 {doc.reviewedAt ? ` • Reviewed: ${formatDateTime(doc.reviewedAt)}` : ''}
                               </p>
@@ -985,12 +985,12 @@ export const VendorsPage: React.FC = () => {
                         </div>
 
                         {rawVerStatus === 'REJECTED' && doc.rejectionReason && (
-                          <div className="px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#C94444]/25 text-[11px] text-[#C94444]">
+                          <div className="px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#DC4444]/25 text-[11px] text-[#DC4444]">
                             <span className="font-semibold">Rejection Reason:</span> {doc.rejectionReason}
                           </div>
                         )}
 
-                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#F0EAE2]">
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#E8E5D9]">
                           <Button size="sm" variant="primary" onClick={() => setPreviewDoc(doc)}>
                             <Eye className="w-3.5 h-3.5" /> View Document
                           </Button>
@@ -1022,19 +1022,19 @@ export const VendorsPage: React.FC = () => {
                         </div>
 
                         {prevVersions.length > 0 && (
-                          <div className="pt-2 border-t border-dashed border-[#E5DCD3] space-y-1">
-                            <p className="text-[11px] font-semibold text-[#6E6859] flex items-center gap-1">
+                          <div className="pt-2 border-t border-dashed border-[#E8E5D9] space-y-1">
+                            <p className="text-[11px] font-semibold text-[#6F6E65] flex items-center gap-1">
                               <History className="w-3 h-3" /> Previous Submissions ({prevVersions.length})
                             </p>
                             {prevVersions.map((pv: any) => (
                               <div
                                 key={pv.id}
-                                className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-[#FAF7F4] px-2.5 py-1.5 rounded-lg"
+                                className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-[#F9F8F4] px-2.5 py-1.5 rounded-lg"
                               >
                                 <div className="min-w-0 truncate">
-                                  <span className="font-medium text-[#5E5946]">{pv.fileName}</span>
+                                  <span className="font-medium text-[#25251F]">{pv.fileName}</span>
                                   {pv.rejectionReason && (
-                                    <span className="text-[#C94444]"> — {pv.rejectionReason}</span>
+                                    <span className="text-[#DC4444]"> — {pv.rejectionReason}</span>
                                   )}
                                 </div>
                                 <div className="flex items-center gap-1.5 shrink-0">
@@ -1051,7 +1051,7 @@ export const VendorsPage: React.FC = () => {
                                         isHistoricalVersion: true,
                                       })
                                     }
-                                    className="text-[#AE887B] hover:underline font-medium cursor-pointer"
+                                    className="text-[#315E9B] hover:underline font-medium cursor-pointer"
                                   >
                                     View
                                   </button>
@@ -1067,11 +1067,11 @@ export const VendorsPage: React.FC = () => {
                   {missingApplicableSlots.map((slot: any) => (
                     <div
                       key={`missing-${slot.type}`}
-                      className="p-3 border border-dashed border-[#E5DCD3] rounded-xl text-xs bg-[#FAF7F4] flex flex-wrap items-center justify-between gap-2"
+                      className="p-3 border border-dashed border-[#E8E5D9] rounded-xl text-xs bg-[#F9F8F4] flex flex-wrap items-center justify-between gap-2"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-[#5E5946]">{slot.title}</p>
-                        <p className="text-[11px] text-[#6E6859]">Not Uploaded</p>
+                        <p className="font-semibold text-[#25251F]">{slot.title}</p>
+                        <p className="text-[11px] text-[#6F6E65]">Not Uploaded</p>
                       </div>
                       <Badge variant="warning">Not Uploaded</Badge>
                     </div>
@@ -1082,29 +1082,29 @@ export const VendorsPage: React.FC = () => {
 
             {/* Section D: Document Verification History */}
             <div>
-              <h4 className="text-sm font-semibold text-[#5E5946] mb-2">D. Document Verification History</h4>
+              <h4 className="text-sm font-semibold text-[#25251F] mb-2">D. Document Verification History</h4>
               {chronologicalDocHistory.length === 0 ? (
-                <p className="text-xs text-[#6E6859] p-3 border border-[#E5DCD3] rounded-lg">
+                <p className="text-xs text-[#6F6E65] p-3 border border-[#E8E5D9] rounded-lg">
                   No document verification history recorded yet.
                 </p>
               ) : (
-                <div className="divide-y divide-[#E5DCD3] border border-[#E5DCD3] rounded-xl bg-white text-xs">
+                <div className="divide-y divide-[#E8E5D9] border border-[#E8E5D9] rounded-xl bg-white text-xs">
                   {chronologicalDocHistory.map((h) => (
                     <div key={h.id} className="p-3 flex flex-wrap items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0">
-                        <p className="font-semibold text-[#5E5946]">
+                        <p className="font-semibold text-[#25251F]">
                           {h.event}: {h.docTitle}
                         </p>
-                        <p className="text-[#6E6859]">
+                        <p className="text-[#6F6E65]">
                           File: {h.fileName}
                           {h.actor ? ` • Reviewed by ${h.actor}` : ''}
                         </p>
                         {h.reason && (
-                          <p className="text-[#C94444] font-medium">Reason: {h.reason}</p>
+                          <p className="text-[#DC4444] font-medium">Reason: {h.reason}</p>
                         )}
                       </div>
                       <div className="text-left sm:text-right shrink-0 space-y-1">
-                        <p className="text-[11px] text-[#6E6859]">{formatDateTime(h.timestamp)}</p>
+                        <p className="text-[11px] text-[#6F6E65]">{formatDateTime(h.timestamp)}</p>
                         <Badge variant={statusBadgeVariant(h.status)}>{h.status}</Badge>
                       </div>
                     </div>
@@ -1115,13 +1115,13 @@ export const VendorsPage: React.FC = () => {
 
             {/* Section E: Settlement Bank Account */}
             <div>
-              <h4 className="text-sm font-semibold text-[#5E5946] mb-2">E. Settlement Bank Account</h4>
+              <h4 className="text-sm font-semibold text-[#25251F] mb-2">E. Settlement Bank Account</h4>
               {v.bankAccount ? (
-                <div className="p-3.5 border border-[#E5DCD3] rounded-xl text-xs space-y-2.5 bg-[#FAF7F4]">
+                <div className="p-3.5 border border-[#E8E5D9] rounded-xl text-xs space-y-2.5 bg-[#F9F8F4]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p>
-                      <span className="text-[#6E6859]">Beneficiary Name:</span>{' '}
-                      <span className="font-semibold text-[#5E5946]">
+                      <span className="text-[#6F6E65]">Beneficiary Name:</span>{' '}
+                      <span className="font-semibold text-[#25251F]">
                         {v.bankAccount.accountHolderName || '—'}
                       </span>
                     </p>
@@ -1143,39 +1143,39 @@ export const VendorsPage: React.FC = () => {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <p>
-                      <span className="text-[#6E6859]">Bank Name:</span>{' '}
-                      <span className="font-semibold text-[#5E5946]">
+                      <span className="text-[#6F6E65]">Bank Name:</span>{' '}
+                      <span className="font-semibold text-[#25251F]">
                         {v.bankAccount.bankName || '—'}
                       </span>
                     </p>
                     <p>
-                      <span className="text-[#6E6859]">IFSC Code:</span>{' '}
-                      <span className="font-mono font-semibold text-[#5E5946]">
+                      <span className="text-[#6F6E65]">IFSC Code:</span>{' '}
+                      <span className="font-mono font-semibold text-[#25251F]">
                         {v.bankAccount.ifsc || v.bankAccount.ifscCode || '—'}
                       </span>
                     </p>
                     <p>
-                      <span className="text-[#6E6859]">Account Number (Masked):</span>{' '}
-                      <span className="font-mono text-[#5E5946]">
+                      <span className="text-[#6F6E65]">Account Number (Masked):</span>{' '}
+                      <span className="font-mono text-[#25251F]">
                         {v.bankAccount.accountNumberMasked || '—'}
                       </span>
                     </p>
                     <p>
-                      <span className="text-[#6E6859]">Passbook / Cancelled Cheque:</span>{' '}
-                      <span className="font-medium text-[#5E5946]">
+                      <span className="text-[#6F6E65]">Passbook / Cancelled Cheque:</span>{' '}
+                      <span className="font-medium text-[#25251F]">
                         {bankProofDoc?.fileName || v.bankAccount.proofFileName || 'Not Uploaded'}
                       </span>
                     </p>
                   </div>
 
                   {v.bankAccount.verificationStatus === 'REJECTED' && v.bankAccount.rejectionReason && (
-                    <div className="px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#C94444]/25 text-[11px] text-[#C94444]">
+                    <div className="px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#DC4444]/25 text-[11px] text-[#DC4444]">
                       <span className="font-semibold">Bank Rejection Reason:</span>{' '}
                       {v.bankAccount.rejectionReason}
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E5DCD3]">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E8E5D9]">
                     {bankProofDoc && (
                       <>
                         <Button size="sm" variant="primary" onClick={() => setPreviewDoc(bankProofDoc)}>
@@ -1211,7 +1211,7 @@ export const VendorsPage: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <p className="text-xs text-[#6E6859] p-3 border border-[#E5DCD3] rounded-lg">
+                <p className="text-xs text-[#6F6E65] p-3 border border-[#E8E5D9] rounded-lg">
                   Bank settlement details not provided yet.
                 </p>
               )}
@@ -1219,41 +1219,41 @@ export const VendorsPage: React.FC = () => {
 
             {/* Section F: Vendor Business Summary */}
             <div>
-              <h4 className="text-sm font-semibold text-[#5E5946] mb-2">F. Vendor Business Summary</h4>
+              <h4 className="text-sm font-semibold text-[#25251F] mb-2">F. Vendor Business Summary</h4>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                <div className="p-3 border border-[#E5DCD3] rounded-lg bg-white">
-                  <p className="text-[11px] text-[#6E6859]">Total Products</p>
-                  <p className="text-base font-bold text-[#5E5946]">
+                <div className="p-3 border border-[#E8E5D9] rounded-lg bg-white">
+                  <p className="text-[11px] text-[#6F6E65]">Total Products</p>
+                  <p className="text-base font-bold text-[#25251F]">
                     {selectedDetail.metrics?.totalProducts || 0}
                   </p>
                 </div>
-                <div className="p-3 border border-[#E5DCD3] rounded-lg bg-white">
-                  <p className="text-[11px] text-[#6E6859]">Approved / Live SKUs</p>
-                  <p className="text-base font-bold text-[#15966B]">
+                <div className="p-3 border border-[#E8E5D9] rounded-lg bg-white">
+                  <p className="text-[11px] text-[#6F6E65]">Approved / Live SKUs</p>
+                  <p className="text-base font-bold text-[#16845B]">
                     {selectedDetail.metrics?.liveProducts || 0}
                   </p>
                 </div>
-                <div className="p-3 border border-[#E5DCD3] rounded-lg bg-white">
-                  <p className="text-[11px] text-[#6E6859]">Pending Product Approvals</p>
+                <div className="p-3 border border-[#E8E5D9] rounded-lg bg-white">
+                  <p className="text-[11px] text-[#6F6E65]">Pending Product Approvals</p>
                   <p className="text-base font-bold text-[#B45309]">
                     {selectedDetail.metrics?.pendingProductApprovals || 0}
                   </p>
                 </div>
-                <div className="p-3 border border-[#E5DCD3] rounded-lg bg-white">
-                  <p className="text-[11px] text-[#6E6859]">Total Orders</p>
-                  <p className="text-base font-bold text-[#5E5946]">
+                <div className="p-3 border border-[#E8E5D9] rounded-lg bg-white">
+                  <p className="text-[11px] text-[#6F6E65]">Total Orders</p>
+                  <p className="text-base font-bold text-[#25251F]">
                     {selectedDetail.metrics?.totalOrders || 0}
                   </p>
                 </div>
-                <div className="p-3 border border-[#E5DCD3] rounded-lg bg-white">
-                  <p className="text-[11px] text-[#6E6859]">Completed Orders</p>
-                  <p className="text-base font-bold text-[#15966B]">
+                <div className="p-3 border border-[#E8E5D9] rounded-lg bg-white">
+                  <p className="text-[11px] text-[#6F6E65]">Completed Orders</p>
+                  <p className="text-base font-bold text-[#16845B]">
                     {selectedDetail.metrics?.completedOrders || 0}
                   </p>
                 </div>
-                <div className="p-3 border border-[#E5DCD3] rounded-lg bg-[#F9F2EC]">
-                  <p className="text-[11px] text-[#6E6859]">Pending Settlements</p>
-                  <p className="text-base font-bold text-[#AE887B]">
+                <div className="p-3 border border-[#E8E5D9] rounded-lg bg-[#F2F0E8]">
+                  <p className="text-[11px] text-[#6F6E65]">Pending Settlements</p>
+                  <p className="text-base font-bold text-[#25251F]">
                     {formatINR(selectedDetail.metrics?.pendingSettlementAmount)}
                   </p>
                 </div>
@@ -1261,7 +1261,7 @@ export const VendorsPage: React.FC = () => {
             </div>
 
             {/* KYC Review Actions Footer */}
-            <div className="pt-4 border-t border-[#E5DCD3] flex flex-wrap items-center justify-between gap-2">
+            <div className="pt-4 border-t border-[#E8E5D9] flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
                 {selectedDetail.vendor.approvalStatus !== 'APPROVED' &&
                   selectedDetail.vendor.approvalStatus !== 'DRAFT' && (
@@ -1332,13 +1332,13 @@ export const VendorsPage: React.FC = () => {
       >
         {approveConfirmVendor && (
           <div className="space-y-4 text-xs">
-            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-[#FAF7F4] border border-[#E5DCD3]">
-              <ShieldCheck className="w-5 h-5 text-[#15966B] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-[#F9F8F4] border border-[#E8E5D9]">
+              <ShieldCheck className="w-5 h-5 text-[#16845B] shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <p className="font-semibold text-[#5E5946]">
+                <p className="font-semibold text-[#25251F]">
                   Approve {approveConfirmVendor.businessName}?
                 </p>
-                <p className="text-[#6E6859]">
+                <p className="text-[#6F6E65]">
                   Verified KYC progress: {approveConfirmVendor.kycSummary?.verifiedCount || 0}/
                   {approveConfirmVendor.kycSummary?.totalApplicable ??
                     approveConfirmVendor.kycSummary?.totalRequired ??
@@ -1357,7 +1357,7 @@ export const VendorsPage: React.FC = () => {
             </div>
 
             {(approveConfirmVendor.kycSummary?.rejectedCount || 0) > 0 && (
-              <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#C94444]/30 text-[#C94444] font-medium">
+              <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC4444]/30 text-[#DC4444] font-medium">
                 Warning: This vendor has rejected KYC documents. Replace or verify rejected documents before approving.
               </div>
             )}
@@ -1401,21 +1401,21 @@ export const VendorsPage: React.FC = () => {
         }
       >
         <form onSubmit={submitReasonModal} className="space-y-4">
-          <p className="text-xs text-[#6E6859]">
-            Target Vendor: <strong className="text-[#5E5946]">{actionModal?.vendor?.businessName}</strong>
+          <p className="text-xs text-[#6F6E65]">
+            Target Vendor: <strong className="text-[#25251F]">{actionModal?.vendor?.businessName}</strong>
           </p>
 
           {actionModal?.type === 'CORRECTION' &&
             Array.isArray(actionModal.vendor?.documents) &&
             actionModal.vendor.documents.length > 0 && (
               <div>
-                <label className="block text-xs font-semibold text-[#5E5946] mb-1">
+                <label className="block text-xs font-semibold text-[#25251F] mb-1">
                   Document Requiring Correction (Optional)
                 </label>
                 <select
                   value={selectedCorrectionDocId}
                   onChange={(e) => setSelectedCorrectionDocId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-[#E5DCD3] rounded-lg focus:outline-none focus:border-[#AE887B]"
+                  className="w-full px-3 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
                 >
                   <option value="">General Profile / Multiple Documents</option>
                   {actionModal.vendor.documents.map((d: any) => (
@@ -1428,7 +1428,7 @@ export const VendorsPage: React.FC = () => {
             )}
 
           <div>
-            <label className="block text-xs font-semibold text-[#5E5946] mb-1">
+            <label className="block text-xs font-semibold text-[#25251F] mb-1">
               Reason / Instructions (visible to vendor)
             </label>
             <textarea
@@ -1436,7 +1436,7 @@ export const VendorsPage: React.FC = () => {
               rows={3}
               value={reasonText}
               onChange={(e) => setReasonText(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-white border border-[#E5DCD3] rounded-lg focus:outline-none focus:border-[#AE887B]"
+              className="w-full px-3 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
               placeholder={
                 actionModal?.type === 'DOC_REJECT'
                   ? 'e.g., Document scan is blurry or GSTIN does not match registered legal name...'

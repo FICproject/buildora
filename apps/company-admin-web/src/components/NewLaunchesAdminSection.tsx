@@ -446,7 +446,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
   if (loading && collections.length === 0) {
     return (
       <Card title="New Launches Management">
-        <p className="text-xs text-[#6E6859] py-8 text-center">Loading promotional collections...</p>
+        <p className="text-xs text-[#6F6E65] py-8 text-center">Loading promotional collections...</p>
       </Card>
     );
   }
@@ -454,23 +454,23 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
   return (
     <div className="space-y-4">
       {/* Compact Overview Strip */}
-      <div className="bg-white border border-[#E5DCD3] rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white border border-[#E8E5D9] rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 w-full lg:w-auto flex-1">
           <div>
-            <p className="text-[11px] font-medium text-[#6E6859]">Total Collections</p>
-            <p className="text-lg font-bold text-[#5E5946]">{overviewStats.totalCollections}</p>
+            <p className="text-[11px] font-medium text-[#6F6E65]">Total Collections</p>
+            <p className="text-lg font-bold text-[#25251F]">{overviewStats.totalCollections}</p>
           </div>
           <div>
-            <p className="text-[11px] font-medium text-[#6E6859]">Active Collections</p>
-            <p className="text-lg font-bold text-[#2F6F4E]">{overviewStats.activeCollections}</p>
+            <p className="text-[11px] font-medium text-[#6F6E65]">Active Collections</p>
+            <p className="text-lg font-bold text-[#16845B]">{overviewStats.activeCollections}</p>
           </div>
           <div>
-            <p className="text-[11px] font-medium text-[#6E6859]">Total Mapped Categories</p>
-            <p className="text-lg font-bold text-[#5E5946]">{overviewStats.totalMappedCategories}</p>
+            <p className="text-[11px] font-medium text-[#6F6E65]">Total Mapped Categories</p>
+            <p className="text-lg font-bold text-[#25251F]">{overviewStats.totalMappedCategories}</p>
           </div>
           <div>
-            <p className="text-[11px] font-medium text-[#6E6859]">Total Selected Products</p>
-            <p className="text-lg font-bold text-[#943D24]">{overviewStats.totalSelectedProducts}</p>
+            <p className="text-[11px] font-medium text-[#6F6E65]">Total Selected Products</p>
+            <p className="text-lg font-bold text-[#25251F]">{overviewStats.totalSelectedProducts}</p>
           </div>
         </div>
 
@@ -509,9 +509,9 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
             }
           />
         ) : (
-          <div className="overflow-x-auto border border-[#E5DCD3] rounded-lg">
+          <div className="overflow-x-auto border border-[#E8E5D9] rounded-lg">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-[#FAF7F4] border-b border-[#E5DCD3] text-[#6E6859] uppercase tracking-wider text-[11px]">
+              <thead className="bg-[#F9F8F4] border-b border-[#E8E5D9] text-[#6F6E65] uppercase tracking-wider text-[11px]">
                 <tr>
                   <th className="py-2.5 px-4 font-semibold">Collection Name</th>
                   <th className="py-2.5 px-4 font-semibold text-center">Mapped Categories</th>
@@ -520,7 +520,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                   <th className="py-2.5 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5DCD3] bg-white">
+              <tbody className="divide-y divide-[#E8E5D9] bg-white">
                 {collections.map((col) => {
                   const mappedList = getMappedCategories(col);
                   const eligibleProducts = getSelectedEligibleProducts(col);
@@ -530,25 +530,25 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                     <tr
                       key={col.id}
                       onClick={() => setViewCollectionId(col.id)}
-                      className="hover:bg-[#FAF7F4]/80 transition-colors cursor-pointer"
+                      className="hover:bg-[#F2F0E8] transition-colors cursor-pointer"
                     >
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-[#5E5946] text-sm">{col.title}</span>
+                          <span className="font-semibold text-[#25251F] text-sm">{col.title}</span>
                           {col.badge && (
                             <Badge variant="info">{col.badge}</Badge>
                           )}
                         </div>
                       </td>
                       <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF7F4] border border-[#E5DCD3] text-[#5E5946] font-semibold">
-                          <Layers className="w-3 h-3 text-[#6E6859]" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F9F8F4] border border-[#E8E5D9] text-[#25251F] font-semibold">
+                          <Layers className="w-3 h-3 text-[#6F6E65]" />
                           {mappedList.length} {mappedList.length === 1 ? 'Category' : 'Categories'}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF7F4] border border-[#E5DCD3] text-[#5E5946] font-semibold">
-                          <Package className="w-3 h-3 text-[#943D24]" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F9F8F4] border border-[#E8E5D9] text-[#25251F] font-semibold">
+                          <Package className="w-3 h-3 text-[#25251F]" />
                           {eligibleProducts.length} {eligibleProducts.length === 1 ? 'Product' : 'Products'}
                         </span>
                       </td>
@@ -609,34 +609,34 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
           return (
             <div className="space-y-5 text-xs">
               {/* Section 1: Collection Information */}
-              <div className="p-4 rounded-xl bg-[#FAF7F4] border border-[#E5DCD3] space-y-2">
+              <div className="p-4 rounded-xl bg-[#F9F8F4] border border-[#E8E5D9] space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="text-sm font-bold text-[#5E5946]">{viewCollection.title}</h4>
+                    <h4 className="text-sm font-bold text-[#25251F]">{viewCollection.title}</h4>
                     {viewCollection.badge && <Badge variant="info">{viewCollection.badge}</Badge>}
                   </div>
                   <Badge variant={isActive ? 'success' : 'error'}>
                     {isActive ? 'Active' : 'Inactive'}
                   </Badge>
                 </div>
-                <p className="text-[#6E6859] leading-relaxed">
+                <p className="text-[#6F6E65] leading-relaxed">
                   {viewCollection.description || 'No description provided.'}
                 </p>
               </div>
 
               {/* Section 2: Mapped Categories */}
               <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#5E5946]">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#25251F]">
                   Mapped Categories ({mappedList.length})
                 </h4>
                 {mappedList.length === 0 ? (
-                  <p className="p-3 rounded-lg bg-[#FAF7F4] border border-dashed border-[#E5DCD3] text-[#6E6859]">
+                  <p className="p-3 rounded-lg bg-[#F9F8F4] border border-dashed border-[#E8E5D9] text-[#6F6E65]">
                     No existing categories mapped to this collection yet.
                   </p>
                 ) : (
-                  <div className="border border-[#E5DCD3] rounded-lg overflow-x-auto max-h-52 overflow-y-auto">
+                  <div className="border border-[#E8E5D9] rounded-lg overflow-x-auto max-h-52 overflow-y-auto">
                     <table className="w-full min-w-[460px] text-left border-collapse text-xs">
-                      <thead className="bg-[#FAF7F4] border-b border-[#E5DCD3] text-[#6E6859] text-[11px]">
+                      <thead className="bg-[#F9F8F4] border-b border-[#E8E5D9] text-[#6F6E65] text-[11px]">
                         <tr>
                           <th className="py-2 px-3 font-semibold">Desktop Navigation</th>
                           <th className="py-2 px-3 font-semibold">Main Category</th>
@@ -644,13 +644,13 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                           <th className="py-2 px-3 font-semibold text-right">Eligible Products</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E5DCD3] bg-white">
+                      <tbody className="divide-y divide-[#E8E5D9] bg-white">
                         {mappedList.map((m) => (
                           <tr key={m.id}>
-                            <td className="py-2 px-3 text-[#6E6859]">{m.desktopNav}</td>
-                            <td className="py-2 px-3 text-[#5E5946] font-medium">{m.mainCategory}</td>
-                            <td className="py-2 px-3 text-[#5E5946] font-semibold">{m.childCategory}</td>
-                            <td className="py-2 px-3 text-right font-semibold text-[#943D24]">
+                            <td className="py-2 px-3 text-[#6F6E65]">{m.desktopNav}</td>
+                            <td className="py-2 px-3 text-[#25251F] font-medium">{m.mainCategory}</td>
+                            <td className="py-2 px-3 text-[#25251F] font-semibold">{m.childCategory}</td>
+                            <td className="py-2 px-3 text-right font-semibold text-[#25251F]">
                               {m.eligibleCount}
                             </td>
                           </tr>
@@ -663,17 +663,17 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
 
               {/* Section 3: Selected Products */}
               <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#5E5946]">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#25251F]">
                   Selected Products ({selectedProducts.length})
                 </h4>
                 {selectedProducts.length === 0 ? (
-                  <p className="p-3 rounded-lg bg-[#FAF7F4] border border-dashed border-[#E5DCD3] text-[#6E6859]">
+                  <p className="p-3 rounded-lg bg-[#F9F8F4] border border-dashed border-[#E8E5D9] text-[#6F6E65]">
                     No products manually pinned to this collection yet. Use Edit Collection to select eligible products.
                   </p>
                 ) : (
-                  <div className="border border-[#E5DCD3] rounded-lg overflow-x-auto max-h-64 overflow-y-auto">
+                  <div className="border border-[#E8E5D9] rounded-lg overflow-x-auto max-h-64 overflow-y-auto">
                     <table className="w-full min-w-[540px] text-left border-collapse text-xs">
-                      <thead className="bg-[#FAF7F4] border-b border-[#E5DCD3] text-[#6E6859] text-[11px]">
+                      <thead className="bg-[#F9F8F4] border-b border-[#E8E5D9] text-[#6F6E65] text-[11px]">
                         <tr>
                           <th className="py-2 px-3 font-semibold">Product</th>
                           <th className="py-2 px-3 font-semibold">SKU</th>
@@ -682,7 +682,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                           <th className="py-2 px-3 font-semibold text-center">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E5DCD3] bg-white">
+                      <tbody className="divide-y divide-[#E8E5D9] bg-white">
                         {selectedProducts.map((prod: any) => (
                           <tr key={prod.id}>
                             <td className="py-2 px-3">
@@ -691,20 +691,20 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                                   <img
                                     src={prod.image}
                                     alt={prod.name}
-                                    className="w-9 h-9 rounded-lg object-cover border border-[#E5DCD3] shrink-0"
+                                    className="w-9 h-9 rounded-lg object-cover border border-[#E8E5D9] shrink-0"
                                   />
                                 ) : (
-                                  <div className="w-9 h-9 rounded-lg bg-[#FAF7F4] border border-[#E5DCD3] flex items-center justify-center shrink-0">
-                                    <Package className="w-4 h-4 text-[#8E8777]" />
+                                  <div className="w-9 h-9 rounded-lg bg-[#F9F8F4] border border-[#E8E5D9] flex items-center justify-center shrink-0">
+                                    <Package className="w-4 h-4 text-[#6F6E65]" />
                                   </div>
                                 )}
-                                <span className="font-semibold text-[#5E5946]">{prod.name}</span>
+                                <span className="font-semibold text-[#25251F]">{prod.name}</span>
                               </div>
                             </td>
-                            <td className="py-2 px-3 font-mono text-[11px] text-[#6E6859]">
+                            <td className="py-2 px-3 font-mono text-[11px] text-[#6F6E65]">
                               {prod.sku || '—'}
                             </td>
-                            <td className="py-2 px-3 text-[#6E6859]">
+                            <td className="py-2 px-3 text-[#6F6E65]">
                               {[prod.childCategoryName, prod.productTypeName].filter(Boolean).join(' → ') || '—'}
                             </td>
                             <td className="py-2 px-3 text-center">
@@ -723,7 +723,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                 )}
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#E5DCD3]">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#E8E5D9]">
                 <Button variant="outline" onClick={() => setViewCollectionId(null)}>
                   Close
                 </Button>
@@ -751,50 +751,50 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
       >
         <form onSubmit={handleCreateCollection} className="space-y-4 text-xs">
           <div>
-            <label className="block font-semibold text-[#5E5946] mb-1">Collection Name *</label>
+            <label className="block font-semibold text-[#25251F] mb-1">Collection Name *</label>
             <input
               required
               placeholder="e.g. Smart Home Electrical"
               value={createForm.title}
               onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-[#5E5946] mb-1">Badge Label</label>
+            <label className="block font-semibold text-[#25251F] mb-1">Badge Label</label>
             <input
               placeholder="e.g. NEW LAUNCH"
               value={createForm.badge}
               onChange={(e) => setCreateForm({ ...createForm, badge: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-[#5E5946] mb-1">Description (Optional)</label>
+            <label className="block font-semibold text-[#25251F] mb-1">Description (Optional)</label>
             <textarea
               rows={3}
               placeholder="Brief summary of products featured in this promotional collection"
               value={createForm.description}
               onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-[#5E5946] mb-1">Status</label>
+            <label className="block font-semibold text-[#25251F] mb-1">Status</label>
             <select
               value={createForm.isActive ? 'ACTIVE' : 'INACTIVE'}
               onChange={(e) => setCreateForm({ ...createForm, isActive: e.target.value === 'ACTIVE' })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             >
               <option value="ACTIVE">Active</option>
               <option value="INACTIVE">Inactive</option>
             </select>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-[#E5DCD3]">
+          <div className="flex justify-end gap-2 pt-2 border-t border-[#E8E5D9]">
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>
@@ -819,57 +819,57 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
               {/* Basic Information */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="md:col-span-2">
-                  <label className="block font-semibold text-[#5E5946] mb-1">Collection Name *</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">Collection Name *</label>
                   <input
                     required
                     value={editModal.title}
                     onChange={(e) => setEditModal({ ...editModal, title: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#5E5946] mb-1">Status</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">Status</label>
                   <select
                     value={editModal.isActive ? 'ACTIVE' : 'INACTIVE'}
                     onChange={(e) => setEditModal({ ...editModal, isActive: e.target.value === 'ACTIVE' })}
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   >
                     <option value="ACTIVE">Active</option>
                     <option value="INACTIVE">Inactive</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#5E5946] mb-1">Badge Label</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">Badge Label</label>
                   <input
                     value={editModal.badge}
                     onChange={(e) => setEditModal({ ...editModal, badge: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block font-semibold text-[#5E5946] mb-1">Description</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">Description</label>
                   <input
                     value={editModal.description}
                     onChange={(e) => setEditModal({ ...editModal, description: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   />
                 </div>
               </div>
 
               {/* Mapped Existing Categories */}
-              <div className="p-3.5 rounded-xl bg-[#FAF7F4] border border-[#E5DCD3] space-y-3">
+              <div className="p-3.5 rounded-xl bg-[#F9F8F4] border border-[#E8E5D9] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="font-bold text-[#5E5946]">
+                  <span className="font-bold text-[#25251F]">
                     Mapped Categories ({mappedItems.length})
                   </span>
-                  <span className="text-[11px] text-[#6E6859]">
+                  <span className="text-[11px] text-[#6F6E65]">
                     Select existing categories only (Desktop Navigation → Main Category → Child Category)
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
                   <div>
-                    <label className="block text-[11px] font-medium text-[#6E6859] mb-1">
+                    <label className="block text-[11px] font-medium text-[#6F6E65] mb-1">
                       Desktop Navigation
                     </label>
                     <select
@@ -889,7 +889,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                         setMapGroupId(nextGroup);
                         setMapTypeId(nextType);
                       }}
-                      className="w-full px-2.5 py-1.5 bg-white border border-[#E5DCD3] rounded-lg"
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E8E5D9] rounded-lg"
                     >
                       {activeMainCategories.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -899,7 +899,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-[#6E6859] mb-1">
+                    <label className="block text-[11px] font-medium text-[#6F6E65] mb-1">
                       Main Category
                     </label>
                     <select
@@ -914,7 +914,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                         setMapGroupId(nextGroup);
                         setMapTypeId(nextType);
                       }}
-                      className="w-full px-2.5 py-1.5 bg-white border border-[#E5DCD3] rounded-lg"
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E8E5D9] rounded-lg"
                     >
                       {editGroupOptions.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -924,14 +924,14 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-[#6E6859] mb-1">
+                    <label className="block text-[11px] font-medium text-[#6F6E65] mb-1">
                       Child Category
                     </label>
                     <select
                       aria-label="Map Child Category"
                       value={mapTypeId}
                       onChange={(e) => setMapTypeId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-[#E5DCD3] rounded-lg"
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E8E5D9] rounded-lg"
                     >
                       <option value="">-- Select --</option>
                       {editTypeOptions.map((pt) => (
@@ -957,9 +957,9 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                     {mappedItems.map((m) => (
                       <span
                         key={m.childCategoryId}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#E5DCD3] text-[11px] text-[#5E5946]"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#E8E5D9] text-[11px] text-[#25251F]"
                       >
-                        <CheckCircle2 className="w-3 h-3 text-[#2F6F4E]" />
+                        <CheckCircle2 className="w-3 h-3 text-[#16845B]" />
                         <span>
                           {m.mainCategory} → <strong>{m.childCategory}</strong>
                         </span>
@@ -967,7 +967,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                           type="button"
                           aria-label={`Remove ${m.childCategory}`}
                           onClick={() => handleRemoveMappingInEdit(m.childCategoryId)}
-                          className="ml-0.5 text-[#943D24] hover:text-red-700 font-bold"
+                          className="ml-0.5 text-[#DC4444] hover:text-[#B91C1C] font-bold"
                         >
                           ×
                         </button>
@@ -980,27 +980,27 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
               {/* Eligible Product Selection */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-[#5E5946]">
+                  <span className="font-bold text-[#25251F]">
                     Selected Products ({editModal.productIds.length})
                   </span>
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-[#6E6859] absolute left-2.5 top-2" />
+                    <Search className="w-3.5 h-3.5 text-[#6F6E65] absolute left-2.5 top-2" />
                     <input
                       type="text"
                       placeholder="Search eligible approved products..."
                       value={productSearch}
                       onChange={(e) => setProductSearch(e.target.value)}
-                      className="pl-8 pr-3 py-1.5 bg-white border border-[#E5DCD3] rounded-lg w-full sm:w-64"
+                      className="pl-8 pr-3 py-1.5 bg-white border border-[#E8E5D9] rounded-lg w-full sm:w-64"
                     />
                   </div>
                 </div>
-                <p className="text-[11px] text-[#6E6859]">
+                <p className="text-[11px] text-[#6F6E65]">
                   Showing only Approved, Active products under Active categories ({approvedProducts.length} eligible).
                 </p>
 
-                <div className="max-h-52 overflow-y-auto border border-[#E5DCD3] rounded-lg divide-y divide-[#E5DCD3] bg-white">
+                <div className="max-h-52 overflow-y-auto border border-[#E8E5D9] rounded-lg divide-y divide-[#E8E5D9] bg-white">
                   {filteredEligibleProducts.length === 0 ? (
-                    <p className="py-6 text-center text-[#6E6859]">
+                    <p className="py-6 text-center text-[#6F6E65]">
                       No eligible products match your search.
                     </p>
                   ) : (
@@ -1011,7 +1011,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                         <label
                           key={pid}
                           className={`flex items-center justify-between gap-3 px-3 py-2 cursor-pointer transition-colors ${
-                            checked ? 'bg-[#F0DED0]/35' : 'hover:bg-[#FAF7F4]'
+                            checked ? 'bg-[#FEFCE8]' : 'hover:bg-[#FEFCE8]'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -1029,19 +1029,19 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                               <img
                                 src={p.image}
                                 alt={p.name}
-                                className="w-8 h-8 rounded object-cover border border-[#E5DCD3] shrink-0"
+                                className="w-8 h-8 rounded object-cover border border-[#E8E5D9] shrink-0"
                               />
                             ) : (
-                              <div className="w-8 h-8 rounded bg-[#FAF7F4] border border-[#E5DCD3] flex items-center justify-center shrink-0">
-                                <Package className="w-3.5 h-3.5 text-[#8E8777]" />
+                              <div className="w-8 h-8 rounded bg-[#F9F8F4] border border-[#E8E5D9] flex items-center justify-center shrink-0">
+                                <Package className="w-3.5 h-3.5 text-[#6F6E65]" />
                               </div>
                             )}
                             <div className="min-w-0">
-                              <p className="font-semibold text-[#5E5946] truncate">{p.name}</p>
-                              <p className="text-[11px] text-[#6E6859] font-mono">{p.sku}</p>
+                              <p className="font-semibold text-[#25251F] truncate">{p.name}</p>
+                              <p className="text-[11px] text-[#6F6E65] font-mono">{p.sku}</p>
                             </div>
                           </div>
-                          <span className="text-[11px] text-[#6E6859] shrink-0 hidden xs:inline max-w-[140px] truncate">
+                          <span className="text-[11px] text-[#6F6E65] shrink-0 hidden xs:inline max-w-[140px] truncate">
                             {[p.childCategoryName, p.productTypeName].filter(Boolean).join(' → ')}
                           </span>
                         </label>
@@ -1051,7 +1051,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5DCD3]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E8E5D9]">
                 <Button
                   type="button"
                   size="sm"
@@ -1083,13 +1083,13 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
         maxWidth="max-w-2xl"
       >
         <div className="space-y-3 text-xs max-h-[65vh] overflow-y-auto">
-          <p className="text-[#6E6859]">
+          <p className="text-[#6F6E65]">
             Previewing active promotional collections currently synchronized with the Customer Website:
           </p>
           {(previewCollections || []).map((col) => (
-            <div key={col.id} className="p-3 rounded-xl border border-[#E5DCD3] bg-[#FAF7F4] space-y-2">
+            <div key={col.id} className="p-3 rounded-xl border border-[#E8E5D9] bg-[#F9F8F4] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-[#5E5946]">{col.title}</span>
+                <span className="font-bold text-[#25251F]">{col.title}</span>
                 <Badge variant="success">
                   {(col.categoryMappings || []).filter((m: any) => m.mappingStatus === 'MAPPED').length} Categories
                 </Badge>
@@ -1098,7 +1098,7 @@ export const NewLaunchesAdminSection: React.FC<NewLaunchesAdminSectionProps> = (
                 {(col.categoryMappings || [])
                   .filter((m: any) => m.mappingStatus === 'MAPPED')
                   .map((m: any) => (
-                    <span key={m.id} className="px-2 py-0.5 rounded-md bg-white border border-[#E5DCD3] text-[11px]">
+                    <span key={m.id} className="px-2 py-0.5 rounded-md bg-white border border-[#E8E5D9] text-[11px]">
                       {m.childCategoryName || m.displayLabel}
                     </span>
                   ))}

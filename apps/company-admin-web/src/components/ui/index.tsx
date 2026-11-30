@@ -45,12 +45,12 @@ export const ToastContainer: React.FC = () => {
       {toasts.map((t) => {
         const colors =
           t.variant === 'error'
-            ? 'border-l-[#C94444] bg-white text-[#3D392C]'
+            ? 'border-l-[#DC4444] bg-white text-[#25251F]'
             : t.variant === 'warning'
-              ? 'border-l-[#C9821E] bg-white text-[#3D392C]'
+              ? 'border-l-[#D97706] bg-white text-[#25251F]'
               : t.variant === 'info'
-                ? 'border-l-[#AE887B] bg-[#F9F2EC] text-[#3D392C]'
-                : 'border-l-[#15966B] bg-white text-[#3D392C]';
+                ? 'border-l-[#315E9B] bg-[#EFF6FF] text-[#25251F]'
+                : 'border-l-[#16845B] bg-white text-[#25251F]';
 
         const Icon =
           t.variant === 'error'
@@ -61,26 +61,26 @@ export const ToastContainer: React.FC = () => {
 
         const iconColor =
           t.variant === 'error'
-            ? 'text-[#C94444]'
+            ? 'text-[#DC4444]'
             : t.variant === 'warning'
-              ? 'text-[#C9821E]'
+              ? 'text-[#D97706]'
               : t.variant === 'info'
-                ? 'text-[#AE887B]'
-                : 'text-[#15966B]';
+                ? 'text-[#315E9B]'
+                : 'text-[#16845B]';
 
         return (
           <div
             key={t.id}
-            className={`pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border-l-4 border border-[#E5DCD3] shadow-lg ${colors}`}
+            className={`pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border-l-4 border border-[#E8E5D9] shadow-lg ${colors}`}
           >
             <Icon className={`w-5 h-5 mt-0.5 shrink-0 ${iconColor}`} />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-[#5E5946]">{t.title}</p>
-              {t.message && <p className="text-xs text-[#6E6859] mt-0.5">{t.message}</p>}
+              <p className="text-sm font-semibold text-[#25251F]">{t.title}</p>
+              {t.message && <p className="text-xs text-[#6F6E65] mt-0.5">{t.message}</p>}
             </div>
             <button
               onClick={() => dismiss(t.id)}
-              className="text-[#6E6859] hover:text-[#5E5946] p-0.5 rounded transition-colors"
+              className="text-[#6F6E65] hover:text-[#25251F] p-0.5 rounded transition-colors"
               aria-label="Close"
             >
               <X className="w-4 h-4" />
@@ -93,19 +93,23 @@ export const ToastContainer: React.FC = () => {
 };
 
 // ==================== BADGE ====================
-type BadgeVariant = 'default' | 'success' | 'warning' | 'error' | 'info' | 'orange';
+type BadgeVariant = 'default' | 'success' | 'warning' | 'error' | 'info' | 'orange' | 'yellow';
 
 const BADGE_CLASSES: Record<BadgeVariant, string> = {
-  default: 'bg-[#F0DED0]/65 text-[#5E5946] border-[#AE887B]/30',
-  info: 'bg-[#AE887B]/15 text-[#5E5946] border-[#AE887B]/40',
-  success: 'bg-[#ECFDF5] text-[#15966B] border-[#BCEAD5]',
+  default: 'bg-[#F2F0E8] text-[#6F6E65] border-[#E8E5D9]',
+  info: 'bg-[#EFF6FF] text-[#315E9B] border-[#BFDBFE]',
+  success: 'bg-[#ECFDF5] text-[#16845B] border-[#BCEAD5]',
   warning: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
-  error: 'bg-[#FEF2F2] text-[#C94444] border-[#FECACA]',
-  orange: 'bg-[#F0DED0] text-[#5E5946] border-[#AE887B]/45',
+  error: 'bg-[#FEF2F2] text-[#DC4444] border-[#FECACA]',
+  orange: 'bg-[#EFF6FF] text-[#315E9B] border-[#BFDBFE]',
+  yellow: 'bg-[#FEFCE8] text-[#1A1A19] border-[#EFD30B]',
 };
 
 export function statusBadgeVariant(status?: string): BadgeVariant {
   const s = String(status || '').toUpperCase();
+  if (['SELECTED', 'CURRENT'].includes(s)) {
+    return 'yellow';
+  }
   if (
     [
       'APPROVED',
@@ -117,7 +121,6 @@ export function statusBadgeVariant(status?: string): BadgeVariant {
       'CONVERTED_TO_ORDER',
       'RESOLVED',
       'CLOSED',
-      'SELECTED',
       'COMPLETED',
     ].includes(s)
   ) {
@@ -128,11 +131,13 @@ export function statusBadgeVariant(status?: string): BadgeVariant {
       'PENDING',
       'PENDING_VERIFICATION',
       'PENDING_APPROVAL',
+      'UNDER_REVIEW',
+      'KYC_PENDING',
+      'GST_PENDING',
       'RESUBMISSION_REQUIRED',
       'INCOMING',
       'UNDER_NEGOTIATION',
       'REQUESTED',
-      'DRAFT',
       'PROCESSING',
       'READY_FOR_DISPATCH',
       'IN_PROGRESS',
@@ -144,7 +149,7 @@ export function statusBadgeVariant(status?: string): BadgeVariant {
     return 'error';
   }
   if (['DISPATCHED', 'OUT_FOR_DELIVERY', 'IN_TRANSIT', 'VENDOR_ASSIGNED', 'QUOTES_RECEIVED'].includes(s)) {
-    return 'orange';
+    return 'info';
   }
   return 'default';
 }
@@ -189,21 +194,21 @@ export const Button: React.FC<ButtonProps> = ({
 }) => {
   const variants: Record<ButtonVariant, string> = {
     primary:
-      'bg-[#AE887B] hover:bg-[#9B7467] active:bg-[#896357] text-white border border-transparent shadow-sm',
+      'bg-[#EFD30B] hover:bg-[#DFC306] active:bg-[#CBB105] text-[#1A1A19] font-semibold border border-transparent shadow-sm',
     secondary:
-      'bg-[#F0DED0] hover:bg-[#E6CEBC] active:bg-[#DCC0AB] text-[#5E5946] border border-[#E5DCD3]',
+      'bg-white hover:bg-[#F2F0E8] active:bg-[#E8E5D9] text-[#25251F] border border-[#E8E5D9]',
     dark:
-      'bg-[#5E5946] hover:bg-[#4C4838] active:bg-[#3D3A2D] text-white border border-transparent shadow-sm',
+      'bg-[#1A1A19] hover:bg-[#262624] active:bg-[#111110] text-white border border-transparent shadow-sm',
     outline:
-      'bg-white hover:bg-[#FAF7F4] active:bg-[#F0DED0]/50 text-[#5E5946] border border-[#AE887B]',
+      'bg-white hover:bg-[#F2F0E8] active:bg-[#E8E5D9] text-[#25251F] border border-[#D5D1C2]',
     ghost:
-      'bg-transparent hover:bg-[#F0DED0]/60 active:bg-[#F0DED0] text-[#5E5946] border border-transparent',
+      'bg-transparent hover:bg-[#F2F0E8] active:bg-[#E8E5D9] text-[#25251F] border border-transparent',
     accent:
-      'bg-[#5E5946] hover:bg-[#4C4838] active:bg-[#3D3A2D] text-white border border-transparent shadow-sm',
+      'bg-[#1A1A19] hover:bg-[#262624] active:bg-[#111110] text-white border border-transparent shadow-sm',
     success:
-      'bg-[#15966B] hover:bg-[#117A57] active:bg-[#0E6447] text-white border border-transparent',
+      'bg-[#16845B] hover:bg-[#126E4B] active:bg-[#0F593D] text-white border border-transparent',
     danger:
-      'bg-[#C94444] hover:bg-[#AE3535] active:bg-[#952B2B] text-white border border-transparent',
+      'bg-[#DC4444] hover:bg-[#C23535] active:bg-[#A62B2B] text-white border border-transparent',
   };
 
   const sizes = {
@@ -215,7 +220,7 @@ export const Button: React.FC<ButtonProps> = ({
   return (
     <button
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center text-center leading-snug gap-2 rounded-lg font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#AE887B]/45 disabled:opacity-50 disabled:cursor-not-allowed sm:whitespace-nowrap ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex items-center justify-center text-center leading-snug gap-2 rounded-lg font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EFD30B] disabled:opacity-50 disabled:cursor-not-allowed sm:whitespace-nowrap ${variants[variant]} ${sizes[size]} ${className}`}
       {...rest}
     >
       {loading && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
@@ -226,10 +231,10 @@ export const Button: React.FC<ButtonProps> = ({
 
 // ==================== FORM & TABLE STYLE HELPERS ====================
 export const inputClassName =
-  'w-full px-3 py-2 text-sm bg-white text-[#3D392C] placeholder:text-[#8E8777] border border-[#E5DCD3] rounded-lg focus:outline-none focus:border-[#AE887B] focus:ring-2 focus:ring-[#AE887B]/20 transition-colors';
+  'w-full px-3 py-2 text-sm bg-white text-[#25251F] placeholder:text-[#6F6E65] border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B] focus:ring-2 focus:ring-[#EFD30B]/30 transition-colors';
 
 export const tableHeadClassName =
-  'bg-[#F0DED0]/70 border-b border-[#E5DCD3] text-[11px] font-semibold text-[#5E5946] uppercase tracking-wide';
+  'bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase tracking-wide';
 
 export const FormField: React.FC<{
   label: string;
@@ -239,13 +244,13 @@ export const FormField: React.FC<{
   children: React.ReactNode;
 }> = ({ label, error, hint, required, children }) => (
   <div>
-    <label className="block text-xs font-semibold text-[#5E5946] mb-1">
+    <label className="block text-xs font-semibold text-[#25251F] mb-1">
       {label}
-      {required && <span className="text-[#AE887B] ml-0.5">*</span>}
+      {required && <span className="text-[#DC4444] ml-0.5">*</span>}
     </label>
     {children}
-    {hint && !error && <p className="text-[11px] text-[#6E6859] mt-1">{hint}</p>}
-    {error && <p className="text-[11px] text-[#C94444] font-medium mt-1">{error}</p>}
+    {hint && !error && <p className="text-[11px] text-[#6F6E65] mt-1">{hint}</p>}
+    {error && <p className="text-[11px] text-[#DC4444] font-medium mt-1">{error}</p>}
   </div>
 );
 
@@ -260,13 +265,13 @@ export const Card: React.FC<{
   tone?: 'default' | 'soft';
 }> = ({ children, className = '', title, subtitle, action, noPadding = false, tone = 'default' }) => (
   <div
-    className={`${tone === 'soft' ? 'bg-[#F9F2EC]' : 'bg-white'} border border-[#E5DCD3] rounded-xl shadow-card ${className}`}
+    className={`${tone === 'soft' ? 'bg-[#F2F0E8]' : 'bg-white'} border border-[#E8E5D9] rounded-xl shadow-card ${className}`}
   >
     {(title || action) && (
-      <div className="px-3.5 sm:px-5 py-3.5 sm:py-4 border-b border-[#E5DCD3] flex flex-wrap items-start sm:items-center justify-between gap-2.5 sm:gap-3">
+      <div className="px-3.5 sm:px-5 py-3.5 sm:py-4 border-b border-[#E8E5D9] flex flex-wrap items-start sm:items-center justify-between gap-2.5 sm:gap-3">
         <div className="min-w-0 flex-1">
-          {title && <h3 className="text-sm font-semibold text-[#5E5946] break-words">{title}</h3>}
-          {subtitle && <p className="text-xs text-[#6E6859] mt-0.5 break-words">{subtitle}</p>}
+          {title && <h3 className="text-sm font-semibold text-[#25251F] break-words">{title}</h3>}
+          {subtitle && <p className="text-xs text-[#6F6E65] mt-0.5 break-words">{subtitle}</p>}
         </div>
         {action && <div className="flex flex-wrap items-center gap-2 max-w-full min-w-0">{action}</div>}
       </div>
@@ -287,28 +292,28 @@ export const StatCard: React.FC<{
 }> = ({ label, title, value, hint, icon, tone = 'primary', onClick }) => {
   const heading = label || title || '';
   const toneClasses = {
-    primary: 'bg-[#AE887B]/15 text-[#AE887B]',
-    secondary: 'bg-[#F0DED0] text-[#5E5946]',
-    tertiary: 'bg-[#5E5946] text-white',
-    blue: 'bg-[#F0DED0] text-[#5E5946]',
-    orange: 'bg-[#AE887B]/18 text-[#AE887B]',
-    green: 'bg-[#ECFDF5] text-[#15966B]',
-    amber: 'bg-[#FFFBEB] text-[#B45309]',
-    red: 'bg-[#FEF2F2] text-[#C94444]',
+    primary: 'bg-[#FEFCE8] text-[#1A1A19] border border-[#EFD30B]/60',
+    secondary: 'bg-[#F2F0E8] text-[#25251F]',
+    tertiary: 'bg-[#1A1A19] text-[#EFD30B]',
+    blue: 'bg-[#EFF6FF] text-[#315E9B]',
+    orange: 'bg-[#FEFCE8] text-[#1A1A19] border border-[#EFD30B]/60',
+    green: 'bg-[#ECFDF5] text-[#16845B]',
+    amber: 'bg-[#FFFBEB] text-[#D97706]',
+    red: 'bg-[#FEF2F2] text-[#DC4444]',
   };
 
   return (
     <div
       onClick={onClick}
-      className={`bg-white border border-[#E5DCD3] rounded-xl p-3.5 sm:p-4 shadow-card transition-all min-w-0 ${
-        onClick ? 'cursor-pointer hover:border-[#AE887B] hover:shadow-elevated' : ''
+      className={`bg-white border border-[#E8E5D9] rounded-xl p-3.5 sm:p-4 shadow-card transition-all min-w-0 ${
+        onClick ? 'cursor-pointer hover:border-[#EFD30B] hover:shadow-elevated' : ''
       }`}
     >
       <div className="flex items-start justify-between gap-2.5 sm:gap-3 min-w-0">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-[#6E6859] break-words">{heading}</p>
-          <p className="text-lg sm:text-2xl font-bold text-[#5E5946] mt-1 tracking-tight break-words">{value}</p>
-          {hint && <p className="text-xs text-[#6E6859] mt-1 break-words">{hint}</p>}
+          <p className="text-xs font-medium text-[#6F6E65] break-words">{heading}</p>
+          <p className="text-lg sm:text-2xl font-bold text-[#25251F] mt-1 tracking-tight break-words">{value}</p>
+          {hint && <p className="text-xs text-[#6F6E65] mt-1 break-words">{hint}</p>}
         </div>
         <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center shrink-0 ${toneClasses[tone]}`}>
           {icon}
@@ -326,8 +331,8 @@ export const PageHeader: React.FC<{
 }> = ({ title, description, actions }) => (
   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
     <div>
-      <h1 className="text-xl font-bold text-[#5E5946]">{title}</h1>
-      {description && <p className="text-sm text-[#6E6859] mt-0.5">{description}</p>}
+      <h1 className="text-xl font-bold text-[#25251F]">{title}</h1>
+      {description && <p className="text-sm text-[#6F6E65] mt-0.5">{description}</p>}
     </div>
     {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
   </div>
@@ -343,15 +348,15 @@ export const Modal: React.FC<{
 }> = ({ open, onClose, title, children, maxWidth = 'max-w-lg' }) => {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#5E5946]/45 backdrop-blur-[1px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#1A1A19]/50 backdrop-blur-[1px]">
       <div
-        className={`bg-white rounded-xl border border-[#E5DCD3] w-full ${maxWidth} max-h-[90vh] max-h-[90dvh] flex flex-col shadow-xl overflow-hidden`}
+        className={`bg-white rounded-xl border border-[#E8E5D9] w-full ${maxWidth} max-h-[90vh] max-h-[90dvh] flex flex-col shadow-xl overflow-hidden`}
       >
-        <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#FAF7F4] border-b border-[#E5DCD3] rounded-t-xl flex items-center justify-between gap-3">
-          <h3 className="text-base font-semibold text-[#5E5946] min-w-0 truncate">{title}</h3>
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#F9F8F4] border-b border-[#E8E5D9] rounded-t-xl flex items-center justify-between gap-3">
+          <h3 className="text-base font-semibold text-[#25251F] min-w-0 truncate">{title}</h3>
           <button
             onClick={onClose}
-            className="text-[#6E6859] hover:text-[#5E5946] p-1 rounded-lg hover:bg-[#F0DED0]/60 transition-colors shrink-0"
+            className="text-[#6F6E65] hover:text-[#25251F] p-1 rounded-lg hover:bg-[#F2F0E8] transition-colors shrink-0"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -373,16 +378,16 @@ export const Drawer: React.FC<{
 }> = ({ open, onClose, title, subtitle, children }) => {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[#5E5946]/45 backdrop-blur-[1px]">
-      <div className="bg-white w-full max-w-2xl h-full h-dvh border-l border-[#E5DCD3] flex flex-col shadow-xl">
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#FAF7F4] border-b border-[#E5DCD3] flex items-start sm:items-center justify-between gap-3">
+    <div className="fixed inset-0 z-50 flex justify-end bg-[#1A1A19]/50 backdrop-blur-[1px]">
+      <div className="bg-white w-full max-w-2xl h-full h-dvh border-l border-[#E8E5D9] flex flex-col shadow-xl">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#F9F8F4] border-b border-[#E8E5D9] flex items-start sm:items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-semibold text-[#5E5946] break-words">{title}</h3>
-            {subtitle && <p className="text-xs text-[#6E6859] mt-0.5 break-words">{subtitle}</p>}
+            <h3 className="text-base font-semibold text-[#25251F] break-words">{title}</h3>
+            {subtitle && <p className="text-xs text-[#6F6E65] mt-0.5 break-words">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
-            className="text-[#6E6859] hover:text-[#5E5946] p-1.5 rounded-lg hover:bg-[#F0DED0]/60 transition-colors shrink-0"
+            className="text-[#6F6E65] hover:text-[#25251F] p-1.5 rounded-lg hover:bg-[#F2F0E8] transition-colors shrink-0"
             aria-label="Close drawer"
           >
             <X className="w-5 h-5" />
@@ -403,12 +408,12 @@ export const EmptyState: React.FC<{
 }> = ({ icon, title, description, action }) => (
   <div className="py-12 px-4 text-center flex flex-col items-center justify-center">
     {icon && (
-      <div className="w-12 h-12 rounded-xl bg-[#F0DED0] text-[#5E5946] flex items-center justify-center mb-3">
+      <div className="w-12 h-12 rounded-xl bg-[#F2F0E8] text-[#25251F] flex items-center justify-center mb-3">
         {icon}
       </div>
     )}
-    <p className="text-sm font-semibold text-[#5E5946]">{title}</p>
-    <p className="text-xs text-[#6E6859] mt-1 max-w-sm">{description}</p>
+    <p className="text-sm font-semibold text-[#25251F]">{title}</p>
+    <p className="text-xs text-[#6F6E65] mt-1 max-w-sm">{description}</p>
     {action && <div className="mt-4">{action}</div>}
   </div>
 );
@@ -423,7 +428,7 @@ export const TablePagination: React.FC<{
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   if (total <= pageSize) return null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 border-t border-[#E5DCD3] bg-[#FAF7F4]/60 text-xs text-[#6E6859]">
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 border-t border-[#E8E5D9] bg-[#F9F8F4] text-xs text-[#6F6E65]">
       <span>
         Showing {Math.min((page - 1) * pageSize + 1, total)}–{Math.min(page * pageSize, total)} of{' '}
         {total}
@@ -432,17 +437,17 @@ export const TablePagination: React.FC<{
         <button
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          className="p-1.5 rounded-lg border border-[#E5DCD3] bg-white hover:bg-[#F0DED0]/60 text-[#5E5946] disabled:opacity-40 transition-colors"
+          className="p-1.5 rounded-lg border border-[#E8E5D9] bg-white hover:bg-[#FEFCE8] text-[#25251F] disabled:opacity-40 transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
-        <span className="px-2 font-medium text-[#5E5946]">
+        <span className="px-2 font-medium text-[#25251F]">
           {page} / {totalPages}
         </span>
         <button
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
-          className="p-1.5 rounded-lg border border-[#E5DCD3] bg-white hover:bg-[#F0DED0]/60 text-[#5E5946] disabled:opacity-40 transition-colors"
+          className="p-1.5 rounded-lg border border-[#E8E5D9] bg-white hover:bg-[#FEFCE8] text-[#25251F] disabled:opacity-40 transition-colors"
         >
           <ChevronRight className="w-4 h-4" />
         </button>

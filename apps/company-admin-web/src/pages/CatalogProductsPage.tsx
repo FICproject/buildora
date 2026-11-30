@@ -445,13 +445,13 @@ export const CatalogProductsPage: React.FC<{
   return (
     <div className="space-y-5">
       <div className="space-y-3">
-        <h1 className="text-xl sm:text-2xl font-bold text-[#5E5946] tracking-tight">
+        <h1 className="text-xl sm:text-2xl font-bold text-[#25251F] tracking-tight">
           Products & Catalog Management
         </h1>
 
         <nav
           aria-label="Products & Catalog sections"
-          className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-[#E5DCD3] whitespace-nowrap"
+          className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-[#E8E5D9] whitespace-nowrap"
         >
           {[
             { id: 'PRODUCTS' as CatalogSectionTab, label: 'Products', icon: <Package className="w-3.5 h-3.5" /> },
@@ -469,8 +469,8 @@ export const CatalogProductsPage: React.FC<{
                 onClick={() => handleSelectSectionTab(tab.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold shrink-0 transition-colors ${
                   active
-                    ? 'bg-[#5E5946] text-white border-[#5E5946] shadow-xs'
-                    : 'bg-white text-[#5E5946] border-[#E5DCD3] hover:bg-[#FAF7F4]'
+                    ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#1A1A19] shadow-xs'
+                    : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
                 }`}
               >
                 {tab.icon}
@@ -510,8 +510,8 @@ export const CatalogProductsPage: React.FC<{
                     navigate(t.path);
                   }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${statusFilter === t.id
-                    ? 'bg-[#AE887B] text-white border-[#AE887B] shadow-sm'
-                    : 'bg-white text-[#5E5946] border-[#E5DCD3] hover:bg-[#F0DED0]/45'
+                    ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B] shadow-sm'
+                    : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
                     }`}
                 >
                   {t.label}
@@ -533,13 +533,13 @@ export const CatalogProductsPage: React.FC<{
                 className="flex items-center gap-2 w-full sm:w-auto"
               >
                 <div className="relative flex-1 sm:flex-initial min-w-0">
-                  <Search className="w-4 h-4 text-[#6E6859] absolute left-3 top-2.5" />
+                  <Search className="w-4 h-4 text-[#6F6E65] absolute left-3 top-2.5" />
                   <input
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search SKU, name, vendor..."
-                    className="pl-9 pr-3 py-2 text-xs bg-white border border-[#E5DCD3] rounded-lg w-full sm:w-60 focus:outline-none focus:border-[#AE887B]"
+                    className="pl-9 pr-3 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg w-full sm:w-60 focus:outline-none focus:border-[#EFD30B]"
                   />
                 </div>
                 <Button type="submit" size="sm" variant="secondary">
@@ -551,7 +551,7 @@ export const CatalogProductsPage: React.FC<{
 
           <Card noPadding>
             {loading ? (
-              <div className="py-12 text-center text-xs text-[#6E6859]">Loading catalog...</div>
+              <div className="py-12 text-center text-xs text-[#6F6E65]">Loading catalog...</div>
             ) : products.length === 0 ? (
               <EmptyState
                 icon={<Package className="w-5 h-5" />}
@@ -562,7 +562,7 @@ export const CatalogProductsPage: React.FC<{
               <div className="overflow-x-auto rounded-xl">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-[#F0DED0]/75 border-b border-[#E5DCD3] text-[11px] font-semibold text-[#5E5946] uppercase">
+                    <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
                       <th className="py-3 px-3 w-8"></th>
                       <th className="py-3 px-3">Product / SKU</th>
                       <th className="py-3 px-3">Vendor & Category</th>
@@ -572,39 +572,39 @@ export const CatalogProductsPage: React.FC<{
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E5DCD3] text-xs bg-white">
+                  <tbody className="divide-y divide-[#E8E5D9] text-xs bg-white">
                     {products.map((p) => (
-                      <tr key={p.id} className="hover:bg-[#FAF7F4] transition-colors">
+                      <tr key={p.id} className="hover:bg-[#FEFCE8] transition-colors">
                         <td className="py-3 px-3">
                           <input
                             type="checkbox"
                             checked={selectedIds.includes(p.id)}
                             onChange={() => toggleSelect(p.id)}
-                            className="rounded border-[#E5DCD3]"
+                            className="rounded border-[#E8E5D9]"
                           />
                         </td>
                         <td className="py-3 px-3">
-                          <p className="font-semibold text-[#5E5946]">{p.name}</p>
-                          <p className="text-[#6E6859] font-mono">
+                          <p className="font-semibold text-[#25251F]">{p.name}</p>
+                          <p className="text-[#6F6E65] font-mono">
                             {p.sku} • {p.brand}
                           </p>
                         </td>
                         <td className="py-3 px-3">
-                          <p className="text-[#5E5946] font-medium">{p.vendorName}</p>
-                          <p className="text-[#6E6859] text-[11px]">
+                          <p className="text-[#25251F] font-medium">{p.vendorName}</p>
+                          <p className="text-[#6F6E65] text-[11px]">
                             {p.mainCategoryName ? `${p.mainCategoryName} → ` : ''}
                             {p.childCategoryName || p.categoryName}
                             {p.productTypeName ? ` • ${p.productTypeName}` : ''}
                           </p>
                         </td>
                         <td className="py-3 px-3">
-                          <p className="font-semibold text-[#5E5946]">
+                          <p className="font-semibold text-[#25251F]">
                             {formatINR(p.sellingPrice)}{' '}
-                            <span className="line-through text-[#8E8777] font-normal">
+                            <span className="line-through text-[#6F6E65] font-normal">
                               {formatINR(p.mrp)}
                             </span>
                           </p>
-                          <p className="text-[#6E6859]">GST {p.gstRate}%</p>
+                          <p className="text-[#6F6E65]">GST {p.gstRate}%</p>
                         </td>
                         <td className="py-3 px-3">
                           <span className="font-semibold">{p.stock}</span> {p.unit}
@@ -680,17 +680,17 @@ export const CatalogProductsPage: React.FC<{
             }
           >
             {showNavPreview && (
-              <div className="rounded-xl border border-[#E5DCD3] bg-slate-50 p-3 relative">
+              <div className="rounded-xl border border-[#E8E5D9] bg-slate-50 p-3 relative">
                 {taxonomyLoading && navBarPreviewItems.length === 0 ? (
-                  <p className="text-xs text-[#6E6859] py-4 text-center">Loading desktop navigation preview...</p>
+                  <p className="text-xs text-[#6F6E65] py-4 text-center">Loading desktop navigation preview...</p>
                 ) : navBarPreviewItems.length === 0 ? (
-                  <div className="py-5 px-4 text-center space-y-2.5 bg-white rounded-lg border border-dashed border-[#E5DCD3]">
-                    <p className="text-xs font-semibold text-[#5E5946]">
+                  <div className="py-5 px-4 text-center space-y-2.5 bg-white rounded-lg border border-dashed border-[#E8E5D9]">
+                    <p className="text-xs font-semibold text-[#25251F]">
                       {taxonomyError
                         ? 'Unable to load Customer Desktop Navigation from the backend API.'
                         : 'No visible Desktop Navigation items configured.'}
                     </p>
-                    <p className="text-[11px] text-[#6E6859]">
+                    <p className="text-[11px] text-[#6F6E65]">
                       {taxonomyError
                         ? 'Verify the backend server is up and retry, or check navigation configuration.'
                         : 'Add a Main Category or Desktop Navigation item to populate the live two-panel customer header.'}
@@ -881,7 +881,7 @@ export const CatalogProductsPage: React.FC<{
             }
           >
             {taxonomyLoading && taxonomy.desktopNavigation.length === 0 ? (
-              <p className="text-xs text-[#6E6859] py-6 text-center">Loading desktop header navigation items...</p>
+              <p className="text-xs text-[#6F6E65] py-6 text-center">Loading desktop header navigation items...</p>
             ) : taxonomy.desktopNavigation.length === 0 ? (
               <EmptyState
                 icon={<Monitor className="w-6 h-6" />}
@@ -946,17 +946,17 @@ export const CatalogProductsPage: React.FC<{
                       key={nav.id}
                       className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 transition-colors ${
                         effectivelyVisible
-                          ? 'bg-white border-[#E5DCD3] hover:bg-[#FAF7F4]'
+                          ? 'bg-white border-[#E8E5D9] hover:bg-[#F2F0E8]'
                           : 'bg-slate-50 border-slate-200 opacity-80'
                         }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-7 h-7 rounded-lg bg-[#F0DED0] text-[#5E5946] font-bold flex items-center justify-center shrink-0">
+                        <span className="w-7 h-7 rounded-lg bg-[#F2F0E8] text-[#25251F] font-bold flex items-center justify-center shrink-0">
                           #{nav.displayOrder}
                         </span>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-bold text-[#5E5946]">{nav.label}</span>
+                            <span className="font-bold text-[#25251F]">{nav.label}</span>
                             <Badge variant="info">{typeLabel}</Badge>
                             {parentMainUnavailable ? (
                               <Badge variant="warning">Main Category Unavailable</Badge>
@@ -966,7 +966,7 @@ export const CatalogProductsPage: React.FC<{
                               </Badge>
                             )}
                           </div>
-                          <p className="text-[11px] text-[#6E6859] truncate mt-0.5">
+                          <p className="text-[11px] text-[#6F6E65] truncate mt-0.5">
                             Route: <code className="font-mono">{nav.route}</code>
                             {linkedMain ? ` • Linked Main Category: ${linkedMain.name}` : ''}
                             {parentMainUnavailable ? ' (Hidden in Customer header until Main Category is Active)' : ''}
@@ -1056,7 +1056,7 @@ export const CatalogProductsPage: React.FC<{
                     <div className="flex-1 max-w-md space-y-1">
                       <label
                         htmlFor="category-management-nav-selector"
-                        className="block font-semibold text-[#5E5946]"
+                        className="block font-semibold text-[#25251F]"
                       >
                         Select Desktop Navigation
                       </label>
@@ -1064,7 +1064,7 @@ export const CatalogProductsPage: React.FC<{
                         id="category-management-nav-selector"
                         value={activeMainId}
                         onChange={(e) => setSelectedDesktopNavMainId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#E5DCD3] rounded-lg text-[#5E5946]"
+                        className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#E8E5D9] rounded-lg text-[#25251F]"
                       >
                         {activeNavMainOptions.length === 0 ? (
                           <option value="">No active Desktop Navigation items</option>
@@ -1108,16 +1108,16 @@ export const CatalogProductsPage: React.FC<{
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5DCD3]/70">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E8E5D9]">
                     <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                       <div className="relative flex-1 sm:flex-initial min-w-0">
-                        <Search className="w-3.5 h-3.5 text-[#6E6859] absolute left-2.5 top-2" />
+                        <Search className="w-3.5 h-3.5 text-[#6F6E65] absolute left-2.5 top-2" />
                         <input
                           type="text"
                           placeholder="Search Main or Child categories..."
                           value={catSearch}
                           onChange={(e) => setCatSearch(e.target.value)}
-                          className="pl-8 pr-3 py-1.5 text-xs bg-white border border-[#E5DCD3] rounded-lg w-full sm:w-60"
+                          className="pl-8 pr-3 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg w-full sm:w-60"
                         />
                       </div>
                       {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((st) => (
@@ -1127,8 +1127,8 @@ export const CatalogProductsPage: React.FC<{
                           onClick={() => setCatActiveFilter(st)}
                           className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
                             catActiveFilter === st
-                              ? 'bg-[#AE887B] text-white border-[#AE887B]'
-                              : 'bg-white text-[#5E5946] border-[#E5DCD3]'
+                              ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B]'
+                              : 'bg-white text-[#25251F] border-[#E8E5D9]'
                           }`}
                         >
                           {st}
@@ -1157,7 +1157,7 @@ export const CatalogProductsPage: React.FC<{
                 subtitle={`${allMainCatsUnderNav.length} Main Categories • ${totalChildCategoriesCount} Child Categories`}
               >
                 {taxonomyLoading && taxonomy.childCategories.length === 0 ? (
-                  <p className="text-xs text-[#6E6859] py-8 text-center">Loading categories...</p>
+                  <p className="text-xs text-[#6F6E65] py-8 text-center">Loading categories...</p>
                 ) : activeNavMainOptions.length === 0 ? (
                   <EmptyState
                     icon={<FolderTree className="w-6 h-6" />}
@@ -1221,16 +1221,16 @@ export const CatalogProductsPage: React.FC<{
                           onDrop={() => handleDropChildCategory(mcNode.id, activeMainId)}
                           className={`rounded-xl border transition-colors overflow-hidden ${
                             draggedChildId === mcNode.id
-                              ? 'bg-[#F0DED0]/50 border-[#AE887B]'
+                              ? 'bg-[#F2F0E8] border-[#EFD30B]'
                               : isMainNodeActive
-                                ? 'bg-white border-[#E5DCD3]'
+                                ? 'bg-white border-[#E8E5D9]'
                                 : 'bg-slate-50 border-slate-200 opacity-85'
                           }`}
                         >
                           {/* Main Category Row */}
-                          <div className="p-3 bg-[#FAF7F4]/80 flex flex-wrap items-center justify-between gap-2">
+                          <div className="p-3 bg-[#F9F8F4] flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <GripVertical className="w-3.5 h-3.5 text-[#8E8777] shrink-0 cursor-move" />
+                              <GripVertical className="w-3.5 h-3.5 text-[#6F6E65] shrink-0 cursor-move" />
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1239,7 +1239,7 @@ export const CatalogProductsPage: React.FC<{
                                     [mcNode.id]: !prev[mcNode.id],
                                   }))
                                 }
-                                className="p-1 rounded hover:bg-[#E5DCD3]/50 text-[#5E5946] shrink-0"
+                                className="p-1 rounded hover:bg-[#F2F0E8] text-[#25251F] shrink-0"
                                 aria-label={`Toggle ${mcNode.name}`}
                               >
                                 {isExpanded ? (
@@ -1250,11 +1250,11 @@ export const CatalogProductsPage: React.FC<{
                               </button>
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-bold text-[#5E5946] truncate">{mcNode.name}</span>
+                                  <span className="font-bold text-[#25251F] truncate">{mcNode.name}</span>
                                   <Badge variant={isMainNodeActive ? 'success' : 'error'}>
                                     {isMainNodeActive ? 'Active' : 'Inactive'}
                                   </Badge>
-                                  <span className="text-[11px] text-[#6E6859]">
+                                  <span className="text-[11px] text-[#6F6E65]">
                                     ({childItems.length} child {childItems.length === 1 ? 'category' : 'categories'})
                                   </span>
                                 </div>
@@ -1323,9 +1323,9 @@ export const CatalogProductsPage: React.FC<{
 
                           {/* Expandable Child Categories List */}
                           {isExpanded && (
-                            <div className="px-5 py-2.5 space-y-1.5 border-t border-[#E5DCD3]/70 bg-white">
+                            <div className="px-5 py-2.5 space-y-1.5 border-t border-[#E8E5D9] bg-white">
                               {childItems.length === 0 ? (
-                                <p className="text-[11px] text-[#8E8777] italic py-1">
+                                <p className="text-[11px] text-[#6F6E65] italic py-1">
                                   No Child Categories under {mcNode.name} yet.
                                 </p>
                               ) : (
@@ -1336,12 +1336,12 @@ export const CatalogProductsPage: React.FC<{
                                       key={childNode.id}
                                       className={`flex flex-wrap items-center justify-between gap-2 py-1.5 px-3 rounded-lg border text-[11px] ${
                                         isChildActive
-                                          ? 'bg-[#FAF7F4]/60 border-[#E5DCD3]/70'
+                                          ? 'bg-[#F9F8F4] border-[#E8E5D9]'
                                           : 'bg-slate-50 border-slate-200 opacity-75'
                                       }`}
                                     >
                                       <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                        <span className="font-medium text-[#5E5946] truncate">
+                                        <span className="font-medium text-[#25251F] truncate">
                                           • {childNode.name}
                                         </span>
                                         <Badge variant={isChildActive ? 'success' : 'error'}>
@@ -1469,17 +1469,17 @@ export const CatalogProductsPage: React.FC<{
               <div className="space-y-4">
                 {/* Compact Summary Strip */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-white border border-[#E5DCD3] rounded-xl px-4 py-3 flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#6E6859]">Total Product Types</span>
-                    <span className="text-lg font-bold text-[#5E5946]">{totalTypesCount}</span>
+                  <div className="bg-white border border-[#E8E5D9] rounded-xl px-4 py-3 flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#6F6E65]">Total Product Types</span>
+                    <span className="text-lg font-bold text-[#25251F]">{totalTypesCount}</span>
                   </div>
-                  <div className="bg-white border border-[#E5DCD3] rounded-xl px-4 py-3 flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#6E6859]">Active Product Types</span>
-                    <span className="text-lg font-bold text-[#2F6F4E]">{activeTypesCount}</span>
+                  <div className="bg-white border border-[#E8E5D9] rounded-xl px-4 py-3 flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#6F6E65]">Active Product Types</span>
+                    <span className="text-lg font-bold text-[#16845B]">{activeTypesCount}</span>
                   </div>
-                  <div className="bg-white border border-[#E5DCD3] rounded-xl px-4 py-3 flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#6E6859]">Total Associated Products</span>
-                    <span className="text-lg font-bold text-[#943D24]">{totalAssociatedProducts}</span>
+                  <div className="bg-white border border-[#E8E5D9] rounded-xl px-4 py-3 flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#6F6E65]">Total Associated Products</span>
+                    <span className="text-lg font-bold text-[#25251F]">{totalAssociatedProducts}</span>
                   </div>
                 </div>
 
@@ -1488,13 +1488,13 @@ export const CatalogProductsPage: React.FC<{
                   action={
                     <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
                       <div className="relative flex-1 sm:flex-initial min-w-0">
-                        <Search className="w-3.5 h-3.5 text-[#6E6859] absolute left-2.5 top-2" />
+                        <Search className="w-3.5 h-3.5 text-[#6F6E65] absolute left-2.5 top-2" />
                         <input
                           type="text"
                           placeholder="Search product type, category..."
                           value={ptSearch}
                           onChange={(e) => setPtSearch(e.target.value)}
-                          className="pl-8 pr-3 py-1.5 text-xs bg-white border border-[#E5DCD3] rounded-lg w-full sm:w-52"
+                          className="pl-8 pr-3 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg w-full sm:w-52"
                         />
                       </div>
                       <select
@@ -1504,7 +1504,7 @@ export const CatalogProductsPage: React.FC<{
                           setPtMainFilter(e.target.value);
                           setPtChildFilter('ALL');
                         }}
-                        className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E5DCD3] rounded-lg"
+                        className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg"
                       >
                         <option value="ALL">All Desktop Navigation ({mainCategoryOptions.length})</option>
                         {mainCategoryOptions.map((opt) => (
@@ -1517,7 +1517,7 @@ export const CatalogProductsPage: React.FC<{
                         aria-label="Filter by Main Category"
                         value={ptChildFilter}
                         onChange={(e) => setPtChildFilter(e.target.value)}
-                        className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E5DCD3] rounded-lg"
+                        className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg"
                       >
                         <option value="ALL">All Main Categories ({groupOptions.length})</option>
                         {groupOptions.map((cc) => (
@@ -1530,7 +1530,7 @@ export const CatalogProductsPage: React.FC<{
                         aria-label="Filter by Status"
                         value={ptStatusFilter}
                         onChange={(e) => setPtStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
-                        className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E5DCD3] rounded-lg"
+                        className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg"
                       >
                         <option value="ALL">All Status</option>
                         <option value="ACTIVE">Active Only</option>
@@ -1540,7 +1540,7 @@ export const CatalogProductsPage: React.FC<{
                   }
                 >
                   {taxonomyLoading && taxonomy.productTypes.length === 0 ? (
-                    <p className="text-xs text-[#6E6859] py-8 text-center">Loading product types...</p>
+                    <p className="text-xs text-[#6F6E65] py-8 text-center">Loading product types...</p>
                   ) : filteredTypes.length === 0 ? (
                     <EmptyState
                       icon={<Compass className="w-6 h-6" />}
@@ -1571,9 +1571,9 @@ export const CatalogProductsPage: React.FC<{
                       }
                     />
                   ) : (
-                    <div className="overflow-x-auto max-h-[640px] overflow-y-auto border border-[#E5DCD3] rounded-lg">
+                    <div className="overflow-x-auto max-h-[640px] overflow-y-auto border border-[#E8E5D9] rounded-lg">
                       <table className="w-full text-left border-collapse text-xs">
-                        <thead className="bg-[#FAF7F4] border-b border-[#E5DCD3] sticky top-0 z-10 text-[#6E6859] uppercase tracking-wider text-[11px]">
+                        <thead className="bg-[#F9F8F4] border-b border-[#E8E5D9] sticky top-0 z-10 text-[#6F6E65] uppercase tracking-wider text-[11px]">
                           <tr>
                             <th className="py-2.5 px-3 font-semibold">Desktop Navigation</th>
                             <th className="py-2.5 px-3 font-semibold">Main Category</th>
@@ -1583,21 +1583,21 @@ export const CatalogProductsPage: React.FC<{
                             <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#E5DCD3] bg-white">
+                        <tbody className="divide-y divide-[#E8E5D9] bg-white">
                           {filteredTypes.map((pt) => {
                             const parentChild = childMap.get(pt.childCategoryId);
                             const desktopNavLabel = navLabelByMainId.get(pt.mainCategoryId) || '—';
                             const count = pt.productCount ?? 0;
                             const activeState = pt.isActive !== false;
                             return (
-                              <tr key={pt.id} className="hover:bg-[#FAF7F4]/70 transition-colors">
-                                <td className="py-2.5 px-3 text-[#6E6859] font-medium whitespace-nowrap">
+                              <tr key={pt.id} className="hover:bg-[#FEFCE8] transition-colors">
+                                <td className="py-2.5 px-3 text-[#6F6E65] font-medium whitespace-nowrap">
                                   {desktopNavLabel}
                                 </td>
-                                <td className="py-2.5 px-3 text-[#5E5946] font-medium whitespace-nowrap">
+                                <td className="py-2.5 px-3 text-[#25251F] font-medium whitespace-nowrap">
                                   {parentChild?.name || '—'}
                                 </td>
-                                <td className="py-2.5 px-3 text-[#5E5946] font-semibold">
+                                <td className="py-2.5 px-3 text-[#25251F] font-semibold">
                                   {pt.name}
                                 </td>
                                 <td className="py-2.5 px-3 text-center whitespace-nowrap">
@@ -1610,9 +1610,9 @@ export const CatalogProductsPage: React.FC<{
                                         `${desktopNavLabel} → ${parentChild?.name || ''}`
                                       )
                                     }
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF7F4] hover:bg-[#F0DED0] border border-[#E5DCD3] text-[#5E5946] font-semibold transition-colors"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F9F8F4] hover:bg-[#F2F0E8] border border-[#E8E5D9] text-[#25251F] font-semibold transition-colors"
                                   >
-                                    <Package className="w-3 h-3 text-[#943D24]" />
+                                    <Package className="w-3 h-3 text-[#25251F]" />
                                     <span>Products ({count})</span>
                                   </button>
                                 </td>
@@ -1863,7 +1863,7 @@ export const CatalogProductsPage: React.FC<{
                 >
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                     <div>
-                      <label className="block font-semibold text-[#5E5946] mb-1">
+                      <label className="block font-semibold text-[#25251F] mb-1">
                         1. Desktop Navigation
                       </label>
                       <select
@@ -1885,7 +1885,7 @@ export const CatalogProductsPage: React.FC<{
                           }
                           setFilterChecklistDraft(null);
                         }}
-                        className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-medium text-[#5E5946]"
+                        className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-medium text-[#25251F]"
                       >
                         {mainOptions.map((mc) => (
                           <option key={mc.id} value={mc.id}>
@@ -1899,7 +1899,7 @@ export const CatalogProductsPage: React.FC<{
                     {isNewLaunchesMode ? (
                       <>
                         <div>
-                          <label className="block font-semibold text-[#5E5946] mb-1">
+                          <label className="block font-semibold text-[#25251F] mb-1">
                             2. Main Category
                           </label>
                           <select
@@ -1914,7 +1914,7 @@ export const CatalogProductsPage: React.FC<{
                               setSelectedFilterCollectionId(nextCols[0]?.id || '');
                               setFilterChecklistDraft(null);
                             }}
-                            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-medium text-[#5E5946]"
+                            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-medium text-[#25251F]"
                           >
                             <option value="ALL">All New Launches Categories</option>
                             {mainOptions.map((mc) => (
@@ -1926,7 +1926,7 @@ export const CatalogProductsPage: React.FC<{
                         </div>
 
                         <div>
-                          <label className="block font-semibold text-[#5E5946] mb-1">
+                          <label className="block font-semibold text-[#25251F] mb-1">
                             3. New Launches Collection
                           </label>
                           <select
@@ -1936,7 +1936,7 @@ export const CatalogProductsPage: React.FC<{
                               setSelectedFilterCollectionId(e.target.value);
                               setFilterChecklistDraft(null);
                             }}
-                            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-medium text-[#5E5946]"
+                            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-medium text-[#25251F]"
                           >
                             {filteredCollections.map((col) => (
                               <option key={col.id} value={col.id}>
@@ -1949,7 +1949,7 @@ export const CatalogProductsPage: React.FC<{
                     ) : (
                       <>
                         <div>
-                          <label className="block font-semibold text-[#5E5946] mb-1">
+                          <label className="block font-semibold text-[#25251F] mb-1">
                             2. Main Category
                           </label>
                           <select
@@ -1960,7 +1960,7 @@ export const CatalogProductsPage: React.FC<{
                               setSelectedFilterTypeId('ALL');
                               setFilterChecklistDraft(null);
                             }}
-                            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-medium text-[#5E5946]"
+                            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-medium text-[#25251F]"
                           >
                             {childOptions.map((cc) => (
                               <option key={cc.id} value={cc.id}>
@@ -1971,7 +1971,7 @@ export const CatalogProductsPage: React.FC<{
                         </div>
 
                         <div>
-                          <label className="block font-semibold text-[#5E5946] mb-1">
+                          <label className="block font-semibold text-[#25251F] mb-1">
                             3. Child Category
                           </label>
                           <select
@@ -1981,7 +1981,7 @@ export const CatalogProductsPage: React.FC<{
                               setSelectedFilterTypeId(e.target.value);
                               setFilterChecklistDraft(null);
                             }}
-                            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-medium text-[#5E5946]"
+                            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-medium text-[#25251F]"
                           >
                             <option value="ALL">
                               All Child Categories ({selectedChild?.name || 'Default'})
@@ -2096,12 +2096,12 @@ export const CatalogProductsPage: React.FC<{
                   }
                 >
                   {/* Standard Available Filters Checklist */}
-                  <div className="p-3.5 rounded-xl bg-[#FAF7F4] border border-[#E5DCD3] mb-4 space-y-2.5 text-xs">
+                  <div className="p-3.5 rounded-xl bg-[#F9F8F4] border border-[#E8E5D9] mb-4 space-y-2.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-[#5E5946]">
+                      <span className="font-bold text-[#25251F]">
                         Available Filters Checklist ({checkedKeySet.size} selected)
                       </span>
-                      <span className="text-[11px] text-[#6E6859]">
+                      <span className="text-[11px] text-[#6F6E65]">
                         Multi-Select filters support multiple values • Price uses numeric From / To range
                       </span>
                     </div>
@@ -2113,15 +2113,15 @@ export const CatalogProductsPage: React.FC<{
                             key={item.fieldKey}
                             className={`flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors select-none ${
                               checked
-                                ? 'bg-white border-[#943D24] text-[#5E5946] font-semibold shadow-2xs'
-                                : 'bg-white/70 border-[#E5DCD3] text-[#6E6859] hover:bg-white'
+                                ? 'bg-white border-[#EFD30B] text-[#25251F] font-semibold shadow-2xs'
+                                : 'bg-white/70 border-[#E8E5D9] text-[#6F6E65] hover:bg-white'
                             }`}
                           >
                             <input
                               type="checkbox"
                               checked={checked}
                               onChange={() => handleToggleChecklistItem(item.fieldKey)}
-                              className="w-4 h-4 rounded text-[#943D24]"
+                              className="w-4 h-4 rounded text-[#25251F]"
                             />
                             <span className="truncate">{item.filterName}</span>
                           </label>
@@ -2137,9 +2137,9 @@ export const CatalogProductsPage: React.FC<{
                       description="Select filters from the checklist above and click Save Changes, or use Add Filter."
                     />
                   ) : (
-                    <div className="overflow-x-auto border border-[#E5DCD3] rounded-lg">
+                    <div className="overflow-x-auto border border-[#E8E5D9] rounded-lg">
                       <table className="w-full text-left border-collapse text-xs">
-                        <thead className="bg-[#FAF7F4] border-b border-[#E5DCD3] text-[#6E6859] uppercase tracking-wider text-[11px]">
+                        <thead className="bg-[#F9F8F4] border-b border-[#E8E5D9] text-[#6F6E65] uppercase tracking-wider text-[11px]">
                           <tr>
                             <th className="py-2.5 px-3 font-semibold text-center w-16">Order</th>
                             <th className="py-2.5 px-3 font-semibold">Filter Name</th>
@@ -2150,21 +2150,21 @@ export const CatalogProductsPage: React.FC<{
                             <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#E5DCD3] bg-white">
+                        <tbody className="divide-y divide-[#E8E5D9] bg-white">
                           {filtersForScope.map((fc) => {
                             const active = fc.isActive !== false;
                             return (
-                              <tr key={fc.id} className={!active ? 'bg-slate-50 opacity-75' : 'hover:bg-[#FAF7F4]/60'}>
-                                <td className="py-2.5 px-3 text-center font-semibold text-[#6E6859]">
+                              <tr key={fc.id} className={!active ? 'bg-slate-50 opacity-75' : 'hover:bg-[#F2F0E8]'}>
+                                <td className="py-2.5 px-3 text-center font-semibold text-[#6F6E65]">
                                   #{fc.sortOrder}
                                 </td>
                                 <td className="py-2.5 px-3">
-                                  <span className="font-bold text-[#5E5946]">{fc.filterName}</span>
+                                  <span className="font-bold text-[#25251F]">{fc.filterName}</span>
                                 </td>
-                                <td className="py-2.5 px-3 text-[#6E6859]">
+                                <td className="py-2.5 px-3 text-[#6F6E65]">
                                   {fc.fieldType === 'RANGE' ? 'Numeric Range (From / To)' : fc.fieldType}
                                 </td>
-                                <td className="py-2.5 px-3 text-[#6E6859]">
+                                <td className="py-2.5 px-3 text-[#6F6E65]">
                                   {fc.selectionMode === 'SINGLE' ? 'Single' : 'Multi-Select'}
                                 </td>
                                 <td className="py-2.5 px-3 text-center">
@@ -2307,17 +2307,17 @@ export const CatalogProductsPage: React.FC<{
         {editModal && (
           <form onSubmit={submitEdit} className="space-y-3 text-xs">
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Product Title</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Product Title</label>
               <input
                 required
                 value={editModal.name}
                 onChange={(e) => setEditModal({ ...editModal, name: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Main Category</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Main Category</label>
                 <select
                   value={editModal.mainCategoryId || ''}
                   onChange={(e) => {
@@ -2334,7 +2334,7 @@ export const CatalogProductsPage: React.FC<{
                       categoryName: nextChild?.name || '',
                     });
                   }}
-                  className="w-full px-2.5 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 >
                   <option value="">Select Main</option>
                   {taxonomy.mainCategories.map((mc) => (
@@ -2345,7 +2345,7 @@ export const CatalogProductsPage: React.FC<{
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Child Category</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Child Category</label>
                 <select
                   value={editModal.childCategoryId || ''}
                   onChange={(e) => {
@@ -2359,7 +2359,7 @@ export const CatalogProductsPage: React.FC<{
                       categoryName: nextChild?.name || editModal.categoryName,
                     });
                   }}
-                  className="w-full px-2.5 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 >
                   <option value="">Select Child</option>
                   {taxonomy.childCategories
@@ -2372,11 +2372,11 @@ export const CatalogProductsPage: React.FC<{
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Product Type</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Product Type</label>
                 <select
                   value={editModal.productTypeId || ''}
                   onChange={(e) => setEditModal({ ...editModal, productTypeId: e.target.value })}
-                  className="w-full px-2.5 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 >
                   <option value="">Select Type</option>
                   {taxonomy.productTypes
@@ -2391,40 +2391,40 @@ export const CatalogProductsPage: React.FC<{
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">MRP (₹)</label>
+                <label className="block font-semibold text-[#25251F] mb-1">MRP (₹)</label>
                 <input
                   type="number"
                   value={editModal.mrp}
                   onChange={(e) => setEditModal({ ...editModal, mrp: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Selling Price (₹)</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Selling Price (₹)</label>
                 <input
                   type="number"
                   value={editModal.sellingPrice}
                   onChange={(e) => setEditModal({ ...editModal, sellingPrice: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">GST (%)</label>
+                <label className="block font-semibold text-[#25251F] mb-1">GST (%)</label>
                 <input
                   type="number"
                   value={editModal.gstRate}
                   onChange={(e) => setEditModal({ ...editModal, gstRate: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Description</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Description</label>
               <textarea
                 rows={3}
                 value={editModal.description || ''}
                 onChange={(e) => setEditModal({ ...editModal, description: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
@@ -2479,12 +2479,12 @@ export const CatalogProductsPage: React.FC<{
             className="space-y-3 text-xs"
           >
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Select Desktop Navigation *</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Select Desktop Navigation *</label>
               <select
                 required
                 value={addMainCatModal.mainCategoryId}
                 onChange={(e) => setAddMainCatModal({ ...addMainCatModal, mainCategoryId: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               >
                 {activeNavMainOptions.map((opt) => (
                   <option key={opt.navId} value={opt.mainCategoryId}>
@@ -2494,14 +2494,14 @@ export const CatalogProductsPage: React.FC<{
               </select>
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Main Category Name *</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Main Category Name *</label>
               <input
                 required
                 autoFocus
                 value={addMainCatModal.name}
                 onChange={(e) => setAddMainCatModal({ ...addMainCatModal, name: e.target.value })}
                 placeholder="e.g. Cement"
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
@@ -2562,7 +2562,7 @@ export const CatalogProductsPage: React.FC<{
               className="space-y-3 text-xs"
             >
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Select Desktop Navigation *</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Select Desktop Navigation *</label>
                 <select
                   required
                   value={addChildCatModal.mainCategoryId}
@@ -2577,7 +2577,7 @@ export const CatalogProductsPage: React.FC<{
                       childCategoryId: firstMain?.id || '',
                     });
                   }}
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 >
                   {activeNavMainOptions.map((opt) => (
                     <option key={opt.navId} value={opt.mainCategoryId}>
@@ -2587,12 +2587,12 @@ export const CatalogProductsPage: React.FC<{
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Select Main Category *</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Select Main Category *</label>
                 <select
                   required
                   value={addChildCatModal.childCategoryId}
                   onChange={(e) => setAddChildCatModal({ ...addChildCatModal, childCategoryId: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 >
                   {scopedMainCategories.length === 0 ? (
                     <option value="">No Main Categories under selected Desktop Navigation</option>
@@ -2606,14 +2606,14 @@ export const CatalogProductsPage: React.FC<{
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Child Category Name *</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Child Category Name *</label>
                 <input
                   required
                   autoFocus
                   value={addChildCatModal.name}
                   onChange={(e) => setAddChildCatModal({ ...addChildCatModal, name: e.target.value })}
                   placeholder="e.g. Cement & Civil Works"
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
@@ -2662,11 +2662,11 @@ export const CatalogProductsPage: React.FC<{
             className="space-y-3 text-xs"
           >
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Desktop Navigation *</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Desktop Navigation *</label>
               <select
                 value={childEditModal.mainCategoryId || ''}
                 onChange={(e) => setChildEditModal({ ...childEditModal, mainCategoryId: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 required
               >
                 {activeNavMainOptions.map((opt) => (
@@ -2677,20 +2677,20 @@ export const CatalogProductsPage: React.FC<{
               </select>
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Main Category Name *</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Main Category Name *</label>
               <input
                 required
                 value={childEditModal.name || ''}
                 onChange={(e) => setChildEditModal({ ...childEditModal, name: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Status</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Status</label>
               <select
                 value={childEditModal.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
                 onChange={(e) => setChildEditModal({ ...childEditModal, isActive: e.target.value === 'ACTIVE' })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               >
                 <option value="ACTIVE">Active</option>
                 <option value="INACTIVE">Inactive</option>
@@ -2778,17 +2778,17 @@ export const CatalogProductsPage: React.FC<{
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Navigation Display Name *</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Navigation Display Name *</label>
                 <input
                   required
                   value={navModal.label || ''}
                   onChange={(e) => setNavModal({ ...navModal, label: e.target.value })}
                   placeholder="e.g. Civil & Interiors or Deals"
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Navigation Type *</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Navigation Type *</label>
                 {isBuiltInSystem ? (
                   <input
                     disabled
@@ -2799,7 +2799,7 @@ export const CatalogProductsPage: React.FC<{
                           ? 'New Launches'
                           : 'Deals'
                     }
-                    className="w-full px-3 py-2 bg-slate-100 border border-[#E5DCD3] rounded-lg text-slate-600"
+                    className="w-full px-3 py-2 bg-slate-100 border border-[#E8E5D9] rounded-lg text-slate-600"
                   />
                 ) : (
                   <select
@@ -2827,7 +2827,7 @@ export const CatalogProductsPage: React.FC<{
                         });
                       }
                     }}
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   >
                     <option value="MAIN_CATEGORY">Main Category</option>
                     <option value="CUSTOM_LINK">Custom Navigation Link</option>
@@ -2839,7 +2839,7 @@ export const CatalogProductsPage: React.FC<{
             {navModal.itemType === 'MAIN_CATEGORY' && (
               <div className="space-y-2">
                 <div>
-                  <label className="block font-semibold text-[#5E5946] mb-1">Linked Main Category *</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">Linked Main Category *</label>
                   <select
                     required
                     value={navModal.mainCategoryId || ''}
@@ -2855,7 +2855,7 @@ export const CatalogProductsPage: React.FC<{
                         route: mc ? `/categories/${mc.slug}` : '',
                       });
                     }}
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   >
                     <option value="">Select Main Category</option>
                     {taxonomy.mainCategories.map((mc) => (
@@ -2875,7 +2875,7 @@ export const CatalogProductsPage: React.FC<{
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-[#5E5946] mb-1">
+                <label className="block font-semibold text-[#25251F] mb-1">
                   {navModal.itemType === 'CUSTOM_LINK' ? 'Destination Route / URL *' : 'Route (Auto-populated)'}
                 </label>
                 <input
@@ -2884,30 +2884,30 @@ export const CatalogProductsPage: React.FC<{
                   value={navModal.route || ''}
                   onChange={(e) => setNavModal({ ...navModal, route: e.target.value })}
                   placeholder={navModal.itemType === 'CUSTOM_LINK' ? '/brands or https://...' : '/categories/...'}
-                  className={`w-full px-3 py-2 border border-[#E5DCD3] rounded-lg font-mono ${
+                  className={`w-full px-3 py-2 border border-[#E8E5D9] rounded-lg font-mono ${
                     navModal.itemType !== 'CUSTOM_LINK' ? 'bg-slate-50 text-slate-600' : 'bg-white'
                   }`}
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Display Order *</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Display Order *</label>
                 <input
                   type="number"
                   min={1}
                   required
                   value={navModal.displayOrder ?? 1}
                   onChange={(e) => setNavModal({ ...navModal, displayOrder: Number(e.target.value) })}
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Status *</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Status *</label>
               <select
                 value={navModal.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
                 onChange={(e) => setNavModal({ ...navModal, isActive: e.target.value === 'ACTIVE' })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               >
                 <option value="ACTIVE">Active (Visible in Customer Header)</option>
                 <option value="INACTIVE">Inactive (Hidden)</option>
@@ -2961,11 +2961,11 @@ export const CatalogProductsPage: React.FC<{
             className="space-y-3 text-xs"
           >
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Parent Main Category *</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Parent Main Category *</label>
               <select
                 value={productTypeModal.childCategoryId || ''}
                 onChange={(e) => setProductTypeModal({ ...productTypeModal, childCategoryId: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               >
                 {taxonomy.childCategories
                   .filter(
@@ -2980,23 +2980,23 @@ export const CatalogProductsPage: React.FC<{
               </select>
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Child Category Name *</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Child Category Name *</label>
               <input
                 required
                 value={productTypeModal.name || ''}
                 onChange={(e) => setProductTypeModal({ ...productTypeModal, name: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             {!productTypeModal.isNew && (
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Status</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Status</label>
                 <select
                   value={productTypeModal.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
                   onChange={(e) =>
                     setProductTypeModal({ ...productTypeModal, isActive: e.target.value === 'ACTIVE' })
                   }
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 >
                   <option value="ACTIVE">Active</option>
                   <option value="INACTIVE">Inactive</option>
@@ -3021,17 +3021,17 @@ export const CatalogProductsPage: React.FC<{
       >
         {deleteTargetModal && (
           <div className="space-y-3 text-xs">
-            <p className="text-[#6E6859]">
+            <p className="text-[#6F6E65]">
               Deletion is blocked if categories or products depend on this node unless you select a target to migrate linked items safely.
             </p>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">
+              <label className="block font-semibold text-[#25251F] mb-1">
                 Reassign Linked Items To (Required if items exist)
               </label>
               <select
                 value={deleteTargetModal.reassignToId}
                 onChange={(e) => setDeleteTargetModal({ ...deleteTargetModal, reassignToId: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               >
                 <option value="">No Reassignment (Fail if non-empty)</option>
                 {deleteTargetModal.kind === 'MAIN' &&
@@ -3106,8 +3106,8 @@ export const CatalogProductsPage: React.FC<{
         title="Reject Product Submission"
       >
         <form onSubmit={submitReject} className="space-y-4 text-xs">
-          <p className="text-[#6E6859]">
-            Rejecting <strong className="text-[#5E5946]">{rejectModal?.name}</strong> hides it from Customer Storefront.
+          <p className="text-[#6F6E65]">
+            Rejecting <strong className="text-[#25251F]">{rejectModal?.name}</strong> hides it from Customer Storefront.
           </p>
           <textarea
             required
@@ -3115,7 +3115,7 @@ export const CatalogProductsPage: React.FC<{
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             placeholder="Reason (e.g. incorrect GST HSN code, missing specification sheet)..."
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setRejectModal(null)}>
@@ -3193,34 +3193,34 @@ export const CatalogProductsPage: React.FC<{
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Filter Display Name *</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Filter Display Name *</label>
                 <input
                   required
                   value={filterConfigModal.filterName || ''}
                   onChange={(e) => setFilterConfigModal({ ...filterConfigModal, filterName: e.target.value })}
                   placeholder="e.g. Adhesive Grade, Thickness"
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Field Key</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Field Key</label>
                 <input
                   value={filterConfigModal.fieldKey || ''}
                   disabled={!filterConfigModal.isNew}
                   onChange={(e) => setFilterConfigModal({ ...filterConfigModal, fieldKey: e.target.value })}
                   placeholder="auto-generated e.g. grade"
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-mono disabled:bg-slate-50"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono disabled:bg-slate-50"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Field Type *</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Field Type *</label>
                 <select
                   value={filterConfigModal.fieldType || 'DROPDOWN'}
                   onChange={(e) => setFilterConfigModal({ ...filterConfigModal, fieldType: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 >
                   <option value="DROPDOWN">DROPDOWN</option>
                   <option value="MULTISELECT">MULTISELECT</option>
@@ -3232,30 +3232,30 @@ export const CatalogProductsPage: React.FC<{
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Selection Mode</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Selection Mode</label>
                 <select
                   value={filterConfigModal.selectionMode || 'MULTI'}
                   onChange={(e) => setFilterConfigModal({ ...filterConfigModal, selectionMode: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 >
                   <option value="MULTI">MULTI (OR within group)</option>
                   <option value="SINGLE">SINGLE</option>
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Sort Order</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Sort Order</label>
                 <input
                   type="number"
                   min={1}
                   value={filterConfigModal.sortOrder ?? 1}
                   onChange={(e) => setFilterConfigModal({ ...filterConfigModal, sortOrder: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">
+              <label className="block font-semibold text-[#25251F] mb-1">
                 Options (Optional — auto-synced from catalog products when blank)
               </label>
               <textarea
@@ -3263,7 +3263,7 @@ export const CatalogProductsPage: React.FC<{
                 value={filterConfigModal.optionsCsv || ''}
                 onChange={(e) => setFilterConfigModal({ ...filterConfigModal, optionsCsv: e.target.value })}
                 placeholder="Comma separated options, or leave blank to derive automatically from approved products"
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
 
@@ -3320,31 +3320,31 @@ export const CatalogProductsPage: React.FC<{
       >
         {categoryProductsModal && (
           <div className="space-y-3 text-xs">
-            <p className="text-[#6E6859]">{categoryProductsModal.subtitle}</p>
+            <p className="text-[#6F6E65]">{categoryProductsModal.subtitle}</p>
             {categoryProductsModal.loading ? (
-              <p className="py-6 text-center text-[#8E8777]">Loading assigned products...</p>
+              <p className="py-6 text-center text-[#6F6E65]">Loading assigned products...</p>
             ) : categoryProductsModal.products.length === 0 ? (
               <EmptyState
                 title="No products assigned yet"
                 description="Approved and vendor-submitted products mapped to this category will appear here."
               />
             ) : (
-              <div className="divide-y divide-[#E5DCD3] max-h-96 overflow-y-auto">
+              <div className="divide-y divide-[#E8E5D9] max-h-96 overflow-y-auto">
                 {categoryProductsModal.products.map((p) => (
                   <div key={p.id} className="py-2.5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
                       {p.images?.[0] && (
-                        <img src={p.images[0]} alt={p.name} className="w-9 h-9 rounded object-cover border border-[#E5DCD3]" />
+                        <img src={p.images[0]} alt={p.name} className="w-9 h-9 rounded object-cover border border-[#E8E5D9]" />
                       )}
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#5E5946] truncate">{p.name}</p>
-                        <p className="text-[11px] text-[#6E6859] truncate">
+                        <p className="font-semibold text-[#25251F] truncate">{p.name}</p>
+                        <p className="text-[11px] text-[#6F6E65] truncate">
                           SKU: {p.sku} • {p.brand} • {p.productTypeName || p.subcategory}
                         </p>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="font-bold text-[#5E5946]">{formatINR(p.sellingPrice ?? p.price)}</p>
+                      <p className="font-bold text-[#25251F]">{formatINR(p.sellingPrice ?? p.price)}</p>
                       <Badge variant={statusBadgeVariant(p.approvalStatus || 'APPROVED')}>
                         {p.approvalStatus || 'APPROVED'}
                       </Badge>

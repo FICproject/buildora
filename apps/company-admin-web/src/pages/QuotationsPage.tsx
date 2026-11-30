@@ -126,8 +126,8 @@ export const QuotationsPage: React.FC = () => {
             onClick={() => setStatusFilter(t.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
               statusFilter === t.id
-                ? 'bg-[#AE887B] text-white border-[#AE887B] shadow-sm'
-                : 'bg-white text-[#5E5946] border-[#E5DCD3] hover:bg-[#F0DED0]/45'
+                ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B] shadow-sm'
+                : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
             }`}
           >
             {t.label}
@@ -139,7 +139,7 @@ export const QuotationsPage: React.FC = () => {
         <div className="overflow-x-auto rounded-xl">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#F0DED0]/75 border-b border-[#E5DCD3] text-[11px] font-semibold text-[#5E5946] uppercase">
+              <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
                 <th className="py-3 px-4">RFQ # & Project</th>
                 <th className="py-3 px-3">Customer</th>
                 <th className="py-3 px-3">Materials Summary</th>
@@ -148,16 +148,16 @@ export const QuotationsPage: React.FC = () => {
                 <th className="py-3 px-4 text-right">Workflow</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5DCD3] text-xs bg-white">
+            <tbody className="divide-y divide-[#E8E5D9] text-xs bg-white">
               {quotes.map((q) => (
-                <tr key={q.id} className="hover:bg-[#FAF7F4] transition-colors">
+                <tr key={q.id} className="hover:bg-[#FEFCE8] transition-colors">
                   <td className="py-3 px-4">
-                    <p className="font-semibold text-[#AE887B]">{q.quoteNumber}</p>
-                    <p className="text-[#6E6859]">{q.projectName}</p>
+                    <p className="font-semibold text-[#315E9B]">{q.quoteNumber}</p>
+                    <p className="text-[#6F6E65]">{q.projectName}</p>
                   </td>
                   <td className="py-3 px-3">
-                    <p className="font-medium text-[#5E5946]">{q.customerName}</p>
-                    <p className="text-[#6E6859]">Pincode: {q.pincode}</p>
+                    <p className="font-medium text-[#25251F]">{q.customerName}</p>
+                    <p className="text-[#6F6E65]">Pincode: {q.pincode}</p>
                   </td>
                   <td className="py-3 px-3">
                     {q.items?.length || 0} line item(s) —{' '}
@@ -192,17 +192,17 @@ export const QuotationsPage: React.FC = () => {
           <div className="space-y-6 text-xs">
             {/* Material BOQ */}
             <div>
-              <h4 className="font-semibold text-sm text-[#5E5946] mb-2">Customer Material Request</h4>
-              <div className="border border-[#E5DCD3] rounded-lg divide-y divide-[#E5DCD3] bg-white">
+              <h4 className="font-semibold text-sm text-[#25251F] mb-2">Customer Material Request</h4>
+              <div className="border border-[#E8E5D9] rounded-lg divide-y divide-[#E8E5D9] bg-white">
                 {(selectedQuote.items || []).map((it: any, i: number) => (
                   <div key={i} className="p-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium text-[#5E5946] break-words">{it.name}</p>
-                      <p className="text-[#6E6859]">
+                      <p className="font-medium text-[#25251F] break-words">{it.name}</p>
+                      <p className="text-[#6F6E65]">
                         {it.quantity} {it.unit} • Target {formatINR(it.targetPrice)}/{it.unit}
                       </p>
                     </div>
-                    <p className="font-semibold text-[#5E5946] shrink-0">{formatINR(it.quantity * it.targetPrice)}</p>
+                    <p className="font-semibold text-[#25251F] shrink-0">{formatINR(it.quantity * it.targetPrice)}</p>
                   </div>
                 ))}
               </div>
@@ -210,13 +210,13 @@ export const QuotationsPage: React.FC = () => {
 
             {/* Assign & Record Vendor Quote */}
             {selectedQuote.status !== 'CONVERTED_TO_ORDER' && (
-              <div className="p-4 bg-[#F9F2EC] border border-[#E5DCD3] rounded-xl space-y-3">
-                <h4 className="font-semibold text-sm text-[#5E5946]">Assign Vendor & Log Quote</h4>
+              <div className="p-4 bg-[#F2F0E8] border border-[#E8E5D9] rounded-xl space-y-3">
+                <h4 className="font-semibold text-sm text-[#25251F]">Assign Vendor & Log Quote</h4>
                 <div className="flex flex-wrap gap-2">
                   <select
                     value={assignVendorId}
                     onChange={(e) => setAssignVendorId(e.target.value)}
-                    className="flex-1 min-w-0 px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="flex-1 min-w-0 px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   >
                     {vendors.map((v) => (
                       <option key={v.id} value={v.id}>
@@ -235,7 +235,7 @@ export const QuotationsPage: React.FC = () => {
                     placeholder="Vendor Quote Total (₹)"
                     value={vendorQuoteAmount}
                     onChange={(e) => setVendorQuoteAmount(e.target.value)}
-                    className="flex-1 min-w-0 px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="flex-1 min-w-0 px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   />
                   <Button size="sm" variant="outline" type="submit">
                     Log Vendor Quote
@@ -246,9 +246,9 @@ export const QuotationsPage: React.FC = () => {
 
             {/* Vendor Price Comparison */}
             <div>
-              <h4 className="font-semibold text-sm text-[#5E5946] mb-2">Vendor Quote Comparison</h4>
+              <h4 className="font-semibold text-sm text-[#25251F] mb-2">Vendor Quote Comparison</h4>
               {(selectedQuote.vendorQuotes || []).length === 0 ? (
-                <p className="text-[#6E6859] p-3 border border-[#E5DCD3] rounded-lg bg-[#FAF7F4]">
+                <p className="text-[#6F6E65] p-3 border border-[#E8E5D9] rounded-lg bg-[#F9F8F4]">
                   No vendor quotes assigned yet.
                 </p>
               ) : (
@@ -256,16 +256,16 @@ export const QuotationsPage: React.FC = () => {
                   {selectedQuote.vendorQuotes.map((vq: any) => (
                     <div
                       key={vq.vendorId}
-                      className="p-3.5 border border-[#E5DCD3] rounded-lg flex flex-wrap items-center justify-between gap-2 bg-white"
+                      className="p-3.5 border border-[#E8E5D9] rounded-lg flex flex-wrap items-center justify-between gap-2 bg-white"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-[#5E5946] break-words">{vq.vendorName}</p>
-                        <p className="text-[#6E6859] break-words">
+                        <p className="font-semibold text-[#25251F] break-words">{vq.vendorName}</p>
+                        <p className="text-[#6F6E65] break-words">
                           Lead time: {vq.deliveryDays}d • {vq.notes}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-[#AE887B]">
+                        <span className="text-sm font-bold text-[#25251F]">
                           {vq.totalQuotedAmount > 0 ? formatINR(vq.totalQuotedAmount) : 'Pending'}
                         </span>
                         <Badge variant={statusBadgeVariant(vq.status)}>{vq.status}</Badge>
@@ -290,7 +290,7 @@ export const QuotationsPage: React.FC = () => {
                 </div>
               )}
               {selectedQuote.convertedOrderId && (
-                <div className="mt-3 p-3 rounded-lg bg-[#ECFDF5] border border-[#BCEAD5] text-[#15966B] font-semibold flex items-center gap-2">
+                <div className="mt-3 p-3 rounded-lg bg-[#ECFDF5] border border-[#BCEAD5] text-[#16845B] font-semibold flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4" /> Converted to Order {selectedQuote.convertedOrderId}
                 </div>
               )}
@@ -298,17 +298,17 @@ export const QuotationsPage: React.FC = () => {
 
             {/* Negotiation History */}
             <div>
-              <h4 className="font-semibold text-sm text-[#5E5946] mb-2">Negotiation Log</h4>
+              <h4 className="font-semibold text-sm text-[#25251F] mb-2">Negotiation Log</h4>
               <div className="space-y-2 mb-3">
                 {(selectedQuote.negotiationHistory || []).map((n: any) => (
-                  <div key={n.id} className="p-2.5 bg-[#FAF7F4] rounded-lg border border-[#E5DCD3]">
-                    <div className="flex flex-wrap justify-between gap-1 text-[11px] text-[#6E6859]">
-                      <span className="font-semibold text-[#5E5946]">
+                  <div key={n.id} className="p-2.5 bg-[#F9F8F4] rounded-lg border border-[#E8E5D9]">
+                    <div className="flex flex-wrap justify-between gap-1 text-[11px] text-[#6F6E65]">
+                      <span className="font-semibold text-[#25251F]">
                         {n.actor} ({n.role})
                       </span>
                       <span>{formatDateTime(n.createdAt)}</span>
                     </div>
-                    <p className="mt-1 text-[#3D392C]">{n.message}</p>
+                    <p className="mt-1 text-[#25251F]">{n.message}</p>
                   </div>
                 ))}
               </div>
@@ -328,7 +328,7 @@ export const QuotationsPage: React.FC = () => {
                     value={negNote}
                     onChange={(e) => setNegNote(e.target.value)}
                     placeholder="Add internal/negotiation remark..."
-                    className="flex-1 min-w-0 px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="flex-1 min-w-0 px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   />
                   <Button size="sm" type="submit">
                     <MessageSquare className="w-3.5 h-3.5" /> Post
@@ -371,14 +371,14 @@ export const QuotationsPage: React.FC = () => {
             placeholder="Builder / Contractor Name"
             value={newForm.customerName}
             onChange={(e) => setNewForm({ ...newForm, customerName: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             required
             placeholder="Project Name"
             value={newForm.projectName}
             onChange={(e) => setNewForm({ ...newForm, projectName: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input
@@ -386,7 +386,7 @@ export const QuotationsPage: React.FC = () => {
               placeholder="Material"
               value={newForm.itemName}
               onChange={(e) => setNewForm({ ...newForm, itemName: e.target.value })}
-              className="sm:col-span-2 w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="sm:col-span-2 w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
             <input
               type="number"
@@ -394,7 +394,7 @@ export const QuotationsPage: React.FC = () => {
               placeholder="Qty"
               value={newForm.quantity}
               onChange={(e) => setNewForm({ ...newForm, quantity: Number(e.target.value) })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

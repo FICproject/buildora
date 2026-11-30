@@ -125,11 +125,11 @@ export const WebsiteContentPage: React.FC = () => {
               action={<Badge variant={statusBadgeVariant(item.status)}>{item.status}</Badge>}
             >
               {item.imageUrl && (
-                <img src={item.imageUrl} alt={item.title} className="w-full h-28 object-cover rounded-lg mb-2.5 border border-[#E5DCD3]" />
+                <img src={item.imageUrl} alt={item.title} className="w-full h-28 object-cover rounded-lg mb-2.5 border border-[#E8E5D9]" />
               )}
-              <p className="text-xs text-[#6E6859] mb-3">{item.subtitle}</p>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5DCD3]">
-                <span className="text-[11px] font-mono text-[#6E6859] break-all min-w-0">
+              <p className="text-xs text-[#6F6E65] mb-3">{item.subtitle}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E8E5D9]">
+                <span className="text-[11px] font-mono text-[#6F6E65] break-all min-w-0">
                   CTA: {item.ctaLabel} → {item.ctaUrl}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -185,12 +185,12 @@ export const WebsiteContentPage: React.FC = () => {
         </div>
       ) : tab === 'KNOWLEDGE' ? (
         <Card title="Knowledge Hub Articles & Guides">
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(knowledge.articles || []).map((art) => (
               <div key={art.id} className="py-3 flex flex-wrap justify-between items-start gap-3 sm:gap-4">
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-[#5E5946] break-words">{art.title}</p>
-                  <p className="text-[#6E6859] mt-0.5 break-words">{art.summary}</p>
+                  <p className="font-semibold text-[#25251F] break-words">{art.title}</p>
+                  <p className="text-[#6F6E65] mt-0.5 break-words">{art.summary}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Badge variant="info">{art.category}</Badge>
@@ -229,12 +229,12 @@ export const WebsiteContentPage: React.FC = () => {
         </Card>
       ) : (
         <Card title="Customer & Trade FAQs" subtitle="Published dynamically on Storefront Help / Static pages">
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(knowledge.faqs || []).map((faq: any) => (
               <div key={faq.id} className="py-3 flex flex-wrap justify-between items-start gap-3 sm:gap-4">
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-[#5E5946] break-words">{faq.question}</p>
-                  <p className="text-[#6E6859] mt-0.5 break-words">{faq.answer}</p>
+                  <p className="font-semibold text-[#25251F] break-words">{faq.question}</p>
+                  <p className="text-[#6F6E65] mt-0.5 break-words">{faq.answer}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <Badge variant="info">{faq.category || 'General'}</Badge>
@@ -275,16 +275,16 @@ export const WebsiteContentPage: React.FC = () => {
       >
         {previewItem && (
           <div className="space-y-4">
-            <div className="p-5 rounded-xl bg-[#5E5946] text-white space-y-2">
+            <div className="p-5 rounded-xl bg-[#1A1A19] text-white space-y-2">
               {previewItem.badge && (
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#AE887B] text-white text-[10px] font-bold uppercase">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EFD30B] text-[#1A1A19] font-semibold text-[10px] font-bold uppercase">
                   {previewItem.badge}
                 </span>
               )}
               <h3 className="text-lg font-bold text-white">{previewItem.title}</h3>
-              <p className="text-xs text-[#F0DED0]/90">{previewItem.subtitle}</p>
+              <p className="text-xs text-[#D4D2C7]">{previewItem.subtitle}</p>
               <div className="pt-2">
-                <span className="inline-block px-4 py-1.5 rounded-lg bg-[#AE887B] text-white text-xs font-semibold">
+                <span className="inline-block px-4 py-1.5 rounded-lg bg-[#EFD30B] text-[#1A1A19] font-semibold text-xs font-semibold">
                   {previewItem.ctaLabel}
                 </span>
               </div>
@@ -337,7 +337,7 @@ export const WebsiteContentPage: React.FC = () => {
           <select
             value={form.contentType}
             onChange={(e) => setForm({ ...form, contentType: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           >
             <option value="ANNOUNCEMENT">Top Announcement Bar</option>
             <option value="BANNER">Homepage Hero Banner</option>
@@ -350,26 +350,26 @@ export const WebsiteContentPage: React.FC = () => {
             placeholder="Headline / Title"
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <textarea
             placeholder="Subtitle / supporting text"
             value={form.subtitle}
             onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input
               placeholder="CTA Button Label"
               value={form.ctaLabel}
               onChange={(e) => setForm({ ...form, ctaLabel: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
             <input
               placeholder="CTA Target Route (/deals)"
               value={form.ctaUrl}
               onChange={(e) => setForm({ ...form, ctaUrl: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -377,7 +377,7 @@ export const WebsiteContentPage: React.FC = () => {
               placeholder="Banner Image URL (or upload below)"
               value={form.imageUrl}
               onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
             <input
               type="file"
@@ -388,7 +388,7 @@ export const WebsiteContentPage: React.FC = () => {
                 const uploaded = await adminApi.uploadCatalogImage(file);
                 setForm((prev) => ({ ...prev, imageUrl: uploaded.url }));
               }}
-              className="w-full px-2 py-1.5 bg-white border border-[#E5DCD3] rounded-lg text-[11px]"
+              className="w-full px-2 py-1.5 bg-white border border-[#E8E5D9] rounded-lg text-[11px]"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -396,13 +396,13 @@ export const WebsiteContentPage: React.FC = () => {
               type="date"
               value={form.startDate}
               onChange={(e) => setForm({ ...form, startDate: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
             <input
               type="date"
               value={form.endDate}
               onChange={(e) => setForm({ ...form, endDate: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -444,14 +444,14 @@ export const WebsiteContentPage: React.FC = () => {
             placeholder="Article Title"
             value={khForm.title}
             onChange={(e) => setKhForm({ ...khForm, title: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             required
             placeholder="Category"
             value={khForm.category}
             onChange={(e) => setKhForm({ ...khForm, category: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <textarea
             required
@@ -459,7 +459,7 @@ export const WebsiteContentPage: React.FC = () => {
             placeholder="Construction engineering summary..."
             value={khForm.summary}
             onChange={(e) => setKhForm({ ...khForm, summary: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setKhModal(false)}>
@@ -500,13 +500,13 @@ export const WebsiteContentPage: React.FC = () => {
             placeholder="Question"
             value={faqForm.question}
             onChange={(e) => setFaqForm({ ...faqForm, question: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             placeholder="Category"
             value={faqForm.category}
             onChange={(e) => setFaqForm({ ...faqForm, category: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <textarea
             required
@@ -514,7 +514,7 @@ export const WebsiteContentPage: React.FC = () => {
             placeholder="Answer..."
             value={faqForm.answer}
             onChange={(e) => setFaqForm({ ...faqForm, answer: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setFaqModal(false)}>

@@ -67,7 +67,7 @@ export const TeamAccessPage: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#F0DED0]/75 border-b border-[#E5DCD3] text-[11px] font-semibold text-[#5E5946] uppercase">
+              <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
                 <th className="py-3 px-4">Employee</th>
                 <th className="py-3 px-3">Department</th>
                 <th className="py-3 px-3">Role</th>
@@ -75,14 +75,14 @@ export const TeamAccessPage: React.FC = () => {
                 <th className="py-3 px-4 text-right">Manage</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5DCD3] text-xs bg-white">
+            <tbody className="divide-y divide-[#E8E5D9] text-xs bg-white">
               {team.members.map((m) => (
-                <tr key={m.id} className="hover:bg-[#FAF7F4] transition-colors">
+                <tr key={m.id} className="hover:bg-[#FEFCE8] transition-colors">
                   <td className="py-3 px-4">
-                    <p className="font-semibold text-[#5E5946]">{m.name}</p>
-                    <p className="text-[#6E6859]">{m.email}</p>
+                    <p className="font-semibold text-[#25251F]">{m.name}</p>
+                    <p className="text-[#6F6E65]">{m.email}</p>
                   </td>
-                  <td className="py-3 px-3 text-[#6E6859]">{m.department}</td>
+                  <td className="py-3 px-3 text-[#6F6E65]">{m.department}</td>
                   <td className="py-3 px-3">
                     <select
                       disabled={m.role === 'COMPANY_OWNER'}
@@ -92,7 +92,7 @@ export const TeamAccessPage: React.FC = () => {
                         pushToast({ title: 'Role Updated' });
                         loadData();
                       }}
-                      className="px-2 py-1 border border-[#E5DCD3] rounded-lg bg-white text-xs text-[#5E5946]"
+                      className="px-2 py-1 border border-[#E8E5D9] rounded-lg bg-white text-xs text-[#25251F]"
                     >
                       {team.roles.map((r) => (
                         <option key={r} value={r}>
@@ -131,9 +131,9 @@ export const TeamAccessPage: React.FC = () => {
         <Card title="RBAC Permission Matrix">
           <div className="space-y-2.5 text-xs">
             {team.roles.map((role) => (
-              <div key={role} className="p-2.5 bg-[#FAF7F4] rounded-lg border border-[#E5DCD3]">
-                <p className="font-semibold text-[#AE887B]">{role.replace(/_/g, ' ')}</p>
-                <p className="text-[#6E6859] mt-0.5">
+              <div key={role} className="p-2.5 bg-[#F9F8F4] rounded-lg border border-[#E8E5D9]">
+                <p className="font-semibold text-[#315E9B]">{role.replace(/_/g, ' ')}</p>
+                <p className="text-[#6F6E65] mt-0.5">
                   {(team.permissionMatrix?.[role] || []).join(', ')}
                 </p>
               </div>
@@ -142,15 +142,15 @@ export const TeamAccessPage: React.FC = () => {
         </Card>
 
         <Card title="Security & Activity Audit Logs">
-          <div className="divide-y divide-[#E5DCD3] max-h-96 overflow-y-auto text-xs">
+          <div className="divide-y divide-[#E8E5D9] max-h-96 overflow-y-auto text-xs">
             {auditLogs.slice(0, 25).map((l) => (
               <div key={l.id} className="py-2.5">
                 <div className="flex flex-wrap justify-between gap-1">
-                  <span className="font-semibold text-[#5E5946]">{l.action}</span>
-                  <span className="text-[#6E6859]">{formatDateTime(l.createdAt)}</span>
+                  <span className="font-semibold text-[#25251F]">{l.action}</span>
+                  <span className="text-[#6F6E65]">{formatDateTime(l.createdAt)}</span>
                 </div>
-                <p className="text-[#6E6859] mt-0.5">{l.details}</p>
-                <p className="text-[11px] text-[#AE887B] font-medium">
+                <p className="text-[#6F6E65] mt-0.5">{l.details}</p>
+                <p className="text-[11px] text-[#25251F] font-medium">
                   {l.actorName} ({l.actorRole})
                 </p>
               </div>
@@ -166,7 +166,7 @@ export const TeamAccessPage: React.FC = () => {
             placeholder="Full Name"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             required
@@ -174,12 +174,12 @@ export const TeamAccessPage: React.FC = () => {
             placeholder="Work Email"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <select
             value={form.role}
             onChange={(e) => setForm({ ...form, role: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           >
             {team.roles.map((r) => (
               <option key={r} value={r}>
@@ -262,28 +262,28 @@ export const SupportNotificationsPage: React.FC = () => {
               <div
                 key={a.id}
                 className={`p-3 rounded-lg border ${
-                  a.isRead ? 'bg-white border-[#E5DCD3]' : 'bg-[#F0DED0]/60 border-[#AE887B]/45'
+                  a.isRead ? 'bg-white border-[#E8E5D9]' : 'bg-[#F2F0E8] border-[#EFD30B]'
                 }`}
               >
                 <div className="flex flex-wrap justify-between gap-1">
-                  <span className="font-semibold text-[#5E5946]">{a.title}</span>
+                  <span className="font-semibold text-[#25251F]">{a.title}</span>
                   <Badge variant={a.severity === 'WARNING' ? 'warning' : 'info'}>{a.type}</Badge>
                 </div>
-                <p className="text-[#6E6859] mt-1">{a.message}</p>
+                <p className="text-[#6F6E65] mt-1">{a.message}</p>
               </div>
             ))}
           </div>
         </Card>
 
         <Card title="Customer & Vendor Support Tickets">
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(data.tickets || []).map((t: any) => (
               <div key={t.id} className="py-3 flex flex-wrap justify-between items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-[#5E5946] break-words">
+                  <p className="font-semibold text-[#25251F] break-words">
                     {t.subject || t.ticketNumber}
                   </p>
-                  <p className="text-[#6E6859]">
+                  <p className="text-[#6F6E65]">
                     {t.source} • Priority: {t.priority}
                   </p>
                 </div>
@@ -312,16 +312,16 @@ export const SupportNotificationsPage: React.FC = () => {
       <Card title="Email & SMS Notification Templates">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           {(data.templates || []).map((tpl: any) => (
-            <div key={tpl.id} className="p-3.5 border border-[#E5DCD3] bg-[#FAF7F4] rounded-lg space-y-1.5 flex flex-col justify-between">
+            <div key={tpl.id} className="p-3.5 border border-[#E8E5D9] bg-[#F9F8F4] rounded-lg space-y-1.5 flex flex-col justify-between">
               <div>
                 <div className="flex flex-wrap justify-between items-center gap-1.5">
-                  <span className="font-semibold text-[#5E5946] min-w-0 break-words">{tpl.name}</span>
+                  <span className="font-semibold text-[#25251F] min-w-0 break-words">{tpl.name}</span>
                   <Badge variant="info">{tpl.channel}</Badge>
                 </div>
-                <p className="font-medium text-[#AE887B] mt-1">{tpl.subject}</p>
-                <p className="text-[#6E6859] mt-0.5">{tpl.body}</p>
+                <p className="font-medium text-[#25251F] mt-1">{tpl.subject}</p>
+                <p className="text-[#6F6E65] mt-0.5">{tpl.body}</p>
               </div>
-              <div className="flex justify-between items-center pt-2 border-t border-[#E5DCD3]">
+              <div className="flex justify-between items-center pt-2 border-t border-[#E8E5D9]">
                 <Badge variant={tpl.isActive !== false ? 'success' : 'error'}>
                   {tpl.isActive !== false ? 'Active' : 'Paused'}
                 </Badge>
@@ -378,13 +378,13 @@ export const SupportNotificationsPage: React.FC = () => {
             placeholder="Template Name"
             value={tplForm.name}
             onChange={(e) => setTplForm({ ...tplForm, name: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <select
               value={tplForm.channel}
               onChange={(e) => setTplForm({ ...tplForm, channel: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             >
               <option value="EMAIL">EMAIL</option>
               <option value="SMS">SMS</option>
@@ -395,7 +395,7 @@ export const SupportNotificationsPage: React.FC = () => {
               placeholder="Event Key"
               value={tplForm.eventKey}
               onChange={(e) => setTplForm({ ...tplForm, eventKey: e.target.value })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-mono"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono"
             />
           </div>
           <input
@@ -403,7 +403,7 @@ export const SupportNotificationsPage: React.FC = () => {
             placeholder="Subject / Header"
             value={tplForm.subject}
             onChange={(e) => setTplForm({ ...tplForm, subject: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <textarea
             required
@@ -411,7 +411,7 @@ export const SupportNotificationsPage: React.FC = () => {
             placeholder="Message body ({{variables}} supported)"
             value={tplForm.body}
             onChange={(e) => setTplForm({ ...tplForm, body: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <label className="flex items-center gap-2">
             <input
@@ -457,7 +457,7 @@ export const CompanySettingsPage: React.FC = () => {
     }
   };
 
-  if (!settings) return <div className="text-xs text-[#6E6859] p-4">Loading company configuration...</div>;
+  if (!settings) return <div className="text-xs text-[#6F6E65] p-4">Loading company configuration...</div>;
 
   return (
     <form onSubmit={handleSave} className="space-y-5">
@@ -471,7 +471,7 @@ export const CompanySettingsPage: React.FC = () => {
         }
       />
 
-      <div className="flex flex-wrap gap-2 border-b border-[#E5DCD3] pb-2 text-xs">
+      <div className="flex flex-wrap gap-2 border-b border-[#E8E5D9] pb-2 text-xs">
         {[
           { id: 'COMPANY', label: 'Company & Bank Details' },
           { id: 'PAYMENTS_TAX', label: 'Payments, COD & Tax' },
@@ -484,8 +484,8 @@ export const CompanySettingsPage: React.FC = () => {
             onClick={() => setSettingsTab(t.id as any)}
             className={`px-3.5 py-1.5 rounded-lg font-medium border transition-colors ${
               settingsTab === t.id
-                ? 'bg-[#AE887B] text-white border-[#AE887B]'
-                : 'bg-white text-[#5E5946] border-[#E5DCD3] hover:bg-[#FAF7F4]'
+                ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B]'
+                : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
             }`}
           >
             {t.label}
@@ -498,46 +498,46 @@ export const CompanySettingsPage: React.FC = () => {
           <Card title="Company Profile & Tax Registration">
             <div className="space-y-3">
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Display Workspace Name</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Display Workspace Name</label>
                 <input
                   value={settings.name || ''}
                   onChange={(e) => setSettings({ ...settings, name: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
                 <div>
-                  <label className="block font-semibold text-[#5E5946] mb-1">GSTIN</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">GSTIN</label>
                   <input
                     value={settings.gstin || ''}
                     onChange={(e) => setSettings({ ...settings, gstin: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-mono"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#5E5946] mb-1">Support Email</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">Support Email</label>
                   <input
                     value={settings.supportEmail || ''}
                     onChange={(e) => setSettings({ ...settings, supportEmail: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
                 <div>
-                  <label className="block font-semibold text-[#5E5946] mb-1">Support Phone</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">Support Phone</label>
                   <input
                     value={settings.supportPhone || ''}
                     onChange={(e) => setSettings({ ...settings, supportPhone: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#5E5946] mb-1">City</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">City</label>
                   <input
                     value={settings.city || ''}
                     onChange={(e) => setSettings({ ...settings, city: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   />
                 </div>
               </div>
@@ -547,7 +547,7 @@ export const CompanySettingsPage: React.FC = () => {
           <Card title="Company Bank Account (Settlement Source)">
             <div className="space-y-3">
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Bank Name</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Bank Name</label>
                 <input
                   value={settings.bankDetails?.bankName || ''}
                   onChange={(e) =>
@@ -556,12 +556,12 @@ export const CompanySettingsPage: React.FC = () => {
                       bankDetails: { ...settings.bankDetails, bankName: e.target.value },
                     })
                   }
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
                 <div>
-                  <label className="block font-semibold text-[#5E5946] mb-1">Account Number</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">Account Number</label>
                   <input
                     value={settings.bankDetails?.accountNumber || ''}
                     onChange={(e) =>
@@ -570,11 +570,11 @@ export const CompanySettingsPage: React.FC = () => {
                         bankDetails: { ...settings.bankDetails, accountNumber: e.target.value },
                       })
                     }
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-mono"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#5E5946] mb-1">IFSC Code</label>
+                  <label className="block font-semibold text-[#25251F] mb-1">IFSC Code</label>
                   <input
                     value={settings.bankDetails?.ifscCode || ''}
                     onChange={(e) =>
@@ -583,7 +583,7 @@ export const CompanySettingsPage: React.FC = () => {
                         bankDetails: { ...settings.bankDetails, ifscCode: e.target.value },
                       })
                     }
-                    className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-mono"
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono"
                   />
                 </div>
               </div>
@@ -597,7 +597,7 @@ export const CompanySettingsPage: React.FC = () => {
           <Card title="Payments, COD & Platform Commission">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Commission Rate (%)</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Commission Rate (%)</label>
                 <input
                   type="number"
                   value={settings.paymentConfig?.platformCommissionPercent ?? 6}
@@ -610,11 +610,11 @@ export const CompanySettingsPage: React.FC = () => {
                       },
                     })
                   }
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Settlement Cycle (Days)</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Settlement Cycle (Days)</label>
                 <input
                   type="number"
                   value={settings.paymentConfig?.settlementCycleDays ?? 7}
@@ -627,11 +627,11 @@ export const CompanySettingsPage: React.FC = () => {
                       },
                     })
                   }
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">COD Max Order Value (₹)</label>
+                <label className="block font-semibold text-[#25251F] mb-1">COD Max Order Value (₹)</label>
                 <input
                   type="number"
                   value={settings.paymentConfig?.codMaxOrderValue ?? 50000}
@@ -644,7 +644,7 @@ export const CompanySettingsPage: React.FC = () => {
                       },
                     })
                   }
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div className="flex flex-col justify-end gap-2 pb-1">
@@ -681,7 +681,7 @@ export const CompanySettingsPage: React.FC = () => {
           <Card title="GST & TDS Tax Configuration">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Default GST Rate (%)</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Default GST Rate (%)</label>
                 <input
                   type="number"
                   value={settings.taxConfig?.defaultGstRate ?? 18}
@@ -691,11 +691,11 @@ export const CompanySettingsPage: React.FC = () => {
                       taxConfig: { ...settings.taxConfig, defaultGstRate: Number(e.target.value) },
                     })
                   }
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#5E5946] mb-1">Vendor TDS Deduction (decimal e.g. 0.01 = 1%)</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Vendor TDS Deduction (decimal e.g. 0.01 = 1%)</label>
                 <input
                   type="number"
                   step="0.005"
@@ -706,11 +706,11 @@ export const CompanySettingsPage: React.FC = () => {
                       taxConfig: { ...settings.taxConfig, tdsRate: Number(e.target.value) },
                     })
                   }
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
               <div className="col-span-2">
-                <label className="block font-semibold text-[#5E5946] mb-1">Allowed GST Slabs (comma-separated %)</label>
+                <label className="block font-semibold text-[#25251F] mb-1">Allowed GST Slabs (comma-separated %)</label>
                 <input
                   value={(settings.taxConfig?.gstSlabs || [0, 5, 12, 18, 28]).join(', ')}
                   onChange={(e) =>
@@ -725,7 +725,7 @@ export const CompanySettingsPage: React.FC = () => {
                       },
                     })
                   }
-                  className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
             </div>
@@ -737,7 +737,7 @@ export const CompanySettingsPage: React.FC = () => {
         <Card title="Delivery Charges, Free Shipping Threshold & ETA Policies">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Standard Delivery Fee (₹)</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Standard Delivery Fee (₹)</label>
               <input
                 type="number"
                 value={settings.deliveryConfig?.defaultShippingCharge ?? 199}
@@ -747,11 +747,11 @@ export const CompanySettingsPage: React.FC = () => {
                     deliveryConfig: { ...settings.deliveryConfig, defaultShippingCharge: Number(e.target.value) },
                   })
                 }
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Express 60-Min Delivery Fee (₹)</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Express 60-Min Delivery Fee (₹)</label>
               <input
                 type="number"
                 value={settings.deliveryConfig?.expressDeliveryFee ?? 249}
@@ -761,11 +761,11 @@ export const CompanySettingsPage: React.FC = () => {
                     deliveryConfig: { ...settings.deliveryConfig, expressDeliveryFee: Number(e.target.value) },
                   })
                 }
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Base Unloading Fee (₹)</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Base Unloading Fee (₹)</label>
               <input
                 type="number"
                 value={settings.deliveryConfig?.baseUnloadingFee ?? 199}
@@ -775,11 +775,11 @@ export const CompanySettingsPage: React.FC = () => {
                     deliveryConfig: { ...settings.deliveryConfig, baseUnloadingFee: Number(e.target.value) },
                   })
                 }
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Free Shipping Threshold (₹)</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Free Shipping Threshold (₹)</label>
               <input
                 type="number"
                 value={settings.deliveryConfig?.freeShippingThreshold ?? 1000}
@@ -789,11 +789,11 @@ export const CompanySettingsPage: React.FC = () => {
                     deliveryConfig: { ...settings.deliveryConfig, freeShippingThreshold: Number(e.target.value) },
                   })
                 }
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Express ETA Text</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Express ETA Text</label>
               <input
                 value={settings.deliveryConfig?.expressEtaText || 'Delivery in 60 mins'}
                 onChange={(e) =>
@@ -802,11 +802,11 @@ export const CompanySettingsPage: React.FC = () => {
                     deliveryConfig: { ...settings.deliveryConfig, expressEtaText: e.target.value },
                   })
                 }
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Standard ETA Text</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Standard ETA Text</label>
               <input
                 value={settings.deliveryConfig?.standardEtaText || 'Standard Next-Day Delivery'}
                 onChange={(e) =>
@@ -815,7 +815,7 @@ export const CompanySettingsPage: React.FC = () => {
                     deliveryConfig: { ...settings.deliveryConfig, standardEtaText: e.target.value },
                   })
                 }
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
           </div>

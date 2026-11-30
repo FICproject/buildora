@@ -149,8 +149,8 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
                   key={t.id}
                   onClick={() => setFilter(t.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${filter === t.id
-                      ? 'bg-[#AE887B] text-white border-[#AE887B] shadow-sm'
-                      : 'bg-white text-[#5E5946] border-[#E5DCD3] hover:bg-[#F0DED0]/45'
+                      ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B] shadow-sm'
+                      : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
                     }`}
                 >
                   {t.label}
@@ -162,7 +162,7 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search SKU or name..."
-                className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-white border border-[#E5DCD3] rounded-lg focus:outline-none focus:border-[#AE887B]"
+                className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
               />
               <Button size="sm" variant="secondary" onClick={loadAll}>
                 Search
@@ -174,7 +174,7 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
             <div className="overflow-x-auto rounded-xl">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#F0DED0]/75 border-b border-[#E5DCD3] text-[11px] font-semibold text-[#5E5946] uppercase">
+                  <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
                     <th className="py-3 px-4">SKU / Product</th>
                     <th className="py-3 px-3">Vendor</th>
                     <th className="py-3 px-3">Available</th>
@@ -184,19 +184,19 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
                     <th className="py-3 px-4 text-right">Adjust</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E5DCD3] text-xs bg-white">
+                <tbody className="divide-y divide-[#E8E5D9] text-xs bg-white">
                   {(invData.items || []).map((item: any) => (
-                    <tr key={item.id} className="hover:bg-[#FAF7F4] transition-colors">
+                    <tr key={item.id} className="hover:bg-[#FEFCE8] transition-colors">
                       <td className="py-3 px-4">
-                        <p className="font-semibold text-[#5E5946]">{item.name}</p>
-                        <p className="font-mono text-[#6E6859]">{item.sku}</p>
+                        <p className="font-semibold text-[#25251F]">{item.name}</p>
+                        <p className="font-mono text-[#6F6E65]">{item.sku}</p>
                       </td>
-                      <td className="py-3 px-3 text-[#6E6859]">{item.vendorName}</td>
-                      <td className="py-3 px-3 font-bold text-[#5E5946]">
+                      <td className="py-3 px-3 text-[#6F6E65]">{item.vendorName}</td>
+                      <td className="py-3 px-3 font-bold text-[#25251F]">
                         {item.stock} {item.unit}
                       </td>
-                      <td className="py-3 px-3 text-[#6E6859]">{item.reservedStock || 0}</td>
-                      <td className="py-3 px-3 font-medium text-[#5E5946]">
+                      <td className="py-3 px-3 text-[#6F6E65]">{item.reservedStock || 0}</td>
+                      <td className="py-3 px-3 font-medium text-[#25251F]">
                         {formatINR(Number(item.stock || 0) * Number(item.sellingPrice || 0))}
                       </td>
                       <td className="py-3 px-3">
@@ -254,20 +254,20 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
                 action={<Badge variant={wh.isActive !== false ? 'success' : 'error'}>{wh.isActive !== false ? 'ACTIVE' : 'INACTIVE'}</Badge>}
               >
                 <div className="space-y-2 text-xs">
-                  <p className="text-[#6E6859]">{wh.address}</p>
-                  <div className="flex justify-between pt-2 border-t border-[#E5DCD3]">
-                    <span className="text-[#6E6859]">Active SKUs</span>
-                    <span className="font-semibold text-[#5E5946]">{wh.skuCount}</span>
+                  <p className="text-[#6F6E65]">{wh.address}</p>
+                  <div className="flex justify-between pt-2 border-t border-[#E8E5D9]">
+                    <span className="text-[#6F6E65]">Active SKUs</span>
+                    <span className="font-semibold text-[#25251F]">{wh.skuCount}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#6E6859]">Total Units Stored</span>
-                    <span className="font-semibold text-[#5E5946]">{wh.totalUnits}</span>
+                    <span className="text-[#6F6E65]">Total Units Stored</span>
+                    <span className="font-semibold text-[#25251F]">{wh.totalUnits}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#6E6859]">Manager / Contact</span>
-                    <span className="font-medium text-[#5E5946]">{wh.contactPerson || 'Assigned Desk'}</span>
+                    <span className="text-[#6F6E65]">Manager / Contact</span>
+                    <span className="font-medium text-[#25251F]">{wh.contactPerson || 'Assigned Desk'}</span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#E5DCD3]">
+                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#E8E5D9]">
                     <Button
                       size="sm"
                       variant="outline"
@@ -320,14 +320,14 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
 
       {mainTab === 'MOVEMENTS' && (
         <Card title="Stock Adjustment & Dispatch Ledger">
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(invData.movements || []).map((m: any) => (
               <div key={m.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-[#5E5946] break-words">
+                  <p className="font-semibold text-[#25251F] break-words">
                     {m.productName} ({m.sku})
                   </p>
-                  <p className="text-[#6E6859] break-words">
+                  <p className="text-[#6F6E65] break-words">
                     {m.reason} • By {m.performedBy}
                   </p>
                 </div>
@@ -335,7 +335,7 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
                   <Badge variant={m.quantityDelta >= 0 ? 'success' : 'warning'}>
                     {m.quantityDelta >= 0 ? `+${m.quantityDelta}` : m.quantityDelta} units
                   </Badge>
-                  <p className="text-[11px] text-[#6E6859] mt-0.5">
+                  <p className="text-[11px] text-[#6F6E65] mt-0.5">
                     {m.quantityBefore} → {m.quantityAfter} • {formatDateTime(m.createdAt)}
                   </p>
                 </div>
@@ -352,18 +352,18 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
         title={`Adjust Stock — ${adjustModal?.sku}`}
       >
         <form onSubmit={submitAdjust} className="space-y-4 text-xs">
-          <p className="text-[#6E6859]">
-            Current Stock: <strong className="text-[#5E5946]">{adjustModal?.stock}</strong>
+          <p className="text-[#6F6E65]">
+            Current Stock: <strong className="text-[#25251F]">{adjustModal?.stock}</strong>
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Action</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Action</label>
               <select
                 value={adjustForm.adjustmentType}
                 onChange={(e) =>
                   setAdjustForm({ ...adjustForm, adjustmentType: e.target.value as any })
                 }
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               >
                 <option value="ADD">Add Stock (+)</option>
                 <option value="SUBTRACT">Deduct Stock (-)</option>
@@ -371,24 +371,24 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
               </select>
             </div>
             <div>
-              <label className="block font-semibold text-[#5E5946] mb-1">Quantity</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Quantity</label>
               <input
                 type="number"
                 min={0}
                 required
                 value={adjustForm.quantity}
                 onChange={(e) => setAdjustForm({ ...adjustForm, quantity: Number(e.target.value) })}
-                className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
             </div>
           </div>
           <div>
-            <label className="block font-semibold text-[#5E5946] mb-1">Reason / Audit Reference</label>
+            <label className="block font-semibold text-[#25251F] mb-1">Reason / Audit Reference</label>
             <input
               required
               value={adjustForm.reason}
               onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <div className="flex justify-end gap-2">
@@ -415,14 +415,14 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
             placeholder="Warehouse Name (e.g. Electronic City Hub)"
             value={whForm.name}
             onChange={(e) => setWhForm({ ...whForm, name: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             required
             placeholder="Street Address"
             value={whForm.address}
             onChange={(e) => setWhForm({ ...whForm, address: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input
@@ -430,28 +430,28 @@ export const InventoryPage: React.FC<{ defaultTab?: 'INVENTORY' | 'WAREHOUSES' }
               placeholder="City"
               value={whForm.city}
               onChange={(e) => setWhForm({ ...whForm, city: e.target.value })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
             <input
               required
               placeholder="State"
               value={whForm.state}
               onChange={(e) => setWhForm({ ...whForm, state: e.target.value })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
             <input
               required
               placeholder="Pincode"
               value={whForm.pincode}
               onChange={(e) => setWhForm({ ...whForm, pincode: e.target.value })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <input
             placeholder="Serviceable Pincodes (comma-separated)"
             value={whForm.servicePincodesCsv}
             onChange={(e) => setWhForm({ ...whForm, servicePincodesCsv: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-mono"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono"
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setWhModal(false)}>

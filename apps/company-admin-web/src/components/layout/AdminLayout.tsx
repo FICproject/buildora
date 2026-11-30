@@ -159,27 +159,27 @@ export const AdminLayout: React.FC = () => {
   };
 
   const renderSidebarContent = (isMobile = false) => (
-    <div className="flex flex-col h-full bg-[#5E5946] text-white border-r border-[#4C4838]">
+    <div className="flex flex-col h-full bg-[#1A1A19] text-white border-r border-[#2C2C2A]">
       {/* Brand Bar */}
       <div className="h-16 px-4 border-b border-white/10 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#AE887B] text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
+          <div className="w-8 h-8 rounded-lg bg-[#EFD30B] text-[#1A1A19] font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm">
             B60
           </div>
           {(!collapsed || isMobile) && (
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-sm text-white tracking-tight">BUILDORA 60</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#F0DED0]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#EFD30B]" />
               </div>
-              <p className="text-[11px] text-[#F0DED0]/80 truncate">Company Admin</p>
+              <p className="text-[11px] text-[#A8A69C] truncate">Company Admin</p>
             </div>
           )}
         </div>
         {isMobile ? (
           <button
             onClick={() => setMobileOpen(false)}
-            className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-[#F0DED0]/15 transition-colors"
+            className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-[#262624] transition-colors"
             aria-label="Close sidebar"
           >
             <X className="w-5 h-5" />
@@ -187,7 +187,7 @@ export const AdminLayout: React.FC = () => {
         ) : (
           <button
             onClick={() => setCollapsed((c) => !c)}
-            className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-[#F0DED0]/15 transition-colors hidden lg:inline-flex"
+            className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-[#262624] transition-colors hidden lg:inline-flex"
             aria-label="Toggle sidebar"
           >
             {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
@@ -197,11 +197,11 @@ export const AdminLayout: React.FC = () => {
 
       {/* Company Tenant Pill */}
       {(!collapsed || isMobile) && tenant && (
-        <div className="mx-3 mt-3 px-3 py-2.5 rounded-lg bg-[#F0DED0]/12 border border-[#F0DED0]/20 flex items-center gap-2.5">
-          <Building2 className="w-4 h-4 text-[#F0DED0] shrink-0" />
+        <div className="mx-3 mt-3 px-3 py-2.5 rounded-lg bg-[#242422] border border-[#32322F] flex items-center gap-2.5">
+          <Building2 className="w-4 h-4 text-[#EFD30B] shrink-0" />
           <div className="min-w-0">
             <p className="text-xs font-semibold text-white truncate">{tenant.name}</p>
-            <p className="text-[10px] text-[#F0DED0]/80 truncate">
+            <p className="text-[10px] text-[#A8A69C] truncate">
               {tenant.city}, {tenant.state}
             </p>
           </div>
@@ -216,7 +216,7 @@ export const AdminLayout: React.FC = () => {
           return (
             <div key={group} className="space-y-0.5">
               {(!collapsed || isMobile) && (
-                <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#F0DED0]/65">
+                <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C8A7E]">
                   {group}
                 </p>
               )}
@@ -242,16 +242,16 @@ export const AdminLayout: React.FC = () => {
                         }}
                         className={`w-full relative flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 ${
                           childActive
-                            ? 'bg-[#F0DED0]/18 text-white shadow-sm'
-                            : 'text-white/80 hover:bg-[#F0DED0]/10 hover:text-white'
+                            ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold shadow-sm'
+                            : 'text-[#E5E4DC] hover:bg-[#262624] hover:text-white'
                         }`}
                         title={collapsed && !isMobile ? item.label : undefined}
                       >
                         <span className="flex items-center gap-3 min-w-0">
                           {childActive && (
-                            <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#AE887B]" />
+                            <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#1A1A19]" />
                           )}
-                          <span className={`shrink-0 ${childActive ? 'text-[#F0DED0]' : 'text-white/75'}`}>
+                          <span className={`shrink-0 ${childActive ? 'text-[#1A1A19]' : 'text-[#A8A69C]'}`}>
                             {item.icon}
                           </span>
                           {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
@@ -273,8 +273,8 @@ export const AdminLayout: React.FC = () => {
                               className={({ isActive }) =>
                                 `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                                   isActive
-                                    ? 'bg-[#AE887B] text-white shadow-xs'
-                                    : 'text-[#F0DED0]/80 hover:bg-[#F0DED0]/10 hover:text-white'
+                                    ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold shadow-xs'
+                                    : 'text-[#D4D2C7] hover:bg-[#262624] hover:text-white'
                                 }`
                               }
                             >
@@ -295,10 +295,10 @@ export const AdminLayout: React.FC = () => {
                     end={item.path === '/'}
                     onClick={() => isMobile && setMobileOpen(false)}
                     className={({ isActive }) =>
-                      `relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 ${
+                      `group relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
                         isActive
-                          ? 'bg-[#F0DED0]/18 text-white shadow-sm'
-                          : 'text-white/80 hover:bg-[#F0DED0]/10 hover:text-white'
+                          ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold shadow-sm border border-[#EFD30B]'
+                          : 'text-[#E5E4DC] font-medium hover:bg-[#262624] hover:text-white border border-transparent'
                       }`
                     }
                     title={collapsed && !isMobile ? item.label : undefined}
@@ -306,9 +306,13 @@ export const AdminLayout: React.FC = () => {
                     {({ isActive }) => (
                       <>
                         {isActive && (
-                          <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#AE887B]" />
+                          <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#1A1A19]/75" />
                         )}
-                        <span className={`shrink-0 ${isActive ? 'text-[#F0DED0]' : 'text-white/75'}`}>
+                        <span
+                          className={`shrink-0 transition-colors ${
+                            isActive ? 'text-[#1A1A19]' : 'text-[#A8A69C] group-hover:text-white'
+                          }`}
+                        >
                           {item.icon}
                         </span>
                         {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
@@ -324,8 +328,8 @@ export const AdminLayout: React.FC = () => {
 
       {/* Bottom Security Badge */}
       {(!collapsed || isMobile) && (
-        <div className="p-3 border-t border-white/10 bg-[#4C4838]/40 text-[11px] text-[#F0DED0]/85 flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#F0DED0] shrink-0" />
+        <div className="p-3 border-t border-[#2C2C2A] bg-[#141413] text-[11px] text-[#A8A69C] flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-[#EFD30B] shrink-0" />
           <span className="truncate">Tenant Isolated • {user?.role?.replace(/_/g, ' ')}</span>
         </div>
       )}
@@ -333,7 +337,7 @@ export const AdminLayout: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen min-h-dvh bg-[#FAF7F4] text-[#3D392C] flex overflow-x-clip">
+    <div className="min-h-screen min-h-dvh bg-[#F9F8F4] text-[#25251F] flex overflow-x-clip">
       {/* Desktop Sidebar */}
       <aside
         className={`hidden lg:block shrink-0 transition-all duration-200 ease-out ${
@@ -347,7 +351,7 @@ export const AdminLayout: React.FC = () => {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-[#5E5946]/45 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-[#1A1A19]/55 backdrop-blur-[1px]"
             onClick={() => setMobileOpen(false)}
           />
           <div className="relative w-72 max-w-[85vw] h-full h-dvh z-10">{renderSidebarContent(true)}</div>
@@ -357,18 +361,18 @@ export const AdminLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 h-16 bg-white border-b border-[#E5DCD3] px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-3">
+        <header className="sticky top-0 z-30 h-16 bg-white border-b border-[#E8E5D9] px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 -ml-1 rounded-lg text-[#5E5946] hover:bg-[#F0DED0]/50 transition-colors shrink-0"
+              className="lg:hidden p-2 -ml-1 rounded-lg text-[#25251F] hover:bg-[#F2F0E8] transition-colors shrink-0"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0 flex items-center gap-2.5">
-              <span className="hidden sm:inline-block w-1.5 h-5 rounded-full bg-[#AE887B] shrink-0" />
-              <h2 className="text-sm sm:text-base font-semibold text-[#5E5946] truncate">
+              <span className="hidden sm:inline-block w-1.5 h-5 rounded-full bg-[#EFD30B] shrink-0" />
+              <h2 className="text-sm sm:text-base font-semibold text-[#25251F] truncate">
                 {currentNav?.label || 'Company Admin Portal'}
               </h2>
             </div>
@@ -379,7 +383,7 @@ export const AdminLayout: React.FC = () => {
             <button
               type="button"
               onClick={() => setMobileSearchOpen((v) => !v)}
-              className="md:hidden p-2 rounded-lg text-[#5E5946] hover:bg-[#F0DED0]/60 transition-colors"
+              className="md:hidden p-2 rounded-lg text-[#25251F] hover:bg-[#F2F0E8] transition-colors"
               aria-label="Toggle order search"
             >
               <Search className="w-4 h-4" />
@@ -387,25 +391,25 @@ export const AdminLayout: React.FC = () => {
 
             {/* Desktop Search */}
             <form onSubmit={handleSearchSubmit} className="hidden md:flex items-center relative">
-              <Search className="w-4 h-4 text-[#6E6859] absolute left-3 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#6F6E65] absolute left-3 pointer-events-none" />
               <input
                 type="text"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search order #, customer..."
-                className="pl-9 pr-3 py-1.5 w-48 lg:w-64 text-sm bg-[#FAF7F4] border border-[#E5DCD3] rounded-lg focus:outline-none focus:bg-white focus:border-[#AE887B]"
+                className="pl-9 pr-3 py-1.5 w-48 lg:w-64 text-sm bg-[#F9F8F4] text-[#25251F] placeholder:text-[#6F6E65] border border-[#E8E5D9] rounded-lg focus:outline-none focus:bg-white focus:border-[#EFD30B]"
               />
             </form>
 
             {/* Notifications */}
             <button
               onClick={() => navigate('/support')}
-              className="p-2 rounded-lg text-[#5E5946] hover:bg-[#F0DED0]/60 transition-colors relative"
+              className="p-2 rounded-lg text-[#25251F] hover:bg-[#F2F0E8] transition-colors relative"
               title="Notifications & Support"
             >
               <BellRing className="w-5 h-5" />
               {unreadAlerts > 0 && (
-                <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#AE887B] text-white text-[10px] font-bold flex items-center justify-center absolute top-0.5 right-0.5 ring-2 ring-white">
+                <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#EFD30B] text-[#1A1A19] text-[10px] font-bold flex items-center justify-center absolute top-0.5 right-0.5 ring-2 ring-white">
                   {unreadAlerts > 99 ? '99+' : unreadAlerts}
                 </span>
               )}
@@ -415,38 +419,38 @@ export const AdminLayout: React.FC = () => {
             <div className="relative">
               <button
                 onClick={() => setProfileMenuOpen((v) => !v)}
-                className="flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-lg border border-[#E5DCD3] bg-white hover:bg-[#FAF7F4] transition-colors"
+                className="flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-lg border border-[#E8E5D9] bg-white hover:bg-[#F9F8F4] transition-colors"
               >
-                <div className="w-7 h-7 rounded-full bg-[#AE887B] text-white text-xs font-semibold flex items-center justify-center">
+                <div className="w-7 h-7 rounded-full bg-[#1A1A19] text-[#EFD30B] text-xs font-bold flex items-center justify-center">
                   {user?.name?.charAt(0) || 'A'}
                 </div>
                 <div className="hidden sm:block text-left max-w-[140px]">
-                  <p className="text-xs font-semibold text-[#5E5946] truncate">{user?.name}</p>
-                  <p className="text-[10px] text-[#6E6859] truncate">
+                  <p className="text-xs font-semibold text-[#25251F] truncate">{user?.name}</p>
+                  <p className="text-[10px] text-[#6F6E65] truncate">
                     {user?.role?.replace(/_/g, ' ')}
                   </p>
                 </div>
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-2rem)] bg-white border border-[#E5DCD3] rounded-xl shadow-lg py-1.5 z-40">
-                  <div className="px-3.5 py-2 border-b border-[#E5DCD3] bg-[#FAF7F4]">
-                    <p className="text-xs font-semibold text-[#5E5946]">{user?.name}</p>
-                    <p className="text-[11px] text-[#6E6859] truncate">{user?.email}</p>
-                    <p className="text-[10px] text-[#AE887B] font-semibold mt-0.5">{tenant?.name}</p>
+                <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-2rem)] bg-white border border-[#E8E5D9] rounded-xl shadow-lg py-1.5 z-40">
+                  <div className="px-3.5 py-2 border-b border-[#E8E5D9] bg-[#F9F8F4]">
+                    <p className="text-xs font-semibold text-[#25251F]">{user?.name}</p>
+                    <p className="text-[11px] text-[#6F6E65] truncate">{user?.email}</p>
+                    <p className="text-[10px] text-[#25251F] font-semibold mt-0.5">{tenant?.name}</p>
                   </div>
                   <button
                     onClick={() => {
                       setProfileMenuOpen(false);
                       setPwdModalOpen(true);
                     }}
-                    className="w-full text-left px-3.5 py-2 text-xs text-[#5E5946] hover:bg-[#F0DED0]/50 flex items-center gap-2 transition-colors"
+                    className="w-full text-left px-3.5 py-2 text-xs text-[#25251F] hover:bg-[#F2F0E8] flex items-center gap-2 transition-colors"
                   >
-                    <KeyRound className="w-3.5 h-3.5 text-[#AE887B]" /> Change Password
+                    <KeyRound className="w-3.5 h-3.5 text-[#6F6E65]" /> Change Password
                   </button>
                   <button
                     onClick={handleLogout}
-                    className="w-full text-left px-3.5 py-2 text-xs text-[#C94444] hover:bg-[#FEF2F2] flex items-center gap-2 transition-colors"
+                    className="w-full text-left px-3.5 py-2 text-xs text-[#DC4444] hover:bg-[#FEF2F2] flex items-center gap-2 transition-colors"
                   >
                     <LogOut className="w-3.5 h-3.5" /> Sign Out
                   </button>
@@ -458,7 +462,7 @@ export const AdminLayout: React.FC = () => {
 
         {/* Mobile Search Bar Dropdown (< md) */}
         {mobileSearchOpen && (
-          <div className="md:hidden bg-white border-b border-[#E5DCD3] px-3 py-2.5">
+          <div className="md:hidden bg-white border-b border-[#E8E5D9] px-3 py-2.5">
             <form
               onSubmit={(e) => {
                 setMobileSearchOpen(false);
@@ -467,19 +471,19 @@ export const AdminLayout: React.FC = () => {
               className="relative flex items-center gap-2"
             >
               <div className="relative flex-1 min-w-0">
-                <Search className="w-4 h-4 text-[#6E6859] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#6F6E65] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   autoFocus
                   value={globalSearch}
                   onChange={(e) => setGlobalSearch(e.target.value)}
                   placeholder="Search order #, customer..."
-                  className="w-full pl-9 pr-3 py-1.5 text-sm bg-[#FAF7F4] border border-[#E5DCD3] rounded-lg focus:outline-none focus:bg-white focus:border-[#AE887B]"
+                  className="w-full pl-9 pr-3 py-1.5 text-sm bg-[#F9F8F4] text-[#25251F] placeholder:text-[#6F6E65] border border-[#E8E5D9] rounded-lg focus:outline-none focus:bg-white focus:border-[#EFD30B]"
                 />
               </div>
               <button
                 type="submit"
-                className="px-3 py-1.5 rounded-lg bg-[#AE887B] text-white text-xs font-semibold shrink-0"
+                className="px-3 py-1.5 rounded-lg bg-[#EFD30B] hover:bg-[#DFC306] text-[#1A1A19] text-xs font-semibold shrink-0"
               >
                 Go
               </button>
@@ -501,7 +505,7 @@ export const AdminLayout: React.FC = () => {
       >
         <form onSubmit={handleChangePassword} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-[#5E5946] mb-1">
+            <label className="block text-xs font-semibold text-[#25251F] mb-1">
               Current Password
             </label>
             <input
@@ -513,7 +517,7 @@ export const AdminLayout: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[#5E5946] mb-1">
+            <label className="block text-xs font-semibold text-[#25251F] mb-1">
               New Password (min 8 chars)
             </label>
             <input

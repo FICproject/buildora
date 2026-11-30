@@ -124,7 +124,7 @@ export const FinancePage: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#F0DED0]/75 border-b border-[#E5DCD3] text-[11px] font-semibold text-[#5E5946] uppercase">
+              <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
                 <th className="py-3 px-4">Settlement #</th>
                 <th className="py-3 px-3">Vendor</th>
                 <th className="py-3 px-3">Gross / Commission</th>
@@ -133,21 +133,21 @@ export const FinancePage: React.FC = () => {
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5DCD3] text-xs bg-white">
+            <tbody className="divide-y divide-[#E8E5D9] text-xs bg-white">
               {(data.settlements || []).map((s: any) => (
-                <tr key={s.id} className="hover:bg-[#FAF7F4] transition-colors">
-                  <td className="py-3 px-4 font-semibold text-[#AE887B]">
+                <tr key={s.id} className="hover:bg-[#FEFCE8] transition-colors">
+                  <td className="py-3 px-4 font-semibold text-[#315E9B]">
                     {s.settlementNumber || s.id}
                   </td>
-                  <td className="py-3 px-3 text-[#5E5946] font-medium">{s.vendorName}</td>
-                  <td className="py-3 px-3 text-[#6E6859]">
+                  <td className="py-3 px-3 text-[#25251F] font-medium">{s.vendorName}</td>
+                  <td className="py-3 px-3 text-[#6F6E65]">
                     {formatINR(s.grossAmount)} (−{formatINR(s.commissionAmount)})
                   </td>
-                  <td className="py-3 px-3 font-bold text-[#5E5946]">{formatINR(s.netAmount)}</td>
+                  <td className="py-3 px-3 font-bold text-[#25251F]">{formatINR(s.netAmount)}</td>
                   <td className="py-3 px-3">
                     <Badge variant={statusBadgeVariant(s.status)}>{s.status}</Badge>
                     {s.utrNumber && (
-                      <p className="text-[11px] font-mono text-[#6E6859] mt-0.5">
+                      <p className="text-[11px] font-mono text-[#6F6E65] mt-0.5">
                         UTR: {s.utrNumber}
                       </p>
                     )}
@@ -158,7 +158,7 @@ export const FinancePage: React.FC = () => {
                         Verify & Pay
                       </Button>
                     ) : (
-                      <span className="text-[11px] text-[#15966B] font-medium">Completed</span>
+                      <span className="text-[11px] text-[#16845B] font-medium">Completed</span>
                     )}
                   </td>
                 </tr>
@@ -172,31 +172,31 @@ export const FinancePage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card title="Recent Payment Transactions">
           {data.paymentMethodBreakdown && Object.keys(data.paymentMethodBreakdown).length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pb-3 mb-2 border-b border-[#E5DCD3] text-[11px]">
+            <div className="flex flex-wrap gap-1.5 pb-3 mb-2 border-b border-[#E8E5D9] text-[11px]">
               {Object.entries(data.paymentMethodBreakdown).map(([method, info]: [string, any]) => (
                 <span
                   key={method}
-                  className="px-2 py-0.5 rounded-md bg-[#F9F2EC] border border-[#E5DCD3] text-[#5E5946] font-medium"
+                  className="px-2 py-0.5 rounded-md bg-[#F2F0E8] border border-[#E8E5D9] text-[#25251F] font-medium"
                 >
                   {method}: {info.count} ({formatINR(info.amount)})
                 </span>
               ))}
             </div>
           )}
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(data.transactions || []).slice(0, 8).map((t: any) => (
               <div key={t.id} className="py-2.5 flex flex-wrap justify-between items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-[#5E5946]">{t.orderNumber}</p>
-                  <p className="text-[#6E6859] break-words">
+                  <p className="font-semibold text-[#25251F]">{t.orderNumber}</p>
+                  <p className="text-[#6F6E65] break-words">
                     {t.customerName} • {t.paymentChannelDetails || t.method}
                   </p>
                   {t.razorpayPaymentId && (
-                    <p className="text-[10px] font-mono text-[#8A8373] break-all">{t.razorpayPaymentId}</p>
+                    <p className="text-[10px] font-mono text-[#6F6E65] break-all">{t.razorpayPaymentId}</p>
                   )}
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="font-semibold text-[#5E5946]">{formatINR(t.amount)}</p>
+                  <p className="font-semibold text-[#25251F]">{formatINR(t.amount)}</p>
                   <Badge variant={statusBadgeVariant(t.paymentStatus)}>{t.paymentStatus}</Badge>
                 </div>
               </div>
@@ -205,16 +205,16 @@ export const FinancePage: React.FC = () => {
         </Card>
 
         <Card title="GST Tax Invoices">
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(data.invoices || []).slice(0, 8).map((inv: any) => (
               <div key={inv.id} className="py-2.5 flex flex-wrap justify-between items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="font-mono font-semibold text-[#AE887B] break-all">{inv.invoiceNumber}</p>
-                  <p className="text-[#6E6859] truncate">{inv.customerName}</p>
+                  <p className="font-mono font-semibold text-[#315E9B] break-all">{inv.invoiceNumber}</p>
+                  <p className="text-[#6F6E65] truncate">{inv.customerName}</p>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="font-semibold text-[#5E5946]">{formatINR(inv.totalAmount)}</p>
-                  <p className="text-[11px] text-[#6E6859]">
+                  <p className="font-semibold text-[#25251F]">{formatINR(inv.totalAmount)}</p>
+                  <p className="text-[11px] text-[#6F6E65]">
                     GST: {formatINR((inv.cgstAmount || 0) + (inv.sgstAmount || 0) + (inv.igstAmount || 0))}
                   </p>
                 </div>
@@ -235,12 +235,12 @@ export const FinancePage: React.FC = () => {
             </Button>
           }
         >
-          <div className="text-xs text-[#5E5946] space-y-3">
+          <div className="text-xs text-[#25251F] space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={rzpConfig?.mode === 'TEST' ? 'warning' : 'error'}>
                 Mode: {rzpConfig?.mode || 'UNKNOWN'}
               </Badge>
-              <span className="font-mono bg-[#FAF7F4] border border-[#E5DCD3] px-2 py-0.5 rounded break-all max-w-full">
+              <span className="font-mono bg-[#F9F8F4] border border-[#E8E5D9] px-2 py-0.5 rounded break-all max-w-full">
                 Key ID: {rzpConfig?.maskedKeyId || 'Not Configured'}
               </span>
               {rzpConfig?.enabledMethods && (
@@ -263,12 +263,12 @@ export const FinancePage: React.FC = () => {
             )}
 
             {showDevGuide && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#E5DCD3]">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#E8E5D9]">
                 <div className="space-y-1.5">
                   <p className="font-semibold">Official Test Mode Payment Details</p>
-                  <ul className="list-disc list-inside space-y-1 text-[#6E6859]">
-                    <li>Test UPI ID (Success): <code className="font-mono text-[#5E5946]">success@razorpay</code></li>
-                    <li>Test UPI ID (Failure): <code className="font-mono text-[#5E5946]">failure@razorpay</code></li>
+                  <ul className="list-disc list-inside space-y-1 text-[#6F6E65]">
+                    <li>Test UPI ID (Success): <code className="font-mono text-[#25251F]">success@razorpay</code></li>
+                    <li>Test UPI ID (Failure): <code className="font-mono text-[#25251F]">failure@razorpay</code></li>
                     <li>Test Netbanking / Wallet / Pay Later: Select option inside Razorpay Test modal and choose <strong>Success</strong> or <strong>Failure</strong> on bank simulator.</li>
                   </ul>
                   <p className="pt-1">
@@ -277,7 +277,7 @@ export const FinancePage: React.FC = () => {
                       href="https://razorpay.com/docs/payments/payments/test-card-upi-details/"
                       target="_blank"
                       rel="noreferrer"
-                      className="text-[#AE887B] underline font-semibold"
+                      className="text-[#315E9B] underline font-semibold"
                     >
                       Razorpay Test Cards &amp; UPI Details
                     </a>
@@ -285,7 +285,7 @@ export const FinancePage: React.FC = () => {
                 </div>
                 <div className="space-y-1.5">
                   <p className="font-semibold">Failure, Retry &amp; Verification Scenarios</p>
-                  <ul className="list-disc list-inside space-y-1 text-[#6E6859]">
+                  <ul className="list-disc list-inside space-y-1 text-[#6F6E65]">
                     <li><strong>Success:</strong> Complete payment &rarr; <code>POST /payments/razorpay/verify</code> checks HMAC-SHA256 + Razorpay payment API &rarr; status becomes <code>PAID</code>/<code>SUCCESS</code>.</li>
                     <li><strong>Failed / Cancelled:</strong> Close modal or select bank Failure &rarr; releases reserved stock cleanly; <strong>Retry Payment</strong> reuses the same Order ID.</li>
                     <li><strong>Duplicate / Replay / Bad Signature:</strong> Tampered signature returns <code>400</code>; repeat callbacks and duplicate webhook IDs return idempotently without double stock deduction.</li>
@@ -304,20 +304,20 @@ export const FinancePage: React.FC = () => {
         title={`Confirm Bank Settlement — ${payoutModal?.settlementNumber || ''}`}
       >
         <form onSubmit={submitMarkPaid} className="space-y-4 text-xs">
-          <div className="p-3 bg-[#F0DED0]/60 rounded-lg border border-[#E5DCD3]">
-            <p className="text-[#5E5946] font-semibold">
+          <div className="p-3 bg-[#F2F0E8] rounded-lg border border-[#E8E5D9]">
+            <p className="text-[#25251F] font-semibold">
               Payable Amount: {formatINR(payoutModal?.netAmount)} to {payoutModal?.vendorName}
             </p>
-            <p className="text-[#6E6859] mt-0.5">
+            <p className="text-[#6F6E65] mt-0.5">
               Settlements cannot be finalized without a verified bank UTR reference.
             </p>
           </div>
           <div>
-            <label className="block font-semibold text-[#5E5946] mb-1">Transfer Mode</label>
+            <label className="block font-semibold text-[#25251F] mb-1">Transfer Mode</label>
             <select
               value={payoutForm.paymentMode}
               onChange={(e) => setPayoutForm({ ...payoutForm, paymentMode: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             >
               <option value="NEFT">NEFT</option>
               <option value="IMPS">IMPS</option>
@@ -326,14 +326,14 @@ export const FinancePage: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block font-semibold text-[#5E5946] mb-1">Bank UTR / Payout Reference (min 6 chars)</label>
+            <label className="block font-semibold text-[#25251F] mb-1">Bank UTR / Payout Reference (min 6 chars)</label>
             <input
               required
               minLength={6}
               placeholder="e.g. HDFC261125998811"
               value={payoutForm.paymentReference}
               onChange={(e) => setPayoutForm({ ...payoutForm, paymentReference: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-mono"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono"
             />
           </div>
           <div className="flex justify-end gap-2">
@@ -402,14 +402,14 @@ export const ReportsPage: React.FC = () => {
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="w-full xs:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full xs:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg"
             />
-            <span className="text-xs text-[#6E6859]">to</span>
+            <span className="text-xs text-[#6F6E65]">to</span>
             <input
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="w-full xs:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full xs:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg"
             />
             <Button size="sm" variant="outline" onClick={exportCsv}>
               <Download className="w-4 h-4" /> Export CSV
@@ -425,8 +425,8 @@ export const ReportsPage: React.FC = () => {
             onClick={() => setReportType(r.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
               reportType === r.id
-                ? 'bg-[#AE887B] text-white border-[#AE887B] shadow-sm'
-                : 'bg-white text-[#5E5946] border-[#E5DCD3] hover:bg-[#F0DED0]/45'
+                ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B] shadow-sm'
+                : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
             }`}
           >
             {r.label}
@@ -439,17 +439,17 @@ export const ReportsPage: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#E5DCD3] text-[11px] uppercase text-[#5E5946]">
+                <tr className="border-b border-[#E8E5D9] text-[11px] uppercase text-[#25251F]">
                   {Object.keys(activeRows[0]).map((col) => (
                     <th key={col} className="py-2 px-3">{col}</th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5DCD3]">
+              <tbody className="divide-y divide-[#E8E5D9]">
                 {activeRows.slice(0, 30).map((row, idx) => (
-                  <tr key={idx} className="hover:bg-[#FAF7F4]">
+                  <tr key={idx} className="hover:bg-[#FEFCE8]">
                     {Object.keys(activeRows[0]).map((col) => (
-                      <td key={col} className="py-2 px-3 text-[#5E5946] whitespace-nowrap">
+                      <td key={col} className="py-2 px-3 text-[#25251F] whitespace-nowrap">
                         {typeof row[col] === 'number' && /amount|value|revenue|spend|commission/i.test(col)
                           ? formatINR(row[col])
                           : String(row[col] ?? '—')}
@@ -466,29 +466,29 @@ export const ReportsPage: React.FC = () => {
       {data && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Card title="Category Valuation & Catalog Depth">
-            <div className="divide-y divide-[#E5DCD3] text-xs">
+            <div className="divide-y divide-[#E8E5D9] text-xs">
               {(data.salesSummary?.salesByCategory || []).map((c: any) => (
                 <div key={c.category} className="py-2.5 flex flex-wrap justify-between gap-2">
-                  <span className="font-medium text-[#5E5946] min-w-0">
+                  <span className="font-medium text-[#25251F] min-w-0">
                     {c.category} ({c.skuCount} SKUs)
                   </span>
-                  <span className="font-semibold text-[#AE887B] shrink-0">{formatINR(c.stockValue)}</span>
+                  <span className="font-semibold text-[#315E9B] shrink-0">{formatINR(c.stockValue)}</span>
                 </div>
               ))}
             </div>
           </Card>
 
           <Card title="Vendor SLA & Fulfillment Benchmarks">
-            <div className="divide-y divide-[#E5DCD3] text-xs">
+            <div className="divide-y divide-[#E8E5D9] text-xs">
               {(data.vendorPerformance || []).map((v: any) => (
                 <div key={v.id} className="py-2.5 flex flex-wrap justify-between items-center gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-[#5E5946] break-words">{v.businessName}</p>
-                    <p className="text-[#6E6859]">{v.skuCount} SKUs listed</p>
+                    <p className="font-semibold text-[#25251F] break-words">{v.businessName}</p>
+                    <p className="text-[#6F6E65]">{v.skuCount} SKUs listed</p>
                   </div>
                   <div className="text-right shrink-0">
                     <Badge variant="success">{v.fulfillmentRate}% Fulfillment</Badge>
-                    <p className="text-[11px] text-[#6E6859] mt-0.5">{v.onTimeDispatchRate}% On-Time</p>
+                    <p className="text-[11px] text-[#6F6E65] mt-0.5">{v.onTimeDispatchRate}% On-Time</p>
                   </div>
                 </div>
               ))}
@@ -498,24 +498,24 @@ export const ReportsPage: React.FC = () => {
           <Card title="Inventory & Financial Snapshot">
             <dl className="space-y-2.5 text-xs">
               <div className="flex flex-wrap justify-between gap-2">
-                <dt className="text-[#6E6859]">Total Inventory Valuation</dt>
-                <dd className="font-bold text-[#AE887B]">
+                <dt className="text-[#6F6E65]">Total Inventory Valuation</dt>
+                <dd className="font-bold text-[#25251F]">
                   {formatINR(data.inventorySummary?.totalStockValue)}
                 </dd>
               </div>
               <div className="flex flex-wrap justify-between gap-2">
-                <dt className="text-[#6E6859]">Average Order Value</dt>
-                <dd className="font-semibold text-[#5E5946]">{formatINR(data.salesSummary?.averageOrderValue)}</dd>
+                <dt className="text-[#6F6E65]">Average Order Value</dt>
+                <dd className="font-semibold text-[#25251F]">{formatINR(data.salesSummary?.averageOrderValue)}</dd>
               </div>
               <div className="flex flex-wrap justify-between gap-2">
-                <dt className="text-[#6E6859]">Settled Payouts</dt>
-                <dd className="font-semibold text-[#15966B]">
+                <dt className="text-[#6F6E65]">Settled Payouts</dt>
+                <dd className="font-semibold text-[#16845B]">
                   {formatINR(data.financialSummary?.paidSettlements)}
                 </dd>
               </div>
               <div className="flex flex-wrap justify-between gap-2">
-                <dt className="text-[#6E6859]">Pending Payouts</dt>
-                <dd className="font-semibold text-[#C9821E]">
+                <dt className="text-[#6F6E65]">Pending Payouts</dt>
+                <dd className="font-semibold text-[#D97706]">
                   {formatINR(data.financialSummary?.pendingSettlements)}
                 </dd>
               </div>
@@ -523,11 +523,11 @@ export const ReportsPage: React.FC = () => {
           </Card>
 
           <Card title="Fleet & Delivery Summary">
-            <div className="divide-y divide-[#E5DCD3] text-xs">
+            <div className="divide-y divide-[#E8E5D9] text-xs">
               {(data.deliveryMetrics || []).map((dm: any) => (
                 <div key={dm.id} className="py-2.5 flex flex-wrap justify-between gap-2">
-                  <span className="font-medium text-[#5E5946] min-w-0">{dm.name}</span>
-                  <span className="text-[#15966B] font-semibold shrink-0">
+                  <span className="font-medium text-[#25251F] min-w-0">{dm.name}</span>
+                  <span className="text-[#16845B] font-semibold shrink-0">
                     {dm.onTimeRate}% On-Time ({dm.completedDeliveries} trips)
                   </span>
                 </div>

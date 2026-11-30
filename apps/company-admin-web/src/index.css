@@ -3,25 +3,30 @@
 @tailwind utilities;
 
 :root {
-  --brand-primary: #AE887B;
-  --brand-primary-hover: #9B7467;
-  --brand-primary-active: #896357;
-  --brand-secondary: #F0DED0;
-  --brand-secondary-hover: #E6CEBC;
-  --brand-secondary-soft: #F9F2EC;
-  --brand-tertiary: #5E5946;
-  --brand-tertiary-hover: #4C4838;
+  --brand-primary: #EFD30B;
+  --brand-primary-hover: #DFC306;
+  --brand-primary-active: #CBB105;
+  --brand-secondary: #FEFCE8;
+  --brand-secondary-hover: #FBF5C4;
+  --brand-secondary-soft: #FEFCE8;
+  --brand-tertiary: #1A1A19;
+  --brand-tertiary-hover: #262624;
 
-  --surface-page: #FAF7F4;
+  --surface-page: #F9F8F4;
   --surface-card: #FFFFFF;
-  --surface-subtle: #F7F1EB;
-  --surface-border: #E5DCD3;
-  --surface-border-strong: #D4C7BA;
+  --surface-subtle: #F2F0E8;
+  --surface-border: #E8E5D9;
+  --surface-border-strong: #D5D1C2;
 
-  --ink-primary: #3D392C;
-  --ink-heading: #5E5946;
-  --ink-secondary: #6E6859;
-  --ink-muted: #8E8777;
+  --ink-primary: #25251F;
+  --ink-heading: #25251F;
+  --ink-secondary: #6F6E65;
+  --ink-muted: #8C8A7E;
+
+  --status-success: #16845B;
+  --status-warning: #D97706;
+  --status-error: #DC4444;
+  --status-info: #315E9B;
 }
 
 @layer base {
@@ -52,7 +57,7 @@
   h2,
   h3,
   h4 {
-    color: var(--brand-tertiary);
+    color: var(--ink-heading);
   }
 
   input:not([type='checkbox']):not([type='radio']),
@@ -80,23 +85,23 @@
   textarea:focus {
     outline: none;
     border-color: var(--brand-primary);
-    box-shadow: 0 0 0 2px rgba(174, 136, 123, 0.22);
+    box-shadow: 0 0 0 2px rgba(239, 211, 11, 0.35);
   }
 
   input[type='checkbox'],
   input[type='radio'] {
-    accent-color: var(--brand-primary);
+    accent-color: var(--brand-tertiary);
   }
 }
 
 @layer components {
   .admin-table-head {
-    background-color: var(--brand-secondary);
-    color: var(--brand-tertiary);
+    background-color: var(--surface-subtle);
+    color: var(--ink-primary);
   }
 
   .admin-panel-soft {
-    background-color: var(--brand-secondary-soft);
+    background-color: var(--surface-subtle);
     border-color: var(--surface-border);
   }
 }
@@ -109,9 +114,9 @@
   background: var(--surface-page);
 }
 ::-webkit-scrollbar-thumb {
-  background: #CBBCAE;
+  background: #D5D1C2;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--brand-primary);
+  background: #6F6E65;
 }

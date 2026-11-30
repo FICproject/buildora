@@ -44,30 +44,30 @@ const OverviewSummaryCard: React.FC<SummaryCardProps> = ({
   <button
     type="button"
     onClick={onClick}
-    className="w-full text-left bg-white border border-[#E5DCD3] rounded-xl p-4 shadow-card hover:border-[#AE887B] hover:shadow-elevated transition-all cursor-pointer flex flex-col justify-between gap-3"
+    className="w-full text-left bg-white border border-[#E8E5D9] rounded-xl p-4 shadow-card hover:border-[#EFD30B] hover:shadow-elevated transition-all cursor-pointer flex flex-col justify-between gap-3"
   >
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-xs font-medium text-[#6E6859]">{title}</p>
-        <p className="text-2xl font-bold text-[#5E5946] mt-1 tracking-tight">{primaryValue}</p>
+        <p className="text-xs font-medium text-[#6F6E65]">{title}</p>
+        <p className="text-2xl font-bold text-[#25251F] mt-1 tracking-tight">{primaryValue}</p>
       </div>
       <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${toneClass}`}>
         {icon}
       </div>
     </div>
-    <div className="pt-2.5 border-t border-[#F0EAE2] flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+    <div className="pt-2.5 border-t border-[#E8E5D9] flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
       {metrics.map((m) => (
-        <span key={m.label} className="text-[#6E6859]">
+        <span key={m.label} className="text-[#6F6E65]">
           {m.label}:{' '}
           <span
             className={`font-semibold ${
               m.emphasize === 'danger'
-                ? 'text-[#C94444]'
+                ? 'text-[#DC4444]'
                 : m.emphasize === 'warning'
-                  ? 'text-[#B45309]'
+                  ? 'text-[#D97706]'
                   : m.emphasize === 'success'
-                    ? 'text-[#15966B]'
-                    : 'text-[#5E5946]'
+                    ? 'text-[#16845B]'
+                    : 'text-[#25251F]'
             }`}
           >
             {m.value}
@@ -125,7 +125,7 @@ export const DashboardPage: React.FC = () => {
         title="Company Overview"
         description="Monitor your vendors, approvals, orders and payments in one place."
         actions={
-          <div className="flex flex-wrap items-center gap-1 bg-white border border-[#E5DCD3] rounded-lg p-1 shadow-card max-w-full">
+          <div className="flex flex-wrap items-center gap-1 bg-white border border-[#E8E5D9] rounded-lg p-1 shadow-card max-w-full">
             {DATE_PRESETS.map((p) => (
               <button
                 key={p.id}
@@ -133,8 +133,8 @@ export const DashboardPage: React.FC = () => {
                 onClick={() => setPeriod(p.id)}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   period === p.id
-                    ? 'bg-[#AE887B] text-white'
-                    : 'text-[#6E6859] hover:text-[#5E5946] hover:bg-[#F0DED0]/40'
+                    ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold'
+                    : 'text-[#6F6E65] hover:text-[#25251F] hover:bg-[#F2F0E8]'
                 }`}
               >
                 {p.label}
@@ -145,8 +145,8 @@ export const DashboardPage: React.FC = () => {
       />
 
       {error && (
-        <div className="bg-white border border-[#C94444]/35 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs text-[#C94444]">
+        <div className="bg-white border border-[#DC4444]/35 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-[#DC4444]">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span className="font-medium">{error}</span>
           </div>
@@ -160,10 +160,10 @@ export const DashboardPage: React.FC = () => {
         <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-              <div key={i} className="h-32 bg-white border border-[#E5DCD3] rounded-xl animate-pulse" />
+              <div key={i} className="h-32 bg-white border border-[#E8E5D9] rounded-xl animate-pulse" />
             ))}
           </div>
-          <div className="h-52 bg-white border border-[#E5DCD3] rounded-xl animate-pulse" />
+          <div className="h-52 bg-white border border-[#E8E5D9] rounded-xl animate-pulse" />
         </div>
       ) : (
         <>
@@ -177,7 +177,7 @@ export const DashboardPage: React.FC = () => {
                 { label: 'Inactive', value: kpis.inactiveVendors ?? 0 },
               ]}
               icon={<Store className="w-5 h-5" />}
-              toneClass="bg-[#F0DED0] text-[#5E5946]"
+              toneClass="bg-[#FEFCE8] text-[#1A1A19] border border-[#EFD30B]/60"
               onClick={() => navigate('/vendors')}
             />
 
@@ -193,7 +193,7 @@ export const DashboardPage: React.FC = () => {
                 { label: 'New Applications', value: kpis.newVendorApplications ?? 0 },
               ]}
               icon={<ShieldCheck className="w-5 h-5" />}
-              toneClass="bg-[#FFFBEB] text-[#B45309]"
+              toneClass="bg-[#FFFBEB] text-[#D97706]"
               onClick={() => navigate('/vendors?status=PENDING_VERIFICATION')}
             />
 
@@ -209,7 +209,7 @@ export const DashboardPage: React.FC = () => {
                 },
               ]}
               icon={<Package className="w-5 h-5" />}
-              toneClass="bg-[#ECFDF5] text-[#15966B]"
+              toneClass="bg-[#ECFDF5] text-[#16845B]"
               onClick={() => navigate('/products/pending')}
             />
 
@@ -220,7 +220,7 @@ export const DashboardPage: React.FC = () => {
                 { label: 'Active Customers', value: kpis.activeCustomers ?? 0, emphasize: 'success' },
               ]}
               icon={<Users className="w-5 h-5" />}
-              toneClass="bg-[#AE887B]/15 text-[#AE887B]"
+              toneClass="bg-[#EFF6FF] text-[#315E9B]"
               onClick={() => navigate('/customers')}
             />
           </div>
@@ -238,7 +238,7 @@ export const DashboardPage: React.FC = () => {
                 },
               ]}
               icon={<ShoppingCart className="w-5 h-5" />}
-              toneClass="bg-[#AE887B]/15 text-[#AE887B]"
+              toneClass="bg-[#F2F0E8] text-[#25251F]"
               onClick={() => navigate('/orders')}
             />
 
@@ -249,7 +249,7 @@ export const DashboardPage: React.FC = () => {
                 { label: 'Successful Orders', value: kpis.revenueOrderCount ?? 0, emphasize: 'success' },
               ]}
               icon={<IndianRupee className="w-5 h-5" />}
-              toneClass="bg-[#ECFDF5] text-[#15966B]"
+              toneClass="bg-[#ECFDF5] text-[#16845B]"
               onClick={() => navigate('/finance')}
             />
 
@@ -263,7 +263,7 @@ export const DashboardPage: React.FC = () => {
                   : []),
               ]}
               icon={<Wallet className="w-5 h-5" />}
-              toneClass="bg-[#FFFBEB] text-[#B45309]"
+              toneClass="bg-[#FFFBEB] text-[#D97706]"
               onClick={() => navigate('/finance')}
             />
 
@@ -283,7 +283,7 @@ export const DashboardPage: React.FC = () => {
                 },
               ]}
               icon={<AlertTriangle className="w-5 h-5" />}
-              toneClass="bg-[#FEF2F2] text-[#C94444]"
+              toneClass="bg-[#FEF2F2] text-[#DC4444]"
               onClick={() => navigate('/inventory')}
             />
           </div>
@@ -295,7 +295,7 @@ export const DashboardPage: React.FC = () => {
             noPadding
           >
             {pendingActions.length === 0 ? (
-              <div className="p-6 flex items-center gap-2.5 text-sm text-[#15966B] font-medium">
+              <div className="p-6 flex items-center gap-2.5 text-sm text-[#16845B] font-medium">
                 <CheckCircle2 className="w-5 h-5 shrink-0" />
                 <span>You're all caught up. No pending actions.</span>
               </div>
@@ -303,7 +303,7 @@ export const DashboardPage: React.FC = () => {
               <div className="overflow-x-auto rounded-b-xl">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-[#FAF7F4] border-b border-[#E5DCD3] text-[11px] font-semibold text-[#5E5946] uppercase">
+                    <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
                       <th className="py-3 px-5">Pending Action</th>
                       <th className="py-3 px-4">Item / Reference</th>
                       <th className="py-3 px-4">Pending Since</th>
@@ -312,12 +312,12 @@ export const DashboardPage: React.FC = () => {
                       <th className="py-3 px-5 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E5DCD3] bg-white">
+                  <tbody className="divide-y divide-[#E8E5D9] bg-white">
                     {pendingActions.map((item: any) => (
-                      <tr key={item.id} className="hover:bg-[#FAF7F4] transition-colors">
-                        <td className="py-3 px-5 font-semibold text-[#5E5946]">{item.actionType}</td>
-                        <td className="py-3 px-4 text-[#6E6859]">{item.reference || '—'}</td>
-                        <td className="py-3 px-4 text-[#6E6859]">
+                      <tr key={item.id} className="hover:bg-[#FEFCE8] transition-colors">
+                        <td className="py-3 px-5 font-semibold text-[#25251F]">{item.actionType}</td>
+                        <td className="py-3 px-4 text-[#6F6E65]">{item.reference || '—'}</td>
+                        <td className="py-3 px-4 text-[#6F6E65]">
                           {item.pendingSince ? formatDate(item.pendingSince) : '—'}
                         </td>
                         <td className="py-3 px-4">
@@ -325,9 +325,9 @@ export const DashboardPage: React.FC = () => {
                             {String(item.status || '').replace(/_/g, ' ')}
                           </Badge>
                         </td>
-                        <td className="py-3 px-4 text-right font-bold text-[#5E5946]">{item.count}</td>
+                        <td className="py-3 px-4 text-right font-bold text-[#25251F]">{item.count}</td>
                         <td className="py-3 px-5 text-right">
-                          <Button size="sm" variant="outline" onClick={() => navigate(item.route)}>
+                          <Button size="sm" variant="primary" onClick={() => navigate(item.route)}>
                             {item.actionLabel || 'Review'}
                           </Button>
                         </td>
@@ -353,12 +353,12 @@ export const DashboardPage: React.FC = () => {
               noPadding
             >
               {recentOrders.length === 0 ? (
-                <p className="p-5 text-xs text-[#6E6859]">No orders placed yet.</p>
+                <p className="p-5 text-xs text-[#6F6E65]">No orders placed yet.</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-[#FAF7F4] border-b border-[#E5DCD3] text-[11px] font-semibold text-[#6E6859] uppercase">
+                      <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
                         <th className="py-2.5 px-4">Order ID</th>
                         <th className="py-2.5 px-3">Customer</th>
                         <th className="py-2.5 px-3">Date</th>
@@ -366,7 +366,7 @@ export const DashboardPage: React.FC = () => {
                         <th className="py-2.5 px-4 text-right">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5DCD3]">
+                    <tbody className="divide-y divide-[#E8E5D9]">
                       {recentOrders.map((o: any) => (
                         <tr
                           key={o.id}
@@ -377,16 +377,16 @@ export const DashboardPage: React.FC = () => {
                               )}`
                             )
                           }
-                          className="hover:bg-[#FAF7F4] cursor-pointer transition-colors"
+                          className="hover:bg-[#FEFCE8] cursor-pointer transition-colors"
                         >
-                          <td className="py-3 px-4 font-semibold text-[#AE887B]">
+                          <td className="py-3 px-4 font-semibold text-[#315E9B]">
                             {o.orderNumber || o.id}
                           </td>
-                          <td className="py-3 px-3 text-[#5E5946] font-medium">{o.customerName}</td>
-                          <td className="py-3 px-3 text-[#6E6859] whitespace-nowrap">
+                          <td className="py-3 px-3 text-[#25251F] font-medium">{o.customerName}</td>
+                          <td className="py-3 px-3 text-[#6F6E65] whitespace-nowrap">
                             {formatDate(o.createdAt)}
                           </td>
-                          <td className="py-3 px-3 text-right font-semibold text-[#5E5946]">
+                          <td className="py-3 px-3 text-right font-semibold text-[#25251F]">
                             {formatINR(o.totalAmount)}
                           </td>
                           <td className="py-3 px-4 text-right">
@@ -412,28 +412,28 @@ export const DashboardPage: React.FC = () => {
               noPadding
             >
               {recentVendors.length === 0 ? (
-                <p className="p-5 text-xs text-[#6E6859]">No vendor registrations found.</p>
+                <p className="p-5 text-xs text-[#6F6E65]">No vendor registrations found.</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-[#FAF7F4] border-b border-[#E5DCD3] text-[11px] font-semibold text-[#6E6859] uppercase">
+                      <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
                         <th className="py-2.5 px-4">Business Name</th>
                         <th className="py-2.5 px-3">Registered</th>
                         <th className="py-2.5 px-3">KYC / Status</th>
                         <th className="py-2.5 px-4 text-right">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5DCD3]">
+                    <tbody className="divide-y divide-[#E8E5D9]">
                       {recentVendors.map((v: any) => (
-                        <tr key={v.id} className="hover:bg-[#FAF7F4] transition-colors">
+                        <tr key={v.id} className="hover:bg-[#FEFCE8] transition-colors">
                           <td className="py-3 px-4">
-                            <p className="font-semibold text-[#5E5946]">{v.businessName}</p>
+                            <p className="font-semibold text-[#25251F]">{v.businessName}</p>
                             {v.contactPerson && (
-                              <p className="text-[11px] text-[#6E6859]">{v.contactPerson}</p>
+                              <p className="text-[11px] text-[#6F6E65]">{v.contactPerson}</p>
                             )}
                           </td>
-                          <td className="py-3 px-3 text-[#6E6859] whitespace-nowrap">
+                          <td className="py-3 px-3 text-[#6F6E65] whitespace-nowrap">
                             {formatDate(v.createdAt)}
                           </td>
                           <td className="py-3 px-3 space-y-1">
@@ -442,7 +442,7 @@ export const DashboardPage: React.FC = () => {
                                 KYC: {String(v.kycStatus || '').replace(/_/g, ' ')}
                               </Badge>
                             </div>
-                            <p className="text-[11px] text-[#6E6859]">
+                            <p className="text-[11px] text-[#6F6E65]">
                               Account: {String(v.accountStatus || '').replace(/_/g, ' ')}
                             </p>
                           </td>
@@ -490,51 +490,51 @@ export const DashboardPage: React.FC = () => {
                 </Button>
               }
             >
-              <div className="divide-y divide-[#E5DCD3] text-xs">
+              <div className="divide-y divide-[#E8E5D9] text-xs">
                 <div className="py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-[#5E5946]">Total Successful Payments</p>
-                    <p className="text-[11px] text-[#6E6859]">
+                    <p className="font-medium text-[#25251F]">Total Successful Payments</p>
+                    <p className="text-[11px] text-[#6F6E65]">
                       {paymentSummary.successfulPaymentsCount ?? 0} captured customer payment(s) in {periodLabel}
                     </p>
                   </div>
-                  <span className="text-sm font-bold text-[#15966B] shrink-0">
+                  <span className="text-sm font-bold text-[#16845B] shrink-0">
                     {formatINR(paymentSummary.successfulPaymentsAmount)}
                   </span>
                 </div>
 
                 <div className="py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-[#5E5946]">Total Refunded Amount</p>
-                    <p className="text-[11px] text-[#6E6859]">
+                    <p className="font-medium text-[#25251F]">Total Refunded Amount</p>
+                    <p className="text-[11px] text-[#6F6E65]">
                       {paymentSummary.refundedCount ?? 0} processed customer refund(s) in {periodLabel}
                     </p>
                   </div>
-                  <span className="text-sm font-semibold text-[#5E5946] shrink-0">
+                  <span className="text-sm font-semibold text-[#25251F] shrink-0">
                     {formatINR(paymentSummary.totalRefundedAmount)}
                   </span>
                 </div>
 
                 <div className="py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-[#5E5946]">Pending Vendor Settlements</p>
-                    <p className="text-[11px] text-[#6E6859]">
+                    <p className="font-medium text-[#25251F]">Pending Vendor Settlements</p>
+                    <p className="text-[11px] text-[#6F6E65]">
                       {paymentSummary.pendingSettlementCount ?? 0} payout batch(es) awaiting transfer
                     </p>
                   </div>
-                  <span className="text-sm font-bold text-[#B45309] shrink-0">
+                  <span className="text-sm font-bold text-[#D97706] shrink-0">
                     {formatINR(paymentSummary.pendingSettlementAmount)}
                   </span>
                 </div>
 
                 <div className="py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-[#5E5946]">Completed Settlements</p>
-                    <p className="text-[11px] text-[#6E6859]">
+                    <p className="font-medium text-[#25251F]">Completed Settlements</p>
+                    <p className="text-[11px] text-[#6F6E65]">
                       {paymentSummary.completedSettlementCount ?? 0} settled vendor payout batch(es)
                     </p>
                   </div>
-                  <span className="text-sm font-semibold text-[#5E5946] shrink-0">
+                  <span className="text-sm font-semibold text-[#25251F] shrink-0">
                     {formatINR(paymentSummary.completedSettlementAmount)}
                   </span>
                 </div>
@@ -542,8 +542,8 @@ export const DashboardPage: React.FC = () => {
                 {(paymentSummary.failedTransactionsCount ?? 0) > 0 && (
                   <div className="py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium text-[#C94444]">Failed Transactions</p>
-                      <p className="text-[11px] text-[#6E6859]">Requires investigation in Payments & Finance</p>
+                      <p className="font-medium text-[#DC4444]">Failed Transactions</p>
+                      <p className="text-[11px] text-[#6F6E65]">Requires investigation in Payments & Finance</p>
                     </div>
                     <Badge variant="error">{paymentSummary.failedTransactionsCount} failed</Badge>
                   </div>
@@ -562,7 +562,7 @@ export const DashboardPage: React.FC = () => {
               }
             >
               {recentNotifications.length === 0 ? (
-                <p className="py-6 text-xs text-[#6E6859]">No recent important alerts.</p>
+                <p className="py-6 text-xs text-[#6F6E65]">No recent important alerts.</p>
               ) : (
                 <div className="space-y-2.5">
                   {recentNotifications.map((n: any) => (
@@ -570,17 +570,17 @@ export const DashboardPage: React.FC = () => {
                       key={n.id}
                       type="button"
                       onClick={() => navigate(n.link || '/support')}
-                      className="w-full text-left p-3 rounded-lg bg-[#FAF7F4] border border-[#E5DCD3] hover:border-[#AE887B] flex items-start gap-2.5 text-xs transition-colors cursor-pointer"
+                      className="w-full text-left p-3 rounded-lg bg-[#F9F8F4] border border-[#E8E5D9] hover:border-[#EFD30B] hover:bg-[#FEFCE8]/60 flex items-start gap-2.5 text-xs transition-colors cursor-pointer"
                     >
-                      <Bell className="w-4 h-4 text-[#AE887B] mt-0.5 shrink-0" />
+                      <Bell className="w-4 h-4 text-[#25251F] mt-0.5 shrink-0" />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="font-semibold text-[#5E5946] truncate">{n.title}</p>
-                          <span className="text-[11px] text-[#6E6859] shrink-0">
+                          <p className="font-semibold text-[#25251F] truncate">{n.title}</p>
+                          <span className="text-[11px] text-[#6F6E65] shrink-0">
                             {formatDateTime(n.createdAt)}
                           </span>
                         </div>
-                        <p className="text-[#6E6859] mt-0.5 line-clamp-2">{n.message}</p>
+                        <p className="text-[#6F6E65] mt-0.5 line-clamp-2">{n.message}</p>
                       </div>
                     </button>
                   ))}

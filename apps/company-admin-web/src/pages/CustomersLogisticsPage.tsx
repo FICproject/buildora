@@ -56,8 +56,8 @@ export const CustomersPage: React.FC = () => {
               onClick={() => setTypeFilter(t)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                 typeFilter === t
-                  ? 'bg-[#AE887B] text-white border-[#AE887B] shadow-sm'
-                  : 'bg-white text-[#5E5946] border-[#E5DCD3] hover:bg-[#F0DED0]/45'
+                  ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B] shadow-sm'
+                  : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
               }`}
             >
               {t}
@@ -69,7 +69,7 @@ export const CustomersPage: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name, phone, email..."
-            className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-white border border-[#E5DCD3] rounded-lg focus:outline-none focus:border-[#AE887B]"
+            className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
           />
           <Button size="sm" variant="secondary" onClick={loadCustomers}>
             Search
@@ -81,7 +81,7 @@ export const CustomersPage: React.FC = () => {
         <div className="overflow-x-auto rounded-xl">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#F0DED0]/75 border-b border-[#E5DCD3] text-[11px] font-semibold text-[#5E5946] uppercase">
+              <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
                 <th className="py-3 px-4">Customer</th>
                 <th className="py-3 px-3">Segment & City</th>
                 <th className="py-3 px-3">Orders / Spend</th>
@@ -90,26 +90,26 @@ export const CustomersPage: React.FC = () => {
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5DCD3] text-xs bg-white">
+            <tbody className="divide-y divide-[#E8E5D9] text-xs bg-white">
               {customers.map((c) => (
-                <tr key={c.id} className="hover:bg-[#FAF7F4] transition-colors">
+                <tr key={c.id} className="hover:bg-[#FEFCE8] transition-colors">
                   <td className="py-3 px-4">
-                    <p className="font-semibold text-[#5E5946]">{c.name}</p>
-                    <p className="text-[#6E6859]">
+                    <p className="font-semibold text-[#25251F]">{c.name}</p>
+                    <p className="text-[#6F6E65]">
                       {c.email} • {c.phone}
                     </p>
                   </td>
                   <td className="py-3 px-3">
                     <Badge variant="info">{c.customerType}</Badge>
-                    <p className="text-[#6E6859] mt-0.5">
+                    <p className="text-[#6F6E65] mt-0.5">
                       {c.city} - {c.pincode}
                     </p>
                   </td>
                   <td className="py-3 px-3">
-                    <p className="font-semibold text-[#5E5946]">{c.totalOrders} orders</p>
-                    <p className="text-[#6E6859]">{formatINR(c.totalSpent)}</p>
+                    <p className="font-semibold text-[#25251F]">{c.totalOrders} orders</p>
+                    <p className="text-[#6F6E65]">{formatINR(c.totalSpent)}</p>
                   </td>
-                  <td className="py-3 px-3 font-semibold text-[#15966B]">
+                  <td className="py-3 px-3 font-semibold text-[#16845B]">
                     {formatINR(c.walletBalance)}
                   </td>
                   <td className="py-3 px-3">
@@ -143,27 +143,27 @@ export const CustomersPage: React.FC = () => {
         {detail && (
           <div className="space-y-5 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 border border-[#E5DCD3] bg-[#F9F2EC] rounded-lg">
-                <p className="text-[#6E6859]">Lifetime Spend</p>
-                <p className="text-base font-bold text-[#AE887B]">
+              <div className="p-3 border border-[#E8E5D9] bg-[#F2F0E8] rounded-lg">
+                <p className="text-[#6F6E65]">Lifetime Spend</p>
+                <p className="text-base font-bold text-[#25251F]">
                   {formatINR(detail.customer.totalSpent)}
                 </p>
               </div>
-              <div className="p-3 border border-[#E5DCD3] bg-white rounded-lg">
-                <p className="text-[#6E6859]">Wallet Balance</p>
-                <p className="text-base font-bold text-[#15966B]">
+              <div className="p-3 border border-[#E8E5D9] bg-white rounded-lg">
+                <p className="text-[#6F6E65]">Wallet Balance</p>
+                <p className="text-base font-bold text-[#16845B]">
                   {formatINR(detail.customer.walletBalance)}
                 </p>
               </div>
-              <div className="p-3 border border-[#E5DCD3] bg-white rounded-lg">
-                <p className="text-[#6E6859]">Orders</p>
-                <p className="text-base font-bold text-[#5E5946]">{detail.customer.totalOrders}</p>
+              <div className="p-3 border border-[#E8E5D9] bg-white rounded-lg">
+                <p className="text-[#6F6E65]">Orders</p>
+                <p className="text-base font-bold text-[#25251F]">{detail.customer.totalOrders}</p>
               </div>
             </div>
 
             <div>
-              <h4 className="font-semibold text-sm text-[#5E5946] mb-2">Recent Activity</h4>
-              <ul className="space-y-1.5 list-disc pl-5 text-[#6E6859]">
+              <h4 className="font-semibold text-sm text-[#25251F] mb-2">Recent Activity</h4>
+              <ul className="space-y-1.5 list-disc pl-5 text-[#6F6E65]">
                 {(detail.customer.recentActivity || []).map((act: string, i: number) => (
                   <li key={i}>{act}</li>
                 ))}
@@ -171,15 +171,15 @@ export const CustomersPage: React.FC = () => {
             </div>
 
             <div>
-              <h4 className="font-semibold text-sm text-[#5E5946] mb-2">Order History</h4>
-              <div className="divide-y divide-[#E5DCD3] border border-[#E5DCD3] rounded-lg bg-white">
+              <h4 className="font-semibold text-sm text-[#25251F] mb-2">Order History</h4>
+              <div className="divide-y divide-[#E8E5D9] border border-[#E8E5D9] rounded-lg bg-white">
                 {(detail.orders || []).length === 0 ? (
-                  <p className="p-3 text-[#6E6859]">No matched recent orders.</p>
+                  <p className="p-3 text-[#6F6E65]">No matched recent orders.</p>
                 ) : (
                   detail.orders.map((o: any) => (
                     <div key={o.id} className="p-3 flex justify-between">
-                      <span className="font-medium text-[#5E5946]">{o.orderNumber || o.id}</span>
-                      <span className="font-semibold text-[#5E5946]">{formatINR(o.totalAmount)}</span>
+                      <span className="font-medium text-[#25251F]">{o.orderNumber || o.id}</span>
+                      <span className="font-semibold text-[#25251F]">{formatINR(o.totalAmount)}</span>
                     </div>
                   ))
                 )}
@@ -277,15 +277,15 @@ export const DeliveryLogisticsPage: React.FC = () => {
           title="Orders Ready for Dispatch"
           subtitle={`${(data.readyForDispatchOrders || []).length} awaiting fleet assignment`}
         >
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(data.readyForDispatchOrders || []).length === 0 ? (
-              <p className="py-6 text-center text-[#6E6859]">All confirmed orders have been dispatched.</p>
+              <p className="py-6 text-center text-[#6F6E65]">All confirmed orders have been dispatched.</p>
             ) : (
               data.readyForDispatchOrders.map((o: any) => (
                 <div key={o.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-[#AE887B]">{o.orderNumber || o.id}</p>
-                    <p className="text-[#6E6859] break-words">{o.customerName} • {o.deliveryAddress}</p>
+                    <p className="font-semibold text-[#315E9B]">{o.orderNumber || o.id}</p>
+                    <p className="text-[#6F6E65] break-words">{o.customerName} • {o.deliveryAddress}</p>
                   </div>
                   <Button size="sm" variant="dark" onClick={() => setAssignModal(o)}>
                     <Navigation className="w-3.5 h-3.5" /> Assign Fleet
@@ -298,17 +298,17 @@ export const DeliveryLogisticsPage: React.FC = () => {
 
         {/* Active Dispatch Tracking */}
         <Card title="Live Dispatch Tracking" subtitle={`${(data.dispatches || []).length} active shipments`}>
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(data.dispatches || []).length === 0 ? (
-              <p className="py-6 text-center text-[#6E6859]">Assign an order from the left panel to begin live tracking.</p>
+              <p className="py-6 text-center text-[#6F6E65]">Assign an order from the left panel to begin live tracking.</p>
             ) : (
               data.dispatches.map((d: any) => (
                 <div key={d.orderId} className="py-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="font-semibold text-[#5E5946]">
+                    <p className="font-semibold text-[#25251F]">
                       {d.partnerName} ({d.vehicleNumber})
                     </p>
-                    <p className="text-[#6E6859]">
+                    <p className="text-[#6F6E65]">
                       Driver: {d.driverName} • Assigned {formatDateTime(d.assignedAt)}
                     </p>
                   </div>
@@ -353,19 +353,19 @@ export const DeliveryLogisticsPage: React.FC = () => {
       {/* Fleet Partners & Serviceable Zones */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card title="Delivery Partners & SLAs">
-          <div className="divide-y divide-[#E5DCD3] text-xs">
+          <div className="divide-y divide-[#E8E5D9] text-xs">
             {(data.partners || []).map((p: any) => (
               <div key={p.id} className="py-3 flex flex-wrap justify-between items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-[#5E5946]">{p.name}</p>
-                  <p className="text-[#6E6859] break-words">
+                  <p className="font-semibold text-[#25251F]">{p.name}</p>
+                  <p className="text-[#6F6E65] break-words">
                     {p.contactPerson} • {p.phone} • Base {formatINR(p.baseCharge)}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <div className="text-right">
                     <Badge variant="success">{p.onTimeRate}% On-Time</Badge>
-                    <p className="text-[#6E6859] mt-0.5">{p.completedDeliveries} deliveries</p>
+                    <p className="text-[#6F6E65] mt-0.5">{p.completedDeliveries} deliveries</p>
                   </div>
                   <Button
                     size="sm"
@@ -410,18 +410,18 @@ export const DeliveryLogisticsPage: React.FC = () => {
               return (
                 <div
                   key={code || idx}
-                  className="px-3 py-2 border border-[#E5DCD3] rounded-lg text-xs flex flex-wrap items-center gap-2 bg-[#F9F2EC] max-w-full"
+                  className="px-3 py-2 border border-[#E8E5D9] rounded-lg text-xs flex flex-wrap items-center gap-2 bg-[#F2F0E8] max-w-full"
                 >
-                  <MapPin className="w-3.5 h-3.5 text-[#AE887B]" />
-                  <span className="font-mono font-semibold text-[#5E5946]">{code}</span>
+                  <MapPin className="w-3.5 h-3.5 text-[#25251F]" />
+                  <span className="font-mono font-semibold text-[#25251F]">{code}</span>
                   {(pin?.locality || pin?.area || pin?.zoneName) && (
-                    <span className="text-[#6E6859]">
+                    <span className="text-[#6F6E65]">
                       {pin.locality || pin.area || pin.zoneName} ({pin.etaMinutes || 60}m)
                     </span>
                   )}
                   <button
                     type="button"
-                    className="text-[11px] text-[#AE887B] hover:underline ml-1"
+                    className="text-[11px] text-[#315E9B] hover:underline ml-1"
                     onClick={() => {
                       setPinForm({
                         pincode: code,
@@ -439,7 +439,7 @@ export const DeliveryLogisticsPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    className="text-[11px] text-[#C94444] hover:underline"
+                    className="text-[11px] text-[#DC4444] hover:underline"
                     onClick={async () => {
                       await adminApi.deletePincodeZone(code);
                       pushToast({ title: `Removed pincode ${code}` });
@@ -457,7 +457,7 @@ export const DeliveryLogisticsPage: React.FC = () => {
 
       <Modal open={Boolean(assignModal)} onClose={() => setAssignModal(null)} title="Assign Fleet & Vehicle Capacity">
         <form onSubmit={submitAssign} className="space-y-3 text-xs">
-          <div className="p-2.5 rounded-lg bg-[#F9F2EC] border border-[#E5DCD3] text-[#5E5946]">
+          <div className="p-2.5 rounded-lg bg-[#F2F0E8] border border-[#E8E5D9] text-[#25251F]">
             Order: <strong>{assignModal?.orderNumber || assignModal?.id}</strong>
             {assignModal?.packingDetails?.totalWeightKg
               ? ` • Verified Load Weight: ${assignModal.packingDetails.totalWeightKg} kg`
@@ -467,7 +467,7 @@ export const DeliveryLogisticsPage: React.FC = () => {
             required
             value={assignForm.partnerId}
             onChange={(e) => setAssignForm({ ...assignForm, partnerId: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           >
             {(data.partners || []).map((p: any) => (
               <option key={p.id} value={p.id}>
@@ -479,7 +479,7 @@ export const DeliveryLogisticsPage: React.FC = () => {
             <select
               value={assignForm.vehicleType}
               onChange={(e) => setAssignForm({ ...assignForm, vehicleType: e.target.value })}
-              className="w-full min-w-0 px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full min-w-0 px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             >
               <option value="2-Wheeler Express">2-Wheeler Express (max 25 kg)</option>
               <option value="Mini Truck">Mini Truck (max 800 kg)</option>
@@ -493,7 +493,7 @@ export const DeliveryLogisticsPage: React.FC = () => {
               placeholder="Vehicle Number"
               value={assignForm.vehicleNumber}
               onChange={(e) => setAssignForm({ ...assignForm, vehicleNumber: e.target.value })}
-              className="w-full min-w-0 px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-mono"
+              className="w-full min-w-0 px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -502,27 +502,27 @@ export const DeliveryLogisticsPage: React.FC = () => {
               placeholder="Driver Name"
               value={assignForm.driverName}
               onChange={(e) => setAssignForm({ ...assignForm, driverName: e.target.value })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
             <input
               required
               placeholder="Driver Phone"
               value={assignForm.driverPhone}
               onChange={(e) => setAssignForm({ ...assignForm, driverPhone: e.target.value })}
-              className="px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <input
             placeholder="Dispatch Hub"
             value={assignForm.dispatchHub}
             onChange={(e) => setAssignForm({ ...assignForm, dispatchHub: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             placeholder="Reassignment Reason (mandatory if changing existing driver)"
             value={assignForm.reassignReason}
             onChange={(e) => setAssignForm({ ...assignForm, reassignReason: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setAssignModal(null)}>
@@ -564,28 +564,28 @@ export const DeliveryLogisticsPage: React.FC = () => {
             placeholder="Partner Name"
             value={partnerForm.name}
             onChange={(e) => setPartnerForm({ ...partnerForm, name: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             required
             placeholder="Contact Person"
             value={partnerForm.contactPerson}
             onChange={(e) => setPartnerForm({ ...partnerForm, contactPerson: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             required
             placeholder="Contact Phone"
             value={partnerForm.phone}
             onChange={(e) => setPartnerForm({ ...partnerForm, phone: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             type="number"
             placeholder="Base Delivery Fee (₹)"
             value={partnerForm.baseCharge}
             onChange={(e) => setPartnerForm({ ...partnerForm, baseCharge: Number(e.target.value) })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setPartnerModal(false)}>
@@ -614,14 +614,14 @@ export const DeliveryLogisticsPage: React.FC = () => {
               placeholder="6-digit Pincode *"
               value={pinForm.pincode}
               onChange={(e) => setPinForm({ ...pinForm, pincode: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-mono"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono"
             />
             <input
               required
               placeholder="Locality / Hub Name *"
               value={pinForm.locality}
               onChange={(e) => setPinForm({ ...pinForm, locality: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -629,7 +629,7 @@ export const DeliveryLogisticsPage: React.FC = () => {
               placeholder="City"
               value={pinForm.city}
               onChange={(e) => setPinForm({ ...pinForm, city: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
             <input
               type="number"
@@ -637,14 +637,14 @@ export const DeliveryLogisticsPage: React.FC = () => {
               placeholder="ETA Minutes (e.g. 60)"
               value={pinForm.etaMinutes}
               onChange={(e) => setPinForm({ ...pinForm, etaMinutes: Number(e.target.value) })}
-              className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
           <input
             placeholder="Assigned Warehouse Hub"
             value={pinForm.assignedWarehouse}
             onChange={(e) => setPinForm({ ...pinForm, assignedWarehouse: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="flex flex-wrap gap-3 sm:gap-4">
             <label className="flex items-center gap-1.5">
@@ -701,20 +701,20 @@ export const DeliveryLogisticsPage: React.FC = () => {
             placeholder="4-Digit Site Delivery OTP *"
             value={otpDeliverForm.otp}
             onChange={(e) => setOtpDeliverForm({ ...otpDeliverForm, otp: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg font-mono tracking-widest"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono tracking-widest"
           />
           <input
             required
             placeholder="Recipient / Site Engineer Name *"
             value={otpDeliverForm.recipientName}
             onChange={(e) => setOtpDeliverForm({ ...otpDeliverForm, recipientName: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <input
             placeholder="Delivery Proof Notes (optional)"
             value={otpDeliverForm.notes}
             onChange={(e) => setOtpDeliverForm({ ...otpDeliverForm, notes: e.target.value })}
-            className="w-full px-3 py-2 bg-white border border-[#E5DCD3] rounded-lg"
+            className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setOtpDeliverDispatch(null)}>
