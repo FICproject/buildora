@@ -17,16 +17,53 @@ export const CustomersPage: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [customers, setCustomers] = useState<any[]>([]);
+  const [stats, setStats] = useState<{
+    totalCustomers: number;
+    activeCustomers: number;
+    inactiveCustomers: number;
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<any>(null);
 
-  const loadCustomers = async () => {
-    const list = await adminApi.getCustomers(typeFilter, search);
-    setCustomers(list || []);
+  const loadCustomers = async (background = false) => {
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
+    try {
+      const [list, nextStats] = await Promise.all([
+        adminApi.getCustomers(typeFilter, search),
+        adminApi.getCustomerStats().catch(() => null),
+      ]);
+      setCustomers(list || []);
+      if (nextStats) {
+        setStats(nextStats);
+      }
+    } catch (err: any) {
+      if (!background) {
+        setError(err?.message || 'Unable to load registered customers.');
+      }
+    } finally {
+      if (!background) {
+        setLoading(false);
+      }
+    }
   };
 
   useEffect(() => {
-    loadCustomers();
+    void loadCustomers(false);
   }, [typeFilter]);
+
+  useEffect(() => {
+    const refreshSilently = () => void loadCustomers(true);
+    window.addEventListener('buildora:admin:realtime', refreshSilently);
+    window.addEventListener('focus', refreshSilently);
+    return () => {
+      window.removeEventListener('buildora:admin:realtime', refreshSilently);
+      window.removeEventListener('focus', refreshSilently);
+    };
+  }, [typeFilter, search]);
 
   const openDetail = async (id: string) => {
     const res = await adminApi.getCustomerDetail(id);
@@ -34,12 +71,18 @@ export const CustomersPage: React.FC = () => {
   };
 
   const toggleStatus = async (c: any) => {
-    const next = c.status === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE';
+    const next = String(c.status || 'ACTIVE').toUpperCase() === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE';
     await adminApi.toggleCustomerStatus(c.id, next);
     pushToast({ title: `Customer ${next}` });
-    loadCustomers();
+    void loadCustomers(true);
     if (detail?.customer?.id === c.id) openDetail(c.id);
   };
+
+  const totalCount = stats?.totalCustomers ?? customers.length;
+  const activeCount =
+    stats?.activeCustomers ??
+    customers.filter((c) => String(c.status || 'ACTIVE').toUpperCase() === 'ACTIVE').length;
+  const inactiveCount = stats?.inactiveCustomers ?? Math.max(0, totalCount - activeCount);
 
   return (
     <div className="space-y-5">
@@ -47,6 +90,30 @@ export const CustomersPage: React.FC = () => {
         title="Customer Management"
         description="View B2B contractors, builders & homeowner accounts, order histories & wallet balances."
       />
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white border border-[#E8E5D9] rounded-xl p-4 shadow-card">
+          <p className="text-xs font-medium text-[#6F6E65]">Total Registered Customers</p>
+          <p className="text-2xl font-bold text-[#25251F] mt-1">{totalCount}</p>
+        </div>
+        <div className="bg-white border border-[#E8E5D9] rounded-xl p-4 shadow-card">
+          <p className="text-xs font-medium text-[#6F6E65]">Active Customers</p>
+          <p className="text-2xl font-bold text-[#16845B] mt-1">{activeCount}</p>
+        </div>
+        <div className="bg-white border border-[#E8E5D9] rounded-xl p-4 shadow-card">
+          <p className="text-xs font-medium text-[#6F6E65]">Inactive Customers</p>
+          <p className="text-2xl font-bold text-[#25251F] mt-1">{inactiveCount}</p>
+        </div>
+      </div>
+
+      {error && (
+        <div className="bg-white border border-[#DC4444]/35 rounded-xl p-4 flex items-center justify-between gap-3 text-xs text-[#DC4444]">
+          <span className="font-medium">{error}</span>
+          <Button size="sm" variant="outline" onClick={() => loadCustomers(false)}>
+            Retry
+          </Button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
@@ -71,7 +138,7 @@ export const CustomersPage: React.FC = () => {
             placeholder="Search name, phone, email..."
             className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
           />
-          <Button size="sm" variant="secondary" onClick={loadCustomers}>
+          <Button size="sm" variant="secondary" onClick={() => loadCustomers(false)}>
             Search
           </Button>
         </div>
@@ -91,7 +158,20 @@ export const CustomersPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8E5D9] text-xs bg-white">
-              {customers.map((c) => (
+              {loading && customers.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 px-4 text-center text-[#6F6E65]">
+                    Loading registered customers...
+                  </td>
+                </tr>
+              ) : customers.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 px-4 text-center text-[#6F6E65]">
+                    No registered customers found matching your filter.
+                  </td>
+                </tr>
+              ) : (
+                customers.map((c) => (
                 <tr key={c.id} className="hover:bg-[#FEFCE8] transition-colors">
                   <td className="py-3 px-4">
                     <p className="font-semibold text-[#25251F]">{c.name}</p>
@@ -128,7 +208,8 @@ export const CustomersPage: React.FC = () => {
                     </Button>
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

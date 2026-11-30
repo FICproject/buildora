@@ -6,6 +6,7 @@ export type RealtimeEventName =
   | 'vendor.application.rejected'
   | 'vendor.document.uploaded'
   | 'vendor.document.reviewed'
+  | 'vendor.kyc.request_created'
   | 'product.submitted'
   | 'product.approved'
   | 'product.rejected'
@@ -28,7 +29,11 @@ export type RealtimeEventName =
   | 'order.status.updated'
   | 'payment.status.updated'
   | 'settlement.status.updated'
-  | 'notification.created';
+  | 'notification.created'
+  | 'customer.registered'
+  | 'customer.updated'
+  | 'customer.status.updated'
+  | 'customer.deleted';
 
 class RealtimeBus {
   private server: Server | null = null;

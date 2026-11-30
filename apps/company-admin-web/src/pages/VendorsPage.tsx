@@ -20,6 +20,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  Plus,
+  Calendar,
 } from 'lucide-react';
 import { adminApi, formatINR, formatDateTime } from '../services/adminApi';
 import { KycDocumentPreviewModal } from '../components/KycDocumentPreviewModal';
@@ -34,6 +36,15 @@ import {
   statusBadgeVariant,
   useToastStore,
 } from '../components/ui';
+
+const DOC_REJECTION_REASONS = [
+  'Document is unclear or blurred.',
+  'Document is expired.',
+  'Incorrect document uploaded.',
+  'Document number does not match registration details.',
+  'Document is incomplete.',
+  'Other.',
+];
 
 const VENDOR_TABS = [
   { id: 'ALL', label: 'All Vendors', countKey: 'ALL' },
@@ -84,7 +95,20 @@ export const VendorsPage: React.FC = () => {
     doc?: any;
   } | null>(null);
   const [selectedCorrectionDocId, setSelectedCorrectionDocId] = useState('');
+  const [selectedRejectionPreset, setSelectedRejectionPreset] = useState('');
   const [reasonText, setReasonText] = useState('');
+  const [additionalInstructions, setAdditionalInstructions] = useState('');
+
+  // Dynamic "+ Request Additional Document" modal state
+  const [requestDocVendor, setRequestDocVendor] = useState<any | null>(null);
+  const [reqDocName, setReqDocName] = useState('');
+  const [reqDescription, setReqDescription] = useState('');
+  const [reqReason, setReqReason] = useState('');
+  const [reqNumRequired, setReqNumRequired] = useState(false);
+  const [reqIsMandatory, setReqIsMandatory] = useState(true);
+  const [reqInstructions, setReqInstructions] = useState('');
+  const [reqDueDate, setReqDueDate] = useState('');
+  const [submittingRequest, setSubmittingRequest] = useState(false);
 
   // Sync ?status= or ?vendorId= URL parameters
   useEffect(() => {
@@ -195,20 +219,30 @@ export const VendorsPage: React.FC = () => {
   const handleVerifyDoc = async (
     vendorId: string,
     docId: string,
-    status: 'VERIFIED' | 'REJECTED',
-    notes?: string
+    status: 'VERIFIED' | 'REJECTED' | 'UNDER_REVIEW',
+    notesOrPayload?: string | { reason?: string; additionalInstructions?: string }
   ) => {
     try {
-      await adminApi.verifyVendorDocument(vendorId, docId, status, notes);
-      pushToast({ title: `Document ${status}` });
+      await adminApi.verifyVendorDocument(vendorId, docId, status, notesOrPayload);
+      pushToast({
+        title:
+          status === 'UNDER_REVIEW'
+            ? 'Document Marked Under Review'
+            : `Document ${status === 'VERIFIED' ? 'Verified' : 'Rejected'}`,
+      });
       await Promise.all([openVendorDetail(vendorId), loadVendors()]);
+      const reasonStr =
+        typeof notesOrPayload === 'string' ? notesOrPayload : notesOrPayload?.reason;
+      const instrStr =
+        typeof notesOrPayload === 'string' ? undefined : notesOrPayload?.additionalInstructions;
       setPreviewDoc((prev: any) =>
         prev && prev.id === docId
           ? {
               ...prev,
               verificationStatus: status,
               status,
-              rejectionReason: status === 'REJECTED' ? notes : undefined,
+              rejectionReason: status === 'REJECTED' ? reasonStr : undefined,
+              additionalInstructions: status === 'REJECTED' ? instrStr : undefined,
             }
           : prev
       );
@@ -235,8 +269,57 @@ export const VendorsPage: React.FC = () => {
   };
 
   const openRejectDocModal = (vendor: any, doc: any) => {
+    setSelectedRejectionPreset('');
     setReasonText('');
+    setAdditionalInstructions('');
     setActionModal({ type: 'DOC_REJECT', vendor, doc });
+  };
+
+  const openRequestDocModal = (vendor: any) => {
+    setReqDocName('');
+    setReqDescription('');
+    setReqReason('');
+    setReqNumRequired(false);
+    setReqIsMandatory(true);
+    setReqInstructions('');
+    setReqDueDate('');
+    setRequestDocVendor(vendor);
+  };
+
+  const submitRequestDocModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requestDocVendor || submittingRequest) return;
+    if (reqDocName.trim().length < 2) {
+      pushToast({
+        title: 'Document Name Required',
+        message: 'Please enter a valid document name (at least 2 characters).',
+        variant: 'error',
+      });
+      return;
+    }
+    setSubmittingRequest(true);
+    try {
+      await adminApi.requestAdditionalKycDocument(requestDocVendor.id, {
+        documentName: reqDocName.trim(),
+        description: reqDescription.trim() || undefined,
+        reasonForRequest: reqReason.trim() || undefined,
+        documentNumberRequired: reqNumRequired,
+        isMandatory: reqIsMandatory,
+        instructions: reqInstructions.trim() || undefined,
+        dueDate: reqDueDate.trim() || undefined,
+      });
+      pushToast({
+        title: 'Additional Document Requested',
+        message: `"${reqDocName.trim()}" has been requested and synced to the Vendor Portal.`,
+      });
+      const vid = requestDocVendor.id;
+      setRequestDocVendor(null);
+      await Promise.all([openVendorDetail(vid), loadVendors()]);
+    } catch (err: any) {
+      pushToast({ title: 'Request Failed', message: err.message, variant: 'error' });
+    } finally {
+      setSubmittingRequest(false);
+    }
   };
 
   const handleVerifyBank = async (
@@ -269,14 +352,25 @@ export const VendorsPage: React.FC = () => {
     if (!actionModal) return;
     try {
       if (actionModal.type === 'DOC_REJECT' && actionModal.doc) {
-        await handleVerifyDoc(
-          actionModal.vendor.id,
-          actionModal.doc.id,
-          'REJECTED',
-          reasonText.trim()
-        );
+        const finalReason =
+          reasonText.trim() ||
+          (selectedRejectionPreset && selectedRejectionPreset !== 'Other.' ? selectedRejectionPreset : '');
+        if (!finalReason) {
+          pushToast({
+            title: 'Rejection Reason Required',
+            message: 'Please select or enter a clear rejection reason.',
+            variant: 'error',
+          });
+          return;
+        }
+        await handleVerifyDoc(actionModal.vendor.id, actionModal.doc.id, 'REJECTED', {
+          reason: finalReason,
+          additionalInstructions: additionalInstructions.trim() || undefined,
+        });
         setActionModal(null);
+        setSelectedRejectionPreset('');
         setReasonText('');
+        setAdditionalInstructions('');
         return;
       }
       if (actionModal.type === 'BANK_REJECT') {
@@ -360,18 +454,38 @@ export const VendorsPage: React.FC = () => {
   // Build chronological document verification history for drawer Section D
   const chronologicalDocHistory = React.useMemo(() => {
     const docs: any[] = selectedDetail?.vendor?.documents || [];
+    const reqs: any[] = selectedDetail?.vendor?.additionalDocumentRequests || [];
     const entries: Array<{
       id: string;
       docTitle: string;
       docType: string;
       fileName: string;
+      version?: number;
       event: string;
       timestamp: string;
       actor?: string;
       reason?: string;
+      instructions?: string;
       status: string;
       versionDoc?: any;
     }> = [];
+
+    for (const r of reqs) {
+      if (r.requestedAt) {
+        entries.push({
+          id: `${r.id}-req`,
+          docTitle: r.documentName,
+          docType: 'ADDITIONAL_REQUESTED',
+          fileName: r.isMandatory !== false ? 'Mandatory Request' : 'Optional Request',
+          event: 'Additional Document Requested',
+          timestamp: r.requestedAt,
+          actor: r.requestedByName || r.requestedBy,
+          reason: r.reasonForRequest || r.description,
+          instructions: r.instructions,
+          status: r.document ? r.displayStatus || r.status : 'NOT_UPLOADED',
+        });
+      }
+    }
 
     for (const d of docs) {
       if (d.uploadedAt) {
@@ -380,9 +494,18 @@ export const VendorsPage: React.FC = () => {
           docTitle: d.title || d.type,
           docType: d.type,
           fileName: d.fileName,
-          event: Array.isArray(d.previousVersions) && d.previousVersions.length > 0 ? 'Document Resubmitted' : 'Document Uploaded',
+          version: d.version || 1,
+          event:
+            Array.isArray(d.previousVersions) && d.previousVersions.length > 0
+              ? 'Replacement Uploaded'
+              : 'Initial Upload',
           timestamp: d.uploadedAt,
-          status: d.verificationStatus || 'PENDING',
+          status:
+            Array.isArray(d.previousVersions) && d.previousVersions.length > 0
+              ? 'SUBMITTED'
+              : d.verificationStatus === 'PENDING'
+                ? 'SUBMITTED'
+                : d.verificationStatus || 'SUBMITTED',
         });
       }
       if (d.reviewedAt) {
@@ -391,10 +514,17 @@ export const VendorsPage: React.FC = () => {
           docTitle: d.title || d.type,
           docType: d.type,
           fileName: d.fileName,
-          event: d.verificationStatus === 'REJECTED' ? 'Document Rejected' : 'Document Verified',
+          version: d.version || 1,
+          event:
+            d.verificationStatus === 'REJECTED'
+              ? 'Admin Rejected'
+              : d.verificationStatus === 'UNDER_REVIEW'
+                ? 'Marked Under Review'
+                : 'Admin Verified',
           timestamp: d.reviewedAt,
           actor: d.reviewedBy,
           reason: d.rejectionReason,
+          instructions: d.additionalInstructions,
           status: d.verificationStatus,
         });
       }
@@ -405,10 +535,11 @@ export const VendorsPage: React.FC = () => {
             docTitle: d.title || d.type,
             docType: d.type,
             fileName: pv.fileName,
-            event: 'Previous Version Uploaded',
+            version: pv.version || 1,
+            event: 'Initial / Previous Upload',
             timestamp: pv.uploadedAt,
             status: pv.verificationStatus || 'PENDING',
-            versionDoc: { ...pv, type: d.type, title: `${d.title || d.type} (Previous Version)`, isHistoricalVersion: true },
+            versionDoc: { ...pv, type: d.type, title: `${d.title || d.type} (v${pv.version || 1})`, isHistoricalVersion: true },
           });
         }
         if (pv.reviewedAt || pv.replacedAt) {
@@ -417,12 +548,17 @@ export const VendorsPage: React.FC = () => {
             docTitle: d.title || d.type,
             docType: d.type,
             fileName: pv.fileName,
-            event: pv.verificationStatus === 'REJECTED' ? 'Previous Version Rejected & Replaced' : 'Previous Version Replaced',
+            version: pv.version || 1,
+            event:
+              pv.verificationStatus === 'REJECTED'
+                ? 'Previous Version Rejected'
+                : 'Previous Version Replaced',
             timestamp: pv.reviewedAt || pv.replacedAt,
             actor: pv.reviewedBy,
             reason: pv.rejectionReason,
+            instructions: pv.additionalInstructions,
             status: pv.verificationStatus || 'REJECTED',
-            versionDoc: { ...pv, type: d.type, title: `${d.title || d.type} (Previous Version)`, isHistoricalVersion: true },
+            versionDoc: { ...pv, type: d.type, title: `${d.title || d.type} (v${pv.version || 1})`, isHistoricalVersion: true },
           });
         }
       }
@@ -868,21 +1004,31 @@ export const VendorsPage: React.FC = () => {
             <div className="p-4 border border-[#E8E5D9] rounded-xl bg-white space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-sm font-semibold text-[#25251F]">B. KYC Verification Progress</h4>
-                <Badge
-                  variant={
-                    (kycSummary.totalApplicable || 0) > 0 &&
-                    (kycSummary.verifiedCount || 0) >= (kycSummary.totalApplicable || 0)
-                      ? 'success'
-                      : 'warning'
-                  }
-                >
-                  Overall Progress: {kycSummary.verifiedCount || 0}/
-                  {kycSummary.totalApplicable ?? kycSummary.totalRequired ?? 0} Applicable Verified
-                </Badge>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {(kycSummary.optionalRequestedCount || 0) > 0 && (
+                    <span className="text-[11px] text-[#6F6E65]">
+                      +{kycSummary.optionalRequestedCount} optional requested
+                    </span>
+                  )}
+                  <Badge
+                    variant={
+                      kycSummary.isFullyVerified ||
+                      ((kycSummary.totalApplicable || 0) > 0 &&
+                        (kycSummary.verifiedCount || 0) >= (kycSummary.totalApplicable || 0) &&
+                        (kycSummary.rejectedCount || 0) === 0 &&
+                        (kycSummary.pendingCount || 0) === 0)
+                        ? 'success'
+                        : 'warning'
+                    }
+                  >
+                    Overall Progress: {kycSummary.verifiedCount || 0}/
+                    {kycSummary.totalApplicable ?? kycSummary.totalRequired ?? 0} Mandatory Verified
+                  </Badge>
+                </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
                 <div className="p-2 rounded-lg bg-[#F9F8F4] border border-[#E8E5D9]">
-                  <span className="text-[#6F6E65] block">Total Applicable</span>
+                  <span className="text-[#6F6E65] block">Total Mandatory</span>
                   <strong className="text-[#25251F]">{kycSummary.totalApplicable ?? 0}</strong>
                 </div>
                 <div className="p-2 rounded-lg bg-[#ECFDF5] border border-[#16845B]/20">
@@ -890,7 +1036,7 @@ export const VendorsPage: React.FC = () => {
                   <strong className="text-[#16845B]">{kycSummary.verifiedCount ?? 0}</strong>
                 </div>
                 <div className="p-2 rounded-lg bg-[#FFFBEB] border border-[#B45309]/20">
-                  <span className="text-[#B45309] block">Pending</span>
+                  <span className="text-[#B45309] block">Pending Review</span>
                   <strong className="text-[#B45309]">{kycSummary.pendingCount ?? 0}</strong>
                 </div>
                 <div className="p-2 rounded-lg bg-[#FEF2F2] border border-[#DC4444]/20">
@@ -905,10 +1051,15 @@ export const VendorsPage: React.FC = () => {
               <div className="divide-y divide-[#E8E5D9] border border-[#E8E5D9] rounded-lg text-xs">
                 {slots.map((slot: any) => (
                   <div key={slot.type} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 flex items-center gap-1.5 flex-wrap">
                       <span className="font-medium text-[#25251F]">{slot.title}</span>
+                      {slot.isAdditionalDocument && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#FEFCE8] border border-[#EFD30B] text-[10px] font-semibold text-[#1A1A19]">
+                          {slot.isMandatory ? 'Additional • Mandatory' : 'Additional • Optional'}
+                        </span>
+                      )}
                       {slot.identificationMasked && (
-                        <span className="ml-2 font-mono text-[11px] text-[#6F6E65]">
+                        <span className="font-mono text-[11px] text-[#6F6E65]">
                           ({slot.identificationMasked})
                         </span>
                       )}
@@ -928,24 +1079,44 @@ export const VendorsPage: React.FC = () => {
             </div>
 
             {/* Section C: KYC & Compliance Documents */}
-            <div>
-              <h4 className="text-sm font-semibold text-[#25251F] mb-2">C. KYC & Compliance Documents</h4>
-              {docs.length === 0 && missingApplicableSlots.length === 0 ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold text-[#25251F]">C. KYC &amp; Compliance Documents</h4>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => openRequestDocModal(v)}
+                >
+                  <Plus className="w-3.5 h-3.5" /> Request Additional Document
+                </Button>
+              </div>
+
+              {docs.length === 0 &&
+              missingApplicableSlots.length === 0 &&
+              (!Array.isArray(v.additionalDocumentRequests) || v.additionalDocumentRequests.length === 0) ? (
                 <p className="text-xs text-[#6F6E65] p-3 border border-[#E8E5D9] rounded-lg">
                   No KYC documents uploaded yet.
                 </p>
               ) : (
                 <div className="space-y-2.5">
                   {docs.map((doc: any) => {
-                    const docStatus = doc.displayStatus || doc.verificationStatus || doc.status || 'PENDING';
-                    const rawVerStatus = doc.verificationStatus || doc.status || 'PENDING';
+                    const docStatus = doc.displayStatus || doc.verificationStatus || doc.status || 'SUBMITTED';
+                    const rawVerStatus = String(doc.verificationStatus || doc.status || 'SUBMITTED').toUpperCase();
                     const prevVersions: any[] = Array.isArray(doc.previousVersions)
                       ? doc.previousVersions
                       : [];
+                    const linkedReq = doc.requestId
+                      ? (v.additionalDocumentRequests || []).find((r: any) => r.id === doc.requestId)
+                      : null;
+
                     return (
                       <div
                         key={doc.id}
-                        className="p-3.5 border border-[#E8E5D9] rounded-xl text-xs bg-white space-y-2.5 hover:border-[#EFD30B] transition-colors"
+                        className={`p-3.5 border rounded-xl text-xs bg-white space-y-2.5 transition-colors ${
+                          rawVerStatus === 'REJECTED'
+                            ? 'border-[#DC4444]/40 bg-[#FEF2F2]/30'
+                            : 'border-[#E8E5D9] hover:border-[#EFD30B]'
+                        }`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <button
@@ -954,18 +1125,25 @@ export const VendorsPage: React.FC = () => {
                             className="flex items-start gap-2.5 text-left min-w-0 flex-1 group cursor-pointer"
                             title="Click to inspect uploaded KYC document"
                           >
-                            <div className="w-8 h-8 rounded-lg bg-[#F2F0E8] border border-[#E8E5D9] flex items-center justify-center text-[#25251F] shrink-0 group-hover:bg-[#F2F0E8]">
+                            <div className="w-8 h-8 rounded-lg bg-[#F2F0E8] border border-[#E8E5D9] flex items-center justify-center text-[#25251F] shrink-0">
                               <FileText className="w-4 h-4" />
                             </div>
                             <div className="min-w-0">
-                              <p className="font-semibold text-[#25251F] group-hover:text-[#25251F] transition-colors">
-                                {doc.title || doc.type}
-                                {doc.version ? (
-                                  <span className="ml-1.5 text-[10px] font-mono text-[#6F6E65]">
-                                    v{doc.version}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <p className="font-semibold text-[#25251F]">
+                                  {doc.title || doc.type}
+                                  {doc.version ? (
+                                    <span className="ml-1.5 text-[10px] font-mono text-[#6F6E65]">
+                                      v{doc.version}
+                                    </span>
+                                  ) : null}
+                                </p>
+                                {(doc.isAdditionalDocument || doc.requestId) && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#FEFCE8] border border-[#EFD30B] text-[10px] font-bold text-[#1A1A19]">
+                                    Additional Requested • {doc.isMandatory !== false ? 'Mandatory' : 'Optional'}
                                   </span>
-                                ) : null}
-                              </p>
+                                )}
+                              </div>
                               <p className="text-[#6F6E65] truncate">
                                 File: <span className="font-medium text-[#25251F]">{doc.fileName}</span>
                                 {doc.fileSize
@@ -978,15 +1156,29 @@ export const VendorsPage: React.FC = () => {
                               <p className="text-[11px] text-[#6F6E65]">
                                 Uploaded: {doc.uploadedAt ? formatDateTime(doc.uploadedAt) : '—'}
                                 {doc.reviewedAt ? ` • Reviewed: ${formatDateTime(doc.reviewedAt)}` : ''}
+                                {linkedReq?.dueDate ? ` • Due: ${linkedReq.dueDate}` : ''}
                               </p>
                             </div>
                           </button>
-                          <Badge variant={statusBadgeVariant(docStatus)}>{docStatus}</Badge>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Badge variant={statusBadgeVariant(docStatus)}>
+                              {String(docStatus).replace(/_/g, ' ')}
+                            </Badge>
+                          </div>
                         </div>
 
-                        {rawVerStatus === 'REJECTED' && doc.rejectionReason && (
-                          <div className="px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#DC4444]/25 text-[11px] text-[#DC4444]">
-                            <span className="font-semibold">Rejection Reason:</span> {doc.rejectionReason}
+                        {rawVerStatus === 'REJECTED' && (doc.rejectionReason || doc.additionalInstructions) && (
+                          <div className="px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#DC4444]/25 text-[11px] text-[#DC4444] space-y-0.5">
+                            {doc.rejectionReason && (
+                              <p>
+                                <span className="font-semibold">Rejection Reason:</span> {doc.rejectionReason}
+                              </p>
+                            )}
+                            {doc.additionalInstructions && (
+                              <p className="text-[#92400E]">
+                                <span className="font-semibold">Instructions:</span> {doc.additionalInstructions}
+                              </p>
+                            )}
                           </div>
                         )}
 
@@ -1010,6 +1202,17 @@ export const VendorsPage: React.FC = () => {
                               Verify
                             </Button>
                           )}
+                          {rawVerStatus !== 'UNDER_REVIEW' &&
+                            rawVerStatus !== 'VERIFIED' &&
+                            rawVerStatus !== 'REJECTED' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleVerifyDoc(v.id, doc.id, 'UNDER_REVIEW')}
+                              >
+                                Under Review
+                              </Button>
+                            )}
                           {rawVerStatus !== 'REJECTED' && (
                             <Button
                               size="sm"
@@ -1032,6 +1235,9 @@ export const VendorsPage: React.FC = () => {
                                 className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-[#F9F8F4] px-2.5 py-1.5 rounded-lg"
                               >
                                 <div className="min-w-0 truncate">
+                                  <span className="font-mono font-semibold text-[#6F6E65] mr-1">
+                                    v{pv.version || 1}
+                                  </span>
                                   <span className="font-medium text-[#25251F]">{pv.fileName}</span>
                                   {pv.rejectionReason && (
                                     <span className="text-[#DC4444]"> — {pv.rejectionReason}</span>
@@ -1047,13 +1253,13 @@ export const VendorsPage: React.FC = () => {
                                       setPreviewDoc({
                                         ...pv,
                                         type: doc.type,
-                                        title: `${doc.title || doc.type} (Previous Version)`,
+                                        title: `${doc.title || doc.type} (v${pv.version || 1} Archive)`,
                                         isHistoricalVersion: true,
                                       })
                                     }
                                     className="text-[#315E9B] hover:underline font-medium cursor-pointer"
                                   >
-                                    View
+                                    View Previous Document
                                   </button>
                                 </div>
                               </div>
@@ -1064,18 +1270,65 @@ export const VendorsPage: React.FC = () => {
                     );
                   })}
 
-                  {missingApplicableSlots.map((slot: any) => (
-                    <div
-                      key={`missing-${slot.type}`}
-                      className="p-3 border border-dashed border-[#E8E5D9] rounded-xl text-xs bg-[#F9F8F4] flex flex-wrap items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-[#25251F]">{slot.title}</p>
-                        <p className="text-[11px] text-[#6F6E65]">Not Uploaded</p>
+                  {/* Unuploaded Dynamic Additional Document Requests */}
+                  {(v.additionalDocumentRequests || [])
+                    .filter((r: any) => !r.document)
+                    .map((req: any) => (
+                      <div
+                        key={`req-${req.id}`}
+                        className="p-3.5 border border-dashed border-[#D97706]/50 rounded-xl text-xs bg-[#FFFBEB]/60 space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-semibold text-[#25251F]">{req.documentName}</p>
+                              <span className="px-1.5 py-0.5 rounded bg-[#FEFCE8] border border-[#EFD30B] text-[10px] font-bold text-[#1A1A19]">
+                                Requested • {req.isMandatory !== false ? 'Mandatory' : 'Optional'}
+                              </span>
+                              {req.documentNumberRequired && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#EFF6FF] border border-[#BFDBFE] text-[10px] font-semibold text-[#315E9B]">
+                                  Doc Number Required
+                                </span>
+                              )}
+                            </div>
+                            {req.description && (
+                              <p className="text-[11px] text-[#6F6E65]">{req.description}</p>
+                            )}
+                            {req.reasonForRequest && (
+                              <p className="text-[11px] text-[#6F6E65]">
+                                <span className="font-semibold">Reason:</span> {req.reasonForRequest}
+                              </p>
+                            )}
+                            {req.instructions && (
+                              <p className="text-[11px] text-[#92400E]">
+                                <span className="font-semibold">Instructions:</span> {req.instructions}
+                              </p>
+                            )}
+                            <p className="text-[11px] text-[#6F6E65]">
+                              Requested by {req.requestedByName || req.requestedBy} •{' '}
+                              {formatDateTime(req.requestedAt)}
+                              {req.dueDate ? ` • Due: ${req.dueDate}` : ''}
+                            </p>
+                          </div>
+                          <Badge variant="warning">NOT UPLOADED / ACTION REQUIRED</Badge>
+                        </div>
                       </div>
-                      <Badge variant="warning">Not Uploaded</Badge>
-                    </div>
-                  ))}
+                    ))}
+
+                  {missingApplicableSlots
+                    .filter((slot: any) => !slot.isAdditionalDocument)
+                    .map((slot: any) => (
+                      <div
+                        key={`missing-${slot.type}`}
+                        className="p-3 border border-dashed border-[#E8E5D9] rounded-xl text-xs bg-[#F9F8F4] flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-[#25251F]">{slot.title}</p>
+                          <p className="text-[11px] text-[#6F6E65]">Not Uploaded</p>
+                        </div>
+                        <Badge variant="warning">Not Uploaded</Badge>
+                      </div>
+                    ))}
                 </div>
               )}
             </div>
@@ -1091,21 +1344,44 @@ export const VendorsPage: React.FC = () => {
                 <div className="divide-y divide-[#E8E5D9] border border-[#E8E5D9] rounded-xl bg-white text-xs">
                   {chronologicalDocHistory.map((h) => (
                     <div key={h.id} className="p-3 flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-0.5 min-w-0">
-                        <p className="font-semibold text-[#25251F]">
-                          {h.event}: {h.docTitle}
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <p className="font-semibold text-[#25251F] flex items-center gap-1.5 flex-wrap">
+                          {h.version ? (
+                            <span className="px-1.5 py-0.5 rounded bg-[#F2F0E8] font-mono text-[10px] text-[#25251F]">
+                              v{h.version}
+                            </span>
+                          ) : null}
+                          <span>
+                            {h.event}: {h.docTitle}
+                          </span>
                         </p>
                         <p className="text-[#6F6E65]">
-                          File: {h.fileName}
-                          {h.actor ? ` • Reviewed by ${h.actor}` : ''}
+                          {h.fileName}
+                          {h.actor ? ` • By ${h.actor}` : ''}
                         </p>
                         {h.reason && (
                           <p className="text-[#DC4444] font-medium">Reason: {h.reason}</p>
                         )}
+                        {h.instructions && (
+                          <p className="text-[#92400E]">Instructions: {h.instructions}</p>
+                        )}
                       </div>
                       <div className="text-left sm:text-right shrink-0 space-y-1">
                         <p className="text-[11px] text-[#6F6E65]">{formatDateTime(h.timestamp)}</p>
-                        <Badge variant={statusBadgeVariant(h.status)}>{h.status}</Badge>
+                        <div className="flex items-center sm:justify-end gap-2">
+                          <Badge variant={statusBadgeVariant(h.status)}>
+                            {String(h.status || '').replace(/_/g, ' ')}
+                          </Badge>
+                          {h.versionDoc && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewDoc(h.versionDoc)}
+                              className="text-[11px] text-[#315E9B] hover:underline font-medium cursor-pointer"
+                            >
+                              View
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -1361,6 +1637,11 @@ export const VendorsPage: React.FC = () => {
                 Warning: This vendor has rejected KYC documents. Replace or verify rejected documents before approving.
               </div>
             )}
+            {(approveConfirmVendor.kycSummary?.notUploadedCount || 0) > 0 && (
+              <div className="p-3 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[#B45309] font-medium">
+                Warning: {approveConfirmVendor.kycSummary.notUploadedCount} mandatory KYC / requested document(s) have not been uploaded yet.
+              </div>
+            )}
 
             <div className="flex flex-wrap justify-end gap-2">
               <Button
@@ -1374,7 +1655,11 @@ export const VendorsPage: React.FC = () => {
               <Button
                 type="button"
                 variant="success"
-                disabled={approving || (approveConfirmVendor.kycSummary?.rejectedCount || 0) > 0}
+                disabled={
+                  approving ||
+                  (approveConfirmVendor.kycSummary?.rejectedCount || 0) > 0 ||
+                  (approveConfirmVendor.kycSummary?.notUploadedCount || 0) > 0
+                }
                 onClick={confirmApproveVendor}
               >
                 {approving ? 'Approving...' : 'Confirm & Approve Vendor'}
@@ -1384,13 +1669,13 @@ export const VendorsPage: React.FC = () => {
         )}
       </Modal>
 
-      {/* Reason / Request Correction Modal */}
+      {/* Reason / Reject Document / Request Correction Modal */}
       <Modal
         open={Boolean(actionModal)}
         onClose={() => setActionModal(null)}
         title={
           actionModal?.type === 'DOC_REJECT'
-            ? `Reject Document: ${actionModal.doc?.title || actionModal.doc?.type || ''}`
+            ? 'Reject KYC Document'
             : actionModal?.type === 'BANK_REJECT'
               ? 'Reject Bank Account Verification'
               : actionModal?.type === 'REJECT'
@@ -1405,45 +1690,113 @@ export const VendorsPage: React.FC = () => {
             Target Vendor: <strong className="text-[#25251F]">{actionModal?.vendor?.businessName}</strong>
           </p>
 
-          {actionModal?.type === 'CORRECTION' &&
-            Array.isArray(actionModal.vendor?.documents) &&
-            actionModal.vendor.documents.length > 0 && (
+          {actionModal?.type === 'DOC_REJECT' ? (
+            <>
               <div>
                 <label className="block text-xs font-semibold text-[#25251F] mb-1">
-                  Document Requiring Correction (Optional)
+                  Document Name
                 </label>
-                <select
-                  value={selectedCorrectionDocId}
-                  onChange={(e) => setSelectedCorrectionDocId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
-                >
-                  <option value="">General Profile / Multiple Documents</option>
-                  {actionModal.vendor.documents.map((d: any) => (
-                    <option key={d.id} value={d.id}>
-                      {d.title || d.type} ({d.fileName})
-                    </option>
-                  ))}
-                </select>
+                <input
+                  type="text"
+                  readOnly
+                  value={actionModal.doc?.title || actionModal.doc?.type || ''}
+                  className="w-full px-3 py-2 text-xs bg-[#F9F8F4] border border-[#E8E5D9] rounded-lg text-[#25251F] font-semibold"
+                />
               </div>
-            )}
 
-          <div>
-            <label className="block text-xs font-semibold text-[#25251F] mb-1">
-              Reason / Instructions (visible to vendor)
-            </label>
-            <textarea
-              required
-              rows={3}
-              value={reasonText}
-              onChange={(e) => setReasonText(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
-              placeholder={
-                actionModal?.type === 'DOC_REJECT'
-                  ? 'e.g., Document scan is blurry or GSTIN does not match registered legal name...'
-                  : 'Provide clear audit reason or required corrections...'
-              }
-            />
-          </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#25251F] mb-1.5">
+                  Rejection Reason <span className="text-[#DC4444]">*</span>
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {DOC_REJECTION_REASONS.map((preset) => {
+                    const selected = selectedRejectionPreset === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          setSelectedRejectionPreset(preset);
+                          if (preset !== 'Other.') {
+                            setReasonText(preset);
+                          } else {
+                            setReasonText('');
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-[#1A1A19] text-white border-[#1A1A19]'
+                            : 'bg-[#F9F8F4] text-[#25251F] border-[#E8E5D9] hover:border-[#EFD30B]'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+                <textarea
+                  required
+                  rows={2}
+                  value={reasonText}
+                  onChange={(e) => setReasonText(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+                  placeholder="Select a preset above or enter custom rejection reason..."
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#25251F] mb-1">
+                  Additional Instructions (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={additionalInstructions}
+                  onChange={(e) => setAdditionalInstructions(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+                  placeholder="e.g., Please upload both front and back pages as a single clear PDF..."
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              {actionModal?.type === 'CORRECTION' &&
+                Array.isArray(actionModal.vendor?.documents) &&
+                actionModal.vendor.documents.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#25251F] mb-1">
+                      Document Requiring Correction (Optional)
+                    </label>
+                    <select
+                      value={selectedCorrectionDocId}
+                      onChange={(e) => setSelectedCorrectionDocId(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+                    >
+                      <option value="">General Profile / Multiple Documents</option>
+                      {actionModal.vendor.documents.map((d: any) => (
+                        <option key={d.id} value={d.id}>
+                          {d.title || d.type} ({d.fileName})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+              <div>
+                <label className="block text-xs font-semibold text-[#25251F] mb-1">
+                  Reason / Instructions (visible to vendor)
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={reasonText}
+                  onChange={(e) => setReasonText(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+                  placeholder="Provide clear audit reason or required corrections..."
+                />
+              </div>
+            </>
+          )}
+
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setActionModal(null)}>
               Cancel
@@ -1458,7 +1811,129 @@ export const VendorsPage: React.FC = () => {
                   : 'primary'
               }
             >
-              Confirm Action
+              {actionModal?.type === 'DOC_REJECT' ? 'Submit Rejection' : 'Confirm Action'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Request Additional Document Modal */}
+      <Modal
+        open={Boolean(requestDocVendor)}
+        onClose={() => !submittingRequest && setRequestDocVendor(null)}
+        title="Request Additional KYC Document"
+      >
+        <form onSubmit={submitRequestDocModal} className="space-y-3.5 text-xs">
+          <p className="text-[#6F6E65]">
+            Vendor: <strong className="text-[#25251F]">{requestDocVendor?.businessName}</strong>
+          </p>
+
+          <div>
+            <label className="block font-semibold text-[#25251F] mb-1">
+              Document Name <span className="text-[#DC4444]">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={reqDocName}
+              onChange={(e) => setReqDocName(e.target.value)}
+              placeholder="e.g., Factory Ownership Certificate, ISO 9001 Certificate"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#25251F] mb-1">
+              Document Description (Optional)
+            </label>
+            <input
+              type="text"
+              value={reqDescription}
+              onChange={(e) => setReqDescription(e.target.value)}
+              placeholder="e.g., Upload proof of factory ownership or lease agreement"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#25251F] mb-1">
+              Why This Document Is Required (Optional)
+            </label>
+            <input
+              type="text"
+              value={reqReason}
+              onChange={(e) => setReqReason(e.target.value)}
+              placeholder="e.g., Required for manufacturer verification & plant audit"
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-[#25251F] mb-1">
+                Document Number Required
+              </label>
+              <select
+                value={reqNumRequired ? 'YES' : 'NO'}
+                onChange={(e) => setReqNumRequired(e.target.value === 'YES')}
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+              >
+                <option value="NO">No</option>
+                <option value="YES">Yes</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-[#25251F] mb-1">
+                Requirement Type
+              </label>
+              <select
+                value={reqIsMandatory ? 'MANDATORY' : 'OPTIONAL'}
+                onChange={(e) => setReqIsMandatory(e.target.value === 'MANDATORY')}
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+              >
+                <option value="MANDATORY">Mandatory</option>
+                <option value="OPTIONAL">Optional</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#25251F] mb-1">
+              Instructions for Vendor (Optional)
+            </label>
+            <textarea
+              rows={2}
+              value={reqInstructions}
+              onChange={(e) => setReqInstructions(e.target.value)}
+              placeholder="e.g., Upload a clear and valid signed certificate in PDF or image format."
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#25251F] mb-1 flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-[#6F6E65]" />
+              Submission Due Date (Optional)
+            </label>
+            <input
+              type="date"
+              value={reqDueDate}
+              onChange={(e) => setReqDueDate(e.target.value)}
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-[#E8E5D9]">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={submittingRequest}
+              onClick={() => setRequestDocVendor(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={submittingRequest}>
+              {submittingRequest ? 'Submitting Request...' : 'Submit Request'}
             </Button>
           </div>
         </form>

@@ -8,6 +8,7 @@ import {
   maskPan as sharedMaskPan,
 } from '@buildora/validation';
 import { vendorSecurityService } from '../../vendors/services/vendor-security.service';
+import { databaseService } from '../../../database/database.service';
 import { dbStore } from '../../../database/store';
 import {
   platformPersistenceService,
@@ -243,13 +244,21 @@ export interface CompanyCustomerRecord {
   city: string;
   pincode: string;
   gstin?: string;
-  status: 'ACTIVE' | 'BLOCKED';
+  status: 'ACTIVE' | 'INACTIVE' | 'BLOCKED' | 'SUSPENDED' | 'DELETED';
   totalOrders: number;
   totalSpent: number;
   walletBalance: number;
   lastOrderAt?: string;
   createdAt: string;
   recentActivity: string[];
+  isPhoneVerified?: boolean;
+  registrationCompleted?: boolean;
+  accountType?: string;
+  role?: string;
+  isGuest?: boolean;
+  isMockSeed?: boolean;
+  isDeleted?: boolean;
+  deletedAt?: string;
 }
 
 export interface CompanyAuditLogRecord {
@@ -1123,7 +1132,7 @@ export class CompanyAdminDataService implements OnModuleInit {
         recentActivity: ['Submitted Hyderabad steel RFQ'],
       },
     ];
-    for (const c of customerSeeds) this.customers.set(c.id, c);
+    for (const c of customerSeeds) this.customers.set(c.id, { ...c, isMockSeed: true });
 
     this.tenantOrders.push({
       id: 'ord-hyd-001',
@@ -1274,6 +1283,7 @@ export class CompanyAdminDataService implements OnModuleInit {
   }
 
   private async hydrateFromMongo(): Promise<void> {
+    await databaseService.ensureConnected();
     if (!companyAdminPersistenceService.isDbConnected()) return;
     try {
       const [
@@ -1321,7 +1331,17 @@ export class CompanyAdminDataService implements OnModuleInit {
       for (const q of quotes) this.quotations.set(q.id, q);
       for (const c of contents) this.contentItems.set(c.id, c);
       for (const dp of partners) this.deliveryPartners.set(dp.id, dp);
-      for (const c of custs) this.customers.set(c.id, c);
+      // Replace offline placeholder customer seeds with real MongoDB registered customer records
+      for (const [custId, existingCust] of Array.from(this.customers.entries())) {
+        if (existingCust?.isMockSeed) {
+          this.customers.delete(custId);
+        }
+      }
+      for (const c of custs) {
+        if (c?.id && !c.isDeleted && !c.deletedAt) {
+          this.customers.set(c.id, c);
+        }
+      }
       if (logs.length > 0) {
         this.auditLogs.splice(0, this.auditLogs.length, ...logs.slice(-500));
       }
@@ -1475,11 +1495,14 @@ export class CompanyAdminDataService implements OnModuleInit {
     const normalizedDocs = rawDocs.map((d: any) => {
       const rawVer = String(d.verificationStatus || d.status || 'PENDING').toUpperCase();
       const hasPrev = Array.isArray(d.previousVersions) && d.previousVersions.length > 0;
+      const isPendingLike = rawVer === 'PENDING' || rawVer === 'SUBMITTED';
       const effectiveStatus =
-        rawVer === 'PENDING' && hasPrev
+        isPendingLike && hasPrev
           ? 'RESUBMITTED'
-          : rawVer === 'PENDING' && status === 'DRAFT'
-            ? 'UPLOADED'
+          : rawVer === 'PENDING'
+            ? status === 'DRAFT'
+              ? 'UPLOADED'
+              : 'SUBMITTED'
             : rawVer;
 
       // Link identification number masked for display without ever leaking sensitive full Aadhaar/PAN/Account
@@ -1509,10 +1532,14 @@ export class CompanyAdminDataService implements OnModuleInit {
             mimeType: pv.mimeType,
             identificationNumberMasked: pv.identificationNumberMasked || identificationNumberMasked,
             uploadedAt: pv.uploadedAt,
+            uploadedBy: pv.uploadedBy,
             verificationStatus: pv.verificationStatus || 'PENDING',
             rejectionReason: pv.rejectionReason,
+            additionalInstructions: pv.additionalInstructions,
             reviewedAt: pv.reviewedAt,
             reviewedBy: pv.reviewedBy,
+            rejectedAt: pv.rejectedAt || (pv.verificationStatus === 'REJECTED' ? pv.reviewedAt : undefined),
+            rejectedBy: pv.rejectedBy || (pv.verificationStatus === 'REJECTED' ? pv.reviewedBy : undefined),
             replacedAt: pv.replacedAt,
           }))
         : [];
@@ -1527,12 +1554,20 @@ export class CompanyAdminDataService implements OnModuleInit {
         version: d.version || sanitizedPrevVersions.length + 1,
         identificationNumberMasked: identificationNumberMasked || undefined,
         uploadedAt: d.uploadedAt,
+        uploadedBy: d.uploadedBy,
         verificationStatus: rawVer,
         status: rawVer,
         displayStatus: effectiveStatus,
         rejectionReason: d.rejectionReason,
+        additionalInstructions: d.additionalInstructions,
         reviewedAt: d.reviewedAt,
         reviewedBy: d.reviewedBy,
+        rejectedAt: d.rejectedAt || (rawVer === 'REJECTED' ? d.reviewedAt : undefined),
+        rejectedBy: d.rejectedBy || (rawVer === 'REJECTED' ? d.reviewedBy : undefined),
+        previousDocumentId: d.previousDocumentId,
+        requestId: d.requestId,
+        isAdditionalDocument: Boolean(d.isAdditionalDocument || d.requestId),
+        isMandatory: d.isMandatory !== false,
         previousVersions: sanitizedPrevVersions,
         auditHistory: Array.isArray(d.auditHistory) ? d.auditHistory : [],
         hasStoredFile: Boolean(
@@ -1541,8 +1576,53 @@ export class CompanyAdminDataService implements OnModuleInit {
       };
     });
 
+    const rawRequests = Array.isArray(v.kycDocumentRequests) ? v.kycDocumentRequests : [];
+    const normalizedRequests = rawRequests.map((req: any) => {
+      const linkedDoc = normalizedDocs.find(
+        (d: any) =>
+          (req.latestDocumentId && d.id === req.latestDocumentId) ||
+          (d.requestId && d.requestId === req.id)
+      );
+      const reqRawStatus = linkedDoc
+        ? String(linkedDoc.verificationStatus || 'SUBMITTED').toUpperCase()
+        : String(req.status || 'NOT_UPLOADED').toUpperCase();
+      const reqDisplayStatus = linkedDoc
+        ? linkedDoc.displayStatus || reqRawStatus
+        : reqRawStatus;
+
+      return {
+        id: req.id,
+        vendorId: v.id,
+        tenantId: v.tenantId || DEFAULT_TENANT_ID,
+        documentName: req.documentName || req.title || 'Additional Document',
+        description: req.description || undefined,
+        reasonForRequest: req.reasonForRequest || undefined,
+        documentNumberRequired: Boolean(req.documentNumberRequired),
+        isMandatory: req.isMandatory !== false,
+        instructions: req.instructions || undefined,
+        dueDate: req.dueDate || undefined,
+        status: reqRawStatus,
+        displayStatus: reqDisplayStatus,
+        requestedBy: req.requestedBy || 'admin',
+        requestedByName: req.requestedByName || req.requestedBy || 'Company Admin',
+        requestedAt: req.requestedAt || req.createdAt || v.updatedAt,
+        updatedAt: linkedDoc?.reviewedAt || linkedDoc?.uploadedAt || req.updatedAt || req.requestedAt,
+        latestDocumentId: linkedDoc?.id || req.latestDocumentId || undefined,
+        rejectionReason: linkedDoc?.rejectionReason || req.rejectionReason || undefined,
+        additionalInstructions: linkedDoc?.additionalInstructions || req.additionalInstructions || undefined,
+        reviewedBy: linkedDoc?.reviewedBy || req.reviewedBy || undefined,
+        reviewedAt: linkedDoc?.reviewedAt || req.reviewedAt || undefined,
+        document: linkedDoc || null,
+      };
+    });
+
     const findDocByTypes = (types: string[]) =>
-      normalizedDocs.find((d: any) => types.includes(String(d.type || '').toUpperCase()));
+      normalizedDocs.find(
+        (d: any) =>
+          !d.isAdditionalDocument &&
+          !d.requestId &&
+          types.includes(String(d.type || '').toUpperCase())
+      );
 
     const tradeLicenseNeeded = isTradeLicenseRequired(
       biz.businessRegistrationType || reg.businessRegistrationType
@@ -1647,36 +1727,58 @@ export class CompanyAdminDataService implements OnModuleInit {
       },
     ];
 
-    const slots = slotDefinitions.map((slot) => {
-      if (!slot.applicable) {
+    const slots = [
+      ...slotDefinitions.map((slot) => {
+        if (!slot.applicable) {
+          return {
+            type: slot.type,
+            title: slot.title,
+            applicable: false,
+            isAdditionalDocument: false,
+            isMandatory: false,
+            status: 'NOT_APPLICABLE',
+            verificationStatus: 'NOT_APPLICABLE',
+            fileName: null,
+            fileSize: null,
+            mimeType: null,
+            uploadedAt: null,
+            docId: null,
+            identificationMasked: slot.identificationMasked,
+          };
+        }
         return {
           type: slot.type,
           title: slot.title,
-          applicable: false,
-          status: 'NOT_APPLICABLE',
-          verificationStatus: 'NOT_APPLICABLE',
-          fileName: null,
-          fileSize: null,
-          mimeType: null,
-          uploadedAt: null,
-          docId: null,
+          applicable: true,
+          isAdditionalDocument: false,
+          isMandatory: true,
+          status: slot.doc ? slot.doc.displayStatus : 'NOT_UPLOADED',
+          verificationStatus: slot.doc ? slot.doc.verificationStatus : 'NOT_UPLOADED',
+          fileName: slot.doc?.fileName || null,
+          fileSize: slot.doc?.fileSize || null,
+          mimeType: slot.doc?.mimeType || null,
+          uploadedAt: slot.doc?.uploadedAt || null,
+          docId: slot.doc?.id || null,
           identificationMasked: slot.identificationMasked,
         };
-      }
-      return {
-        type: slot.type,
-        title: slot.title,
-        applicable: true,
-        status: slot.doc ? slot.doc.displayStatus : 'NOT_UPLOADED',
-        verificationStatus: slot.doc ? slot.doc.verificationStatus : 'NOT_UPLOADED',
-        fileName: slot.doc?.fileName || null,
-        fileSize: slot.doc?.fileSize || null,
-        mimeType: slot.doc?.mimeType || null,
-        uploadedAt: slot.doc?.uploadedAt || null,
-        docId: slot.doc?.id || null,
-        identificationMasked: slot.identificationMasked,
-      };
-    });
+      }),
+      ...normalizedRequests.map((req: any) => ({
+        type: `ADDITIONAL_${req.id}`,
+        requestId: req.id,
+        title: req.documentName,
+        applicable: req.isMandatory !== false,
+        isAdditionalDocument: true,
+        isMandatory: req.isMandatory !== false,
+        status: req.document ? req.displayStatus : 'NOT_UPLOADED',
+        verificationStatus: req.document ? req.status : 'NOT_UPLOADED',
+        fileName: req.document?.fileName || null,
+        fileSize: req.document?.fileSize || null,
+        mimeType: req.document?.mimeType || null,
+        uploadedAt: req.document?.uploadedAt || null,
+        docId: req.document?.id || null,
+        identificationMasked: req.document?.identificationNumberMasked || null,
+      })),
+    ];
 
     const applicableSlots = slots.filter((s) => s.applicable);
     const verifiedRequiredCount = applicableSlots.filter(
@@ -1685,16 +1787,23 @@ export class CompanyAdminDataService implements OnModuleInit {
     const uploadedRequiredCount = applicableSlots.filter(
       (s) => s.status !== 'NOT_UPLOADED'
     ).length;
-    const pendingDocCount = applicableSlots.filter(
-      (s) => s.verificationStatus === 'PENDING'
+    const pendingDocCount = applicableSlots.filter((s) =>
+      ['PENDING', 'SUBMITTED', 'UNDER_REVIEW'].includes(String(s.verificationStatus || '').toUpperCase())
     ).length;
-    const rejectedDocCount = applicableSlots.filter(
-      (s) => s.verificationStatus === 'REJECTED'
+    const rejectedDocCount = applicableSlots.filter((s) =>
+      ['REJECTED', 'RESUBMISSION_REQUIRED'].includes(String(s.verificationStatus || '').toUpperCase())
     ).length;
     const notUploadedCount = applicableSlots.filter(
       (s) => s.status === 'NOT_UPLOADED'
     ).length;
-    const notApplicableCount = slots.filter((s) => !s.applicable).length;
+    const notApplicableCount = slots.filter((s) => !s.applicable && !s.isAdditionalDocument).length;
+    const optionalRequestedCount = normalizedRequests.filter((r: any) => r.isMandatory === false).length;
+    const isFullyVerified =
+      applicableSlots.length > 0 &&
+      verifiedRequiredCount >= applicableSlots.length &&
+      pendingDocCount === 0 &&
+      rejectedDocCount === 0 &&
+      notUploadedCount === 0;
 
     const maxDocUploadedMs = normalizedDocs.reduce(
       (max: number, d: any) => Math.max(max, new Date(d.uploadedAt || 0).getTime() || 0),
@@ -1815,9 +1924,13 @@ export class CompanyAdminDataService implements OnModuleInit {
         rejectedCount: rejectedDocCount,
         notUploadedCount,
         notApplicableCount,
+        optionalRequestedCount,
+        isFullyVerified,
         slots,
       },
       documents: normalizedDocs,
+      kycDocumentRequests: normalizedRequests,
+      additionalDocumentRequests: normalizedRequests,
       bankAccount,
       fulfillmentRate: v.fulfillmentRate ?? 96,
       onTimeDispatchRate: v.onTimeDispatchRate ?? 95,
@@ -2363,6 +2476,197 @@ export class CompanyAdminDataService implements OnModuleInit {
     } else {
       dbStore.products.push(mapped);
     }
+  }
+
+  normalizeCustomerPhone(phone?: string): string {
+    const digits = String(phone || '').replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : digits;
+  }
+
+  private isEligibleCustomerDoc(c: any, includeMockSeeds = false): boolean {
+    if (!c || !c.id) return false;
+    const id = String(c.id);
+    if (!includeMockSeeds && c.isMockSeed) return false;
+    if (c.isDeleted || (c.deletedAt !== undefined && c.deletedAt !== null && c.deletedAt !== '')) {
+      return false;
+    }
+    if (c.isGuest || id === 'cust-guest' || /^guest/i.test(id)) return false;
+    if (c.registrationCompleted === false || c.isPhoneVerified === false) return false;
+    const accountType = String(c.accountType || '').toUpperCase();
+    const role = String(c.role || '').toUpperCase();
+    const nonCustomerRoles = new Set([
+      'VENDOR',
+      'ADMIN',
+      'COMPANY_ADMIN',
+      'SUPER_ADMIN',
+      'COMPANY_OWNER',
+      'OPS_MANAGER',
+      'CATALOG_MANAGER',
+      'FINANCE_MANAGER',
+      'DELIVERY_MANAGER',
+      'SUPPORT_AGENT',
+    ]);
+    if (nonCustomerRoles.has(accountType) || nonCustomerRoles.has(role)) return false;
+    const status = String(c.status || 'ACTIVE').toUpperCase();
+    if (status === 'DELETED' || status === 'REMOVED') return false;
+    const cleanPhone = this.normalizeCustomerPhone(c.phone);
+    return /^[6-9]\d{9}$/.test(cleanPhone);
+  }
+
+  private buildMongoCustomerMatch(tenantId: string): Record<string, any> {
+    return {
+      tenantId,
+      isDeleted: { $ne: true },
+      deletedAt: { $in: [null, ''] },
+      isMockSeed: { $ne: true },
+      isGuest: { $ne: true },
+      registrationCompleted: { $ne: false },
+      isPhoneVerified: { $ne: false },
+      id: { $exists: true, $nin: ['cust-guest', 'guest'], $not: /^guest/i },
+      accountType: { $nin: ['VENDOR', 'ADMIN', 'COMPANY_ADMIN', 'SUPER_ADMIN'] },
+      role: {
+        $nin: [
+          'VENDOR',
+          'ADMIN',
+          'COMPANY_ADMIN',
+          'SUPER_ADMIN',
+          'COMPANY_OWNER',
+          'OPS_MANAGER',
+          'CATALOG_MANAGER',
+          'FINANCE_MANAGER',
+          'DELIVERY_MANAGER',
+          'SUPPORT_AGENT',
+        ],
+      },
+      status: { $nin: ['DELETED', 'REMOVED'] },
+      phone: { $type: 'string', $ne: '' },
+    };
+  }
+
+  async getCustomerStats(tenantId: string): Promise<{
+    totalCustomers: number;
+    activeCustomers: number;
+    inactiveCustomers: number;
+  }> {
+    await databaseService.ensureConnected();
+    if (companyAdminPersistenceService.isDbConnected()) {
+      const [agg] = await CompanyCustomerModel.aggregate([
+        { $match: this.buildMongoCustomerMatch(tenantId) },
+        {
+          $addFields: {
+            digits: {
+              $reduce: {
+                input: { $regexFindAll: { input: { $ifNull: ['$phone', ''] }, regex: '[0-9]+' } },
+                initialValue: '',
+                in: { $concat: ['$$value', '$$this.match'] },
+              },
+            },
+            normalizedStatus: { $toUpper: { $ifNull: ['$status', 'ACTIVE'] } },
+          },
+        },
+        {
+          $addFields: {
+            normalizedPhone: {
+              $let: {
+                vars: { len: { $strLenCP: '$digits' } },
+                in: {
+                  $cond: [
+                    { $gte: ['$$len', 10] },
+                    { $substrCP: ['$digits', { $subtract: ['$$len', 10] }, 10] },
+                    '$digits',
+                  ],
+                },
+              },
+            },
+          },
+        },
+        { $match: { normalizedPhone: { $regex: '^[6-9][0-9]{9}$' } } },
+        { $sort: { updatedAt: -1, createdAt: -1, _id: -1 } },
+        {
+          $group: {
+            _id: '$normalizedPhone',
+            status: { $first: '$normalizedStatus' },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            totalCustomers: { $sum: 1 },
+            activeCustomers: {
+              $sum: { $cond: [{ $eq: ['$status', 'ACTIVE'] }, 1, 0] },
+            },
+            inactiveCustomers: {
+              $sum: { $cond: [{ $ne: ['$status', 'ACTIVE'] }, 1, 0] },
+            },
+          },
+        },
+      ]).exec();
+
+      return {
+        totalCustomers: Number(agg?.totalCustomers || 0),
+        activeCustomers: Number(agg?.activeCustomers || 0),
+        inactiveCustomers: Number(agg?.inactiveCustomers || 0),
+      };
+    }
+
+    const fallbackList = await this.listTenantCustomers(tenantId);
+    const activeCustomers = fallbackList.filter(
+      (c) => String(c.status || 'ACTIVE').toUpperCase() === 'ACTIVE'
+    ).length;
+    const totalCustomers = fallbackList.length;
+    return {
+      totalCustomers,
+      activeCustomers,
+      inactiveCustomers: totalCustomers - activeCustomers,
+    };
+  }
+
+  async listTenantCustomers(tenantId: string): Promise<CompanyCustomerRecord[]> {
+    await databaseService.ensureConnected();
+    const dbConnected = companyAdminPersistenceService.isDbConnected();
+    let sourceRecords: CompanyCustomerRecord[];
+
+    if (dbConnected) {
+      const docs = await CompanyCustomerModel.find(this.buildMongoCustomerMatch(tenantId))
+        .sort({ updatedAt: -1, createdAt: -1 })
+        .lean()
+        .exec();
+
+      sourceRecords = docs.map((d: any) => {
+        const clean = { ...d };
+        delete clean._id;
+        delete clean.__v;
+        return clean as CompanyCustomerRecord;
+      });
+
+      // Keep in-memory customer map aligned with live MongoDB tenant customers
+      for (const [custId, existingCust] of Array.from(this.customers.entries())) {
+        if (existingCust?.tenantId === tenantId && (existingCust.isMockSeed || !existingCust.isDeleted)) {
+          this.customers.delete(custId);
+        }
+      }
+      for (const rec of sourceRecords) {
+        if (rec?.id) {
+          this.customers.set(rec.id, rec);
+        }
+      }
+    } else {
+      sourceRecords = Array.from(this.customers.values()).filter((c) => c.tenantId === tenantId);
+    }
+
+    // Deduplicate by normalized 10-digit mobile phone (latest wins)
+    const deduped = new Map<string, CompanyCustomerRecord>();
+    for (const c of sourceRecords) {
+      if (!this.isEligibleCustomerDoc(c, !dbConnected)) continue;
+      const phoneKey = this.normalizeCustomerPhone(c.phone);
+      if (!deduped.has(phoneKey)) {
+        deduped.set(phoneKey, c);
+      }
+    }
+
+    return Array.from(deduped.values()).sort((a, b) =>
+      String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    );
   }
 }
 

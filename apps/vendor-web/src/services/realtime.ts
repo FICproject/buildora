@@ -56,6 +56,24 @@ export function initVendorRealtime() {
     refreshAll('vendor.application.rejected', payload);
   });
 
+  socket.on('vendor.document.reviewed', (payload) => {
+    if (payload?.status === 'REJECTED') {
+      toast.error(payload?.rejectionReason ? `KYC Document Rejected: ${payload.rejectionReason}` : 'A KYC document was rejected and requires re-upload.');
+    } else if (payload?.status === 'VERIFIED') {
+      toast.success('A KYC document has been verified by Company Admin.');
+    }
+    refreshAll('vendor.document.reviewed', payload);
+  });
+
+  socket.on('vendor.kyc.request_created', (payload) => {
+    toast.info(`Additional KYC Document Requested: ${payload?.request?.documentName || 'Check Business Profile'}`);
+    refreshAll('vendor.kyc.request_created', payload);
+  });
+
+  socket.on('vendor.document.uploaded', (payload) => {
+    refreshAll('vendor.document.uploaded', payload);
+  });
+
   socket.on('product.approved', (payload) => {
     toast.success(`Product approved: ${payload?.product?.name || ''}`);
     refreshAll('product.approved', payload);

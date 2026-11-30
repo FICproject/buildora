@@ -25,6 +25,7 @@ import {
   CompanyCustomerModel,
 } from '../../company-admin/services/company-admin-persistence.service';
 import { vendorNotificationService } from '../../vendors/services/vendor-notification.service';
+import { realtimeBus } from '../../realtime/realtime-bus';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const RESEND_COOLDOWN_SECONDS = 30;
@@ -285,11 +286,45 @@ export class AuthController {
     // Consume synchronously before any async persistence work to prevent replay races
     challenge.used = true;
 
-    const existing = Array.from(companyAdminDataService.customers.values()).find(
+    let existing: any = Array.from(companyAdminDataService.customers.values()).find(
       (c) =>
-        String(c.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone ||
-        c.id === `cust-${cleanPhone}`
+        !c.isDeleted &&
+        !c.deletedAt &&
+        !c.isMockSeed &&
+        (String(c.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone ||
+          c.id === `cust-${cleanPhone}`)
     );
+
+    if (existing && companyAdminPersistenceService.isDbConnected()) {
+      const stillInDb = await CompanyCustomerModel.exists({
+        id: existing.id,
+        isDeleted: { $ne: true },
+        deletedAt: { $in: [null, ''] },
+      });
+      if (!stillInDb) {
+        companyAdminDataService.customers.delete(existing.id);
+        existing = null;
+      }
+    }
+
+    if (!existing && companyAdminPersistenceService.isDbConnected()) {
+      const dbExisting = await CompanyCustomerModel.findOne({
+        tenantId: 'tenant-buildora-blr',
+        isDeleted: { $ne: true },
+        deletedAt: { $in: [null, ''] },
+        isMockSeed: { $ne: true },
+        $or: [{ id: `cust-${cleanPhone}` }, { phone: cleanPhone }, { phone: `+91${cleanPhone}` }],
+      })
+        .lean()
+        .exec();
+      if (dbExisting?.id) {
+        const cleanDb = { ...dbExisting } as any;
+        delete cleanDb._id;
+        delete cleanDb.__v;
+        companyAdminDataService.customers.set(cleanDb.id, cleanDb);
+        existing = cleanDb;
+      }
+    }
 
     if (existing && (existing.status === 'BLOCKED' || (existing.status as string) === 'SUSPENDED')) {
       throw new ForbiddenException(
@@ -308,6 +343,11 @@ export class AuthController {
         body?.email ||
         (isSeedDemo ? 'arjun.verma@buildora.com' : `customer.${cleanPhone}@buildora.com`),
       customerType: 'CONTRACTOR' as const,
+      accountType: 'CUSTOMER',
+      isPhoneVerified: true,
+      registrationCompleted: true,
+      isDeleted: false,
+      isMockSeed: false,
       gstin: isSeedDemo ? '29AABCB1234F1Z8' : undefined,
       businessName: isSeedDemo ? 'Apex Infra Construction Ltd' : undefined,
       totalOrders: 0,
@@ -318,11 +358,21 @@ export class AuthController {
       pincode: '560001',
       recentActivity: [],
       createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
 
     if (!existing) {
       companyAdminDataService.customers.set(customerId, customerRecord);
       await companyAdminPersistenceService.upsert(CompanyCustomerModel, customerRecord);
+      realtimeBus.emitToAdmin(
+        'customer.registered',
+        {
+          customerId: customerRecord.id,
+          status: customerRecord.status,
+          createdAt: customerRecord.createdAt,
+        },
+        customerRecord.tenantId
+      );
     }
 
     const { accessToken, expiresIn } = signCustomerToken({

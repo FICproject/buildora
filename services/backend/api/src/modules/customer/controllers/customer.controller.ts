@@ -14,6 +14,7 @@ import {
   companyAdminPersistenceService,
   CompanyCustomerModel,
 } from '../../company-admin/services/company-admin-persistence.service';
+import { realtimeBus } from '../../realtime/realtime-bus';
 
 interface PhoneChangeSession {
   sessionId: string;
@@ -274,6 +275,11 @@ export class CustomerController {
       phone: cust.phone,
       email: body.email || cust.email || '',
       customerType: 'CONTRACTOR',
+      accountType: 'CUSTOMER',
+      isPhoneVerified: true,
+      registrationCompleted: true,
+      isDeleted: false,
+      isMockSeed: false,
       gstin: body.gstin || '',
       businessName: body.businessName || '',
       walletBalance: 0,
@@ -282,6 +288,11 @@ export class CustomerController {
     };
     companyAdminDataService.customers.set(cust.sub, created);
     await companyAdminPersistenceService.upsert(CompanyCustomerModel, created);
+    realtimeBus.emitToAdmin(
+      'customer.registered',
+      { customerId: created.id, status: created.status, createdAt: created.createdAt },
+      created.tenantId
+    );
     return {
       success: true,
       message: 'Profile updated successfully',

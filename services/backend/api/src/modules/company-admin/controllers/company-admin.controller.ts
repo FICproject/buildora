@@ -158,7 +158,7 @@ export class CompanyAdminController {
   // ==================== 1. DASHBOARD & OVERVIEW ====================
 
   @Get('dashboard')
-  getDashboard(
+  async getDashboard(
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
     @Query('tenantId') queryTenantId?: string,
@@ -182,9 +182,7 @@ export class CompanyAdminController {
     );
     const settlements = companyAdminDataService.getTenantSettlements(tenantId);
     const returns = companyAdminDataService.getTenantReturns(tenantId);
-    const customers = Array.from(companyAdminDataService.customers.values()).filter(
-      (c) => c.tenantId === tenantId
-    );
+    const customerStats = await companyAdminDataService.getCustomerStats(tenantId);
     const alerts = companyAdminDataService.notificationAlerts.filter((a) => a.tenantId === tenantId);
     const tickets = companyAdminDataService.getTenantSupportTickets(tenantId);
 
@@ -244,8 +242,7 @@ export class CompanyAdminController {
     });
     const outOfStockProducts = products.filter((p) => Number(p.stock ?? p.stockCount ?? 0) <= 0);
 
-    // Customers
-    const activeCustomers = customers.filter((c) => String(c.status || '').toUpperCase() === 'ACTIVE');
+    // Customers count is resolved dynamically from MongoDB aggregation above
 
     // Orders (total in date range; pending is current operational queue)
     const pendingOrderStatuses = new Set([
@@ -511,8 +508,9 @@ export class CompanyAdminController {
           rejectedProducts: rejectedProducts.length,
           liveProducts: liveProducts.length,
           // Customers
-          totalCustomers: customers.length,
-          activeCustomers: activeCustomers.length,
+          totalCustomers: customerStats.totalCustomers,
+          activeCustomers: customerStats.activeCustomers,
+          inactiveCustomers: customerStats.inactiveCustomers,
           // Orders
           totalOrders: filteredOrders.length,
           allTimeOrders: allOrders.length,
@@ -793,6 +791,14 @@ export class CompanyAdminController {
     if (vendor.registrationData && (preCheck.kycSummary?.notUploadedCount || 0) > 0) {
       throw new BadRequestException(
         `All ${preCheck.kycSummary.totalApplicable} applicable KYC & bank proof documents must be uploaded before final vendor approval.`
+      );
+    }
+    const pendingMandatoryAdditional = (preCheck.additionalDocumentRequests || []).find(
+      (r: any) => r.isMandatory !== false && r.status !== 'VERIFIED'
+    );
+    if (pendingMandatoryAdditional) {
+      throw new BadRequestException(
+        `Mandatory additional KYC document "${pendingMandatoryAdditional.documentName}" must be uploaded and verified before vendor approval.`
       );
     }
 
@@ -1350,7 +1356,13 @@ export class CompanyAdminController {
     @Param('docId') docId: string,
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
-    @Body() body?: { status?: 'VERIFIED' | 'REJECTED'; notes?: string },
+    @Body()
+    body?: {
+      status?: 'VERIFIED' | 'REJECTED' | 'UNDER_REVIEW';
+      notes?: string;
+      reason?: string;
+      additionalInstructions?: string;
+    },
     @Req() req?: any
   ) {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'vendors:manage', headerTenantId);
@@ -1364,8 +1376,16 @@ export class CompanyAdminController {
     const doc = docs.find((d: any) => d.id === docId);
     if (!doc) throw new NotFoundException('Document not found.');
 
-    const targetStatus = body?.status === 'REJECTED' ? 'REJECTED' : 'VERIFIED';
-    const cleanReason = String(body?.notes || '').trim();
+    const rawStatus = String(body?.status || 'VERIFIED').toUpperCase();
+    const targetStatus: 'VERIFIED' | 'REJECTED' | 'UNDER_REVIEW' =
+      rawStatus === 'REJECTED'
+        ? 'REJECTED'
+        : rawStatus === 'UNDER_REVIEW'
+          ? 'UNDER_REVIEW'
+          : 'VERIFIED';
+
+    const cleanReason = String(body?.reason || body?.notes || '').trim();
+    const cleanInstructions = String(body?.additionalInstructions || '').trim() || undefined;
     if (targetStatus === 'REJECTED' && !cleanReason) {
       throw new BadRequestException('A rejection reason is required when rejecting a KYC document.');
     }
@@ -1376,19 +1396,75 @@ export class CompanyAdminController {
     doc.reviewedAt = nowIso;
     doc.reviewedBy = admin.email;
     doc.rejectionReason = targetStatus === 'REJECTED' ? cleanReason : undefined;
+    doc.additionalInstructions = targetStatus === 'REJECTED' ? cleanInstructions : undefined;
+    if (targetStatus === 'REJECTED') {
+      doc.rejectedAt = nowIso;
+      doc.rejectedBy = admin.email;
+    }
+
     if (!Array.isArray(doc.auditHistory)) doc.auditHistory = [];
     doc.auditHistory.unshift({
-      action: targetStatus === 'REJECTED' ? 'DOCUMENT_REJECTED' : 'DOCUMENT_VERIFIED',
+      id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      version: doc.version || 1,
+      action:
+        targetStatus === 'REJECTED'
+          ? 'DOCUMENT_REJECTED'
+          : targetStatus === 'UNDER_REVIEW'
+            ? 'DOCUMENT_UNDER_REVIEW'
+            : 'DOCUMENT_VERIFIED',
       actor: admin.email,
+      actorId: admin.sub,
       timestamp: nowIso,
-      notes: targetStatus === 'REJECTED' ? cleanReason : 'Verified by Company Admin',
+      status: targetStatus,
+      fileName: doc.fileName,
+      notes:
+        targetStatus === 'REJECTED'
+          ? cleanReason
+          : targetStatus === 'UNDER_REVIEW'
+            ? cleanReason || 'Marked Under Review by Company Admin'
+            : 'Verified by Company Admin',
+      ...(targetStatus === 'REJECTED' && cleanInstructions ? { instructions: cleanInstructions } : {}),
     });
+
+    // Keep linked Additional Document Request synchronized if applicable
+    if (doc.requestId && Array.isArray(vendor.kycDocumentRequests)) {
+      const linkedReq = vendor.kycDocumentRequests.find((r: any) => r.id === doc.requestId);
+      if (linkedReq) {
+        linkedReq.status = targetStatus;
+        linkedReq.reviewedAt = nowIso;
+        linkedReq.reviewedBy = admin.email;
+        linkedReq.rejectionReason = targetStatus === 'REJECTED' ? cleanReason : undefined;
+        linkedReq.additionalInstructions = targetStatus === 'REJECTED' ? cleanInstructions : undefined;
+        linkedReq.updatedAt = nowIso;
+      }
+    }
 
     if (targetStatus === 'REJECTED' && vendor.status !== 'REJECTED') {
       vendor.resubmissionReason = `KYC document "${doc.title || doc.type}" rejected: ${cleanReason}`;
+    } else if (targetStatus === 'VERIFIED') {
+      const stillRejected = docs.some(
+        (d: any) => String(d.verificationStatus || d.status || '').toUpperCase() === 'REJECTED'
+      );
+      if (!stillRejected) {
+        vendor.resubmissionReason = undefined;
+      }
     }
 
     vendor.updatedAt = nowIso;
+    if (!Array.isArray(vendor.auditLogs)) vendor.auditLogs = [];
+    vendor.auditLogs.unshift({
+      id: `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      action:
+        targetStatus === 'REJECTED'
+          ? 'KYC_DOCUMENT_REJECTED'
+          : targetStatus === 'UNDER_REVIEW'
+            ? 'KYC_DOCUMENT_UNDER_REVIEW'
+            : 'KYC_DOCUMENT_VERIFIED',
+      performedBy: admin.email,
+      performedAt: nowIso,
+      details: `${targetStatus === 'REJECTED' ? 'Rejected' : targetStatus === 'UNDER_REVIEW' ? 'Marked under review' : 'Verified'} ${doc.title || doc.type} v${doc.version || 1} (${doc.fileName})${targetStatus === 'REJECTED' ? ` — Reason: ${cleanReason}${cleanInstructions ? ` (Instructions: ${cleanInstructions})` : ''}` : ''}.`,
+    });
+
     await vendorPersistenceService.saveVendorRecord(vendor);
 
     const normalized = companyAdminDataService.normalizeVendor(vendor);
@@ -1398,25 +1474,81 @@ export class CompanyAdminController {
       actorId: admin.sub,
       actorName: admin.name,
       actorRole: admin.role,
-      action: targetStatus === 'REJECTED' ? 'VENDOR_DOCUMENT_REJECTED' : 'VENDOR_DOCUMENT_VERIFIED',
+      action:
+        targetStatus === 'REJECTED'
+          ? 'VENDOR_DOCUMENT_REJECTED'
+          : targetStatus === 'UNDER_REVIEW'
+            ? 'VENDOR_DOCUMENT_UNDER_REVIEW'
+            : 'VENDOR_DOCUMENT_VERIFIED',
       module: 'Vendors',
       entityType: 'VendorDocument',
       entityId: docId,
-      details: `${targetStatus === 'REJECTED' ? 'Rejected' : 'Verified'} ${doc.type} (${doc.fileName}) for ${normalized.businessName} (Vendor ID: ${vendor.id})${targetStatus === 'REJECTED' ? ` — Reason: ${cleanReason}` : ''}.`,
+      details: `${targetStatus === 'REJECTED' ? 'Rejected' : targetStatus === 'UNDER_REVIEW' ? 'Marked under review' : 'Verified'} ${doc.title || doc.type} v${doc.version || 1} (${doc.fileName}) for ${normalized.businessName} (Vendor ID: ${vendor.id})${targetStatus === 'REJECTED' ? ` — Reason: ${cleanReason}` : ''}.`,
       ipAddress: req?.ip || '127.0.0.1',
     });
 
     if (targetStatus === 'REJECTED') {
+      const rejectMsg = `Your uploaded file "${doc.fileName}" was rejected: ${cleanReason}.${cleanInstructions ? ` Instructions: ${cleanInstructions}` : ''} Please upload a corrected replacement document.`;
+      vendorNotifications.unshift({
+        id: `vnotif-${Date.now()}`,
+        vendorId: vendor.id,
+        title: `KYC Document Rejected: ${doc.title || doc.type}`,
+        message: rejectMsg,
+        type: 'SYSTEM',
+        read: false,
+        createdAt: nowIso,
+      } as any);
+
+      void vendorNotificationService.notify(
+        vendor.id,
+        'DOCUMENTS_REQUESTED',
+        `KYC Document Rejected: ${doc.title || doc.type}`,
+        rejectMsg,
+        '/profile',
+        { email: normalized.email, phone: normalized.phone }
+      );
+
       await platformNotificationService.dispatch({
         tenantId,
         recipientRole: 'VENDOR',
         recipientId: vendor.id,
         type: 'VENDOR_ONBOARDING',
         title: `KYC Document Rejected: ${doc.title || doc.type}`,
-        message: `Your uploaded file "${doc.fileName}" was rejected: ${cleanReason}. Please upload a corrected document.`,
+        message: rejectMsg,
         severity: 'WARNING',
-        actionUrl: '/application-status',
-        metadata: { vendorId: vendor.id, docId, type: doc.type, rejectionReason: cleanReason },
+        actionUrl: '/profile',
+        metadata: {
+          vendorId: vendor.id,
+          docId,
+          type: doc.type,
+          rejectionReason: cleanReason,
+          additionalInstructions: cleanInstructions,
+        },
+        email: normalized.email,
+        phone: normalized.phone,
+      });
+    } else if (targetStatus === 'VERIFIED') {
+      const verifyMsg = `Your KYC document "${doc.title || doc.type}" (v${doc.version || 1}) has been verified by Company Admin.`;
+      vendorNotifications.unshift({
+        id: `vnotif-${Date.now()}`,
+        vendorId: vendor.id,
+        title: `KYC Document Verified: ${doc.title || doc.type}`,
+        message: verifyMsg,
+        type: 'SYSTEM',
+        read: false,
+        createdAt: nowIso,
+      } as any);
+
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'VENDOR',
+        recipientId: vendor.id,
+        type: 'VENDOR_ONBOARDING',
+        title: `KYC Document Verified: ${doc.title || doc.type}`,
+        message: verifyMsg,
+        severity: 'SUCCESS',
+        actionUrl: '/profile',
+        metadata: { vendorId: vendor.id, docId, type: doc.type, status: 'VERIFIED' },
         email: normalized.email,
         phone: normalized.phone,
       });
@@ -1425,11 +1557,171 @@ export class CompanyAdminController {
     realtimeBus.emitVendorAndAdmin(
       vendor.id,
       'vendor.document.reviewed',
-      { vendorId: vendor.id, docId, status: targetStatus, rejectionReason: doc.rejectionReason },
+      {
+        vendorId: vendor.id,
+        docId,
+        requestId: doc.requestId,
+        status: targetStatus,
+        rejectionReason: doc.rejectionReason,
+        additionalInstructions: doc.additionalInstructions,
+      },
       tenantId
     );
 
     return { success: true, data: normalized };
+  }
+
+  @Post('vendors/:id/kyc-requests')
+  async createAdditionalKycRequest(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Body()
+    body?: {
+      documentName?: string;
+      description?: string;
+      reasonForRequest?: string;
+      documentNumberRequired?: boolean;
+      isMandatory?: boolean;
+      instructions?: string;
+      dueDate?: string;
+    },
+    @Req() req?: any
+  ) {
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'vendors:manage', headerTenantId);
+    const vendor = vendorRecords.get(id) as any;
+    if (!vendor) throw new NotFoundException('Vendor not found.');
+    if ((vendor.tenantId || DEFAULT_TENANT_ID) !== tenantId) {
+      throw new ForbiddenException('Tenant isolation error.');
+    }
+
+    const docName = String(body?.documentName || '').trim();
+    if (docName.length < 2) {
+      throw new BadRequestException('Document Name (minimum 2 characters) is required.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const requestId = `kycreq-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const newReq = {
+      id: requestId,
+      vendorId: vendor.id,
+      tenantId,
+      documentName: docName,
+      description: String(body?.description || '').trim() || undefined,
+      reasonForRequest: String(body?.reasonForRequest || '').trim() || undefined,
+      documentNumberRequired: Boolean(body?.documentNumberRequired),
+      isMandatory: body?.isMandatory !== false,
+      instructions: String(body?.instructions || '').trim() || undefined,
+      dueDate: String(body?.dueDate || '').trim() || undefined,
+      status: 'NOT_UPLOADED',
+      displayStatus: 'NOT_UPLOADED',
+      requestedBy: admin.email || admin.sub,
+      requestedByName: admin.name || admin.email || 'Company Admin',
+      requestedAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    if (!Array.isArray(vendor.kycDocumentRequests)) vendor.kycDocumentRequests = [];
+    vendor.kycDocumentRequests.unshift(newReq);
+    vendor.updatedAt = nowIso;
+
+    if (!Array.isArray(vendor.auditLogs)) vendor.auditLogs = [];
+    vendor.auditLogs.unshift({
+      id: `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      action: 'KYC_ADDITIONAL_DOCUMENT_REQUESTED',
+      performedBy: admin.email || admin.sub,
+      performedAt: nowIso,
+      details: `Requested ${newReq.isMandatory ? 'mandatory' : 'optional'} additional KYC document "${docName}"${newReq.dueDate ? ` (Due: ${newReq.dueDate})` : ''}.`,
+    });
+
+    await vendorPersistenceService.saveVendorRecord(vendor);
+    const normalized = companyAdminDataService.normalizeVendor(vendor);
+
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: 'KYC_ADDITIONAL_DOCUMENT_REQUESTED',
+      module: 'Vendors',
+      entityType: 'VendorKycRequest',
+      entityId: requestId,
+      details: `Requested ${newReq.isMandatory ? 'mandatory' : 'optional'} document "${docName}" from ${normalized.businessName} (Vendor ID: ${vendor.id}).`,
+      ipAddress: req?.ip || '127.0.0.1',
+    });
+
+    const notifMsg = `Company Admin requested ${newReq.isMandatory ? 'a mandatory' : 'an optional'} document: "${docName}".${newReq.instructions ? ` Instructions: ${newReq.instructions}` : ''}`;
+    vendorNotifications.unshift({
+      id: `vnotif-${Date.now()}`,
+      vendorId: vendor.id,
+      title: `Additional Document Requested: ${docName}`,
+      message: notifMsg,
+      type: 'SYSTEM',
+      read: false,
+      createdAt: nowIso,
+    } as any);
+
+    void vendorNotificationService.notify(
+      vendor.id,
+      'DOCUMENTS_REQUESTED',
+      `Additional Document Requested: ${docName}`,
+      notifMsg,
+      '/profile',
+      { email: normalized.email, phone: normalized.phone }
+    );
+
+    await platformNotificationService.dispatch({
+      tenantId,
+      recipientRole: 'VENDOR',
+      recipientId: vendor.id,
+      type: 'VENDOR_ONBOARDING',
+      title: `Additional Document Requested: ${docName}`,
+      message: notifMsg,
+      severity: 'WARNING',
+      actionUrl: '/profile',
+      metadata: {
+        vendorId: vendor.id,
+        requestId,
+        documentName: docName,
+        isMandatory: newReq.isMandatory,
+        dueDate: newReq.dueDate,
+      },
+      email: normalized.email,
+      phone: normalized.phone,
+    });
+
+    realtimeBus.emitVendorAndAdmin(
+      vendor.id,
+      'vendor.kyc.request_created',
+      { vendorId: vendor.id, request: newReq, vendor: normalized },
+      tenantId
+    );
+
+    return { success: true, data: normalized, request: newReq };
+  }
+
+  @Get('vendors/:id/kyc-history')
+  getVendorKycHistory(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
+  ) {
+    const { tenantId } = this.requireAdmin(authHeader, 'vendors:read', headerTenantId);
+    const vendor = vendorRecords.get(id) as any;
+    if (!vendor) throw new NotFoundException('Vendor not found.');
+    if ((vendor.tenantId || DEFAULT_TENANT_ID) !== tenantId) {
+      throw new ForbiddenException('Tenant isolation error.');
+    }
+    const normalized = companyAdminDataService.normalizeVendor(vendor);
+    return {
+      success: true,
+      data: {
+        vendorId: vendor.id,
+        kycSummary: normalized.kycSummary,
+        documents: normalized.documents,
+        additionalDocumentRequests: normalized.additionalDocumentRequests,
+      },
+    };
   }
 
   @Patch('vendors/:id/bank/verify')
@@ -4938,17 +5230,32 @@ export class CompanyAdminController {
 
   // ==================== 9. CUSTOMERS ====================
 
+  @Get('customers/stats')
+  async getCustomerStatsEndpoint(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
+  ) {
+    const { tenantId } = this.requireAdmin(authHeader, 'customers:read', headerTenantId);
+    const stats = await companyAdminDataService.getCustomerStats(tenantId);
+    return {
+      success: true,
+      data: {
+        totalCustomers: stats.totalCustomers,
+        activeCustomers: stats.activeCustomers,
+        inactiveCustomers: stats.inactiveCustomers,
+      },
+    };
+  }
+
   @Get('customers')
-  listCustomers(
+  async listCustomers(
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
     @Query('type') customerType?: string,
     @Query('search') search?: string
   ) {
     const { tenantId } = this.requireAdmin(authHeader, 'customers:read', headerTenantId);
-    let list = Array.from(companyAdminDataService.customers.values()).filter(
-      (c) => c.tenantId === tenantId
-    );
+    let list = await companyAdminDataService.listTenantCustomers(tenantId);
     if (customerType && customerType !== 'ALL') {
       list = list.filter((c) => c.customerType === customerType);
     }
@@ -4956,23 +5263,29 @@ export class CompanyAdminController {
       const q = search.toLowerCase();
       list = list.filter(
         (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.email.toLowerCase().includes(q) ||
-          c.phone.includes(q)
+          String(c.name || '').toLowerCase().includes(q) ||
+          String(c.email || '').toLowerCase().includes(q) ||
+          String(c.phone || '').includes(q)
       );
     }
     return { success: true, data: list };
   }
 
   @Get('customers/:id')
-  getCustomerDetail(
+  async getCustomerDetail(
     @Param('id') id: string,
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string
   ) {
     const { tenantId } = this.requireAdmin(authHeader, 'customers:read', headerTenantId);
-    const customer = companyAdminDataService.customers.get(id);
-    if (!customer) throw new NotFoundException('Customer not found.');
+    let customer = companyAdminDataService.customers.get(id);
+    if (!customer) {
+      await companyAdminDataService.listTenantCustomers(tenantId);
+      customer = companyAdminDataService.customers.get(id);
+    }
+    if (!customer || customer.isDeleted || customer.deletedAt) {
+      throw new NotFoundException('Customer not found.');
+    }
     if (customer.tenantId !== tenantId) {
       throw new ForbiddenException('Tenant isolation violation: Customer belongs to another company.');
     }
@@ -4983,20 +5296,29 @@ export class CompanyAdminController {
   }
 
   @Patch('customers/:id/status')
-  toggleCustomerStatus(
+  async toggleCustomerStatus(
     @Param('id') id: string,
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
-    @Body() body?: { status: 'ACTIVE' | 'BLOCKED' },
+    @Body() body?: { status: 'ACTIVE' | 'INACTIVE' | 'BLOCKED' },
     @Req() req?: any
   ) {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'customers:manage', headerTenantId);
-    const customer = companyAdminDataService.customers.get(id);
-    if (!customer || customer.tenantId !== tenantId) {
+    let customer = companyAdminDataService.customers.get(id);
+    if (!customer) {
+      await companyAdminDataService.listTenantCustomers(tenantId);
+      customer = companyAdminDataService.customers.get(id);
+    }
+    if (!customer || customer.tenantId !== tenantId || customer.isDeleted || customer.deletedAt) {
       throw new NotFoundException('Customer not found in this company.');
     }
-    customer.status = body?.status || 'ACTIVE';
-    void companyAdminPersistenceService.upsert(CompanyCustomerModel, customer);
+    const requestedStatus = String(body?.status || 'ACTIVE').toUpperCase();
+    if (!['ACTIVE', 'INACTIVE', 'BLOCKED'].includes(requestedStatus)) {
+      throw new BadRequestException('Invalid customer status. Allowed: ACTIVE, INACTIVE, BLOCKED.');
+    }
+    customer.status = requestedStatus as 'ACTIVE' | 'INACTIVE' | 'BLOCKED';
+    (customer as any).updatedAt = new Date().toISOString();
+    await companyAdminPersistenceService.upsert(CompanyCustomerModel, customer);
 
     companyAdminDataService.recordAuditLog({
       tenantId,
@@ -5011,7 +5333,54 @@ export class CompanyAdminController {
       ipAddress: req?.ip || '127.0.0.1',
     });
 
+    realtimeBus.emitToAdmin(
+      'customer.status.updated',
+      { customerId: customer.id, status: customer.status },
+      tenantId
+    );
+
     return { success: true, data: customer };
+  }
+
+  @Delete('customers/:id')
+  async deleteCustomer(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Req() req?: any
+  ) {
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'customers:manage', headerTenantId);
+    let customer = companyAdminDataService.customers.get(id);
+    if (!customer) {
+      await companyAdminDataService.listTenantCustomers(tenantId);
+      customer = companyAdminDataService.customers.get(id);
+    }
+    if (!customer || customer.tenantId !== tenantId || customer.isDeleted || customer.deletedAt) {
+      throw new NotFoundException('Customer not found in this company.');
+    }
+    const nowIso = new Date().toISOString();
+    customer.isDeleted = true;
+    customer.deletedAt = nowIso;
+    customer.status = 'DELETED';
+    (customer as any).updatedAt = nowIso;
+    await companyAdminPersistenceService.upsert(CompanyCustomerModel, customer);
+    companyAdminDataService.customers.delete(id);
+
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: 'CUSTOMER_DELETED',
+      module: 'Customers',
+      entityType: 'Customer',
+      entityId: customer.id,
+      details: `Customer ${customer.name} removed (${nowIso}).`,
+      ipAddress: req?.ip || '127.0.0.1',
+    });
+
+    realtimeBus.emitToAdmin('customer.deleted', { customerId: id }, tenantId);
+    return { success: true, data: { id, deleted: true } };
   }
 
   // ==================== 10. DELIVERY & LOGISTICS ====================
@@ -5693,7 +6062,7 @@ export class CompanyAdminController {
   // ==================== 13. REPORTS & ANALYTICS ====================
 
   @Get('reports')
-  getReports(
+  async getReports(
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
     @Query('type') reportType = 'sales',
@@ -5711,9 +6080,7 @@ export class CompanyAdminController {
       return ts >= fromTs && ts <= toTs;
     });
     const settlements = companyAdminDataService.getTenantSettlements(tenantId);
-    const customers = Array.from(companyAdminDataService.customers.values()).filter(
-      (c) => c.tenantId === tenantId
-    );
+    const customers = await companyAdminDataService.listTenantCustomers(tenantId);
     const partners = Array.from(companyAdminDataService.deliveryPartners.values()).filter(
       (p) => p.tenantId === tenantId
     );

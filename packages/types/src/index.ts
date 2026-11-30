@@ -1063,6 +1063,15 @@ export type VendorKycDocumentType =
   | 'CATALOGUE'
   | 'OTHER';
 
+export type VendorKycDocumentStatus =
+  | 'NOT_UPLOADED'
+  | 'PENDING'
+  | 'SUBMITTED'
+  | 'UNDER_REVIEW'
+  | 'VERIFIED'
+  | 'REJECTED'
+  | 'RESUBMISSION_REQUIRED';
+
 export interface VendorKycDocumentVersion {
   id: string;
   version?: number;
@@ -1075,11 +1084,28 @@ export interface VendorKycDocumentVersion {
   identificationNumber?: string;
   identificationNumberMasked?: string;
   uploadedAt: string;
-  verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  uploadedBy?: string;
+  verificationStatus: VendorKycDocumentStatus;
   rejectionReason?: string;
+  additionalInstructions?: string;
   reviewedAt?: string;
   reviewedBy?: string;
+  rejectedAt?: string;
+  rejectedBy?: string;
   replacedAt?: string;
+}
+
+export interface VendorKycDocumentAuditEntry {
+  id?: string;
+  version?: number;
+  action: string;
+  actor: string;
+  actorId?: string;
+  timestamp: string;
+  status?: string;
+  fileName?: string;
+  notes?: string;
+  instructions?: string;
 }
 
 export interface VendorKycDocument {
@@ -1096,18 +1122,46 @@ export interface VendorKycDocument {
   identificationNumberMasked?: string;
   version?: number;
   uploadedAt: string;
-  verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
-  status?: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  uploadedBy?: string;
+  verificationStatus: VendorKycDocumentStatus;
+  status?: VendorKycDocumentStatus;
+  displayStatus?: string;
   rejectionReason?: string;
+  additionalInstructions?: string;
   reviewedAt?: string;
   reviewedBy?: string;
+  rejectedAt?: string;
+  rejectedBy?: string;
+  previousDocumentId?: string;
+  requestId?: string;
+  isAdditionalDocument?: boolean;
+  isMandatory?: boolean;
   previousVersions?: VendorKycDocumentVersion[];
-  auditHistory?: Array<{
-    action: string;
-    actor: string;
-    timestamp: string;
-    notes?: string;
-  }>;
+  auditHistory?: VendorKycDocumentAuditEntry[];
+}
+
+export interface VendorAdditionalKycRequest {
+  id: string;
+  vendorId: string;
+  tenantId: string;
+  documentName: string;
+  description?: string;
+  reasonForRequest?: string;
+  documentNumberRequired: boolean;
+  isMandatory: boolean;
+  instructions?: string;
+  dueDate?: string;
+  status: VendorKycDocumentStatus;
+  displayStatus?: string;
+  requestedBy: string;
+  requestedByName?: string;
+  requestedAt: string;
+  updatedAt: string;
+  latestDocumentId?: string;
+  rejectionReason?: string;
+  additionalInstructions?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
 }
 
 export interface VendorAuditLog {
@@ -1225,6 +1279,21 @@ export interface VendorProfile {
   submittedAt?: string;
   warehouses?: VendorWarehouse[];
   kycDocuments?: VendorKycDocument[];
+  kycDocumentRequests?: VendorAdditionalKycRequest[];
+  additionalDocumentRequests?: VendorAdditionalKycRequest[];
+  kycSummary?: {
+    verifiedCount: number;
+    totalRequired: number;
+    totalApplicable: number;
+    uploadedCount: number;
+    pendingCount: number;
+    rejectedCount: number;
+    notUploadedCount: number;
+    notApplicableCount: number;
+    optionalRequestedCount?: number;
+    isFullyVerified?: boolean;
+    slots?: any[];
+  };
   auditLogs?: VendorAuditLog[];
   registrationData?: Partial<VendorRegistrationWizardData>;
 }

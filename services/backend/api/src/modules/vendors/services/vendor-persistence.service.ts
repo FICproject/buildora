@@ -47,6 +47,7 @@ const VendorMongoSchema = new Schema(
     businessInfo: { type: Schema.Types.Mixed },
     warehouses: [{ type: Schema.Types.Mixed }],
     kycDocuments: [{ type: Schema.Types.Mixed }],
+    kycDocumentRequests: [{ type: Schema.Types.Mixed }],
     auditLogs: [{ type: Schema.Types.Mixed }],
     registrationData: { type: Schema.Types.Mixed },
     createdAt: { type: String, index: true },

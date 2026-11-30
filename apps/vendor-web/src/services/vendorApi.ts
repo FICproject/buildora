@@ -664,11 +664,35 @@ export const vendorApi = {
     return data.document;
   },
 
-  async replaceKycDocumentFile(file: File, type: string, title: string, identificationNumber?: string) {
+  async getKycDocuments(): Promise<{
+    documents: any[];
+    kycDocumentRequests: any[];
+    additionalDocumentRequests: any[];
+    kycSummary: any;
+  }> {
+    return apiRequest('/vendor/kyc-documents', {
+      method: 'GET',
+      fallbackErrorMessage: 'Failed to load KYC documents.'
+    });
+  },
+
+  async replaceKycDocumentFile(
+    file: File,
+    type: string,
+    title: string,
+    identificationNumber?: string,
+    options?: { docId?: string; requestId?: string }
+  ) {
     const formData = new FormData();
     formData.append('document', file);
     formData.append('type', type);
     formData.append('title', title);
+    if (options?.docId) {
+      formData.append('docId', options.docId);
+    }
+    if (options?.requestId) {
+      formData.append('requestId', options.requestId);
+    }
     if (identificationNumber && identificationNumber.trim()) {
       formData.append('identificationNumber', identificationNumber.trim());
     }
@@ -676,8 +700,18 @@ export const vendorApi = {
     return apiRequest<{ success: boolean; document: any; vendor: any }>('/vendor/profile/kyc-documents/replace', {
       method: 'POST',
       body: formData,
-      fallbackErrorMessage: 'Failed to replace KYC document.'
+      fallbackErrorMessage: 'Failed to upload KYC document.'
     });
+  },
+
+  async getOwnKycDocumentHistory(docId: string) {
+    return apiRequest<{ document: any; previousVersions: any[]; auditHistory: any[] }>(
+      `/vendor/kyc-documents/${encodeURIComponent(docId)}/history`,
+      {
+        method: 'GET',
+        fallbackErrorMessage: 'Failed to load document history.'
+      }
+    );
   },
 
   async fetchOwnKycDocumentBlob(docId: string, download = false): Promise<Blob> {

@@ -36,6 +36,9 @@ export function initAdminRealtime(): Socket | null {
     'vendor.application.submitted',
     'vendor.application.approved',
     'vendor.application.rejected',
+    'vendor.document.uploaded',
+    'vendor.document.reviewed',
+    'vendor.kyc.request_created',
     'product.submitted',
     'product.approved',
     'product.rejected',
@@ -54,6 +57,10 @@ export function initAdminRealtime(): Socket | null {
     'payment.status.updated',
     'settlement.status.updated',
     'notification.created',
+    'customer.registered',
+    'customer.updated',
+    'customer.status.updated',
+    'customer.deleted',
   ]) {
     socket.on(evt, (payload) => emitAdminEvent(evt, payload));
   }

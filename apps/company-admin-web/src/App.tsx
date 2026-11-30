@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { initAdminRealtime, disconnectAdminRealtime } from './services/realtime';
+import { useAdminAuthStore } from './store/useAdminAuthStore';
 import { AdminLayout, ProtectedRoute } from './components/layout/AdminLayout';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -20,10 +21,17 @@ import {
 } from './pages/TeamSupportSettingsPage';
 
 export function App() {
+  const accessToken = useAdminAuthStore((s) => s.accessToken);
+  const tenantId = useAdminAuthStore((s) => s.tenant?.id);
+
   useEffect(() => {
+    if (!accessToken) {
+      disconnectAdminRealtime();
+      return;
+    }
     initAdminRealtime();
     return () => disconnectAdminRealtime();
-  }, []);
+  }, [accessToken, tenantId]);
 
   return (
     <BrowserRouter>

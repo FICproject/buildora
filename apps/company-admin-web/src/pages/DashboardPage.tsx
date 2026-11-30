@@ -85,29 +85,53 @@ export const DashboardPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<any>(null);
 
-  const loadDashboard = async (selectedPeriod = period) => {
-    setLoading(true);
-    setError(null);
+  const loadDashboard = async (selectedPeriod = period, background = false) => {
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await adminApi.getDashboard(selectedPeriod);
       setData(res);
+      setError(null);
     } catch (err: any) {
-      setError(err?.message || 'Unable to load dashboard metrics.');
+      if (!background || !data) {
+        setError(err?.message || 'Unable to load dashboard metrics.');
+      }
     } finally {
-      setLoading(false);
+      if (!background) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    void loadDashboard(period);
+    void loadDashboard(period, false);
   }, [period]);
 
   useEffect(() => {
-    const onRealtime = () => {
-      void loadDashboard(period);
+    const refreshSilently = () => {
+      void loadDashboard(period, true);
     };
-    window.addEventListener('buildora:admin:realtime', onRealtime);
-    return () => window.removeEventListener('buildora:admin:realtime', onRealtime);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshSilently();
+      }
+    };
+    window.addEventListener('buildora:admin:realtime', refreshSilently);
+    window.addEventListener('focus', refreshSilently);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshSilently();
+      }
+    }, 15_000);
+    return () => {
+      window.removeEventListener('buildora:admin:realtime', refreshSilently);
+      window.removeEventListener('focus', refreshSilently);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.clearInterval(pollTimer);
+    };
   }, [period]);
 
   const kpis = data?.kpis || {};
@@ -218,6 +242,7 @@ export const DashboardPage: React.FC = () => {
               primaryValue={kpis.totalCustomers ?? 0}
               metrics={[
                 { label: 'Active Customers', value: kpis.activeCustomers ?? 0, emphasize: 'success' },
+                { label: 'Inactive Customers', value: kpis.inactiveCustomers ?? 0 },
               ]}
               icon={<Users className="w-5 h-5" />}
               toneClass="bg-[#EFF6FF] text-[#315E9B]"

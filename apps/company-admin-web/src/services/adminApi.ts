@@ -189,13 +189,52 @@ export const adminApi = {
   verifyVendorDocument: (
     vendorId: string,
     docId: string,
-    status: 'VERIFIED' | 'REJECTED',
-    notes?: string
+    status: 'VERIFIED' | 'REJECTED' | 'UNDER_REVIEW',
+    notesOrPayload?:
+      | string
+      | {
+          notes?: string;
+          reason?: string;
+          additionalInstructions?: string;
+        }
+  ) => {
+    const payload =
+      typeof notesOrPayload === 'string'
+        ? { status, notes: notesOrPayload, reason: notesOrPayload }
+        : {
+            status,
+            ...(notesOrPayload?.notes ? { notes: notesOrPayload.notes } : {}),
+            ...(notesOrPayload?.reason ? { reason: notesOrPayload.reason } : {}),
+            ...(notesOrPayload?.additionalInstructions
+              ? { additionalInstructions: notesOrPayload.additionalInstructions }
+              : {}),
+          };
+    return rawRequest<any>(
+      `/company-admin/vendors/${encodeURIComponent(vendorId)}/documents/${encodeURIComponent(docId)}/verify`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+  requestAdditionalKycDocument: (
+    vendorId: string,
+    payload: {
+      documentName: string;
+      description?: string;
+      reasonForRequest?: string;
+      documentNumberRequired?: boolean;
+      isMandatory?: boolean;
+      instructions?: string;
+      dueDate?: string;
+    }
   ) =>
-    rawRequest<any>(`/company-admin/vendors/${vendorId}/documents/${docId}/verify`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status, notes }),
+    rawRequest<any>(`/company-admin/vendors/${encodeURIComponent(vendorId)}/kyc-requests`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
+  getVendorKycHistory: (vendorId: string) =>
+    rawRequest<any>(`/company-admin/vendors/${encodeURIComponent(vendorId)}/kyc-history`),
   verifyVendorBank: (
     vendorId: string,
     status: 'VERIFIED' | 'REJECTED',
@@ -741,15 +780,23 @@ export const adminApi = {
     }),
 
   // Customers
+  getCustomerStats: () =>
+    rawRequest<{ totalCustomers: number; activeCustomers: number; inactiveCustomers: number }>(
+      '/company-admin/customers/stats'
+    ),
   getCustomers: (type = 'ALL', search = '') =>
     rawRequest<any[]>(
       `/company-admin/customers?type=${encodeURIComponent(type)}&search=${encodeURIComponent(search)}`
     ),
   getCustomerDetail: (id: string) => rawRequest<any>(`/company-admin/customers/${id}`),
-  toggleCustomerStatus: (id: string, status: 'ACTIVE' | 'BLOCKED') =>
+  toggleCustomerStatus: (id: string, status: 'ACTIVE' | 'INACTIVE' | 'BLOCKED') =>
     rawRequest<any>(`/company-admin/customers/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
+    }),
+  deleteCustomer: (id: string) =>
+    rawRequest<any>(`/company-admin/customers/${id}`, {
+      method: 'DELETE',
     }),
 
   // Delivery & Logistics

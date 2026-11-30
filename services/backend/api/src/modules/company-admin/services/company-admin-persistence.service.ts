@@ -26,9 +26,17 @@ const CompanyDeliveryPartnerSchema = new Schema(
   { collection: 'company_delivery_partners', strict: false }
 );
 const CompanyCustomerSchema = new Schema(
-  { id: { type: String, required: true, unique: true }, tenantId: { type: String, index: true } },
+  {
+    id: { type: String, required: true, unique: true },
+    tenantId: { type: String, index: true },
+    phone: { type: String, index: true },
+    status: { type: String, index: true },
+    isDeleted: { type: Boolean, default: false, index: true },
+  },
   { collection: 'company_customers', strict: false }
 );
+CompanyCustomerSchema.index({ tenantId: 1, phone: 1 });
+CompanyCustomerSchema.index({ tenantId: 1, status: 1, isDeleted: 1 });
 
 export const CompanyTenantModel: Model<any> =
   mongoose.models.CompanyTenant || mongoose.model('CompanyTenant', CompanyTenantSchema);

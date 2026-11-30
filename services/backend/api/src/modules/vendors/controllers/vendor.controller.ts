@@ -792,6 +792,16 @@ export function serializeVendorProfile(vendor: BackendVendorRecord): VendorProfi
       ? vendor.warehouses
       : reg.warehouses) || [];
 
+  let normalizedSummary: any = {};
+  try {
+    normalizedSummary = companyAdminDataService.normalizeVendor({
+      ...vendor,
+      kycDocuments: resolvedDocs,
+    });
+  } catch {
+    normalizedSummary = {};
+  }
+
   return {
     id: vendor.id,
     tenantId: vendor.tenantId,
@@ -893,7 +903,10 @@ export function serializeVendorProfile(vendor: BackendVendorRecord): VendorProfi
       }
     },
     warehouses: resolvedWarehouses,
-    kycDocuments: resolvedDocs as any,
+    kycDocuments: (normalizedSummary?.documents || resolvedDocs) as any,
+    kycDocumentRequests: normalizedSummary?.additionalDocumentRequests || (vendor as any).kycDocumentRequests || [],
+    additionalDocumentRequests: normalizedSummary?.additionalDocumentRequests || (vendor as any).kycDocumentRequests || [],
+    kycSummary: normalizedSummary?.kycSummary || undefined,
     auditLogs: vendor.auditLogs || []
   };
 }
@@ -3632,6 +3645,62 @@ export class VendorController implements OnModuleInit {
     return res.sendFile(resolved.filePath);
   }
 
+  @Get('kyc-documents')
+  async getOwnKycDocuments(@Headers('authorization') authHeader?: string) {
+    const vendor = getVendorFromAuthHeader(authHeader);
+    const serialized = serializeVendorProfile(vendor);
+    return {
+      success: true,
+      documents: serialized.kycDocuments || [],
+      kycDocumentRequests: serialized.kycDocumentRequests || [],
+      additionalDocumentRequests: serialized.additionalDocumentRequests || [],
+      kycSummary: serialized.kycSummary || null,
+    };
+  }
+
+  @Get('kyc-documents/:docId/history')
+  async getOwnKycDocumentHistory(
+    @Param('docId') docId: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const vendor = getVendorFromAuthHeader(authHeader);
+    const serialized = serializeVendorProfile(vendor);
+    const doc = (serialized.kycDocuments || []).find(
+      (d: any) => d.id === docId || d.requestId === docId
+    );
+    if (!doc) {
+      throw new NotFoundException('KYC document not found in your vendor account.');
+    }
+    return {
+      success: true,
+      document: doc,
+      previousVersions: doc.previousVersions || [],
+      auditHistory: doc.auditHistory || [],
+    };
+  }
+
+  @Post('kyc-documents/submit')
+  @UseInterceptors(
+    FileInterceptor('document', {
+      limits: { fileSize: MAX_KYC_DOC_SIZE_BYTES }
+    })
+  )
+  async submitVendorKycDocumentAlias(
+    @UploadedFile() file: Express.Multer.File,
+    @Body()
+    body: {
+      type?: VendorKycDocument['type'];
+      title?: string;
+      docId?: string;
+      requestId?: string;
+      identificationNumber?: string;
+    },
+    @Headers('authorization') authHeader?: string,
+    @Req() req?: Request
+  ) {
+    return this.replaceVendorKycDocument(file, body, authHeader, req);
+  }
+
   @Post('profile/kyc-documents/replace')
   @UseInterceptors(
     FileInterceptor('document', {
@@ -3640,33 +3709,112 @@ export class VendorController implements OnModuleInit {
   )
   async replaceVendorKycDocument(
     @UploadedFile() file: Express.Multer.File,
-    @Body() body: { type?: VendorKycDocument['type']; title?: string },
+    @Body()
+    body: {
+      type?: VendorKycDocument['type'];
+      title?: string;
+      docId?: string;
+      requestId?: string;
+      identificationNumber?: string;
+    },
     @Headers('authorization') authHeader?: string,
     @Req() req?: Request
   ) {
     const vendor = getVendorFromAuthHeader(authHeader);
     if (!file) {
-      throw new BadRequestException('Please attach a valid replacement KYC document (PDF, JPG, JPEG, PNG, or WEBP up to 5 MB).');
+      throw new BadRequestException('Please attach a valid KYC document (PDF, JPG, JPEG, PNG, or WEBP up to 5 MB).');
     }
-    const docType = (body?.type || 'OTHER') as VendorKycDocument['type'];
+
+    const requestId = String(body?.requestId || '').trim() || undefined;
+    const requestedDocId = String(body?.docId || '').trim() || undefined;
+    const rawIdInput = String(body?.identificationNumber || '').trim();
+    const existingRequests: any[] = Array.isArray((vendor as any).kycDocumentRequests)
+      ? (vendor as any).kycDocumentRequests
+      : [];
+    const targetRequest = requestId
+      ? existingRequests.find((r: any) => r.id === requestId)
+      : undefined;
+
+    if (requestId && !targetRequest) {
+      throw new NotFoundException('Requested KYC document requirement not found for your vendor account.');
+    }
+
+    const docType = ((targetRequest ? 'OTHER' : body?.type) || 'OTHER') as VendorKycDocument['type'];
     if (!ALLOWED_KYC_DOCUMENT_TYPES.includes(docType as any)) {
       throw new BadRequestException('Invalid KYC document type.');
+    }
+
+    const existingDocs: any[] = Array.isArray(vendor.kycDocuments) ? vendor.kycDocuments : [];
+    const oldDoc =
+      (requestedDocId && existingDocs.find((d) => d.id === requestedDocId)) ||
+      (targetRequest &&
+        existingDocs.find(
+          (d) =>
+            (targetRequest.latestDocumentId && d.id === targetRequest.latestDocumentId) ||
+            d.requestId === targetRequest.id
+        )) ||
+      (!targetRequest ? existingDocs.find((d) => !d.isAdditionalDocument && !d.requestId && d.type === docType) : undefined);
+
+    if (targetRequest?.documentNumberRequired && !rawIdInput && !oldDoc?.identificationNumberMasked) {
+      throw new BadRequestException(
+        `Document number is required for "${targetRequest.documentName}".`
+      );
+    }
+
+    let identification: { identificationNumber?: string; identificationNumberMasked?: string } | undefined;
+    if (rawIdInput) {
+      if (docType === 'AADHAAR_CARD' || docType === 'AUTHORIZED_ID') {
+        const cleanAadhaar = rawIdInput.replace(/[\s-]+/g, '');
+        identification = {
+          identificationNumber: vendorSecurityService.encryptSensitive(cleanAadhaar),
+          identificationNumberMasked: maskAadhaar(cleanAadhaar),
+        };
+      } else if (docType === 'PAN_CARD') {
+        const cleanPan = rawIdInput.toUpperCase();
+        identification = {
+          identificationNumber: vendorSecurityService.encryptSensitive(cleanPan),
+          identificationNumberMasked: maskPan(cleanPan),
+        };
+      } else if (docType === 'CANCELLED_CHEQUE') {
+        const cleanAcc = rawIdInput.replace(/\D/g, '');
+        identification = {
+          identificationNumber: vendorSecurityService.encryptSensitive(cleanAcc),
+          identificationNumberMasked: maskBankAccount(cleanAcc),
+        };
+      } else {
+        const cleanVal = rawIdInput.toUpperCase();
+        const maskedCustom =
+          cleanVal.length >= 8
+            ? `${cleanVal.slice(0, 2)}${'•'.repeat(Math.max(2, cleanVal.length - 6))}${cleanVal.slice(-4)}`
+            : cleanVal;
+        identification = {
+          identificationNumber: vendorSecurityService.encryptSensitive(cleanVal),
+          identificationNumberMasked: maskedCustom,
+        };
+      }
+    } else if (oldDoc?.identificationNumberMasked || oldDoc?.identificationNumber) {
+      identification = {
+        ...(oldDoc.identificationNumber ? { identificationNumber: oldDoc.identificationNumber } : {}),
+        ...(oldDoc.identificationNumberMasked ? { identificationNumberMasked: oldDoc.identificationNumberMasked } : {}),
+      };
     }
 
     const host = req?.get?.('host') || `localhost:${process.env.PORT || 3000}`;
     const protocol = req?.protocol || 'http';
     const baseUrl = `${protocol}://${host}`;
+    const resolvedTitle =
+      targetRequest?.documentName || body?.title || oldDoc?.title || file.originalname;
     const nextDoc = await storageService.uploadKycDocument(
       file.buffer,
       file.originalname,
       file.mimetype,
       docType,
-      body?.title || file.originalname,
-      baseUrl
+      resolvedTitle,
+      baseUrl,
+      identification
     );
 
-    const existingDocs: any[] = Array.isArray(vendor.kycDocuments) ? vendor.kycDocuments : [];
-    const oldDoc = existingDocs.find((d) => d.type === docType);
+    const repIso = new Date().toISOString();
     const previousVersions = oldDoc
       ? [
           ...(Array.isArray(oldDoc.previousVersions) ? oldDoc.previousVersions : []),
@@ -3681,32 +3829,84 @@ export class VendorController implements OnModuleInit {
             identificationNumber: oldDoc.identificationNumber,
             identificationNumberMasked: oldDoc.identificationNumberMasked,
             uploadedAt: oldDoc.uploadedAt,
+            uploadedBy: oldDoc.uploadedBy,
             verificationStatus: oldDoc.verificationStatus || 'PENDING',
             rejectionReason: oldDoc.rejectionReason,
+            additionalInstructions: oldDoc.additionalInstructions,
             reviewedAt: oldDoc.reviewedAt,
             reviewedBy: oldDoc.reviewedBy,
-            replacedAt: new Date().toISOString(),
+            rejectedAt: oldDoc.rejectedAt,
+            rejectedBy: oldDoc.rejectedBy,
+            replacedAt: repIso,
           },
         ]
       : [];
 
-    const docWithHistory: VendorKycDocument = {
-      ...nextDoc,
-      title: body?.title || oldDoc?.title || nextDoc.title,
-      version: previousVersions.length + 1,
-      verificationStatus: 'PENDING',
-      ...(previousVersions.length > 0 ? { previousVersions } : {}),
+    const nextVersion = previousVersions.length + 1;
+    const priorHistory = Array.isArray(oldDoc?.auditHistory) ? oldDoc.auditHistory : [];
+    const newAuditEntry = {
+      id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      version: nextVersion,
+      action: oldDoc
+        ? 'REPLACEMENT_UPLOADED'
+        : targetRequest
+          ? 'ADDITIONAL_DOCUMENT_UPLOADED'
+          : 'INITIAL_UPLOAD',
+      actor: vendor.email || vendor.name || vendor.id,
+      actorId: vendor.id,
+      timestamp: repIso,
+      status: 'SUBMITTED',
+      fileName: file.originalname,
+      notes: oldDoc
+        ? `Replacement v${nextVersion} uploaded (${file.originalname})`
+        : targetRequest
+          ? `Additional requested document uploaded (${file.originalname})`
+          : `Initial document uploaded (${file.originalname})`,
     };
 
+    const docWithHistory: VendorKycDocument = {
+      ...nextDoc,
+      title: resolvedTitle,
+      version: nextVersion,
+      uploadedBy: vendor.id,
+      verificationStatus: 'SUBMITTED',
+      status: 'SUBMITTED',
+      ...(oldDoc?.id ? { previousDocumentId: oldDoc.id } : {}),
+      ...(targetRequest
+        ? {
+            requestId: targetRequest.id,
+            isAdditionalDocument: true,
+            isMandatory: targetRequest.isMandatory !== false,
+          }
+        : oldDoc?.requestId
+          ? {
+              requestId: oldDoc.requestId,
+              isAdditionalDocument: Boolean(oldDoc.isAdditionalDocument),
+              isMandatory: oldDoc.isMandatory !== false,
+            }
+          : {}),
+      ...(previousVersions.length > 0 ? { previousVersions } : {}),
+      auditHistory: [newAuditEntry, ...priorHistory],
+    };
+
+    const filteredDocs = existingDocs.filter((d) =>
+      oldDoc ? d.id !== oldDoc.id : true
+    );
     const updatedDocs = linkIdentificationNumbersToDocuments(
-      [...existingDocs.filter((d) => d.type !== docType), docWithHistory],
+      [...filteredDocs, docWithHistory],
       {
-        aadhaarPlain: vendorSecurityService.decryptSensitive(
-          (vendor as any).aadhaarNumber || vendor.businessInfo?.aadhaarNumber || ''
-        ),
-        panPlain: vendorSecurityService.decryptSensitive(
-          vendor.businessInfo?.pan || vendor.registrationData?.pan || ''
-        ),
+        aadhaarPlain:
+          docType === 'AADHAAR_CARD' && rawIdInput
+            ? rawIdInput.replace(/[\s-]+/g, '')
+            : vendorSecurityService.decryptSensitive(
+                (vendor as any).aadhaarNumber || vendor.businessInfo?.aadhaarNumber || ''
+              ),
+        panPlain:
+          docType === 'PAN_CARD' && rawIdInput
+            ? rawIdInput.toUpperCase()
+            : vendorSecurityService.decryptSensitive(
+                vendor.businessInfo?.pan || vendor.registrationData?.pan || ''
+              ),
         gstStatus: (vendor as any).gstStatus || vendor.businessInfo?.gstStatus,
         gstin: vendor.businessInfo?.gstin || vendor.registrationData?.gstin,
         gstApplicationNumber:
@@ -3715,15 +3915,37 @@ export class VendorController implements OnModuleInit {
         udyamNumber: (vendor as any).udyamNumber || vendor.businessInfo?.udyamNumber,
         msmeApplicationNumber:
           (vendor as any).msmeApplicationNumber || vendor.businessInfo?.msmeApplicationNumber,
-        bankAccountPlain: vendorSecurityService.decryptSensitive(
-          vendor.businessInfo?.bankDetails?.accountNumber || ''
-        ),
+        bankAccountPlain:
+          docType === 'CANCELLED_CHEQUE' && rawIdInput
+            ? rawIdInput.replace(/\D/g, '')
+            : vendorSecurityService.decryptSensitive(
+                vendor.businessInfo?.bankDetails?.accountNumber || ''
+              ),
       }
     );
     vendor.kycDocuments = updatedDocs;
     const savedReplacement = updatedDocs.find((d) => d.id === docWithHistory.id) || docWithHistory;
 
-    if (docType === 'CANCELLED_CHEQUE' && vendor.businessInfo?.bankDetails) {
+    // Preserve explicit custom masked/encrypted ID if vendor supplied one for an additional or standard doc
+    if (identification?.identificationNumberMasked && !savedReplacement.identificationNumberMasked) {
+      savedReplacement.identificationNumberMasked = identification.identificationNumberMasked;
+      savedReplacement.identificationNumber = identification.identificationNumber;
+    }
+
+    if (targetRequest || oldDoc?.requestId) {
+      const reqMatchId = targetRequest?.id || oldDoc?.requestId;
+      const reqMatch = existingRequests.find((r: any) => r.id === reqMatchId);
+      if (reqMatch) {
+        reqMatch.status = 'SUBMITTED';
+        reqMatch.displayStatus = oldDoc ? 'RESUBMITTED' : 'SUBMITTED';
+        reqMatch.latestDocumentId = savedReplacement.id;
+        reqMatch.rejectionReason = undefined;
+        reqMatch.additionalInstructions = undefined;
+        reqMatch.updatedAt = repIso;
+      }
+    }
+
+    if (docType === 'CANCELLED_CHEQUE' && !targetRequest && vendor.businessInfo?.bankDetails) {
       vendor.businessInfo.bankDetails.proofDocumentId = savedReplacement.id;
       vendor.businessInfo.bankDetails.proofFileName = savedReplacement.fileName;
       vendor.businessInfo.bankDetails.isVerified = false;
@@ -3733,11 +3955,13 @@ export class VendorController implements OnModuleInit {
     if (vendor.registrationData) {
       vendor.registrationData.documents = vendor.kycDocuments;
     }
-    if (vendor.status === 'RESUBMISSION_REQUIRED') {
+    const stillRejectedOtherDocs = updatedDocs.some(
+      (d: any) => String(d.verificationStatus || d.status || '').toUpperCase() === 'REJECTED'
+    );
+    if (!stillRejectedOtherDocs && vendor.status === 'RESUBMISSION_REQUIRED') {
       vendor.status = 'SUBMITTED';
       vendor.resubmissionReason = undefined;
     }
-    const repIso = new Date().toISOString();
     (vendor as any).lastDocumentUploadedAt = repIso;
     (vendor as any).latestKycSubmittedAt = repIso;
     (vendor as any).resubmittedAt = repIso;
@@ -3746,10 +3970,14 @@ export class VendorController implements OnModuleInit {
     if (!vendor.auditLogs) vendor.auditLogs = [];
     vendor.auditLogs.unshift({
       id: `audit-${Date.now()}`,
-      action: oldDoc ? 'DOCUMENT_REPLACED' : 'DOCUMENT_UPLOADED',
+      action: oldDoc
+        ? 'DOCUMENT_REPLACED'
+        : targetRequest
+          ? 'ADDITIONAL_DOCUMENT_UPLOADED'
+          : 'DOCUMENT_UPLOADED',
       performedBy: vendor.name || vendor.email,
       performedAt: vendor.updatedAt,
-      details: `${oldDoc ? 'Replaced' : 'Uploaded'} ${docType} (${file.originalname})${oldDoc ? ` replacing ${oldDoc.fileName}` : ''}.`,
+      details: `${oldDoc ? 'Replaced' : targetRequest ? 'Submitted requested document' : 'Uploaded'} ${resolvedTitle} v${nextVersion} (${file.originalname})${oldDoc ? ` replacing ${oldDoc.fileName}` : ''}.`,
     });
 
     await vendorPersistenceService.saveVendorRecord(vendor);
@@ -3760,11 +3988,15 @@ export class VendorController implements OnModuleInit {
       actorId: vendor.id,
       actorName: vendor.businessInfo?.businessName || vendor.name || vendor.email,
       actorRole: 'VENDOR',
-      action: oldDoc ? 'VENDOR_DOCUMENT_REPLACED' : 'VENDOR_DOCUMENT_UPLOADED',
+      action: oldDoc
+        ? 'VENDOR_DOCUMENT_REPLACED'
+        : targetRequest
+          ? 'VENDOR_ADDITIONAL_DOCUMENT_SUBMITTED'
+          : 'VENDOR_DOCUMENT_UPLOADED',
       module: 'Vendors',
       entityType: 'VendorDocument',
-      entityId: docWithHistory.id,
-      details: `${vendor.storeName || vendor.name} ${oldDoc ? 'replaced' : 'uploaded'} ${docType} (${file.originalname}).`,
+      entityId: savedReplacement.id,
+      details: `${vendor.storeName || vendor.name} ${oldDoc ? 'uploaded replacement' : 'submitted'} ${resolvedTitle} v${nextVersion} (${file.originalname}).`,
       ipAddress: (req as any)?.ip || '127.0.0.1',
     });
 
@@ -3773,26 +4005,54 @@ export class VendorController implements OnModuleInit {
       recipientRole: 'ADMIN',
       recipientId: 'TENANT_ADMIN',
       type: 'VENDOR_ONBOARDING',
-      title: `KYC Document ${oldDoc ? 'Replaced' : 'Uploaded'}: ${vendor.storeName || vendor.name}`,
-      message: `${docWithHistory.title} (${file.originalname}) is ready for Company Admin verification.`,
+      title: `${targetRequest ? 'Additional KYC Document Submitted' : oldDoc ? 'Replacement KYC Document Submitted' : 'KYC Document Uploaded'}: ${vendor.storeName || vendor.name}`,
+      message: `${savedReplacement.title} v${nextVersion} (${file.originalname}) is ready for Company Admin verification.`,
       severity: 'INFO',
       actionUrl: `/vendors?status=PENDING_VERIFICATION&vendorId=${encodeURIComponent(vendor.id)}`,
-      metadata: { vendorId: vendor.id, docId: docWithHistory.id, type: docType },
+      metadata: {
+        vendorId: vendor.id,
+        docId: savedReplacement.id,
+        requestId: targetRequest?.id || savedReplacement.requestId,
+        type: docType,
+        version: nextVersion,
+      },
     });
+
+    // Notify Vendor with submission confirmation
+    vendorNotifications.unshift({
+      id: `vnotif-${Date.now() + 1}`,
+      vendorId: vendor.id,
+      title: `Document Submitted: ${savedReplacement.title}`,
+      message: `Your file "${file.originalname}" (v${nextVersion}) was submitted and is awaiting Admin verification.`,
+      type: 'SYSTEM',
+      read: false,
+      createdAt: repIso,
+    } as any);
+
+    const sanitizedRespDoc = {
+      ...sanitizeDocumentForClient(savedReplacement),
+      displayStatus: oldDoc ? 'RESUBMITTED' : 'SUBMITTED',
+    };
 
     realtimeBus.emitVendorAndAdmin(
       vendor.id,
       'vendor.document.uploaded',
-      { vendorId: vendor.id, document: docWithHistory },
+      {
+        vendorId: vendor.id,
+        requestId: savedReplacement.requestId,
+        document: sanitizedRespDoc,
+      },
       tenantId
     );
 
     return {
       success: true,
-      message: oldDoc
-        ? 'Corrected KYC document uploaded and queued for Admin verification.'
-        : 'KYC document uploaded successfully.',
-      document: docWithHistory,
+      message: targetRequest
+        ? 'Requested KYC document submitted for Admin verification.'
+        : oldDoc
+          ? 'Corrected KYC document uploaded and queued for Admin verification.'
+          : 'KYC document uploaded successfully.',
+      document: sanitizedRespDoc,
       vendor: serializeVendorProfile(vendor),
     };
   }
@@ -3942,6 +4202,9 @@ export class VendorController implements OnModuleInit {
         ...doc,
         verificationStatus: doc.verificationStatus || 'PENDING'
       })),
+      kycDocumentRequests: serialized.kycDocumentRequests || [],
+      additionalDocumentRequests: serialized.additionalDocumentRequests || [],
+      kycSummary: serialized.kycSummary || undefined,
       auditLogs: vendor.auditLogs || [],
       updatedAt: vendor.updatedAt,
       redirectTo: getVendorRedirectUrl(vendor.status, vendor.applicationId)

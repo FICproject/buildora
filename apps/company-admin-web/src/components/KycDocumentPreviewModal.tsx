@@ -319,9 +319,16 @@ export const KycDocumentPreviewModal: React.FC<KycDocumentPreviewModalProps> = (
         <div className="px-3.5 sm:px-5 py-3 bg-[#F9F8F4] border-t border-[#E8E5D9] flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 safe-pb">
           <div className="text-xs text-[#6F6E65] min-w-0 flex-1">
             {docStatus === 'REJECTED' && doc.rejectionReason ? (
-              <p className="text-[#DC4444] font-medium break-words" title={doc.rejectionReason}>
-                Rejection Reason: {doc.rejectionReason}
-              </p>
+              <div className="space-y-0.5">
+                <p className="text-[#DC4444] font-medium break-words" title={doc.rejectionReason}>
+                  Rejection Reason: {doc.rejectionReason}
+                </p>
+                {doc.additionalInstructions && (
+                  <p className="text-[#92400E] break-words">
+                    Instructions: {doc.additionalInstructions}
+                  </p>
+                )}
+              </div>
             ) : isHistorical ? (
               <p>Historical archive version — read-only inspection.</p>
             ) : (

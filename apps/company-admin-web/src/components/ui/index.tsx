@@ -135,6 +135,8 @@ export function statusBadgeVariant(status?: string): BadgeVariant {
       'KYC_PENDING',
       'GST_PENDING',
       'RESUBMISSION_REQUIRED',
+      'NOT_UPLOADED',
+      'ACTION_REQUIRED',
       'INCOMING',
       'UNDER_NEGOTIATION',
       'REQUESTED',
@@ -148,7 +150,7 @@ export function statusBadgeVariant(status?: string): BadgeVariant {
   if (['REJECTED', 'SUSPENDED', 'BLOCKED', 'CANCELLED', 'FAILED', 'OUT_OF_STOCK', 'DECLINED'].includes(s)) {
     return 'error';
   }
-  if (['DISPATCHED', 'OUT_FOR_DELIVERY', 'IN_TRANSIT', 'VENDOR_ASSIGNED', 'QUOTES_RECEIVED'].includes(s)) {
+  if (['DISPATCHED', 'OUT_FOR_DELIVERY', 'IN_TRANSIT', 'VENDOR_ASSIGNED', 'QUOTES_RECEIVED', 'SUBMITTED', 'RESUBMITTED'].includes(s)) {
     return 'info';
   }
   return 'default';
