@@ -233,6 +233,14 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  removeAdditionalKycRequest: (vendorId: string, requestId: string, reason?: string) =>
+    rawRequest<any>(
+      `/company-admin/vendors/${encodeURIComponent(vendorId)}/kyc-requests/${encodeURIComponent(requestId)}`,
+      {
+        method: 'DELETE',
+        body: JSON.stringify({ reason }),
+      }
+    ),
   getVendorKycHistory: (vendorId: string) =>
     rawRequest<any>(`/company-admin/vendors/${encodeURIComponent(vendorId)}/kyc-history`),
   verifyVendorBank: (

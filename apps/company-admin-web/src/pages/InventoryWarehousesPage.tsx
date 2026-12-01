@@ -6,24 +6,92 @@ import {
   Calendar,
   ExternalLink,
   Eye,
-  Filter,
-  Info,
+  FolderKanban,
   LayoutGrid,
   List,
   Mail,
   MapPin,
   Phone,
-  Power,
+  RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
   Store,
-  Warehouse,
+  UserCheck,
+  Warehouse as WarehouseIcon,
 } from 'lucide-react';
 import { adminApi } from '../services/adminApi';
-import { Badge, Button, Card, EmptyState, Modal, useToastStore } from '../components/ui';
+import { Badge, Button, Card, Drawer, EmptyState } from '../components/ui';
 
-type ViewMode = 'LIST' | 'GRID';
+type ViewMode = 'GRID' | 'LIST' | 'GROUPED';
+
+interface WarehouseRecord {
+  id: string;
+  warehouseId?: string;
+  code?: string;
+  warehouseName?: string;
+  name: string;
+  vendorId: string | null;
+  vendorName: string;
+  vendorStoreName?: string | null;
+  vendorApplicationId?: string | null;
+  vendorStatus?: string | null;
+  vendorEmail?: string | null;
+  vendorPhone?: string | null;
+  vendorContactName?: string | null;
+  vendorBusinessAddress?: string | null;
+  vendorTotalWarehouses?: number;
+  ownershipMissing?: boolean;
+  needsManualReview?: boolean;
+  flagReason?: string | null;
+  address?: string;
+  addressSnapshot?: string;
+  city?: string;
+  district?: string;
+  state?: string;
+  pincode?: string;
+  country?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  locationSource?: string | null;
+  registrationDate?: string | null;
+  createdAt?: string | null;
+  isPrimary?: boolean;
+  isActive?: boolean;
+  status?: string;
+}
+
+interface VendorGroup {
+  vendorId: string | null;
+  vendorName: string;
+  vendorEmail?: string | null;
+  vendorPhone?: string | null;
+  ownershipMissing?: boolean;
+  totalWarehouses: number;
+  activeWarehouses: number;
+  inactiveWarehouses: number;
+  warehouses: WarehouseRecord[];
+}
+
+interface VendorOption {
+  id: string;
+  businessName: string;
+  storeName?: string | null;
+  applicationId?: string | null;
+  warehouseCount?: number;
+}
+
+interface DirectorySummary {
+  totalWarehouses: number;
+  activeWarehouses: number;
+  inactiveWarehouses: number;
+  totalVendorsRepresented: number;
+  flaggedLegacyCount?: number;
+  overallTotalWarehouses?: number;
+  overallActiveWarehouses?: number;
+  overallInactiveWarehouses?: number;
+  overallTotalVendors?: number;
+}
 
 function formatRegDate(value?: string | null): string {
   if (!value) return '—';
@@ -36,58 +104,50 @@ function formatRegDate(value?: string | null): string {
   });
 }
 
-function hasValidCoordinates(w: any): boolean {
-  const lat = Number(w?.latitude);
-  const lng = Number(w?.longitude);
-  return (
-    w?.latitude !== undefined &&
-    w?.latitude !== null &&
-    w?.longitude !== undefined &&
-    w?.longitude !== null &&
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat !== 0 &&
-    lng !== 0
-  );
+function isWarehouseActive(w: WarehouseRecord): boolean {
+  return w.isActive !== false && String(w.status || '').toUpperCase() !== 'INACTIVE';
 }
 
 export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
   const navigate = useNavigate();
-  const pushToast = useToastStore((s) => s.push);
 
-  const [warehouses, setWarehouses] = useState<any[]>([]);
-  const [vendors, setVendors] = useState<any[]>([]);
+  const [viewMode, setViewMode] = useState<ViewMode>('GRID');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
+  const [vendorGroups, setVendorGroups] = useState<VendorGroup[]>([]);
   const [cities, setCities] = useState<string[]>([]);
   const [states, setStates] = useState<string[]>([]);
-  const [summary, setSummary] = useState({
+  const [vendors, setVendors] = useState<VendorOption[]>([]);
+  const [flaggedLegacyCount, setFlaggedLegacyCount] = useState(0);
+  const [summary, setSummary] = useState<DirectorySummary>({
     totalWarehouses: 0,
     activeWarehouses: 0,
     inactiveWarehouses: 0,
     totalVendorsRepresented: 0,
-    flaggedLegacyCount: 0,
+    overallTotalWarehouses: 0,
+    overallActiveWarehouses: 0,
+    overallInactiveWarehouses: 0,
+    overallTotalVendors: 0,
   });
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
+  // Filters & Global Search
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [vendorFilter, setVendorFilter] = useState('ALL');
   const [cityFilter, setCityFilter] = useState('ALL');
   const [stateFilter, setStateFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [viewMode, setViewMode] = useState<ViewMode>('LIST');
 
-  const [detailTarget, setDetailTarget] = useState<any>(null);
-  const [detailPayload, setDetailPayload] = useState<any>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-
-  const [statusConfirmTarget, setStatusConfirmTarget] = useState<any>(null);
-  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+  // Read-only Warehouse Details Drawer
+  const [selectedWarehouse, setSelectedWarehouse] = useState<WarehouseRecord | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchInput.trim()), 250);
-    return () => clearTimeout(t);
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 260);
+    return () => window.clearTimeout(timer);
   }, [searchInput]);
 
   const loadDirectory = async (silent = false) => {
@@ -96,8 +156,8 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
       setError(null);
     }
     try {
-      const dirRes = await adminApi.getWarehouses({
-        search: debouncedSearch,
+      const res = await adminApi.getWarehouses({
+        search: debouncedSearch || undefined,
         vendorId: vendorFilter,
         city: cityFilter,
         state: stateFilter,
@@ -105,31 +165,30 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
         includeMeta: true,
       });
 
-      const whRows = Array.isArray(dirRes?.warehouses)
-        ? dirRes.warehouses
-        : Array.isArray(dirRes)
-          ? dirRes
-          : [];
-      setWarehouses(whRows);
+      const list: WarehouseRecord[] = Array.isArray(res?.warehouses) ? res.warehouses : [];
+      setWarehouses(list);
+      setVendorGroups(Array.isArray(res?.vendorGroups) ? res.vendorGroups : []);
+      if (Array.isArray(res?.cities)) setCities(res.cities);
+      if (Array.isArray(res?.states)) setStates(res.states);
+      if (Array.isArray(res?.vendors)) setVendors(res.vendors);
+      setFlaggedLegacyCount(Number(res?.flaggedLegacyCount || 0));
 
-      if (Array.isArray(dirRes?.vendors)) setVendors(dirRes.vendors);
-      if (Array.isArray(dirRes?.cities)) setCities(dirRes.cities);
-      if (Array.isArray(dirRes?.states)) setStates(dirRes.states);
-      if (dirRes?.summary) {
-        setSummary(dirRes.summary);
-      } else {
-        const activeCount = whRows.filter((w: any) => w.isActive !== false && w.status !== 'INACTIVE').length;
-        const uniqueVendors = new Set(whRows.map((w: any) => w.vendorId).filter(Boolean)).size;
-        setSummary({
-          totalWarehouses: whRows.length,
-          activeWarehouses: activeCount,
-          inactiveWarehouses: whRows.length - activeCount,
-          totalVendorsRepresented: uniqueVendors,
-          flaggedLegacyCount: Number(dirRes?.flaggedLegacyCount || 0),
-        });
-      }
+      const nextSummary: DirectorySummary = res?.summary || {
+        totalWarehouses: list.length,
+        activeWarehouses: list.filter(isWarehouseActive).length,
+        inactiveWarehouses: list.filter((item) => !isWarehouseActive(item)).length,
+        totalVendorsRepresented: new Set(list.map((item) => item.vendorId).filter(Boolean)).size,
+      };
+      setSummary(nextSummary);
+
+      setSelectedWarehouse((prev) => {
+        if (!prev) return null;
+        return list.find((item) => item.id === prev.id) || prev;
+      });
     } catch (err: any) {
-      setError(err?.message || 'Unable to load Vendor Warehouse Directory.');
+      if (!silent) {
+        setError(err?.message || 'Unable to load vendor warehouse directory.');
+      }
     } finally {
       if (!silent) setLoading(false);
     }
@@ -142,11 +201,7 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
   useEffect(() => {
     const onRealtime = (evt: Event) => {
       const detail = (evt as CustomEvent).detail || {};
-      if (
-        detail.event === 'inventory.updated' ||
-        detail.event === 'serviceability.updated' ||
-        detail.event === 'vendor.application.submitted'
-      ) {
+      if (detail.event === 'inventory.updated' || detail.event === 'serviceability.updated') {
         void loadDirectory(true);
       }
     };
@@ -154,60 +209,14 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
     return () => window.removeEventListener('buildora:admin:realtime', onRealtime);
   }, [debouncedSearch, vendorFilter, cityFilter, stateFilter, statusFilter]);
 
-  const openDetailsModal = async (w: any) => {
-    setDetailTarget(w);
-    setDetailPayload(null);
-    setDetailLoading(true);
-    try {
-      const res = await adminApi.getWarehouseDetail(w.id);
-      setDetailPayload(res);
-    } catch {
-      setDetailPayload(null);
-    } finally {
-      setDetailLoading(false);
-    }
-  };
-
-  const handleConfirmToggleStatus = async () => {
-    if (!statusConfirmTarget) return;
-    const isCurrentlyActive =
-      statusConfirmTarget.isActive !== false && statusConfirmTarget.status !== 'INACTIVE';
-    const nextActive = !isCurrentlyActive;
-    setUpdatingStatusId(statusConfirmTarget.id);
-    try {
-      await adminApi.updateWarehouseStatus(statusConfirmTarget.id, nextActive);
-      pushToast({
-        title: nextActive ? 'Vendor Warehouse Activated' : 'Vendor Warehouse Deactivated',
-        message: `${statusConfirmTarget.warehouseName || statusConfirmTarget.name} is now ${
-          nextActive ? 'ACTIVE' : 'INACTIVE (excluded from new pickups)'
-        }.`,
-      });
-      if (detailTarget?.id === statusConfirmTarget.id) {
-        setDetailTarget({
-          ...detailTarget,
-          isActive: nextActive,
-          status: nextActive ? 'ACTIVE' : 'INACTIVE',
-        });
-      }
-      setStatusConfirmTarget(null);
-      await loadDirectory(true);
-    } catch (err: any) {
-      pushToast({
-        title: 'Status Update Failed',
-        message: err?.message || 'Unable to update warehouse status.',
-        variant: 'error',
-      });
-    } finally {
-      setUpdatingStatusId(null);
-    }
-  };
-
-  const hasActiveFilters = Boolean(
-    searchInput.trim() ||
+  const hasActiveFilters = useMemo(
+    () =>
+      Boolean(debouncedSearch) ||
       vendorFilter !== 'ALL' ||
       cityFilter !== 'ALL' ||
       stateFilter !== 'ALL' ||
-      statusFilter !== 'ALL'
+      statusFilter !== 'ALL',
+    [debouncedSearch, vendorFilter, cityFilter, stateFilter, statusFilter]
   );
 
   const resetFilters = () => {
@@ -219,389 +228,578 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
     setStatusFilter('ALL');
   };
 
-  const selectedVendorObj = useMemo(
-    () => vendors.find((v) => v.id === vendorFilter),
-    [vendors, vendorFilter]
-  );
+  const renderOwnershipBlock = (w: WarehouseRecord, compact = false) => {
+    if (w.ownershipMissing) {
+      return (
+        <div
+          className={`rounded-xl border border-[#F59E0B]/40 bg-[#FFFBEB] ${
+            compact ? 'p-2.5' : 'p-3'
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-[#92400E]">
+                Vendor information unavailable
+              </p>
+              <p className="text-[10px] text-[#B45309] mt-0.5 leading-snug">
+                {w.flagReason || 'Flagged for manual review — no valid vendorId linked.'}
+              </p>
+            </div>
+          </div>
+        </div>
+      );
+    }
 
-  const activeWh = detailPayload?.warehouse || detailTarget;
-  const detailVendor = detailPayload?.vendorDetails || {};
-  const detailPickup = detailPayload?.pickupLocation || {};
+    return (
+      <div
+        className={`rounded-xl border border-[#E8E5D9] bg-[#FAF9F5] ${
+          compact ? 'p-2.5' : 'p-3'
+        } space-y-1.5`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8C8A80]">
+              Vendor Ownership
+            </span>
+            <p className="text-xs font-bold text-[#1A1A19] truncate">
+              Owned by: {w.vendorName}
+            </p>
+          </div>
+          {typeof w.vendorTotalWarehouses === 'number' && w.vendorTotalWarehouses > 0 && (
+            <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F3F1EA] text-[#4C4B44] border border-[#E8E5D9]">
+              {w.vendorTotalWarehouses}{' '}
+              {w.vendorTotalWarehouses === 1 ? 'warehouse' : 'warehouses'}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-1 text-[11px] text-[#4C4B44] pt-1 border-t border-[#E8E5D9]/80">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#8C8A80]">Vendor ID</span>
+            <span className="font-mono text-[10px] text-[#25251F] truncate">
+              {w.vendorApplicationId || w.vendorId || '—'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#8C8A80] flex items-center gap-1">
+              <Mail className="w-3 h-3" />
+              Email
+            </span>
+            <span className="truncate text-[#25251F]" title={w.vendorEmail || undefined}>
+              {w.vendorEmail || '—'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#8C8A80] flex items-center gap-1">
+              <Phone className="w-3 h-3" />
+              Contact
+            </span>
+            <span className="truncate font-mono text-[10px] text-[#25251F]">
+              {w.vendorPhone || '—'}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-5">
-      {/* Page Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-[#25251F] flex items-center gap-2">
-            <Warehouse className="w-5 h-5 text-[#1A1A19]" />
-            Vendor Warehouse Directory
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-[#1A1A19] tracking-tight">
+              Vendor Warehouse Directory
+            </h1>
+            <Badge variant="default">Read-Only Directory</Badge>
+          </div>
           <p className="text-xs text-[#6F6E65] mt-1">
-            View vendor-registered dispatch warehouses and their pickup locations.
+            View registered pickup and fulfillment warehouses owned by Buildora vendors. Warehouse
+            details and status are managed strictly in each vendor&apos;s portal.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-[#E8E5D9] bg-white p-0.5">
-            <button
-              type="button"
-              onClick={() => setViewMode('LIST')}
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
-                viewMode === 'LIST'
-                  ? 'bg-[#1A1A19] text-[#EFD30B]'
-                  : 'text-[#6F6E65] hover:text-[#25251F]'
-              }`}
-              data-testid="warehouse-view-list"
-            >
-              <List className="w-3.5 h-3.5" />
-              Directory
-            </button>
+          {/* View Mode Toggle */}
+          <div
+            className="inline-flex items-center bg-white border border-[#E8E5D9] rounded-xl p-1"
+            role="group"
+            aria-label="Directory View Mode"
+          >
             <button
               type="button"
               onClick={() => setViewMode('GRID')}
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 viewMode === 'GRID'
-                  ? 'bg-[#1A1A19] text-[#EFD30B]'
-                  : 'text-[#6F6E65] hover:text-[#25251F]'
+                  ? 'bg-[#EFD30B] text-[#1A1A19]'
+                  : 'text-[#6F6E65] hover:text-[#1A1A19]'
               }`}
-              data-testid="warehouse-view-grid"
             >
               <LayoutGrid className="w-3.5 h-3.5" />
               Cards
             </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Ownership & Operational Clarification Notice */}
-      <div className="rounded-xl border border-[#E8E5D9] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-start gap-2.5 text-[#25251F]">
-          <Info className="w-4 h-4 text-[#1A1A19] shrink-0 mt-0.5" />
-          <span>
-            These dispatch locations are <strong>registered and owned by Vendors</strong>. BUILDORA 60 coordinates logistics pickup from these locations and does not hold or manage company-owned inventory here.
-          </span>
-        </div>
-        {summary.flaggedLegacyCount > 0 && (
-          <Badge variant="default">
-            {summary.flaggedLegacyCount} legacy record(s) flagged for review
-          </Badge>
-        )}
-      </div>
-
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4 border border-[#E8E5D9]">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6F6E65]">
-            Total Vendor Warehouses
-          </div>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <span className="text-2xl font-bold text-[#25251F]">{summary.totalWarehouses}</span>
-            <span className="text-[11px] font-medium text-[#16845B]">
-              {summary.activeWarehouses} Active
-            </span>
-          </div>
-        </Card>
-        <Card className="p-4 border border-[#E8E5D9]">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6F6E65]">
-            Active Pickup Points
-          </div>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <span className="text-2xl font-bold text-[#16845B]">{summary.activeWarehouses}</span>
-            <span className="text-[11px] text-[#6F6E65]">Dispatch eligible</span>
-          </div>
-        </Card>
-        <Card className="p-4 border border-[#E8E5D9]">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6F6E65]">
-            Inactive Locations
-          </div>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <span className="text-2xl font-bold text-[#D97706]">{summary.inactiveWarehouses}</span>
-            <span className="text-[11px] text-[#6F6E65]">Excluded from pickup</span>
-          </div>
-        </Card>
-        <Card className="p-4 border border-[#E8E5D9]">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6F6E65]">
-            Vendors Represented
-          </div>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <span className="text-2xl font-bold text-[#25251F]">
-              {summary.totalVendorsRepresented}
-            </span>
-            <span className="text-[11px] text-[#6F6E65]">Registered owners</span>
-          </div>
-        </Card>
-      </div>
-
-      {/* Search & Filter Bar */}
-      <Card className="p-4 border border-[#E8E5D9]">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-          <div className="lg:col-span-4">
-            <label className="block text-[11px] font-semibold text-[#6F6E65] mb-1">
-              Search Directory
-            </label>
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#6F6E65] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                data-testid="warehouse-search-input"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Warehouse name, vendor name, vendor ID, pincode..."
-                className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-[#E8E5D9] bg-[#F9F8F4] focus:bg-white focus:outline-none focus:border-[#1A1A19]"
-              />
-            </div>
-          </div>
-
-          <div className="lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-[#6F6E65] mb-1">
-              Vendor
-            </label>
-            <div className="relative">
-              <Store className="w-3.5 h-3.5 text-[#6F6E65] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <select
-                data-testid="warehouse-vendor-filter"
-                value={vendorFilter}
-                onChange={(e) => setVendorFilter(e.target.value)}
-                className="w-full pl-8 pr-2 py-2 text-xs rounded-lg border border-[#E8E5D9] bg-white focus:outline-none focus:border-[#1A1A19]"
-              >
-                <option value="ALL">All Vendors ({vendors.length})</option>
-                {vendors.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.businessName || v.storeName || v.id}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-[#6F6E65] mb-1">
-              City
-            </label>
-            <select
-              data-testid="warehouse-city-filter"
-              value={cityFilter}
-              onChange={(e) => setCityFilter(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-lg border border-[#E8E5D9] bg-white focus:outline-none focus:border-[#1A1A19]"
-            >
-              <option value="ALL">All Cities</option>
-              {cities.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-[#6F6E65] mb-1">
-              State
-            </label>
-            <select
-              data-testid="warehouse-state-filter"
-              value={stateFilter}
-              onChange={(e) => setStateFilter(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-lg border border-[#E8E5D9] bg-white focus:outline-none focus:border-[#1A1A19]"
-            >
-              <option value="ALL">All States</option>
-              {states.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="lg:col-span-1">
-            <label className="block text-[11px] font-semibold text-[#6F6E65] mb-1">
-              Status
-            </label>
-            <div className="relative">
-              <Filter className="w-3.5 h-3.5 text-[#6F6E65] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <select
-                data-testid="warehouse-status-filter"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full pl-7 pr-1 py-2 text-xs rounded-lg border border-[#E8E5D9] bg-white focus:outline-none focus:border-[#1A1A19]"
-              >
-                <option value="ALL">All</option>
-                <option value="ACTIVE">Active</option>
-                <option value="INACTIVE">Inactive</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="lg:col-span-1">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={!hasActiveFilters}
-              onClick={resetFilters}
-              className="w-full justify-center"
-              data-testid="warehouse-reset-filters"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset
-            </Button>
-          </div>
-        </div>
-
-        {vendorFilter !== 'ALL' && (
-          <div
-            data-testid="vendor-warehouse-filter-banner"
-            className="mt-3 pt-3 border-t border-[#E8E5D9] flex flex-wrap items-center justify-between gap-2 text-xs"
-          >
-            <div className="flex items-center gap-2 text-[#25251F]">
-              <Store className="w-3.5 h-3.5 text-[#1A1A19]" />
-              <span>
-                Showing{' '}
-                <Badge variant="warning">{warehouses.length} warehouse(s)</Badge> registered by{' '}
-                <strong>{selectedVendorObj?.businessName || vendorFilter}</strong>
-              </span>
-            </div>
             <button
               type="button"
-              onClick={() => setVendorFilter('ALL')}
-              className="text-xs font-semibold text-[#6F6E65] hover:text-[#25251F] underline cursor-pointer"
+              onClick={() => setViewMode('LIST')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === 'LIST'
+                  ? 'bg-[#EFD30B] text-[#1A1A19]'
+                  : 'text-[#6F6E65] hover:text-[#1A1A19]'
+              }`}
             >
-              Clear vendor filter
+              <List className="w-3.5 h-3.5" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('GROUPED')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === 'GROUPED'
+                  ? 'bg-[#EFD30B] text-[#1A1A19]'
+                  : 'text-[#6F6E65] hover:text-[#1A1A19]'
+              }`}
+            >
+              <FolderKanban className="w-3.5 h-3.5" />
+              Grouped by Vendor
             </button>
           </div>
-        )}
+
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void loadDirectory()}
+            disabled={loading}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      {/* Dynamic Top Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <Card className="p-4 border-[#E8E5D9] bg-white">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C8A80]">
+                Total Vendors with Warehouses
+              </p>
+              <p className="text-2xl font-bold text-[#1A1A19] mt-1">
+                {summary.totalVendorsRepresented}
+              </p>
+              <p className="text-[11px] text-[#6F6E65] mt-0.5">
+                {hasActiveFilters && typeof summary.overallTotalVendors === 'number'
+                  ? `Showing matching vendors (of ${summary.overallTotalVendors} total)`
+                  : 'Registered owning vendors'}
+              </p>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-[#FAF9F5] border border-[#E8E5D9] flex items-center justify-center text-[#1A1A19]">
+              <Store className="w-4 h-4" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-4 border-[#E8E5D9] bg-white">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C8A80]">
+                Total Registered Vendor Warehouses
+              </p>
+              <p className="text-2xl font-bold text-[#1A1A19] mt-1">{summary.totalWarehouses}</p>
+              <p className="text-[11px] text-[#6F6E65] mt-0.5">
+                {hasActiveFilters && typeof summary.overallTotalWarehouses === 'number'
+                  ? `Filtered results (of ${summary.overallTotalWarehouses} registered)`
+                  : 'Across all vendor portals'}
+              </p>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-[#FEF9D2] border border-[#EFD30B]/50 flex items-center justify-center text-[#1A1A19]">
+              <WarehouseIcon className="w-4 h-4" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-4 border-[#E8E5D9] bg-white">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C8A80]">
+                Active Vendor Warehouses
+              </p>
+              <p className="text-2xl font-bold text-[#16845B] mt-1">{summary.activeWarehouses}</p>
+              <p className="text-[11px] text-[#6F6E65] mt-0.5">
+                Active pickup status recorded by vendor
+              </p>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-center text-[#16845B]">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-4 border-[#E8E5D9] bg-white">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C8A80]">
+                Inactive Vendor Warehouses
+              </p>
+              <p className="text-2xl font-bold text-[#DC4444] mt-1">
+                {summary.inactiveWarehouses}
+              </p>
+              <p className="text-[11px] text-[#6F6E65] mt-0.5">
+                Marked inactive in vendor portal
+              </p>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#DC4444]">
+              <Building2 className="w-4 h-4" />
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {/* Flagged Legacy Warning (if any record has missing/invalid vendorId) */}
+      {flaggedLegacyCount > 0 && (
+        <div className="rounded-xl border border-[#F59E0B]/40 bg-[#FFFBEB] px-4 py-3 flex items-start gap-3">
+          <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+          <div className="text-xs text-[#92400E]">
+            <span className="font-semibold">
+              {flaggedLegacyCount} warehouse {flaggedLegacyCount === 1 ? 'record' : 'records'}{' '}
+              flagged for review:
+            </span>{' '}
+            Missing or invalid <code className="font-mono text-[11px]">vendorId</code> relationship.
+            Displayed as &ldquo;Vendor information unavailable&rdquo; without automatic vendor
+            assignment.
+          </div>
+        </div>
+      )}
+
+      {/* Prominent Global Search + Filters */}
+      <Card className="p-4 border-[#E8E5D9] bg-white space-y-3">
+        <div className="relative">
+          <Search className="w-4 h-4 text-[#8C8A80] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search by vendor name, warehouse name, vendor ID, pincode, city..."
+            aria-label="Search vendor warehouses"
+            className="w-full h-11 pl-10 pr-24 rounded-xl border border-[#E8E5D9] bg-[#FAF9F5] text-sm text-[#1A1A19] placeholder:text-[#8C8A80] focus:outline-none focus:border-[#1A1A19] focus:bg-white transition-colors"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput('');
+                setDebouncedSearch('');
+              }}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#6F6E65] hover:text-[#1A1A19] px-2 py-1 rounded-md cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          <select
+            value={vendorFilter}
+            onChange={(e) => setVendorFilter(e.target.value)}
+            aria-label="Filter by Vendor"
+            className="h-9 px-3 rounded-lg border border-[#E8E5D9] bg-white text-xs text-[#25251F] focus:outline-none focus:border-[#1A1A19]"
+          >
+            <option value="ALL">All Vendors ({vendors.length})</option>
+            {vendors.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.businessName}
+                {typeof v.warehouseCount === 'number' ? ` (${v.warehouseCount})` : ''}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={cityFilter}
+            onChange={(e) => setCityFilter(e.target.value)}
+            aria-label="Filter by City"
+            className="h-9 px-3 rounded-lg border border-[#E8E5D9] bg-white text-xs text-[#25251F] focus:outline-none focus:border-[#1A1A19]"
+          >
+            <option value="ALL">All Cities ({cities.length})</option>
+            {cities.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={stateFilter}
+            onChange={(e) => setStateFilter(e.target.value)}
+            aria-label="Filter by State"
+            className="h-9 px-3 rounded-lg border border-[#E8E5D9] bg-white text-xs text-[#25251F] focus:outline-none focus:border-[#1A1A19]"
+          >
+            <option value="ALL">All States ({states.length})</option>
+            {states.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by Warehouse Status"
+            className="h-9 px-3 rounded-lg border border-[#E8E5D9] bg-white text-xs text-[#25251F] focus:outline-none focus:border-[#1A1A19]"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="ACTIVE">Active Only</option>
+            <option value="INACTIVE">Inactive Only</option>
+          </select>
+
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={resetFilters}
+            disabled={!hasActiveFilters}
+            className="h-9 w-full justify-center"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Reset Filters
+          </Button>
+        </div>
+
+        {/* Dynamic Match Summary Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E8E5D9] text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-[#4C4B44]">
+            <span className="font-bold text-[#1A1A19]">
+              Total Warehouses: {summary.totalWarehouses}
+            </span>
+            <span className="text-[#8C8A80]">&bull;</span>
+            <span>
+              Matching Vendors:{' '}
+              <strong className="text-[#1A1A19]">{summary.totalVendorsRepresented}</strong>
+            </span>
+            {hasActiveFilters && (
+              <>
+                <span className="text-[#8C8A80]">&bull;</span>
+                <span className="text-[#16845B] font-medium">
+                  {summary.activeWarehouses} active
+                </span>
+                <span className="text-[#DC4444] font-medium">
+                  {summary.inactiveWarehouses} inactive
+                </span>
+              </>
+            )}
+          </div>
+          <span className="text-[11px] text-[#8C8A80]">
+            Read-only directory &bull; Search covers vendor name, vendor ID, email, contact,
+            warehouse ID, pincode, city &amp; state
+          </span>
+        </div>
       </Card>
 
+      {/* Main Content */}
       {error ? (
-        <Card className="p-6 border border-[#DC4444]/30 bg-red-50/40 text-center space-y-2">
-          <div className="text-sm font-semibold text-[#DC4444]">{error}</div>
-          <Button size="sm" variant="secondary" onClick={() => void loadDirectory()}>
+        <Card className="p-8 text-center border-[#FECACA] bg-white">
+          <p className="text-sm font-semibold text-[#DC4444]">{error}</p>
+          <Button size="sm" variant="secondary" className="mt-3" onClick={() => void loadDirectory()}>
             Retry
           </Button>
         </Card>
       ) : loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((idx) => (
-            <Card key={idx} className="p-5 animate-pulse space-y-3 border border-[#E8E5D9]">
-              <div className="h-4 w-1/3 bg-[#F2F0E8] rounded" />
-              <div className="h-3 w-2/3 bg-[#F2F0E8] rounded" />
-            </Card>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {[1, 2, 3, 4, 5, 6].map((idx) => (
+            <div
+              key={idx}
+              className="h-64 rounded-2xl bg-white border border-[#E8E5D9] animate-pulse p-5"
+            />
           ))}
         </div>
       ) : warehouses.length === 0 ? (
         <EmptyState
-          title="No vendor warehouses found"
+          icon={<WarehouseIcon className="w-7 h-7" />}
+          title="No vendor warehouses match your criteria"
           description={
             hasActiveFilters
-              ? 'No vendor dispatch locations match your current search or filter criteria.'
-              : 'Vendor-registered warehouses will automatically appear here once vendors complete registration.'
+              ? 'Try clearing or broadening your search query and dropdown filters.'
+              : 'No vendors have registered pickup warehouses yet.'
           }
           action={
             hasActiveFilters ? (
-              <Button variant="secondary" onClick={resetFilters}>
+              <Button size="sm" variant="secondary" onClick={resetFilters}>
                 Reset Filters
               </Button>
             ) : undefined
           }
         />
+      ) : viewMode === 'GRID' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {warehouses.map((w) => {
+            const active = isWarehouseActive(w);
+            return (
+              <Card
+                key={w.id}
+                className="p-5 flex flex-col justify-between gap-4 border-[#E8E5D9] hover:border-[#1A1A19]/40 transition-colors bg-white"
+              >
+                <div className="space-y-3.5">
+                  {/* Warehouse Header */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h2 className="text-sm font-bold text-[#1A1A19] leading-snug break-words">
+                          {w.warehouseName || w.name}
+                        </h2>
+                        {w.isPrimary && <Badge variant="warning">Primary</Badge>}
+                      </div>
+                      <p className="text-[11px] font-mono text-[#6F6E65] mt-1 break-all">
+                        ID: {w.warehouseId || w.code || w.id}
+                      </p>
+                    </div>
+                    <Badge variant={active ? 'success' : 'error'}>
+                      {active ? 'ACTIVE' : 'INACTIVE'}
+                    </Badge>
+                  </div>
+
+                  {/* Vendor Ownership Section */}
+                  {renderOwnershipBlock(w)}
+
+                  {/* Pickup Address & Location Info */}
+                  <div className="space-y-1.5 text-xs text-[#4C4B44]">
+                    <div className="flex items-start gap-2">
+                      <MapPin className="w-3.5 h-3.5 text-[#8C8A80] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8C8A80]">
+                          Pickup Address
+                        </p>
+                        <p className="text-xs text-[#25251F] leading-relaxed break-words">
+                          {w.address || w.addressSnapshot || 'Address not provided'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E8E5D9]/80 text-[11px]">
+                      <div>
+                        <span className="block text-[10px] text-[#8C8A80]">Pincode</span>
+                        <span className="font-mono font-semibold text-[#1A1A19]">
+                          {w.pincode || '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-[#8C8A80]">City</span>
+                        <span className="font-medium text-[#1A1A19] truncate block">
+                          {w.city || '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-[#8C8A80]">State</span>
+                        <span className="font-medium text-[#1A1A19] truncate block">
+                          {w.state || '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Read-Only Footer Actions */}
+                <div className="pt-3 border-t border-[#E8E5D9] flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-[#8C8A80]">
+                    Added {formatRegDate(w.registrationDate || w.createdAt)}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setSelectedWarehouse(w)}
+                    className="shrink-0"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    View Details
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
       ) : viewMode === 'LIST' ? (
-        <Card data-testid="warehouses-list-view" className="overflow-hidden border border-[#E8E5D9]">
+        <Card className="overflow-hidden border-[#E8E5D9] bg-white">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#F9F8F4] border-b border-[#E8E5D9] text-[10.5px] font-semibold uppercase tracking-wide text-[#6F6E65]">
-                  <th className="py-3 px-4">Warehouse Name</th>
-                  <th className="py-3 px-4">Vendor Name &amp; ID</th>
-                  <th className="py-3 px-4">Pickup Location</th>
-                  <th className="py-3 px-4">Pincode</th>
-                  <th className="py-3 px-4">City / State</th>
-                  <th className="py-3 px-4">Registered</th>
+                <tr className="bg-[#FAF9F5] border-b border-[#E8E5D9] text-[10px] font-bold uppercase tracking-wider text-[#6F6E65]">
+                  <th className="py-3 px-4">Warehouse &amp; ID</th>
+                  <th className="py-3 px-4">Owning Vendor</th>
+                  <th className="py-3 px-4">Pickup Address</th>
+                  <th className="py-3 px-4">City / State / Pincode</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4 text-right">Details</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E8E5D9] bg-white">
+              <tbody className="divide-y divide-[#E8E5D9] text-xs">
                 {warehouses.map((w) => {
-                  const isActive = w.isActive !== false && w.status !== 'INACTIVE';
+                  const active = isWarehouseActive(w);
                   return (
                     <tr
                       key={w.id}
-                      data-testid={`warehouse-row-${w.id}`}
-                      className="hover:bg-[#F9F8F4]/70 transition"
+                      className="hover:bg-[#FAF9F5]/80 transition-colors align-top"
                     >
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-[#1A1A19] text-[#EFD30B] flex items-center justify-center shrink-0">
-                            <Building2 className="w-4 h-4" />
-                          </div>
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-[#1A1A19]">
+                            {w.warehouseName || w.name}
+                          </span>
+                          {w.isPrimary && <Badge variant="warning">Primary</Badge>}
+                        </div>
+                        <p className="text-[11px] font-mono text-[#6F6E65] mt-0.5">
+                          {w.warehouseId || w.code || w.id}
+                        </p>
+                      </td>
+                      <td className="py-3.5 px-4 min-w-[220px]">
+                        {w.ownershipMissing ? (
                           <div>
-                            <div className="font-bold text-[#25251F] flex items-center gap-1.5">
-                              <span>{w.warehouseName || w.name}</span>
-                              {w.isPrimary && (
-                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EFD30B]/25 text-[#1A1A19]">
-                                  Primary
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] font-mono text-[#6F6E65]">
-                              {w.id}
-                            </div>
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#B45309]">
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                              Vendor information unavailable
+                            </span>
+                            <p className="text-[10px] text-[#92400E] mt-0.5">
+                              {w.flagReason || 'Flagged for review'}
+                            </p>
                           </div>
-                        </div>
+                        ) : (
+                          <div className="space-y-0.5">
+                            <p className="font-bold text-[#1A1A19]">Owned by: {w.vendorName}</p>
+                            <p className="text-[10px] font-mono text-[#6F6E65]">
+                              ID: {w.vendorApplicationId || w.vendorId}
+                            </p>
+                            <p className="text-[11px] text-[#4C4B44]">{w.vendorEmail || '—'}</p>
+                            <p className="text-[11px] font-mono text-[#4C4B44]">
+                              {w.vendorPhone || '—'}
+                            </p>
+                          </div>
+                        )}
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-[#25251F]">{w.vendorName || '—'}</div>
-                        <div className="text-[11px] font-mono text-[#6F6E65]">
-                          {w.vendorId || '—'}
-                          {w.vendorApplicationId ? ` • ${w.vendorApplicationId}` : ''}
-                        </div>
+                      <td className="py-3.5 px-4 max-w-[260px]">
+                        <p className="text-[#25251F] leading-relaxed break-words">
+                          {w.address || w.addressSnapshot || '—'}
+                        </p>
                       </td>
-                      <td className="py-3 px-4 max-w-[260px]">
-                        <div className="text-[#25251F] leading-snug line-clamp-2">
-                          {w.addressSnapshot || w.vendorBusinessAddress || w.address || '—'}
-                        </div>
-                        <div className="text-[10.5px] text-[#6F6E65] mt-0.5">
-                          {w.locationSource === 'vendorProvidedLocation'
-                            ? 'Vendor-specified branch location'
-                            : 'Registered Business Address'}
-                        </div>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <p className="font-medium text-[#1A1A19]">
+                          {[w.city, w.state].filter(Boolean).join(', ') || '—'}
+                        </p>
+                        <p className="text-[11px] font-mono text-[#6F6E65] mt-0.5">
+                          PIN: {w.pincode || '—'}
+                        </p>
                       </td>
-                      <td className="py-3 px-4 font-mono text-[#25251F] whitespace-nowrap">
-                        {w.pincode || '—'}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-medium text-[#25251F]">{w.city || '—'}</div>
-                        <div className="text-[11px] text-[#6F6E65]">{w.state || '—'}</div>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap text-[#6F6E65]">
-                        {formatRegDate(w.registrationDate || w.createdAt)}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <Badge variant={isActive ? 'success' : 'error'}>
-                          {isActive ? 'ACTIVE' : 'INACTIVE'}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <Badge variant={active ? 'success' : 'error'}>
+                          {active ? 'ACTIVE' : 'INACTIVE'}
                         </Badge>
                       </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <Button
-                            size="sm"
-                            data-testid={`view-warehouse-${w.id}`}
-                            onClick={() => void openDetailsModal(w)}
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            View Details
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            data-testid={`toggle-warehouse-${w.id}`}
-                            onClick={() => setStatusConfirmTarget(w)}
-                            className={isActive ? 'text-[#DC4444]' : 'text-[#16845B]'}
-                            title={isActive ? 'Deactivate Pickup Location' : 'Activate Pickup Location'}
-                          >
-                            <Power className="w-3.5 h-3.5" />
-                            {isActive ? 'Deactivate' : 'Activate'}
-                          </Button>
-                        </div>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setSelectedWarehouse(w)}
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          View Details
+                        </Button>
                       </td>
                     </tr>
                   );
@@ -611,398 +809,371 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
           </div>
         </Card>
       ) : (
-        <div
-          data-testid="warehouses-grid-view"
-          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
-        >
-          {warehouses.map((w) => {
-            const isActive = w.isActive !== false && w.status !== 'INACTIVE';
-            return (
-              <Card
-                key={w.id}
-                data-testid={`warehouse-card-${w.id}`}
-                className="p-5 border border-[#E8E5D9] flex flex-col justify-between gap-4 hover:border-[#1A1A19]/40 transition"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-lg bg-[#1A1A19] text-[#EFD30B] flex items-center justify-center shrink-0">
-                        <Building2 className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-[#25251F] truncate">
-                          {w.warehouseName || w.name}
-                        </h3>
-                        <div className="text-[11px] font-mono text-[#6F6E65] truncate">{w.id}</div>
-                      </div>
-                    </div>
-                    <Badge variant={isActive ? 'success' : 'error'}>
-                      {isActive ? 'ACTIVE' : 'INACTIVE'}
+        /* Grouped by Vendor View */
+        <div className="space-y-5">
+          {vendorGroups.map((group) => (
+            <Card
+              key={group.vendorId || 'UNASSIGNED_FLAGGED'}
+              className="border-[#E8E5D9] bg-white overflow-hidden"
+            >
+              <div className="px-5 py-4 bg-[#FAF9F5] border-b border-[#E8E5D9] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-base font-bold text-[#1A1A19]">
+                      {group.ownershipMissing ? 'Vendor information unavailable' : group.vendorName}
+                    </h2>
+                    <Badge variant={group.ownershipMissing ? 'warning' : 'default'}>
+                      {group.totalWarehouses}{' '}
+                      {group.totalWarehouses === 1 ? 'Warehouse' : 'Warehouses'}
                     </Badge>
+                    <span className="text-[11px] font-medium text-[#16845B]">
+                      {group.activeWarehouses} active
+                    </span>
+                    {group.inactiveWarehouses > 0 && (
+                      <span className="text-[11px] font-medium text-[#DC4444]">
+                        {group.inactiveWarehouses} inactive
+                      </span>
+                    )}
                   </div>
 
-                  {/* Owner Vendor */}
-                  <div className="rounded-lg bg-white border border-[#E8E5D9] p-3 text-xs space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#25251F]">
-                        <Store className="w-3.5 h-3.5 text-[#1A1A19]" />
-                        {w.vendorName || 'Registered Vendor'}
+                  {!group.ownershipMissing ? (
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#6F6E65]">
+                      <span>
+                        Vendor ID:{' '}
+                        <code className="font-mono text-[#25251F]">{group.vendorId}</code>
                       </span>
-                      {w.isPrimary && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EFD30B]/25 text-[#1A1A19]">
-                          Primary
-                        </span>
+                      {group.vendorEmail && <span>{group.vendorEmail}</span>}
+                      {group.vendorPhone && (
+                        <span className="font-mono">{group.vendorPhone}</span>
                       )}
                     </div>
-                    <div className="text-[11px] font-mono text-[#6F6E65]">
-                      Vendor ID: {w.vendorId || '—'}
-                    </div>
-                  </div>
-
-                  {/* Pickup Location */}
-                  <div className="rounded-lg bg-[#F9F8F4] border border-[#E8E5D9] p-3 text-xs space-y-1">
-                    <div className="flex items-start gap-1.5 text-[#25251F]">
-                      <MapPin className="w-3.5 h-3.5 text-[#6F6E65] shrink-0 mt-0.5" />
-                      <span className="leading-snug">
-                        {w.addressSnapshot || w.address || w.vendorBusinessAddress || '—'}
-                      </span>
-                    </div>
-                    <div className="pl-5 text-[#6F6E65]">
-                      {[w.city, w.state, w.pincode].filter(Boolean).join(', ')}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-[11px] text-[#6F6E65] pt-0.5">
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="w-3 h-3" />
-                      Registered: {formatRegDate(w.registrationDate || w.createdAt)}
-                    </span>
-                    <span>
-                      {w.locationSource === 'vendorProvidedLocation'
-                        ? 'Branch Location'
-                        : 'Business Address'}
-                    </span>
-                  </div>
+                  ) : (
+                    <p className="text-[11px] text-[#92400E]">
+                      Flagged warehouse records with missing or invalid vendorId reference.
+                    </p>
+                  )}
                 </div>
 
-                <div className="pt-3 border-t border-[#E8E5D9] flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    data-testid={`view-warehouse-${w.id}`}
-                    onClick={() => void openDetailsModal(w)}
-                    className="flex-1 justify-center"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    View Details
-                  </Button>
+                {group.vendorId && !group.ownershipMissing && (
                   <Button
                     size="sm"
                     variant="secondary"
-                    data-testid={`toggle-warehouse-${w.id}`}
-                    onClick={() => setStatusConfirmTarget(w)}
-                    className={isActive ? 'text-[#DC4444]' : 'text-[#16845B]'}
+                    onClick={() =>
+                      navigate(`/vendors?vendorId=${encodeURIComponent(group.vendorId!)}`)
+                    }
                   >
-                    <Power className="w-3.5 h-3.5" />
-                    {isActive ? 'Deactivate' : 'Activate'}
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    View Vendor Profile
                   </Button>
-                </div>
-              </Card>
-            );
-          })}
+                )}
+              </div>
+
+              <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                {group.warehouses.map((w) => {
+                  const active = isWarehouseActive(w);
+                  return (
+                    <div
+                      key={w.id}
+                      className="rounded-xl border border-[#E8E5D9] bg-white p-4 flex flex-col justify-between gap-3 hover:border-[#1A1A19]/40 transition-colors"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#1A1A19] break-words">
+                              {w.warehouseName || w.name}
+                            </p>
+                            <p className="text-[10px] font-mono text-[#6F6E65] mt-0.5 break-all">
+                              ID: {w.warehouseId || w.code || w.id}
+                            </p>
+                          </div>
+                          <Badge variant={active ? 'success' : 'error'}>
+                            {active ? 'ACTIVE' : 'INACTIVE'}
+                          </Badge>
+                        </div>
+
+                        <p className="text-[11px] text-[#4C4B44] leading-relaxed break-words">
+                          {w.address || w.addressSnapshot || 'Address not provided'}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#6F6E65]">
+                          <span>
+                            {w.city || '—'}, {w.state || '—'}
+                          </span>
+                          <span className="font-mono font-semibold text-[#1A1A19]">
+                            PIN: {w.pincode || '—'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-[#E8E5D9] flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-[#8C8A80]">
+                          Owned by: {w.vendorName}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setSelectedWarehouse(w)}
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          View Details
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          ))}
         </div>
       )}
 
-      {/* View Warehouse & Vendor Details Modal */}
-      <Modal
-        open={Boolean(detailTarget)}
-        onClose={() => {
-          setDetailTarget(null);
-          setDetailPayload(null);
-        }}
-        title={activeWh ? `${activeWh.warehouseName || activeWh.name}` : 'Vendor Warehouse Details'}
-        maxWidth="lg"
+      {/* Strictly Read-Only Warehouse Details Drawer */}
+      <Drawer
+        open={Boolean(selectedWarehouse)}
+        onClose={() => setSelectedWarehouse(null)}
+        title={selectedWarehouse?.warehouseName || selectedWarehouse?.name || 'Warehouse Details'}
+        subtitle={
+          selectedWarehouse
+            ? `Read-Only Vendor Warehouse Profile • ID: ${
+                selectedWarehouse.warehouseId || selectedWarehouse.code || selectedWarehouse.id
+              }`
+            : undefined
+        }
       >
-        {activeWh && (
-          <div className="space-y-4 text-xs">
-            <div className="rounded-lg bg-[#F9F8F4] border border-[#E8E5D9] p-3 flex items-start gap-2.5 text-[#25251F]">
-              <ShieldCheck className="w-4 h-4 text-[#1A1A19] shrink-0 mt-0.5" />
-              <div className="leading-relaxed">
-                {detailPayload?.ownershipNotice ||
-                  'This warehouse is owned and operated by the vendor. BUILDORA 60 uses this record strictly as a verified logistics pickup directory and does not hold company stock here.'}
+        {selectedWarehouse && (
+          <div className="space-y-5 text-xs">
+            {/* Status & Read-Only Notice */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E8E5D9]">
+              <div className="flex items-center gap-2">
+                <Badge variant={isWarehouseActive(selectedWarehouse) ? 'success' : 'error'}>
+                  {isWarehouseActive(selectedWarehouse) ? 'ACTIVE' : 'INACTIVE'}
+                </Badge>
+                {selectedWarehouse.isPrimary && <Badge variant="warning">Primary Warehouse</Badge>}
+                <Badge variant="default">Read-Only</Badge>
               </div>
+              <span className="text-[11px] text-[#6F6E65]">
+                Status recorded by vendor
+              </span>
             </div>
 
-            {detailLoading && (
-              <div className="text-[11px] text-[#6F6E65]">Loading full vendor &amp; location metadata...</div>
+            {selectedWarehouse.ownershipMissing ? (
+              <div className="rounded-xl border border-[#F59E0B]/40 bg-[#FFFBEB] p-3.5 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-[#92400E]">Vendor information unavailable</p>
+                  <p className="text-[11px] text-[#B45309] mt-0.5">
+                    {selectedWarehouse.flagReason ||
+                      'This warehouse record is missing a valid vendorId relationship and is flagged for review.'}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              /* Vendor Ownership & Registered Business Details */
+              <div className="rounded-xl border border-[#E8E5D9] bg-[#FAF9F5] p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C8A80]">
+                      Vendor Ownership Information
+                    </p>
+                    <p className="text-sm font-bold text-[#1A1A19] mt-0.5">
+                      Owned by: {selectedWarehouse.vendorName}
+                    </p>
+                    {selectedWarehouse.vendorStoreName && (
+                      <p className="text-[11px] text-[#6F6E65]">
+                        Storefront: {selectedWarehouse.vendorStoreName}
+                      </p>
+                    )}
+                  </div>
+                  <UserCheck className="w-4 h-4 text-[#16845B] shrink-0" />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#E8E5D9]">
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                      Vendor ID
+                    </span>
+                    <span className="font-mono font-semibold text-[#1A1A19] break-all">
+                      {selectedWarehouse.vendorApplicationId || selectedWarehouse.vendorId || '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                      Primary Contact Name
+                    </span>
+                    <span className="font-medium text-[#1A1A19]">
+                      {selectedWarehouse.vendorContactName || '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                      Vendor Email
+                    </span>
+                    <span className="font-medium text-[#1A1A19] break-all">
+                      {selectedWarehouse.vendorEmail || '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                      Vendor Contact Number
+                    </span>
+                    <span className="font-mono font-medium text-[#1A1A19]">
+                      {selectedWarehouse.vendorPhone || '—'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-[#E8E5D9]">
+                  <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                    Registered Business Address
+                  </span>
+                  <p className="text-xs text-[#25251F] mt-0.5 leading-relaxed">
+                    {selectedWarehouse.vendorBusinessAddress || 'Not recorded on vendor profile'}
+                  </p>
+                </div>
+              </div>
             )}
 
-            {/* 1. Warehouse Info */}
-            <div className="rounded-xl border border-[#E8E5D9] bg-white p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 border-b border-[#E8E5D9] pb-2">
-                <h4 className="font-bold text-[#25251F] flex items-center gap-1.5">
-                  <Building2 className="w-4 h-4 text-[#1A1A19]" />
-                  Warehouse Information
-                </h4>
-                <Badge
-                  variant={
-                    activeWh.isActive !== false && activeWh.status !== 'INACTIVE' ? 'success' : 'error'
-                  }
-                >
-                  {activeWh.isActive !== false && activeWh.status !== 'INACTIVE' ? 'ACTIVE' : 'INACTIVE'}
-                </Badge>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Warehouse Address & Registration Details */}
+            <div className="rounded-xl border border-[#E8E5D9] bg-white p-4 space-y-3">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C8A80]">
+                Warehouse Location &amp; Registration
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">
+                  <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
                     Warehouse Name
-                  </div>
-                  <div className="font-semibold text-[#25251F] mt-0.5">
-                    {activeWh.warehouseName || activeWh.name}
+                  </span>
+                  <span className="font-semibold text-[#1A1A19]">
+                    {selectedWarehouse.warehouseName || selectedWarehouse.name}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                    Warehouse ID / Reference ID
+                  </span>
+                  <span className="font-mono font-semibold text-[#1A1A19] break-all">
+                    {selectedWarehouse.warehouseId ||
+                      selectedWarehouse.code ||
+                      selectedWarehouse.id}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-[#E8E5D9]">
+                <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                  Warehouse Pickup Address
+                </span>
+                <p className="text-xs text-[#1A1A19] mt-0.5 leading-relaxed">
+                  {selectedWarehouse.address || selectedWarehouse.addressSnapshot || '—'}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[#E8E5D9]">
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                    Pincode
+                  </span>
+                  <span className="font-mono font-semibold text-[#1A1A19]">
+                    {selectedWarehouse.pincode || '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                    City
+                  </span>
+                  <span className="font-medium text-[#1A1A19]">
+                    {selectedWarehouse.city || '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                    State
+                  </span>
+                  <span className="font-medium text-[#1A1A19]">
+                    {selectedWarehouse.state || '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                    Country
+                  </span>
+                  <span className="font-medium text-[#1A1A19]">
+                    {selectedWarehouse.country || 'India'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#E8E5D9]">
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-3.5 h-3.5 text-[#8C8A80]" />
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                      Registration Date
+                    </span>
+                    <span className="font-medium text-[#1A1A19]">
+                      {formatRegDate(
+                        selectedWarehouse.registrationDate || selectedWarehouse.createdAt
+                      )}
+                    </span>
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">
-                    Warehouse Reference ID
-                  </div>
-                  <div className="font-mono text-[#25251F] mt-0.5">{activeWh.id}</div>
-                </div>
-                <div>
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">
-                    Registration Date
-                  </div>
-                  <div className="text-[#25251F] mt-0.5">
-                    {formatRegDate(activeWh.registrationDate || activeWh.createdAt)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">
-                    Pickup Designation
-                  </div>
-                  <div className="text-[#25251F] mt-0.5">
-                    {activeWh.isPrimary ? 'Primary Vendor Pickup Point' : 'Additional Vendor Dispatch Location'}
-                  </div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#8C8A80]">
+                    Current Status
+                  </span>
+                  <span className="font-semibold text-[#1A1A19]">
+                    {isWarehouseActive(selectedWarehouse) ? 'ACTIVE' : 'INACTIVE'}
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* 2. Vendor Info */}
-            <div className="rounded-xl border border-[#E8E5D9] bg-white p-4 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E5D9] pb-2">
-                <h4 className="font-bold text-[#25251F] flex items-center gap-1.5">
-                  <Store className="w-4 h-4 text-[#1A1A19]" />
-                  Owner Vendor Information
-                </h4>
-                {(detailVendor.id || activeWh.vendorId) && (
+            {/* Read-Only Navigation Links (No Edit/Delete/Activate/Deactivate) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E8E5D9]">
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedWarehouse.vendorId && !selectedWarehouse.ownershipMissing && (
                   <Button
                     size="sm"
-                    variant="secondary"
+                    variant="primary"
                     onClick={() => {
-                      const vid = detailVendor.id || activeWh.vendorId;
-                      setDetailTarget(null);
+                      const vid = selectedWarehouse.vendorId!;
+                      setSelectedWarehouse(null);
                       navigate(`/vendors?vendorId=${encodeURIComponent(vid)}`);
                     }}
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    Inspect Vendor Profile
+                    View Vendor Profile
                   </Button>
                 )}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const wid = selectedWarehouse.id;
+                    setSelectedWarehouse(null);
+                    navigate(`/warehouses/${encodeURIComponent(wid)}`);
+                  }}
+                >
+                  Open Full Profile Page
+                </Button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">
-                    Vendor Business Name
-                  </div>
-                  <div className="font-semibold text-[#25251F] mt-0.5">
-                    {detailVendor.businessName || activeWh.vendorName || '—'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">
-                    Vendor ID &amp; Status
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-2">
-                    <span className="font-mono text-[#25251F]">
-                      {detailVendor.id || activeWh.vendorId || '—'}
-                    </span>
-                    {(detailVendor.registrationStatus || activeWh.vendorStatus) && (
-                      <Badge variant="default">
-                        {detailVendor.registrationStatus || activeWh.vendorStatus}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">
-                    Authorized Contact
-                  </div>
-                  <div className="text-[#25251F] mt-0.5 space-y-0.5">
-                    <div>{detailVendor.contactPerson || activeWh.vendorContactName || '—'}</div>
-                    {(detailVendor.email || activeWh.vendorEmail) && (
-                      <div className="text-[#6F6E65] flex items-center gap-1">
-                        <Mail className="w-3 h-3" />
-                        {detailVendor.email || activeWh.vendorEmail}
-                      </div>
-                    )}
-                    {(detailVendor.phone || activeWh.vendorPhone) && (
-                      <div className="text-[#6F6E65] flex items-center gap-1 font-mono">
-                        <Phone className="w-3 h-3" />
-                        {detailVendor.phone || activeWh.vendorPhone}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">
-                    Vendor Business Address
-                  </div>
-                  <div className="text-[#25251F] mt-0.5 leading-snug">
-                    {detailVendor.registeredBusinessAddress || activeWh.vendorBusinessAddress || '—'}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 3. Pickup Location */}
-            <div className="rounded-xl border border-[#E8E5D9] bg-white p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 border-b border-[#E8E5D9] pb-2">
-                <h4 className="font-bold text-[#25251F] flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-[#1A1A19]" />
-                  Pickup Location Details
-                </h4>
-                <Badge variant="default">
-                  {(detailPickup.locationSource || activeWh.locationSource) === 'vendorProvidedLocation'
-                    ? 'Vendor Provided Location'
-                    : 'Registered Business Address'}
-                </Badge>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">
-                    Complete Pickup Address
-                  </div>
-                  <div className="text-[#25251F] mt-0.5 leading-snug">
-                    {detailPickup.addressSnapshot ||
-                      activeWh.addressSnapshot ||
-                      detailPickup.address ||
-                      activeWh.address ||
-                      '—'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">City / State</div>
-                  <div className="text-[#25251F] mt-0.5">
-                    {[detailPickup.city || activeWh.city, detailPickup.state || activeWh.state]
-                      .filter(Boolean)
-                      .join(', ') || '—'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">
-                    Pincode / Country
-                  </div>
-                  <div className="text-[#25251F] mt-0.5 font-mono">
-                    {detailPickup.pincode || activeWh.pincode || '—'} •{' '}
-                    {detailPickup.country || activeWh.country || 'India'}
-                  </div>
-                </div>
-                {hasValidCoordinates(detailPickup.latitude ? detailPickup : activeWh) && (
-                  <div className="sm:col-span-2 pt-1">
-                    <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                        `${detailPickup.latitude ?? activeWh.latitude},${detailPickup.longitude ?? activeWh.longitude}`
-                      )}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1A1A19] underline"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Open Coordinates in Map ({detailPickup.latitude ?? activeWh.latitude},{' '}
-                      {detailPickup.longitude ?? activeWh.longitude})
-                    </a>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E8E5D9]">
               <Button
                 size="sm"
                 variant="secondary"
-                className={
-                  activeWh.isActive !== false && activeWh.status !== 'INACTIVE'
-                    ? 'text-[#DC4444]'
-                    : 'text-[#16845B]'
-                }
-                onClick={() => setStatusConfirmTarget(activeWh)}
-              >
-                <Power className="w-3.5 h-3.5" />
-                {activeWh.isActive !== false && activeWh.status !== 'INACTIVE'
-                  ? 'Deactivate Pickup Location'
-                  : 'Activate Pickup Location'}
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setDetailTarget(null);
-                  setDetailPayload(null);
-                }}
+                onClick={() => setSelectedWarehouse(null)}
               >
                 Close
               </Button>
             </div>
-          </div>
-        )}
-      </Modal>
 
-      {/* Activate / Deactivate Confirmation Modal */}
-      <Modal
-        open={Boolean(statusConfirmTarget)}
-        onClose={() => setStatusConfirmTarget(null)}
-        title={
-          statusConfirmTarget?.isActive === false || statusConfirmTarget?.status === 'INACTIVE'
-            ? 'Activate Vendor Warehouse'
-            : 'Deactivate Vendor Warehouse'
-        }
-        maxWidth="sm"
-      >
-        {statusConfirmTarget && (
-          <div className="space-y-4 text-xs">
-            <div className="flex items-start gap-2.5 text-[#25251F] leading-relaxed">
-              <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
-              <p>
-                {statusConfirmTarget.isActive === false || statusConfirmTarget.status === 'INACTIVE' ? (
-                  <>
-                    Activate <strong>{statusConfirmTarget.warehouseName || statusConfirmTarget.name}</strong>?
-                    It will become eligible again for new order staging and delivery partner pickup assignments.
-                  </>
-                ) : (
-                  <>
-                    Deactivate <strong>{statusConfirmTarget.warehouseName || statusConfirmTarget.name}</strong>?
-                    Deactivated warehouses are excluded from new pickups and deliveries, while historical orders, shipments, and records are safely preserved.
-                  </>
-                )}
-              </p>
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E8E5D9]">
-              <Button variant="secondary" size="sm" onClick={() => setStatusConfirmTarget(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                data-testid="confirm-toggle-warehouse-status"
-                disabled={Boolean(updatingStatusId)}
-                onClick={() => void handleConfirmToggleStatus()}
-              >
-                {updatingStatusId
-                  ? 'Updating...'
-                  : statusConfirmTarget.isActive === false || statusConfirmTarget.status === 'INACTIVE'
-                    ? 'Confirm Activate'
-                    : 'Confirm Deactivate'}
-              </Button>
-            </div>
+            <p className="text-[11px] text-[#8C8A80] bg-[#FAF9F5] border border-[#E8E5D9] rounded-lg px-3 py-2">
+              Read-only view &bull; Vendor warehouses cannot be edited, deleted, activated, or
+              deactivated from Company Admin.
+            </p>
           </div>
         )}
-      </Modal>
+      </Drawer>
     </div>
   );
 };

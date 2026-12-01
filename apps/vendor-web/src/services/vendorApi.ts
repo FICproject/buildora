@@ -457,7 +457,7 @@ export const vendorApi = {
         method: 'POST',
         includeAuth: false,
         headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => {});
+      }).catch(() => { });
     }
   },
 
@@ -478,8 +478,8 @@ export const vendorApi = {
       type === 'REGISTRATION_EMAIL'
         ? 'Unable to send verification code. Please try again.'
         : type === 'REGISTRATION_MOBILE'
-        ? 'Unable to send OTP to this mobile number.'
-        : 'Unable to send verification code. Please try again.';
+          ? 'Unable to send OTP to this mobile number.'
+          : 'Unable to send verification code. Please try again.';
 
     return apiRequest('/vendor/auth/send-otp', {
       method: 'POST',
@@ -608,7 +608,7 @@ export const vendorApi = {
             };
           }
         }
-      } catch {}
+      } catch { }
       throw mapFriendlyApiError(err, 'Failed to lookup pincode. You may enter location manually.');
     }
   },
@@ -1144,8 +1144,8 @@ export const vendorApi = {
           stock <= 0
             ? ('OUT_OF_STOCK' as const)
             : stock <= threshold
-            ? ('LOW_STOCK' as const)
-            : ('IN_STOCK' as const),
+              ? ('LOW_STOCK' as const)
+              : ('IN_STOCK' as const),
       };
     });
   },
@@ -1201,32 +1201,85 @@ export const vendorApi = {
   },
 
   // Notifications
-  async getNotifications(): Promise<VendorNotification[]> {
-    return request<VendorNotification[]>('/vendor/notifications', {}, []);
-  },
-
-  async markNotificationRead(id: string): Promise<boolean> {
-    await apiRequest(`/vendor/notifications/${encodeURIComponent(id)}/read`, {
-      method: 'PUT',
-      fallbackErrorMessage: 'Failed to mark notification read.'
+  async getNotificationFeed(filters?: {
+    type?: string;
+    readStatus?: string;
+  }): Promise<{
+    data: VendorNotification[];
+    unreadCount: number;
+    readCount: number;
+    totalCount: number;
+  }> {
+    const q = new URLSearchParams();
+    if (filters?.type && filters.type !== 'ALL') q.set('type', filters.type);
+    if (filters?.readStatus && filters.readStatus !== 'ALL') q.set('readStatus', filters.readStatus);
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    const res = await apiRequest(`/vendor/notifications${qs}`, {
+      method: 'GET',
+      fallbackErrorMessage: 'Failed to load notifications.',
     });
-    return true;
+    const list: VendorNotification[] = Array.isArray(res?.data) ? res.data : [];
+    const unreadCount =
+      typeof res?.unreadCount === 'number'
+        ? res.unreadCount
+        : list.filter((n) => !(n.isRead ?? n.read)).length;
+    const totalCount = typeof res?.totalCount === 'number' ? res.totalCount : list.length;
+    const readCount =
+      typeof res?.readCount === 'number' ? res.readCount : Math.max(0, totalCount - unreadCount);
+    return {
+      data: list,
+      unreadCount,
+      readCount,
+      totalCount,
+    };
   },
 
-  async markNotificationAsRead(id: string): Promise<boolean> {
+  async getNotifications(filters?: { type?: string; readStatus?: string }): Promise<VendorNotification[]> {
+    const res = await this.getNotificationFeed(filters);
+    return res.data;
+  },
+
+  async markNotificationRead(id: string) {
+    return apiRequest(`/vendor/notifications/${encodeURIComponent(id)}/read`, {
+      method: 'PATCH',
+      fallbackErrorMessage: 'Failed to mark notification read.',
+    });
+  },
+
+  async markNotificationAsRead(id: string) {
     return this.markNotificationRead(id);
   },
 
-  async markAllNotificationsRead(): Promise<boolean> {
-    await apiRequest('/vendor/notifications/read-all', {
-      method: 'PUT',
-      fallbackErrorMessage: 'Failed to mark notifications read.'
+  async markAllNotificationsRead() {
+    return apiRequest('/vendor/notifications/read-all', {
+      method: 'PATCH',
+      fallbackErrorMessage: 'Failed to mark notifications read.',
     });
-    return true;
   },
 
-  async markAllNotificationsAsRead(): Promise<boolean> {
+  async markAllNotificationsAsRead() {
     return this.markAllNotificationsRead();
+  },
+
+  async clearNotification(id: string) {
+    return apiRequest(`/vendor/notifications/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      fallbackErrorMessage: 'Failed to clear notification.',
+    });
+  },
+
+  async clearReadNotifications() {
+    return apiRequest('/vendor/notifications/clear-read', {
+      method: 'DELETE',
+      fallbackErrorMessage: 'Failed to clear read notifications.',
+    });
+  },
+
+  async clearAllNotifications() {
+    return apiRequest('/vendor/notifications/clear-all', {
+      method: 'DELETE',
+      fallbackErrorMessage: 'Failed to clear all notifications.',
+    });
   },
 
   // Category Dynamic Attributes
@@ -1515,8 +1568,8 @@ export const vendorApi = {
       method: 'PUT',
       body:
         payload?.businessInfo ||
-        payload?.storeName ||
-        payload?.logoUrl !== undefined
+          payload?.storeName ||
+          payload?.logoUrl !== undefined
           ? payload
           : { businessInfo: payload },
       fallbackErrorMessage: 'Failed to update business profile.'

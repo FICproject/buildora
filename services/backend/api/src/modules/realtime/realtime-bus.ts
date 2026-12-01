@@ -28,6 +28,7 @@ export type RealtimeEventName =
   | 'order.created'
   | 'order.status.updated'
   | 'payment.status.updated'
+  | 'wallet.balance.updated'
   | 'settlement.status.updated'
   | 'notification.created'
   | 'customer.registered'

@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   Patch,
   Post,
@@ -129,6 +130,56 @@ export class NotificationsController {
       caller.recipientId
     );
     return { success: true, data: { markedCount: count } };
+  }
+
+  @Delete('clear-read')
+  async clearRead(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-portal') portalHint?: string
+  ) {
+    const caller = this.resolveCaller(authHeader, tenantId, portalHint);
+    const clearedCount = await platformNotificationService.clearRead(
+      caller.tenantId,
+      caller.role,
+      caller.recipientId
+    );
+    return { success: true, data: { clearedCount } };
+  }
+
+  @Delete('clear-all')
+  async clearAll(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-portal') portalHint?: string
+  ) {
+    const caller = this.resolveCaller(authHeader, tenantId, portalHint);
+    const clearedCount = await platformNotificationService.clearAll(
+      caller.tenantId,
+      caller.role,
+      caller.recipientId
+    );
+    return { success: true, data: { clearedCount } };
+  }
+
+  @Delete(':id')
+  async clearOne(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-portal') portalHint?: string
+  ) {
+    const caller = this.resolveCaller(authHeader, tenantId, portalHint);
+    const cleared = await platformNotificationService.clearOne(
+      id,
+      caller.tenantId,
+      caller.role,
+      caller.recipientId
+    );
+    if (!cleared) {
+      throw new NotFoundException('Notification not found for current account.');
+    }
+    return { success: true, data: cleared };
   }
 
   @Get('preferences')

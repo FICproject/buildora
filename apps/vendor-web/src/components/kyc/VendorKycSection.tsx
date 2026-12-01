@@ -244,11 +244,20 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
     }
   };
 
+  const activeRequests = requests.filter(
+    (r: any) =>
+      !r?.isCancelled &&
+      !['CANCELLED', 'WITHDRAWN'].includes(String(r?.status || '').toUpperCase())
+  );
   const coreDocs = documents.filter((d: any) => !d.isAdditionalDocument && !d.requestId);
   const verifiedCount = kycSummary?.verifiedCount ?? coreDocs.filter((d) => String(d.verificationStatus).toUpperCase() === 'VERIFIED').length;
   const totalRequired = kycSummary?.totalApplicable ?? kycSummary?.totalRequired ?? coreDocs.length;
-  const rejectedCount = kycSummary?.rejectedCount ?? documents.filter((d) => String(d.verificationStatus).toUpperCase() === 'REJECTED').length;
-  const missingRequestsCount = requests.filter((r) => r.status === 'NOT_UPLOADED').length;
+  const rejectedCount =
+    kycSummary?.rejectedCount ??
+    documents.filter(
+      (d) => !d.isRequestCancelled && String(d.verificationStatus).toUpperCase() === 'REJECTED'
+    ).length;
+  const missingRequestsCount = activeRequests.filter((r) => r.status === 'NOT_UPLOADED').length;
 
   const renderVersionHistory = (doc: any) => {
     const prevVersions: any[] = Array.isArray(doc?.previousVersions) ? doc.previousVersions : [];
@@ -510,17 +519,17 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
       </div>
 
       {/* Section 2: Dynamic Additional Documents Requested by Admin */}
-      {requests.length > 0 && (
+      {activeRequests.length > 0 && (
         <div className="space-y-2.5 pt-2 border-t border-[#E7E5E4]">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#943D24] flex items-center gap-1.5">
               <PlusCircle className="w-3.5 h-3.5" />
-              Additional Documents Requested by Admin ({requests.length})
+              Additional Documents Requested by Admin ({activeRequests.length})
             </h4>
           </div>
 
           <div className="space-y-2.5">
-            {requests.map((req: any) => {
+            {activeRequests.map((req: any) => {
               const linkedDoc =
                 req.document ||
                 documents.find((d: any) => d.id === req.latestDocumentId || d.requestId === req.id);

@@ -919,8 +919,24 @@ export function serializeVendorProfile(vendor: BackendVendorRecord): VendorProfi
     },
     warehouses: resolvedWarehouses,
     kycDocuments: (normalizedSummary?.documents || resolvedDocs) as any,
-    kycDocumentRequests: normalizedSummary?.additionalDocumentRequests || (vendor as any).kycDocumentRequests || [],
-    additionalDocumentRequests: normalizedSummary?.additionalDocumentRequests || (vendor as any).kycDocumentRequests || [],
+    kycDocumentRequests: (
+      normalizedSummary?.additionalDocumentRequests ||
+      (vendor as any).kycDocumentRequests ||
+      []
+    ).filter(
+      (r: any) =>
+        !r?.isCancelled &&
+        !['CANCELLED', 'WITHDRAWN'].includes(String(r?.status || '').toUpperCase())
+    ),
+    additionalDocumentRequests: (
+      normalizedSummary?.additionalDocumentRequests ||
+      (vendor as any).kycDocumentRequests ||
+      []
+    ).filter(
+      (r: any) =>
+        !r?.isCancelled &&
+        !['CANCELLED', 'WITHDRAWN'].includes(String(r?.status || '').toUpperCase())
+    ),
     kycSummary: normalizedSummary?.kycSummary || undefined,
     auditLogs: vendor.auditLogs || []
   };
@@ -4065,6 +4081,15 @@ export class VendorController implements OnModuleInit {
 
     if (requestId && !targetRequest) {
       throw new NotFoundException('Requested KYC document requirement not found for your vendor account.');
+    }
+    if (
+      targetRequest &&
+      (Boolean(targetRequest.isCancelled) ||
+        ['CANCELLED', 'WITHDRAWN'].includes(String(targetRequest.status || '').toUpperCase()))
+    ) {
+      throw new BadRequestException(
+        'This additional document request was cancelled by Company Admin and is no longer required.'
+      );
     }
 
     const docType = ((targetRequest ? 'OTHER' : body?.type) || 'OTHER') as VendorKycDocument['type'];

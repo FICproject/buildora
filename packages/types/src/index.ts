@@ -656,16 +656,37 @@ export interface ServiceabilityArea {
   warehouseCode: string;
 }
 
+export type WalletTransactionStatus =
+  | 'CREATED'
+  | 'PENDING'
+  | 'SUCCESS'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'REFUNDED';
+
 export interface WalletTransaction {
   id: string;
+  customerId?: string;
+  tenantId?: string;
   referenceNumber: string;
   type: 'CREDIT' | 'DEBIT';
   amount: number;
+  currency?: string;
   description: string;
   category: 'CASHBACK' | 'REFUND' | 'CHECKOUT' | 'TOPUP' | 'PROMO';
-  status: 'COMPLETED' | 'PENDING' | 'FAILED';
+  status: WalletTransactionStatus;
   orderId?: string;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  paymentMethod?: string;
+  paymentChannelDetails?: string;
+  walletCreditRef?: string;
+  failureReason?: string;
+  verifiedBy?: 'CALLBACK_SIGNATURE' | 'WEBHOOK' | 'RECONCILIATION' | string;
+  verifiedAt?: string;
   createdAt: string;
+  updatedAt?: string;
   balanceAfter: number;
 }
 
@@ -1611,6 +1632,11 @@ export interface VendorNotification {
   title: string;
   message: string;
   read: boolean;
+  isRead?: boolean;
+  readAt?: string;
+  isCleared?: boolean;
+  archivedAt?: string;
+  clearedAt?: string;
   actionUrl?: string;
   createdAt: string;
 }

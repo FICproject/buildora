@@ -3,6 +3,10 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useVendorAuthStore, useRegistrationStepStore } from '../../store';
 import { vendorApi } from '../../services/vendorApi';
 import {
+  KycDocumentSectionCard,
+  KycDocumentUploadField,
+} from '../../components/kyc/KycDocumentSectionCard';
+import {
   VendorKycDocument,
   VendorWarehouse,
   VendorRegistrationWizardData,
@@ -2474,327 +2478,228 @@ export const VendorRegisterPage: React.FC = () => {
           required: boolean,
           errorKey: string,
           helperText = 'PDF, JPG, JPEG, or PNG (Max 5 MB)'
-        ) => {
-          const isUploadingThis = isUploadingDocType === docType;
-          const specificError = fieldErrors[errorKey];
-          return (
-            <div className="p-3.5 rounded-2xl border border-[#E7E5E4] bg-white space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="space-y-0.5">
-                  <span className="text-xs font-bold text-[#292524]">
-                    {title} {required ? '*' : '(Optional)'}
-                  </span>
-                  <p className="text-[11px] text-[#78716C]">{helperText}</p>
-                </div>
-                {uploaded ? (
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
-                      uploaded.verificationStatus === 'VERIFIED'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : uploaded.verificationStatus === 'REJECTED'
-                          ? 'bg-rose-50 text-rose-700 border-rose-200'
-                          : 'bg-amber-50 text-amber-700 border-amber-200'
-                    }`}
-                  >
-                    {uploaded.verificationStatus === 'VERIFIED'
-                      ? 'Verified'
-                      : uploaded.verificationStatus === 'REJECTED'
-                        ? 'Rejected'
-                        : 'Uploaded • Pending Review'}
-                  </span>
-                ) : (
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                      required ? 'bg-[#FBF3F0] text-[#943D24]' : 'bg-[#F8F7F5] text-[#78716C]'
-                    }`}
-                  >
-                    {required ? 'Required' : 'Optional'}
-                  </span>
-                )}
-              </div>
-
-              {uploaded?.verificationStatus === 'REJECTED' && uploaded.rejectionReason && (
-                <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
-                  Rejected: {uploaded.rejectionReason}
-                </p>
-              )}
-
-              {uploaded ? (
-                <div className="p-2.5 rounded-xl bg-[#F8F7F5] border border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                    <FileText className="w-3.5 h-3.5 text-[#943D24] shrink-0" />
-                    <span className="truncate font-medium text-[#292524]">{uploaded.fileName}</span>
-                    {uploaded.fileSize > 0 && (
-                      <span className="text-[10px] text-[#78716C] shrink-0">
-                        ({Math.max(1, Math.round(uploaded.fileSize / 1024))} KB)
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => void handleOpenPreview(uploaded)}
-                      className="text-[11px] font-semibold text-[#292524] hover:text-[#943D24] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Eye className="w-3 h-3" /> Preview
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(isUploadingDocType)}
-                      onClick={() => handleFileUpload(docType, title, errorKey)}
-                      className="text-[11px] font-semibold text-[#943D24] hover:underline cursor-pointer disabled:opacity-50"
-                    >
-                      Replace
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveDocument(uploaded)}
-                      title="Remove document"
-                      className="text-[#78716C] hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={Boolean(isUploadingDocType)}
-                  onClick={() => handleFileUpload(docType, title, errorKey)}
-                  className="w-full py-2.5 px-3 rounded-xl border border-dashed border-[#943D24]/40 text-[#943D24] text-xs font-bold bg-[#FBF3F0]/50 hover:bg-[#FBF3F0] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  {isUploadingThis ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Uploading ({uploadProgress || 50}%)...
-                    </>
-                  ) : (
-                    <>
-                      <UploadCloud className="w-3.5 h-3.5 text-[#F6C453]" />
-                      Upload {title}
-                    </>
-                  )}
-                </button>
-              )}
-
-              {specificError && (
-                <p className="text-[11px] text-rose-600 font-medium">{specificError}</p>
-              )}
-            </div>
-          );
-        };
+        ) => (
+          <KycDocumentUploadField
+            docType={docType}
+            title={title}
+            uploaded={uploaded}
+            required={required}
+            errorMessage={fieldErrors[errorKey]}
+            helperText={helperText}
+            isUploadingThis={isUploadingDocType === docType}
+            isAnyUploading={Boolean(isUploadingDocType)}
+            uploadProgress={uploadProgress}
+            onUpload={() => handleFileUpload(docType, title, errorKey)}
+            onPreview={(doc) => void handleOpenPreview(doc)}
+            onRemove={handleRemoveDocument}
+          />
+        );
 
         return (
-          <div className="space-y-5">
+          <div className="w-full max-w-2xl mx-auto space-y-5">
             {/* A. Aadhaar Details */}
-            <div className="p-4 rounded-2xl border border-[#E7E5E4] bg-[#FAF7F4] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-bold text-[#292524]">
-                  A. Authorized Signatory Aadhaar Details *
-                </h4>
-                <span className="px-2 py-0.5 rounded bg-white border border-[#E7E5E4] text-[10px] font-bold text-[#5E5946] shrink-0">
-                  Document Type: Aadhaar Card
-                </span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                <div>
-                  <label className="block text-xs font-bold text-[#292524] mb-1">
-                    Aadhaar Number (12 Digits) *
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showAadhaar ? 'text' : 'password'}
-                      name="aadhaarNumber"
-                      inputMode="numeric"
-                      maxLength={14}
-                      value={aadhaarNumber}
-                      onChange={(e) => {
-                        const digits = e.target.value.replace(/\D/g, '').slice(0, 12);
-                        handleFieldChange('aadhaarNumber', digits, setAadhaarNumber, {
-                          autoTouchOnInput: true
-                        });
-                      }}
-                      onBlur={() =>
-                        handleFieldBlur('aadhaarNumber', aadhaarNumber, {
-                          normalize: (v) => v.replace(/\D/g, '').slice(0, 12),
-                          setter: setAadhaarNumber
-                        })
-                      }
-                      required
-                      placeholder="Enter 12-digit Aadhaar number"
-                      className={`w-full px-3.5 pr-9 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
-                        fieldErrors.aadhaarNumber
-                          ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                          : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowAadhaar(!showAadhaar)}
-                      aria-label={showAadhaar ? 'Hide Aadhaar number' : 'Show Aadhaar number'}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
-                    >
-                      {showAadhaar ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  <p className="text-[10px] text-[#78716C] mt-1">
-                    Encrypted at rest and masked in Admin views (XXXX XXXX 1234).
-                  </p>
-                  {fieldErrors.aadhaarNumber && (
-                    <p className="text-[11px] text-rose-600 mt-1 font-medium">
-                      {fieldErrors.aadhaarNumber}
-                    </p>
-                  )}
-                </div>
-
-                {renderDocUploadBox(
-                  'AADHAAR_CARD',
-                  'Aadhaar Card Document',
-                  aadhaarDoc,
-                  true,
-                  'aadhaarDoc'
-                )}
-              </div>
-            </div>
-
-            {/* B. PAN Details */}
-            <div className="p-4 rounded-2xl border border-[#E7E5E4] bg-[#FAF7F4] space-y-3">
-              <h4 className="text-xs font-bold text-[#292524]">
-                B. Company / Proprietor PAN Details *
-              </h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                <div>
-                  <label className="block text-xs font-bold text-[#292524] mb-1">
-                    PAN Number (10 Characters) *
-                  </label>
+            <KycDocumentSectionCard
+              testId="kyc-section-aadhaar"
+              title="A. Authorized Signatory Aadhaar Details *"
+              documentTypeLabel="Document Type: Aadhaar Card"
+            >
+              <div className="w-full space-y-1.5">
+                <label className="block text-xs font-bold text-[#292524]">
+                  Aadhaar Number (12 Digits) *
+                </label>
+                <div className="relative w-full">
                   <input
-                    type="text"
-                    name="pan"
-                    maxLength={10}
-                    value={pan}
-                    onChange={(e) =>
-                      handleFieldChange('pan', e.target.value.toUpperCase(), setPan, {
+                    type={showAadhaar ? 'text' : 'password'}
+                    name="aadhaarNumber"
+                    inputMode="numeric"
+                    maxLength={14}
+                    value={aadhaarNumber}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 12);
+                      handleFieldChange('aadhaarNumber', digits, setAadhaarNumber, {
                         autoTouchOnInput: true
-                      })
-                    }
+                      });
+                    }}
                     onBlur={() =>
-                      handleFieldBlur('pan', pan, {
-                        normalize: (v) => v.trim().toUpperCase(),
-                        setter: setPan
+                      handleFieldBlur('aadhaarNumber', aadhaarNumber, {
+                        normalize: (v) => v.replace(/\D/g, '').slice(0, 12),
+                        setter: setAadhaarNumber
                       })
                     }
                     required
-                    placeholder="e.g. AABCB9876F"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
-                      fieldErrors.pan
+                    placeholder="Enter 12-digit Aadhaar number"
+                    className={`w-full px-3.5 pr-10 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
+                      fieldErrors.aadhaarNumber
                         ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
                         : 'border-[#E7E5E4] focus:ring-[#943D24]'
                     }`}
                   />
-                  {fieldErrors.pan && (
-                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.pan}</p>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowAadhaar(!showAadhaar)}
+                    aria-label={showAadhaar ? 'Hide Aadhaar number' : 'Show Aadhaar number'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#292524] cursor-pointer"
+                  >
+                    {showAadhaar ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
-
-                {renderDocUploadBox('PAN_CARD', 'PAN Card Document', panDoc, true, 'panDoc')}
+                <p className="text-[11px] text-[#78716C]">
+                  Encrypted at rest and masked in Admin views (XXXX XXXX 1234).
+                </p>
+                {fieldErrors.aadhaarNumber && (
+                  <p className="text-[11px] text-rose-600 font-medium">
+                    {fieldErrors.aadhaarNumber}
+                  </p>
+                )}
               </div>
-            </div>
+
+              {renderDocUploadBox(
+                'AADHAAR_CARD',
+                'Aadhaar Card Document',
+                aadhaarDoc,
+                true,
+                'aadhaarDoc'
+              )}
+            </KycDocumentSectionCard>
+
+            {/* B. PAN Details */}
+            <KycDocumentSectionCard
+              testId="kyc-section-pan"
+              title="B. Company / Proprietor PAN Details *"
+              documentTypeLabel="Document Type: PAN Card"
+            >
+              <div className="w-full space-y-1.5">
+                <label className="block text-xs font-bold text-[#292524]">
+                  PAN Number (10 Characters) *
+                </label>
+                <input
+                  type="text"
+                  name="pan"
+                  maxLength={10}
+                  value={pan}
+                  onChange={(e) =>
+                    handleFieldChange('pan', e.target.value.toUpperCase(), setPan, {
+                      autoTouchOnInput: true
+                    })
+                  }
+                  onBlur={() =>
+                    handleFieldBlur('pan', pan, {
+                      normalize: (v) => v.trim().toUpperCase(),
+                      setter: setPan
+                    })
+                  }
+                  required
+                  placeholder="e.g. AABCB9876F"
+                  className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
+                    fieldErrors.pan
+                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                  }`}
+                />
+                {fieldErrors.pan && (
+                  <p className="text-[11px] text-rose-600 font-medium">{fieldErrors.pan}</p>
+                )}
+              </div>
+
+              {renderDocUploadBox('PAN_CARD', 'PAN Card Document', panDoc, true, 'panDoc')}
+            </KycDocumentSectionCard>
 
             {/* C. GST Registration Details */}
-            <div className="p-4 rounded-2xl border border-[#E7E5E4] bg-[#FAF7F4] space-y-3">
-              <h4 className="text-xs font-bold text-[#292524]">C. GST Registration Details *</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                <div>
-                  <label className="block text-xs font-bold text-[#292524] mb-1">
-                    GST Registration Status *
-                  </label>
-                  <select
-                    name="gstStatus"
-                    value={gstStatus}
-                    onChange={(e) => {
-                      const next = e.target.value as VendorGstStatus;
-                      setGstStatus(next);
-                      clearFieldError('gstStatus');
-                      clearFieldError('gstin');
-                      clearFieldError('gstDoc');
-                      clearFieldError('gstApplicationNumber');
-                      setSingleFieldWarning('gstin', undefined);
-                    }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E7E5E4] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#943D24]"
-                  >
-                    <option value="REGISTERED">Registered</option>
-                    <option value="NOT_REGISTERED">Not Registered</option>
-                    <option value="APPLIED">Applied for Registration</option>
-                  </select>
-                </div>
-
-                {gstStatus === 'REGISTERED' && (
-                  <div>
-                    <label className="block text-xs font-bold text-[#292524] mb-1">
-                      GSTIN Number (15 Characters) *
-                    </label>
-                    <input
-                      type="text"
-                      name="gstin"
-                      maxLength={15}
-                      value={gstin}
-                      onChange={(e) =>
-                        handleFieldChange('gstin', e.target.value.toUpperCase(), setGstin, {
-                          autoTouchOnInput: true
-                        })
-                      }
-                      onBlur={() =>
-                        handleFieldBlur('gstin', gstin, {
-                          normalize: (v) => v.trim().toUpperCase(),
-                          setter: setGstin
-                        })
-                      }
-                      required
-                      placeholder="e.g. 29AABCB9876F1Z8"
-                      className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
-                        fieldErrors.gstin
-                          ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                          : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                      }`}
-                    />
-                    {fieldErrors.gstin && (
-                      <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.gstin}</p>
-                    )}
-                    {!fieldErrors.gstin && fieldWarnings.gstin && (
-                      <p className="text-[11px] text-amber-700 mt-1 font-medium">{fieldWarnings.gstin}</p>
-                    )}
-                  </div>
-                )}
-
-                {gstStatus === 'APPLIED' && (
-                  <div>
-                    <label className="block text-xs font-bold text-[#292524] mb-1">
-                      GST Application / ARN Reference Number (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      name="gstApplicationNumber"
-                      maxLength={35}
-                      value={gstApplicationNumber}
-                      onChange={(e) =>
-                        handleFieldChange(
-                          'gstApplicationNumber',
-                          e.target.value.toUpperCase(),
-                          setGstApplicationNumber,
-                          { autoTouchOnInput: true }
-                        )
-                      }
-                      placeholder="e.g. AA2905241234567"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E7E5E4] bg-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#943D24]"
-                    />
-                    {fieldErrors.gstApplicationNumber && (
-                      <p className="text-[11px] text-rose-600 mt-1 font-medium">
-                        {fieldErrors.gstApplicationNumber}
-                      </p>
-                    )}
-                  </div>
-                )}
+            <KycDocumentSectionCard
+              testId="kyc-section-gst"
+              title="C. GST Registration Details *"
+              documentTypeLabel="Document Type: GST Tax Compliance"
+            >
+              <div className="w-full space-y-1.5">
+                <label className="block text-xs font-bold text-[#292524]">
+                  GST Registration Status *
+                </label>
+                <select
+                  name="gstStatus"
+                  value={gstStatus}
+                  onChange={(e) => {
+                    const next = e.target.value as VendorGstStatus;
+                    setGstStatus(next);
+                    clearFieldError('gstStatus');
+                    clearFieldError('gstin');
+                    clearFieldError('gstDoc');
+                    clearFieldError('gstApplicationNumber');
+                    setSingleFieldWarning('gstin', undefined);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E7E5E4] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#943D24]"
+                >
+                  <option value="REGISTERED">Registered</option>
+                  <option value="NOT_REGISTERED">Not Registered</option>
+                  <option value="APPLIED">Applied for Registration</option>
+                </select>
               </div>
+
+              {gstStatus === 'REGISTERED' && (
+                <div className="w-full space-y-1.5">
+                  <label className="block text-xs font-bold text-[#292524]">
+                    GSTIN Number (15 Characters) *
+                  </label>
+                  <input
+                    type="text"
+                    name="gstin"
+                    maxLength={15}
+                    value={gstin}
+                    onChange={(e) =>
+                      handleFieldChange('gstin', e.target.value.toUpperCase(), setGstin, {
+                        autoTouchOnInput: true
+                      })
+                    }
+                    onBlur={() =>
+                      handleFieldBlur('gstin', gstin, {
+                        normalize: (v) => v.trim().toUpperCase(),
+                        setter: setGstin
+                      })
+                    }
+                    required
+                    placeholder="e.g. 29AABCB9876F1Z8"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
+                      fieldErrors.gstin
+                        ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                        : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                    }`}
+                  />
+                  {fieldErrors.gstin && (
+                    <p className="text-[11px] text-rose-600 font-medium">{fieldErrors.gstin}</p>
+                  )}
+                  {!fieldErrors.gstin && fieldWarnings.gstin && (
+                    <p className="text-[11px] text-amber-700 font-medium">{fieldWarnings.gstin}</p>
+                  )}
+                </div>
+              )}
+
+              {gstStatus === 'APPLIED' && (
+                <div className="w-full space-y-1.5">
+                  <label className="block text-xs font-bold text-[#292524]">
+                    GST Application / ARN Reference Number (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    name="gstApplicationNumber"
+                    maxLength={35}
+                    value={gstApplicationNumber}
+                    onChange={(e) =>
+                      handleFieldChange(
+                        'gstApplicationNumber',
+                        e.target.value.toUpperCase(),
+                        setGstApplicationNumber,
+                        { autoTouchOnInput: true }
+                      )
+                    }
+                    placeholder="e.g. AA2905241234567"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E7E5E4] bg-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#943D24]"
+                  />
+                  {fieldErrors.gstApplicationNumber && (
+                    <p className="text-[11px] text-rose-600 font-medium">
+                      {fieldErrors.gstApplicationNumber}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {gstStatus === 'REGISTERED' &&
                 renderDocUploadBox(
@@ -2815,106 +2720,107 @@ export const VendorRegisterPage: React.FC = () => {
                 )}
 
               {gstStatus === 'NOT_REGISTERED' && (
-                <p className="text-[11px] text-[#78716C] bg-white border border-[#E7E5E4] rounded-xl px-3 py-2">
+                <p className="text-[11px] text-[#78716C] bg-white border border-[#E7E5E4] rounded-xl px-3.5 py-2.5">
                   GST is marked as <strong>Not Registered</strong>. GSTIN and GST Certificate are not
                   required to continue.
                 </p>
               )}
-            </div>
+            </KycDocumentSectionCard>
 
             {/* D. MSME Details */}
-            <div className="p-4 rounded-2xl border border-[#E7E5E4] bg-[#FAF7F4] space-y-3">
-              <h4 className="text-xs font-bold text-[#292524]">D. MSME / Udyam Details</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                <div>
-                  <label className="block text-xs font-bold text-[#292524] mb-1">
-                    MSME Registration Status
-                  </label>
-                  <select
-                    name="msmeStatus"
-                    value={msmeStatus}
-                    onChange={(e) => {
-                      const next = e.target.value as VendorMsmeStatus;
-                      setMsmeStatus(next);
-                      clearFieldError('msmeStatus');
-                      clearFieldError('udyamNumber');
-                      clearFieldError('msmeDoc');
-                      clearFieldError('msmeApplicationNumber');
-                    }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E7E5E4] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#943D24]"
-                  >
-                    <option value="REGISTERED">Yes – MSME Registered</option>
-                    <option value="NOT_REGISTERED">No – Not MSME Registered</option>
-                    <option value="APPLIED">Applied for MSME Registration</option>
-                  </select>
-                </div>
-
-                {msmeStatus === 'REGISTERED' && (
-                  <div>
-                    <label className="block text-xs font-bold text-[#292524] mb-1">
-                      Udyam Registration Number *
-                    </label>
-                    <input
-                      type="text"
-                      name="udyamNumber"
-                      maxLength={20}
-                      value={udyamNumber}
-                      onChange={(e) =>
-                        handleFieldChange('udyamNumber', e.target.value.toUpperCase(), setUdyamNumber, {
-                          autoTouchOnInput: true
-                        })
-                      }
-                      onBlur={() =>
-                        handleFieldBlur('udyamNumber', udyamNumber, {
-                          normalize: (v) => v.trim().toUpperCase(),
-                          setter: setUdyamNumber
-                        })
-                      }
-                      required
-                      placeholder="e.g. UDYAM-KA-03-0012345"
-                      className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
-                        fieldErrors.udyamNumber
-                          ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                          : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                      }`}
-                    />
-                    {fieldErrors.udyamNumber && (
-                      <p className="text-[11px] text-rose-600 mt-1 font-medium">
-                        {fieldErrors.udyamNumber}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {msmeStatus === 'APPLIED' && (
-                  <div>
-                    <label className="block text-xs font-bold text-[#292524] mb-1">
-                      MSME Application Reference Number (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      name="msmeApplicationNumber"
-                      maxLength={35}
-                      value={msmeApplicationNumber}
-                      onChange={(e) =>
-                        handleFieldChange(
-                          'msmeApplicationNumber',
-                          e.target.value.toUpperCase(),
-                          setMsmeApplicationNumber,
-                          { autoTouchOnInput: true }
-                        )
-                      }
-                      placeholder="e.g. UDYAM-APP-2026-00912"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E7E5E4] bg-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#943D24]"
-                    />
-                    {fieldErrors.msmeApplicationNumber && (
-                      <p className="text-[11px] text-rose-600 mt-1 font-medium">
-                        {fieldErrors.msmeApplicationNumber}
-                      </p>
-                    )}
-                  </div>
-                )}
+            <KycDocumentSectionCard
+              testId="kyc-section-msme"
+              title="D. MSME / Udyam Details"
+              documentTypeLabel="Document Type: MSME / Udyam"
+            >
+              <div className="w-full space-y-1.5">
+                <label className="block text-xs font-bold text-[#292524]">
+                  MSME Registration Status
+                </label>
+                <select
+                  name="msmeStatus"
+                  value={msmeStatus}
+                  onChange={(e) => {
+                    const next = e.target.value as VendorMsmeStatus;
+                    setMsmeStatus(next);
+                    clearFieldError('msmeStatus');
+                    clearFieldError('udyamNumber');
+                    clearFieldError('msmeDoc');
+                    clearFieldError('msmeApplicationNumber');
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E7E5E4] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#943D24]"
+                >
+                  <option value="REGISTERED">Yes – MSME Registered</option>
+                  <option value="NOT_REGISTERED">No – Not MSME Registered</option>
+                  <option value="APPLIED">Applied for MSME Registration</option>
+                </select>
               </div>
+
+              {msmeStatus === 'REGISTERED' && (
+                <div className="w-full space-y-1.5">
+                  <label className="block text-xs font-bold text-[#292524]">
+                    Udyam Registration Number *
+                  </label>
+                  <input
+                    type="text"
+                    name="udyamNumber"
+                    maxLength={20}
+                    value={udyamNumber}
+                    onChange={(e) =>
+                      handleFieldChange('udyamNumber', e.target.value.toUpperCase(), setUdyamNumber, {
+                        autoTouchOnInput: true
+                      })
+                    }
+                    onBlur={() =>
+                      handleFieldBlur('udyamNumber', udyamNumber, {
+                        normalize: (v) => v.trim().toUpperCase(),
+                        setter: setUdyamNumber
+                      })
+                    }
+                    required
+                    placeholder="e.g. UDYAM-KA-03-0012345"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
+                      fieldErrors.udyamNumber
+                        ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                        : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                    }`}
+                  />
+                  {fieldErrors.udyamNumber && (
+                    <p className="text-[11px] text-rose-600 font-medium">
+                      {fieldErrors.udyamNumber}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {msmeStatus === 'APPLIED' && (
+                <div className="w-full space-y-1.5">
+                  <label className="block text-xs font-bold text-[#292524]">
+                    MSME Application Reference Number (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    name="msmeApplicationNumber"
+                    maxLength={35}
+                    value={msmeApplicationNumber}
+                    onChange={(e) =>
+                      handleFieldChange(
+                        'msmeApplicationNumber',
+                        e.target.value.toUpperCase(),
+                        setMsmeApplicationNumber,
+                        { autoTouchOnInput: true }
+                      )
+                    }
+                    placeholder="e.g. UDYAM-APP-2026-00912"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E7E5E4] bg-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#943D24]"
+                  />
+                  {fieldErrors.msmeApplicationNumber && (
+                    <p className="text-[11px] text-rose-600 font-medium">
+                      {fieldErrors.msmeApplicationNumber}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {msmeStatus === 'REGISTERED' &&
                 renderDocUploadBox(
@@ -2933,13 +2839,14 @@ export const VendorRegisterPage: React.FC = () => {
                   false,
                   'msmeDoc'
                 )}
-            </div>
+            </KycDocumentSectionCard>
 
             {/* E. Trade License / Incorporation Certificate */}
-            <div className="p-4 rounded-2xl border border-[#E7E5E4] bg-[#FAF7F4] space-y-3">
-              <h4 className="text-xs font-bold text-[#292524]">
-                E. Business Entity Proof (Trade License / Incorporation Certificate)
-              </h4>
+            <KycDocumentSectionCard
+              testId="kyc-section-business-reg"
+              title="E. Business Entity Proof (Trade License / Incorporation Certificate)"
+              documentTypeLabel="Document Type: Business Entity Proof"
+            >
               {renderDocUploadBox(
                 'BUSINESS_REGISTRATION',
                 'Trade License / Incorporation Certificate',
@@ -2947,7 +2854,7 @@ export const VendorRegisterPage: React.FC = () => {
                 tradeRequired,
                 'businessRegDoc'
               )}
-            </div>
+            </KycDocumentSectionCard>
 
             <div className="pt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E7E5E4]">
               <button

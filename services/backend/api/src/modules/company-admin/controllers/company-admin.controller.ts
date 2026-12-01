@@ -823,8 +823,19 @@ export class CompanyAdminController {
     }
 
     const docs: any[] = Array.isArray(vendor.kycDocuments) ? vendor.kycDocuments : [];
+    const cancelledRequestIds = new Set(
+      (Array.isArray(vendor.kycDocumentRequests) ? vendor.kycDocumentRequests : [])
+        .filter(
+          (r: any) =>
+            Boolean(r?.isCancelled) ||
+            ['CANCELLED', 'WITHDRAWN'].includes(String(r?.status || '').toUpperCase())
+        )
+        .map((r: any) => r.id)
+    );
     const hasRejectedDoc = docs.some(
-      (d: any) => String(d.verificationStatus || d.status || '').toUpperCase() === 'REJECTED'
+      (d: any) =>
+        !(d.requestId && cancelledRequestIds.has(d.requestId)) &&
+        String(d.verificationStatus || d.status || '').toUpperCase() === 'REJECTED'
     );
     if (hasRejectedDoc) {
       throw new BadRequestException(
@@ -838,7 +849,11 @@ export class CompanyAdminController {
       );
     }
     const pendingMandatoryAdditional = (preCheck.additionalDocumentRequests || []).find(
-      (r: any) => r.isMandatory !== false && r.status !== 'VERIFIED'
+      (r: any) =>
+        !r.isCancelled &&
+        !['CANCELLED', 'WITHDRAWN'].includes(String(r.status || '').toUpperCase()) &&
+        r.isMandatory !== false &&
+        r.status !== 'VERIFIED'
     );
     if (pendingMandatoryAdditional) {
       throw new BadRequestException(
@@ -854,13 +869,18 @@ export class CompanyAdminController {
     }
     if (Array.isArray(vendor.kycDocuments)) {
       const nowIso = new Date().toISOString();
-      vendor.kycDocuments = vendor.kycDocuments.map((d: any) => ({
-        ...d,
-        verificationStatus: 'VERIFIED',
-        status: 'VERIFIED',
-        reviewedAt: d.reviewedAt || nowIso,
-        reviewedBy: d.reviewedBy || admin.email,
-      }));
+      vendor.kycDocuments = vendor.kycDocuments.map((d: any) => {
+        if (d.requestId && cancelledRequestIds.has(d.requestId)) {
+          return d;
+        }
+        return {
+          ...d,
+          verificationStatus: 'VERIFIED',
+          status: 'VERIFIED',
+          reviewedAt: d.reviewedAt || nowIso,
+          reviewedBy: d.reviewedBy || admin.email,
+        };
+      });
     }
     vendor.updatedAt = new Date().toISOString();
     await vendorPersistenceService.saveVendorRecord(vendor);
@@ -1742,6 +1762,181 @@ export class CompanyAdminController {
     );
 
     return { success: true, data: normalized, request: newReq };
+  }
+
+  @Delete('vendors/:id/kyc-requests/:requestId')
+  async removeAdditionalKycRequest(
+    @Param('id') id: string,
+    @Param('requestId') requestId: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Body() body?: { reason?: string },
+    @Req() req?: any
+  ) {
+    return this.cancelAdditionalKycRequest(id, requestId, authHeader, headerTenantId, body?.reason, req);
+  }
+
+  @Patch('vendors/:id/kyc-requests/:requestId/cancel')
+  async cancelAdditionalKycRequestEndpoint(
+    @Param('id') id: string,
+    @Param('requestId') requestId: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Body() body?: { reason?: string },
+    @Req() req?: any
+  ) {
+    return this.cancelAdditionalKycRequest(id, requestId, authHeader, headerTenantId, body?.reason, req);
+  }
+
+  private async cancelAdditionalKycRequest(
+    id: string,
+    requestId: string,
+    authHeader?: string,
+    headerTenantId?: string,
+    reason?: string,
+    req?: any
+  ) {
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'vendors:manage', headerTenantId);
+    const vendor = vendorRecords.get(id) as any;
+    if (!vendor) throw new NotFoundException('Vendor not found.');
+    if ((vendor.tenantId || DEFAULT_TENANT_ID) !== tenantId) {
+      throw new ForbiddenException('Tenant isolation error.');
+    }
+
+    const requests: any[] = Array.isArray(vendor.kycDocumentRequests)
+      ? vendor.kycDocumentRequests
+      : [];
+    const targetReq = requests.find((r: any) => r.id === requestId);
+    if (!targetReq) {
+      throw new NotFoundException('Additional document request not found.');
+    }
+
+    if (
+      Boolean(targetReq.isCancelled) ||
+      ['CANCELLED', 'WITHDRAWN'].includes(String(targetReq.status || '').toUpperCase())
+    ) {
+      throw new BadRequestException('This additional document request has already been cancelled.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const cancelReason =
+      String(reason || '').trim() || 'Removed by Company Admin as no longer required.';
+    const prevStatus = String(targetReq.status || 'NOT_UPLOADED');
+
+    // Safely withdraw/cancel without deleting the request record or any uploaded documents/versions
+    targetReq.status = 'CANCELLED';
+    targetReq.displayStatus = 'CANCELLED';
+    targetReq.isCancelled = true;
+    targetReq.cancelledAt = nowIso;
+    targetReq.cancelledBy = admin.email || admin.sub;
+    targetReq.cancelledByName = admin.name || admin.email || 'Company Admin';
+    targetReq.cancellationReason = cancelReason;
+    targetReq.updatedAt = nowIso;
+
+    // Preserve linked uploaded document and versions; record audit note on document auditHistory if uploaded
+    const docs: any[] = Array.isArray(vendor.kycDocuments) ? vendor.kycDocuments : [];
+    const linkedDoc = docs.find(
+      (d: any) =>
+        (targetReq.latestDocumentId && d.id === targetReq.latestDocumentId) ||
+        (d.requestId && d.requestId === targetReq.id)
+    );
+    if (linkedDoc) {
+      linkedDoc.auditHistory = Array.isArray(linkedDoc.auditHistory) ? linkedDoc.auditHistory : [];
+      linkedDoc.auditHistory.unshift({
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        version: linkedDoc.version || 1,
+        action: 'ADDITIONAL_REQUEST_CANCELLED',
+        actor: admin.email || admin.sub,
+        actorId: admin.sub,
+        timestamp: nowIso,
+        status: 'CANCELLED',
+        fileName: linkedDoc.fileName,
+        notes: `Additional document request cancelled (${cancelReason}). Uploaded file & history preserved.`,
+      });
+    }
+
+    vendor.updatedAt = nowIso;
+    if (!Array.isArray(vendor.auditLogs)) vendor.auditLogs = [];
+    vendor.auditLogs.unshift({
+      id: `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      action: 'KYC_ADDITIONAL_DOCUMENT_CANCELLED',
+      performedBy: admin.email || admin.sub,
+      performedAt: nowIso,
+      details: `Cancelled additional document request "${targetReq.documentName}" (ID: ${requestId}). Original reason preserved: ${targetReq.reasonForRequest || targetReq.description || 'N/A'}.${linkedDoc ? ` Preserved uploaded document ${linkedDoc.fileName} (v${linkedDoc.version || 1}).` : ''}`,
+    });
+
+    await vendorPersistenceService.saveVendorRecord(vendor);
+    const normalized = companyAdminDataService.normalizeVendor(vendor);
+
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: 'KYC_ADDITIONAL_DOCUMENT_CANCELLED',
+      module: 'Vendors',
+      entityType: 'VendorKycRequest',
+      entityId: requestId,
+      referenceId: requestId,
+      details: `Cancelled additional KYC document request "${targetReq.documentName}" for ${normalized.businessName} (Vendor ID: ${vendor.id}).`,
+      status: 'SUCCESS',
+      severity: 'WARNING',
+      previousValues: {
+        status: prevStatus,
+        documentName: targetReq.documentName,
+        isMandatory: targetReq.isMandatory !== false,
+        reasonForRequest: targetReq.reasonForRequest || null,
+      },
+      updatedValues: {
+        status: 'CANCELLED',
+        isCancelled: true,
+        cancelledBy: targetReq.cancelledBy,
+        cancelledAt: nowIso,
+        uploadedDocumentPreserved: Boolean(linkedDoc),
+      },
+      ipAddress: req?.ip || '127.0.0.1',
+    });
+
+    vendorNotifications.unshift({
+      id: `vnotif-${Date.now()}`,
+      vendorId: vendor.id,
+      title: `Document Request Removed: ${targetReq.documentName}`,
+      message: `Company Admin has removed the additional document request for "${targetReq.documentName}". It is no longer required.`,
+      type: 'SYSTEM',
+      read: false,
+      createdAt: nowIso,
+    } as any);
+
+    await platformNotificationService.dispatch({
+      tenantId,
+      recipientRole: 'VENDOR',
+      recipientId: vendor.id,
+      type: 'VENDOR_ONBOARDING',
+      title: `Document Request Removed: ${targetReq.documentName}`,
+      message: `Company Admin removed the additional document request for "${targetReq.documentName}". You do not need to upload this document.`,
+      severity: 'SUCCESS',
+      actionUrl: '/profile',
+      metadata: {
+        vendorId: vendor.id,
+        requestId,
+        documentName: targetReq.documentName,
+        status: 'CANCELLED',
+      },
+    });
+
+    realtimeBus.emitVendorAndAdmin(
+      vendor.id,
+      'vendor.kyc.request_created',
+      { vendorId: vendor.id, cancelledRequestId: requestId, vendor: normalized },
+      tenantId
+    );
+
+    return {
+      success: true,
+      message: 'Additional document request removed successfully.',
+      data: normalized,
+      cancelledRequest: targetReq,
+    };
   }
 
   @Get('vendors/:id/kyc-history')
@@ -4361,298 +4556,45 @@ export class CompanyAdminController {
   @Post('warehouses')
   createWarehouse(
     @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Body()
-    body?: {
-      name: string;
-      code?: string;
-      vendorId?: string;
-      assignedVendorIds?: string[];
-      address: string;
-      country?: string;
-      district?: string;
-      city: string;
-      state: string;
-      pincode: string;
-      contactPerson: string;
-      phone: string;
-      servicePincodes?: string[];
-      isActive?: boolean;
-    },
-    @Req() req?: any
+    @Headers('x-tenant-id') headerTenantId?: string
   ) {
-    const { admin, tenantId } = this.requireAdmin(authHeader, 'warehouses:manage', headerTenantId);
-    if (!body?.vendorId) {
-      throw new BadRequestException(
-        'BUILDORA 60 operates a Vendor Warehouse Directory. Warehouses must be registered by an authenticated vendor during onboarding or from their Vendor Portal.'
-      );
-    }
-    if (!body?.name?.trim() || !body?.pincode?.trim()) {
-      throw new BadRequestException('Warehouse name and pincode are required.');
-    }
-
-    const existingTenantWarehouses = companyAdminDataService.getTenantWarehouses(tenantId);
-    const normalizedCode = (
-      String(body.code || '').trim() || `WH-${Date.now().toString().slice(-6)}`
-    ).toUpperCase();
-    if (
-      existingTenantWarehouses.some(
-        (w: any) => String(w.code || '').toUpperCase() === normalizedCode
-      )
-    ) {
-      throw new BadRequestException(`Warehouse code "${normalizedCode}" already exists in this company.`);
-    }
-
-    const tenantVendorIds = new Set(
-      companyAdminDataService.getTenantVendors(tenantId).map((v) => v.id)
+    this.requireAdmin(authHeader, 'warehouses:read', headerTenantId);
+    throw new ForbiddenException(
+      'Company Admin Warehouse Directory is strictly read-only. Vendors register and manage their own warehouses via the Vendor Portal.'
     );
-    const rawAssigned = Array.isArray(body.assignedVendorIds)
-      ? body.assignedVendorIds
-      : body.vendorId
-        ? [body.vendorId]
-        : [];
-    const assignedVendorIds = Array.from(new Set(rawAssigned.filter(Boolean)));
-    for (const vid of assignedVendorIds) {
-      if (!tenantVendorIds.has(vid)) {
-        throw new BadRequestException(`Vendor "${vid}" is not registered under this company tenant.`);
-      }
-    }
-
-    const wh: any = {
-      id: `wh-${Date.now()}`,
-      code: normalizedCode,
-      tenantId,
-      vendorId: assignedVendorIds[0] || DEFAULT_VENDOR_ID,
-      assignedVendorIds,
-      name: body.name.trim(),
-      address: body.address?.trim() || `${body.city || 'Bengaluru'}, ${body.state || 'Karnataka'}`,
-      country: body.country?.trim() || 'India',
-      district: body.district?.trim() || body.city?.trim() || 'Bengaluru',
-      city: body.city?.trim() || 'Bengaluru',
-      state: body.state?.trim() || 'Karnataka',
-      pincode: body.pincode.trim(),
-      contactPerson: body.contactPerson?.trim() || admin.name,
-      phone: body.phone?.trim() || '+91 98450 00000',
-      servicePincodes: body.servicePincodes || [body.pincode.trim()],
-      isPrimary: false,
-      isActive: body.isActive !== false,
-      createdAt: new Date().toISOString(),
-    };
-    vendorWarehouses.push(wh);
-    void platformPersistenceService.upsert(PlatformWarehouseModel, wh);
-
-    companyAdminDataService.recordAuditLog({
-      tenantId,
-      actorId: admin.sub,
-      actorName: admin.name,
-      actorRole: admin.role,
-      action: 'WAREHOUSE_CREATED',
-      module: 'Warehouses',
-      entityType: 'Warehouse',
-      entityId: wh.id,
-      details: `Added warehouse ${wh.name} (${wh.code}, ${wh.pincode}) with ${assignedVendorIds.length} assigned vendor(s).`,
-      ipAddress: req?.ip || '127.0.0.1',
-    });
-    realtimeBus.emitPublic('serviceability.updated', { warehouseId: wh.id }, tenantId);
-    realtimeBus.emitToAdmin('inventory.updated', { warehouseId: wh.id }, tenantId);
-    return { success: true, data: wh };
   }
 
   @Patch('warehouses/:id/status')
   async updateVendorWarehouseStatus(
-    @Param('id') id: string,
     @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Body() body?: { isActive?: boolean; status?: 'ACTIVE' | 'INACTIVE' },
-    @Req() req?: any
+    @Headers('x-tenant-id') headerTenantId?: string
   ) {
-    return this.updateWarehouse(id, authHeader, headerTenantId, body, req);
+    this.requireAdmin(authHeader, 'warehouses:read', headerTenantId);
+    throw new ForbiddenException(
+      'Company Admin Warehouse Directory is strictly read-only. Vendor warehouse activation/deactivation is managed exclusively by the owning vendor.'
+    );
   }
 
   @Patch('warehouses/:id')
   async updateWarehouse(
-    @Param('id') id: string,
     @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Body() body?: Record<string, any>,
-    @Req() req?: any
+    @Headers('x-tenant-id') headerTenantId?: string
   ) {
-    const { admin, tenantId } = this.requireAdmin(authHeader, 'warehouses:manage', headerTenantId);
-    const wh = vendorWarehouses.find(
-      (w: any) =>
-        (w.id === id || String(w.code || '').toLowerCase() === id.toLowerCase()) &&
-        (w.tenantId || DEFAULT_TENANT_ID) === tenantId
-    ) as any;
-    if (!wh) throw new NotFoundException('Warehouse not found in this company.');
-
-    const isVendorOwned = wh.ownershipType === 'VENDOR_OWNED' || Boolean(wh.vendorId && vendorRecords.has(wh.vendorId));
-    if (isVendorOwned) {
-      const requestedStatusActive =
-        typeof body?.isActive === 'boolean'
-          ? body.isActive
-          : body?.status === 'ACTIVE'
-            ? true
-            : body?.status === 'INACTIVE'
-              ? false
-              : undefined;
-
-      if (body?.vendorId !== undefined || Array.isArray(body?.assignedVendorIds)) {
-        throw new BadRequestException(
-          'Vendor warehouse ownership cannot be reassigned by Company Admin.'
-        );
-      }
-
-      if (requestedStatusActive === undefined) {
-        throw new BadRequestException(
-          'Company Admin can only activate or deactivate vendor-registered warehouses.'
-        );
-      }
-
-      const prevActive = wh.isActive !== false && wh.status !== 'INACTIVE';
-      wh.isActive = requestedStatusActive;
-      wh.status = requestedStatusActive ? 'ACTIVE' : 'INACTIVE';
-      wh.updatedAt = new Date().toISOString();
-      await platformPersistenceService.upsert(PlatformWarehouseModel, wh);
-
-      const ownerVendor = wh.vendorId ? vendorRecords.get(wh.vendorId) : undefined;
-      if (ownerVendor && Array.isArray(ownerVendor.warehouses)) {
-        const vw = ownerVendor.warehouses.find((item: any) => item.id === wh.id);
-        if (vw) {
-          vw.isActive = wh.isActive;
-          vw.status = wh.status;
-          vw.updatedAt = wh.updatedAt;
-          await vendorPersistenceService.saveVendorRecord(ownerVendor);
-        }
-      }
-
-      companyAdminDataService.recordAuditLog({
-        tenantId,
-        actorId: admin.sub,
-        actorName: admin.name,
-        actorRole: admin.role,
-        action: prevActive !== requestedStatusActive
-          ? requestedStatusActive
-            ? 'VENDOR_WAREHOUSE_ACTIVATED'
-            : 'VENDOR_WAREHOUSE_DEACTIVATED'
-          : 'VENDOR_WAREHOUSE_STATUS_CHECKED',
-        module: 'Warehouses',
-        entityType: 'VendorWarehouse',
-        entityId: wh.id,
-        details: `${requestedStatusActive ? 'Activated' : 'Deactivated'} vendor warehouse ${wh.warehouseName || wh.name} (Vendor ${wh.vendorId}). Historical shipments and stock logs preserved.`,
-        ipAddress: req?.ip || '127.0.0.1',
-      });
-
-      realtimeBus.emitPublic('serviceability.updated', { warehouseId: wh.id }, tenantId);
-      realtimeBus.emitToAdmin('inventory.updated', { warehouseId: wh.id }, tenantId);
-      if (wh.vendorId) {
-        realtimeBus.emitToVendor(wh.vendorId, 'inventory.updated', { warehouseId: wh.id, isActive: wh.isActive }, tenantId);
-      }
-      return { success: true, data: wh };
-    }
-
-    if (body?.code !== undefined) {
-      const nextCode = String(body.code).trim().toUpperCase();
-      if (!nextCode) throw new BadRequestException('Warehouse code cannot be empty.');
-      const conflict = companyAdminDataService
-        .getTenantWarehouses(tenantId)
-        .find((other: any) => other.id !== wh.id && String(other.code || '').toUpperCase() === nextCode);
-      if (conflict) {
-        throw new BadRequestException(`Warehouse code "${nextCode}" is already assigned to another warehouse.`);
-      }
-      wh.code = nextCode;
-    }
-
-    if (Array.isArray(body?.assignedVendorIds)) {
-      const tenantVendorIds = new Set(
-        companyAdminDataService.getTenantVendors(tenantId).map((v) => v.id)
-      );
-      const uniqueIds = Array.from(new Set(body.assignedVendorIds.filter(Boolean))) as string[];
-      for (const vid of uniqueIds) {
-        if (!tenantVendorIds.has(vid)) {
-          throw new BadRequestException(`Vendor "${vid}" is not registered under this company tenant.`);
-        }
-      }
-      wh.assignedVendorIds = uniqueIds;
-      wh.vendorId = uniqueIds[0] || wh.vendorId || DEFAULT_VENDOR_ID;
-    }
-
-    const prevActive = wh.isActive !== false;
-    for (const k of [
-      'name',
-      'address',
-      'country',
-      'district',
-      'city',
-      'state',
-      'pincode',
-      'contactPerson',
-      'phone',
-      'servicePincodes',
-      'isActive',
-      'avgDispatchMins',
-    ]) {
-      if (body && body[k] !== undefined) wh[k] = body[k];
-    }
-    wh.tenantId = wh.tenantId || tenantId;
-    wh.updatedAt = new Date().toISOString();
-    await platformPersistenceService.upsert(PlatformWarehouseModel, wh);
-
-    const nextActive = wh.isActive !== false;
-    const actionName =
-      prevActive !== nextActive
-        ? nextActive
-          ? 'WAREHOUSE_ACTIVATED'
-          : 'WAREHOUSE_DEACTIVATED'
-        : 'WAREHOUSE_UPDATED';
-
-    companyAdminDataService.recordAuditLog({
-      tenantId,
-      actorId: admin.sub,
-      actorName: admin.name,
-      actorRole: admin.role,
-      action: actionName,
-      module: 'Warehouses',
-      entityType: 'Warehouse',
-      entityId: wh.id,
-      details: `Updated warehouse ${wh.name} (${wh.code || wh.id})${prevActive !== nextActive ? ` -> ${nextActive ? 'ACTIVE' : 'INACTIVE'}` : ''}.`,
-      ipAddress: req?.ip || '127.0.0.1',
-    });
-
-    realtimeBus.emitPublic('serviceability.updated', { warehouseId: wh.id }, tenantId);
-    realtimeBus.emitToAdmin('inventory.updated', { warehouseId: wh.id }, tenantId);
-    return { success: true, data: wh };
+    this.requireAdmin(authHeader, 'warehouses:read', headerTenantId);
+    throw new ForbiddenException(
+      'Company Admin Warehouse Directory is strictly read-only. Vendor warehouses cannot be modified by Company Admin.'
+    );
   }
 
   @Delete('warehouses/:id')
   async deleteWarehouse(
-    @Param('id') id: string,
     @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Req() req?: any
+    @Headers('x-tenant-id') headerTenantId?: string
   ) {
-    const { admin, tenantId } = this.requireAdmin(authHeader, 'warehouses:manage', headerTenantId);
-    const idx = vendorWarehouses.findIndex(
-      (w: any) => w.id === id && (w.tenantId || DEFAULT_TENANT_ID) === tenantId
+    this.requireAdmin(authHeader, 'warehouses:read', headerTenantId);
+    throw new ForbiddenException(
+      'Company Admin Warehouse Directory is strictly read-only. Vendor warehouse records cannot be deleted by Company Admin.'
     );
-    if (idx < 0) throw new NotFoundException('Warehouse not found.');
-    const removed = vendorWarehouses[idx] as any;
-    vendorWarehouses.splice(idx, 1);
-    await platformPersistenceService.remove(PlatformWarehouseModel, id);
-    companyAdminDataService.recordAuditLog({
-      tenantId,
-      actorId: admin.sub,
-      actorName: admin.name,
-      actorRole: admin.role,
-      action: 'WAREHOUSE_DELETED',
-      module: 'Warehouses',
-      entityType: 'Warehouse',
-      entityId: id,
-      details: `Removed warehouse ${removed.name || id}.`,
-      ipAddress: req?.ip || '127.0.0.1',
-    });
-    realtimeBus.emitPublic('serviceability.updated', { deletedWarehouseId: id }, tenantId);
-    realtimeBus.emitToAdmin('inventory.updated', { deletedWarehouseId: id }, tenantId);
-    return { success: true, data: { id, deleted: true } };
   }
 
   // ==================== 5. ORDERS & RETURNS ====================

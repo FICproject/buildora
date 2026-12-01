@@ -29,6 +29,10 @@ export interface UnifiedNotificationRecord {
   message: string;
   severity: 'INFO' | 'SUCCESS' | 'WARNING' | 'CRITICAL';
   read: boolean;
+  isRead?: boolean;
+  isCleared?: boolean;
+  archivedAt?: string;
+  clearedAt?: string;
   actionUrl?: string;
   metadata?: Record<string, any>;
   deliveryStatus: {
@@ -242,6 +246,8 @@ export class PlatformNotificationService implements OnModuleInit {
       message: input.message,
       severity: input.severity || 'INFO',
       read: false,
+      isRead: false,
+      isCleared: false,
       actionUrl: input.actionUrl,
       metadata: input.metadata,
       deliveryStatus,
@@ -266,23 +272,135 @@ export class PlatformNotificationService implements OnModuleInit {
     return record;
   }
 
+  private matchesRecipient(
+    n: UnifiedNotificationRecord,
+    tenantId: string,
+    role: NotificationRecipientRole,
+    recipientId: string
+  ): boolean {
+    if (n.tenantId !== tenantId) return false;
+    if (n.recipientRole !== role) return false;
+    if (role === 'ADMIN') return n.recipientId === 'TENANT_ADMIN' || n.recipientId === recipientId;
+    return n.recipientId === recipientId;
+  }
+
+  private isRecordRead(n: UnifiedNotificationRecord): boolean {
+    return Boolean(n.isRead ?? n.read);
+  }
+
+  private isRecordCleared(n: UnifiedNotificationRecord): boolean {
+    return n.isCleared === true || Boolean(n.archivedAt);
+  }
+
+  hasId(id: string): boolean {
+    return this.notifications.some((n) => n.id === id);
+  }
+
+  checkAccess(
+    id: string,
+    tenantId: string,
+    role: NotificationRecipientRole,
+    recipientId: string
+  ): 'OWNED_ACTIVE' | 'OWNED_CLEARED' | 'FORBIDDEN' | 'NOT_FOUND' {
+    const match = this.notifications.find((n) => n.id === id);
+    if (!match) return 'NOT_FOUND';
+    if (!this.matchesRecipient(match, tenantId, role, recipientId)) return 'FORBIDDEN';
+    return this.isRecordCleared(match) ? 'OWNED_CLEARED' : 'OWNED_ACTIVE';
+  }
+
+  async ensureShadowRecord(
+    notif: {
+      id: string;
+      vendorId: string;
+      type: string;
+      title: string;
+      message: string;
+      read?: boolean;
+      isRead?: boolean;
+      readAt?: string;
+      isCleared?: boolean;
+      archivedAt?: string;
+      actionUrl?: string;
+      createdAt: string;
+    },
+    tenantId: string
+  ): Promise<UnifiedNotificationRecord> {
+    const existing = this.notifications.find((n) => n.id === notif.id);
+    if (existing) return existing;
+    const isRead = Boolean(notif.isRead ?? notif.read);
+    const rec: UnifiedNotificationRecord = {
+      id: notif.id,
+      tenantId,
+      recipientRole: 'VENDOR',
+      recipientId: notif.vendorId,
+      type: (notif.type as UnifiedNotificationType) || 'SYSTEM',
+      title: notif.title,
+      message: notif.message,
+      severity: 'INFO',
+      read: isRead,
+      isRead,
+      readAt: notif.readAt,
+      isCleared: Boolean(notif.isCleared),
+      archivedAt: notif.archivedAt,
+      actionUrl: notif.actionUrl,
+      deliveryStatus: { inApp: 'DELIVERED', email: 'DISABLED', sms: 'DISABLED' },
+      createdAt: notif.createdAt || new Date().toISOString(),
+    };
+    this.notifications.unshift(rec);
+    await platformPersistenceService.upsert(PlatformNotificationModel, rec);
+    return rec;
+  }
+
   listForRecipient(
     tenantId: string,
     role: NotificationRecipientRole,
     recipientId: string,
-    unreadOnly = false
+    optionsOrUnreadOnly:
+      | boolean
+      | { unreadOnly?: boolean; readStatus?: string; type?: string; includeCleared?: boolean } = false
   ) {
-    const items = this.notifications.filter((n) => {
-      if (n.tenantId !== tenantId) return false;
-      if (n.recipientRole !== role) return false;
-      if (role === 'ADMIN') return n.recipientId === 'TENANT_ADMIN' || n.recipientId === recipientId;
-      return n.recipientId === recipientId;
+    const opts =
+      typeof optionsOrUnreadOnly === 'boolean'
+        ? { unreadOnly: optionsOrUnreadOnly }
+        : optionsOrUnreadOnly || {};
+
+    const activeItems = this.notifications.filter((n) => {
+      if (!this.matchesRecipient(n, tenantId, role, recipientId)) return false;
+      if (!opts.includeCleared && this.isRecordCleared(n)) return false;
+      return true;
     });
-    const filtered = unreadOnly ? items.filter((n) => !n.read) : items;
+
+    const unreadCount = activeItems.filter((n) => !this.isRecordRead(n)).length;
+    const readCount = activeItems.length - unreadCount;
+
+    let filtered = [...activeItems];
+    const readStatus = String(opts.readStatus || (opts.unreadOnly ? 'UNREAD' : 'ALL')).toUpperCase();
+    if (readStatus === 'UNREAD') {
+      filtered = filtered.filter((n) => !this.isRecordRead(n));
+    } else if (readStatus === 'READ') {
+      filtered = filtered.filter((n) => this.isRecordRead(n));
+    }
+
+    const typeFilter = String(opts.type || 'ALL').toUpperCase();
+    if (typeFilter && typeFilter !== 'ALL') {
+      filtered = filtered.filter((n) => {
+        const t = String(n.type || '').toUpperCase();
+        if (typeFilter === 'STOCK') return t === 'STOCK' || t === 'INVENTORY';
+        return t === typeFilter;
+      });
+    }
+
+    const normalized = filtered.map((n) => ({
+      ...n,
+      read: this.isRecordRead(n),
+      isRead: this.isRecordRead(n),
+    }));
+
     return {
-      items: filtered,
-      unreadCount: items.filter((n) => !n.read).length,
-      total: items.length,
+      items: normalized,
+      unreadCount,
+      readCount,
+      total: activeItems.length,
     };
   }
 
@@ -295,14 +413,16 @@ export class PlatformNotificationService implements OnModuleInit {
     const target = this.notifications.find(
       (n) =>
         n.id === id &&
-        n.tenantId === tenantId &&
-        n.recipientRole === role &&
-        (role === 'ADMIN' || n.recipientId === recipientId)
+        this.matchesRecipient(n, tenantId, role, recipientId) &&
+        !this.isRecordCleared(n)
     );
     if (!target) return null;
-    target.read = true;
-    target.readAt = new Date().toISOString();
-    await platformPersistenceService.upsert(PlatformNotificationModel, target);
+    if (!this.isRecordRead(target)) {
+      target.read = true;
+      target.isRead = true;
+      target.readAt = new Date().toISOString();
+      await platformPersistenceService.upsert(PlatformNotificationModel, target);
+    }
     return target;
   }
 
@@ -311,18 +431,76 @@ export class PlatformNotificationService implements OnModuleInit {
     const now = new Date().toISOString();
     for (const n of this.notifications) {
       if (
-        !n.read &&
-        n.tenantId === tenantId &&
-        n.recipientRole === role &&
-        (role === 'ADMIN' || n.recipientId === recipientId)
+        !this.isRecordCleared(n) &&
+        !this.isRecordRead(n) &&
+        this.matchesRecipient(n, tenantId, role, recipientId)
       ) {
         n.read = true;
+        n.isRead = true;
         n.readAt = now;
         updated++;
         await platformPersistenceService.upsert(PlatformNotificationModel, n);
       }
     }
     return updated;
+  }
+
+  async clearOne(
+    id: string,
+    tenantId: string,
+    role: NotificationRecipientRole,
+    recipientId: string
+  ): Promise<UnifiedNotificationRecord | null> {
+    const target = this.notifications.find(
+      (n) =>
+        n.id === id &&
+        this.matchesRecipient(n, tenantId, role, recipientId) &&
+        !this.isRecordCleared(n)
+    );
+    if (!target) return null;
+    const now = new Date().toISOString();
+    target.isCleared = true;
+    target.archivedAt = now;
+    target.clearedAt = now;
+    await platformPersistenceService.upsert(PlatformNotificationModel, target);
+    return target;
+  }
+
+  async clearRead(tenantId: string, role: NotificationRecipientRole, recipientId: string): Promise<number> {
+    let cleared = 0;
+    const now = new Date().toISOString();
+    for (const n of this.notifications) {
+      if (
+        !this.isRecordCleared(n) &&
+        this.isRecordRead(n) &&
+        this.matchesRecipient(n, tenantId, role, recipientId)
+      ) {
+        n.isCleared = true;
+        n.archivedAt = now;
+        n.clearedAt = now;
+        cleared++;
+        await platformPersistenceService.upsert(PlatformNotificationModel, n);
+      }
+    }
+    return cleared;
+  }
+
+  async clearAll(tenantId: string, role: NotificationRecipientRole, recipientId: string): Promise<number> {
+    let cleared = 0;
+    const now = new Date().toISOString();
+    for (const n of this.notifications) {
+      if (
+        !this.isRecordCleared(n) &&
+        this.matchesRecipient(n, tenantId, role, recipientId)
+      ) {
+        n.isCleared = true;
+        n.archivedAt = now;
+        n.clearedAt = now;
+        cleared++;
+        await platformPersistenceService.upsert(PlatformNotificationModel, n);
+      }
+    }
+    return cleared;
   }
 }
 

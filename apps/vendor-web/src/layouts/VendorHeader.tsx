@@ -22,7 +22,7 @@ export const VendorHeader: React.FC<VendorHeaderProps> = ({ onOpenMobileMenu, ti
   const navigate = useNavigate();
   const location = useLocation();
   const { vendor, logout } = useVendorAuthStore();
-  const { notifications, unreadCount, markAsRead } = useVendorNotificationStore();
+  const { notifications, unreadCount, markAsRead, markAllAsRead } = useVendorNotificationStore();
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -128,15 +128,28 @@ export const VendorHeader: React.FC<VendorHeaderProps> = ({ onOpenMobileMenu, ti
 
           {showNotifications && (
             <div className="fixed left-4 right-4 top-[4.25rem] sm:left-auto sm:right-0 sm:top-auto sm:absolute sm:mt-2 sm:w-80 bg-white rounded-xl shadow-lg border border-[#E7E5E4] py-2 z-50">
-              <div className="px-4 py-2 border-b border-[#E7E5E4] flex items-center justify-between">
-                <span className="font-semibold text-xs text-[#292524]">Notifications</span>
-                <Link
-                  to="/notifications"
-                  onClick={() => setShowNotifications(false)}
-                  className="text-xs font-medium text-[#943D24] hover:underline"
-                >
-                  View All
-                </Link>
+              <div className="px-4 py-2 border-b border-[#E7E5E4] flex items-center justify-between gap-2">
+                <span className="font-semibold text-xs text-[#292524]">
+                  Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}
+                </span>
+                <div className="flex items-center gap-2.5">
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void markAllAsRead()}
+                      className="text-[11px] font-medium text-[#78716C] hover:text-[#943D24] cursor-pointer"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                  <Link
+                    to="/notifications"
+                    onClick={() => setShowNotifications(false)}
+                    className="text-xs font-medium text-[#943D24] hover:underline"
+                  >
+                    View All
+                  </Link>
+                </div>
               </div>
               <div className="max-h-72 overflow-y-auto divide-y divide-[#E7E5E4]">
                 {notifications.length === 0 ? (
@@ -146,12 +159,14 @@ export const VendorHeader: React.FC<VendorHeaderProps> = ({ onOpenMobileMenu, ti
                     <div
                       key={n.id}
                       onClick={() => {
-                        markAsRead(n.id);
+                        if (!(n.isRead ?? n.read)) {
+                          void markAsRead(n.id);
+                        }
                         setShowNotifications(false);
                         if (n.actionUrl) navigate(n.actionUrl);
                       }}
                       className={`p-3 text-xs cursor-pointer hover:bg-[#F8F7F5] transition-colors ${
-                        !n.read ? 'bg-[#FEF9EB]/80' : ''
+                        !(n.isRead ?? n.read) ? 'bg-[#FEF9EB]/80' : ''
                       }`}
                     >
                       <p className="text-[#292524] font-medium line-clamp-1">{n.title}</p>

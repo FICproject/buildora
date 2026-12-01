@@ -66,6 +66,7 @@ interface AuthStoreState {
   setDefaultAddress: (id: string) => void;
   deductWalletBalance: (amount: number) => void;
   addWalletBalance: (amount: number) => void;
+  setWalletBalance: (balance: number) => void;
 }
 
 export const useAuthStore = create<AuthStoreState>()(
@@ -355,6 +356,15 @@ export const useAuthStore = create<AuthStoreState>()(
         set((state) => ({
           user: state.user
             ? { ...state.user, walletBalance: state.user.walletBalance + amount }
+            : null,
+        }));
+      },
+
+      setWalletBalance: (balance) => {
+        const cleanBalance = Number.isFinite(Number(balance)) ? Math.max(0, Number(balance)) : 0;
+        set((state) => ({
+          user: state.user
+            ? { ...state.user, walletBalance: cleanBalance }
             : null,
         }));
       },

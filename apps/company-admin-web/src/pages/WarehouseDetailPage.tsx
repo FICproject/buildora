@@ -8,13 +8,12 @@ import {
   Mail,
   MapPin,
   Phone,
-  Power,
   RefreshCw,
   ShieldCheck,
   Store,
 } from 'lucide-react';
 import { adminApi } from '../services/adminApi';
-import { Badge, Button, Card, EmptyState, Modal, useToastStore } from '../components/ui';
+import { Badge, Button, Card, EmptyState } from '../components/ui';
 
 function formatRegDate(value?: string | null): string {
   if (!value) return '—';
@@ -30,13 +29,10 @@ function formatRegDate(value?: string | null): string {
 export const WarehouseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const pushToast = useToastStore((s) => s.push);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<any>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const loadDetail = async (silent = false) => {
     if (!id) return;
@@ -71,32 +67,6 @@ export const WarehouseDetailPage: React.FC = () => {
     window.addEventListener('buildora:admin:realtime', onRealtime);
     return () => window.removeEventListener('buildora:admin:realtime', onRealtime);
   }, [id]);
-
-  const handleToggleStatus = async () => {
-    if (!detail?.warehouse) return;
-    const isCurrentlyActive =
-      detail.warehouse.isActive !== false && detail.warehouse.status !== 'INACTIVE';
-    setUpdatingStatus(true);
-    try {
-      await adminApi.updateWarehouseStatus(detail.warehouse.id, !isCurrentlyActive);
-      pushToast({
-        title: !isCurrentlyActive ? 'Warehouse Activated' : 'Warehouse Deactivated',
-        message: `${detail.warehouse.warehouseName || detail.warehouse.name} is now ${
-          !isCurrentlyActive ? 'ACTIVE' : 'INACTIVE'
-        }.`,
-      });
-      setConfirmOpen(false);
-      await loadDetail(true);
-    } catch (err: any) {
-      pushToast({
-        title: 'Status Update Failed',
-        message: err?.message || 'Unable to update warehouse status.',
-        variant: 'error',
-      });
-    } finally {
-      setUpdatingStatus(false);
-    }
-  };
 
   if (loading) {
     return (
@@ -163,15 +133,7 @@ export const WarehouseDetailPage: React.FC = () => {
           </div>
         </div>
 
-        <Button
-          size="sm"
-          variant="secondary"
-          className={isActive ? 'text-[#DC4444]' : 'text-[#16845B]'}
-          onClick={() => setConfirmOpen(true)}
-        >
-          <Power className="w-3.5 h-3.5" />
-          {isActive ? 'Deactivate Pickup Location' : 'Activate Pickup Location'}
-        </Button>
+
       </div>
 
       <div className="rounded-xl border border-[#E8E5D9] bg-white p-3.5 flex items-start gap-2.5 text-xs text-[#25251F]">
@@ -319,29 +281,6 @@ export const WarehouseDetailPage: React.FC = () => {
           </div>
         </Card>
       </div>
-
-      <Modal
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        title={isActive ? 'Deactivate Vendor Warehouse' : 'Activate Vendor Warehouse'}
-        maxWidth="sm"
-      >
-        <div className="space-y-4 text-xs">
-          <p className="text-[#25251F] leading-relaxed">
-            {isActive
-              ? `Deactivate ${w.warehouseName || w.name}? It will not be selected for new pickups or deliveries while historical orders remain preserved.`
-              : `Activate ${w.warehouseName || w.name}? It will resume eligibility for vendor pickup staging.`}
-          </p>
-          <div className="flex justify-end gap-2 pt-2 border-t border-[#E8E5D9]">
-            <Button size="sm" variant="secondary" onClick={() => setConfirmOpen(false)}>
-              Cancel
-            </Button>
-            <Button size="sm" disabled={updatingStatus} onClick={() => void handleToggleStatus()}>
-              {updatingStatus ? 'Updating...' : isActive ? 'Confirm Deactivate' : 'Confirm Activate'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 };

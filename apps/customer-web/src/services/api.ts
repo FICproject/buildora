@@ -1079,7 +1079,7 @@ export const api = {
 
   // Wallet
   async getWallet(): Promise<any> {
-    return request<any>('/wallet', {}, { currentBalance: 0, availableBalance: 0, pendingBalance: 0 });
+    return request<any>('/wallet', { cache: 'no-store' }, { currentBalance: 0, availableBalance: 0, pendingBalance: 0 });
   },
 
   async getWalletTransactions(type?: string, category?: string): Promise<any[]> {
@@ -1087,14 +1087,80 @@ export const api = {
     if (type) qs.set('type', type);
     if (category) qs.set('category', category);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return request<any[]>(`/wallet/transactions${suffix}`, {}, []);
+    return request<any[]>(`/wallet/transactions${suffix}`, { cache: 'no-store' }, []);
   },
 
-  async topupWallet(amount: number, paymentReference = 'UPI Instant Top-Up') {
-    return postJson<{ success: boolean; message?: string; data?: { transaction: any; newBalance: number } }>(
-      '/wallet/topup',
-      { amount, paymentReference }
-    );
+  async createWalletTopupOrder(amount: number, idempotencyKey?: string) {
+    return postJson<{
+      success?: boolean;
+      duplicatePrevented?: boolean;
+      code?: string;
+      message?: string;
+      data?: {
+        transactionId: string;
+        referenceNumber: string;
+        razorpayOrderId: string;
+        amount: number;
+        amountInPaise: number;
+        currency: string;
+        status?: string;
+        keyId: string;
+        mode: 'TEST' | 'LIVE' | 'UNCONFIGURED';
+        enabledMethods?: any;
+        customer?: { name?: string; email?: string; contact?: string };
+      };
+    }>('/wallet/topup/create-order', { amount, currency: 'INR', idempotencyKey });
+  },
+
+  async verifyWalletTopupPayment(payload: {
+    transactionId: string;
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) {
+    return postJson<{
+      success?: boolean;
+      duplicatePrevented?: boolean;
+      code?: string;
+      message?: string;
+      data?: {
+        verified: boolean;
+        alreadyCredited?: boolean;
+        transactionId: string;
+        walletCreditRef?: string;
+        razorpayOrderId: string;
+        razorpayPaymentId: string;
+        paymentMethod?: string;
+        paymentChannelDetails?: string;
+        newBalance: number;
+        transaction: any;
+      };
+    }>('/wallet/topup/verify', payload);
+  },
+
+  async failWalletTopupPayment(payload: {
+    transactionId?: string;
+    razorpayOrderId?: string;
+    razorpayPaymentId?: string;
+    cancelled?: boolean;
+    reason?: string;
+  }) {
+    return postJson<{
+      success?: boolean;
+      alreadyCredited?: boolean;
+      message?: string;
+      data?: { transaction: any; currentBalance: number };
+    }>('/wallet/topup/fail', payload);
+  },
+
+  async reconcileWalletTopup(transactionId: string) {
+    return request<{
+      reconciled: boolean;
+      alreadyCredited?: boolean;
+      status?: string;
+      transaction?: any;
+      newBalance?: number;
+    } | null>(`/wallet/topup/reconcile/${encodeURIComponent(transactionId)}`, { cache: 'no-store' }, null);
   },
 
   // Support Tickets

@@ -1595,18 +1595,28 @@ export class CompanyAdminDataService implements OnModuleInit {
     });
 
     const rawRequests = Array.isArray(v.kycDocumentRequests) ? v.kycDocumentRequests : [];
+    const cancelledRequestIds = new Set<string>();
     const normalizedRequests = rawRequests.map((req: any) => {
       const linkedDoc = normalizedDocs.find(
         (d: any) =>
           (req.latestDocumentId && d.id === req.latestDocumentId) ||
           (d.requestId && d.requestId === req.id)
       );
-      const reqRawStatus = linkedDoc
-        ? String(linkedDoc.verificationStatus || 'SUBMITTED').toUpperCase()
-        : String(req.status || 'NOT_UPLOADED').toUpperCase();
-      const reqDisplayStatus = linkedDoc
-        ? linkedDoc.displayStatus || reqRawStatus
-        : reqRawStatus;
+      const isCancelled =
+        Boolean(req.isCancelled) ||
+        ['CANCELLED', 'WITHDRAWN'].includes(String(req.status || '').toUpperCase());
+      if (isCancelled && req.id) cancelledRequestIds.add(req.id);
+
+      const reqRawStatus = isCancelled
+        ? 'CANCELLED'
+        : linkedDoc
+          ? String(linkedDoc.verificationStatus || 'SUBMITTED').toUpperCase()
+          : String(req.status || 'NOT_UPLOADED').toUpperCase();
+      const reqDisplayStatus = isCancelled
+        ? 'CANCELLED'
+        : linkedDoc
+          ? linkedDoc.displayStatus || reqRawStatus
+          : reqRawStatus;
 
       return {
         id: req.id,
@@ -1621,10 +1631,15 @@ export class CompanyAdminDataService implements OnModuleInit {
         dueDate: req.dueDate || undefined,
         status: reqRawStatus,
         displayStatus: reqDisplayStatus,
+        isCancelled,
+        cancelledAt: req.cancelledAt || undefined,
+        cancelledBy: req.cancelledBy || undefined,
+        cancelledByName: req.cancelledByName || undefined,
+        cancellationReason: req.cancellationReason || undefined,
         requestedBy: req.requestedBy || 'admin',
         requestedByName: req.requestedByName || req.requestedBy || 'Company Admin',
         requestedAt: req.requestedAt || req.createdAt || v.updatedAt,
-        updatedAt: linkedDoc?.reviewedAt || linkedDoc?.uploadedAt || req.updatedAt || req.requestedAt,
+        updatedAt: req.cancelledAt || linkedDoc?.reviewedAt || linkedDoc?.uploadedAt || req.updatedAt || req.requestedAt,
         latestDocumentId: linkedDoc?.id || req.latestDocumentId || undefined,
         rejectionReason: linkedDoc?.rejectionReason || req.rejectionReason || undefined,
         additionalInstructions: linkedDoc?.additionalInstructions || req.additionalInstructions || undefined,
@@ -1633,6 +1648,13 @@ export class CompanyAdminDataService implements OnModuleInit {
         document: linkedDoc || null,
       };
     });
+
+    for (const d of normalizedDocs) {
+      if (d.requestId && cancelledRequestIds.has(d.requestId)) {
+        (d as any).isRequestCancelled = true;
+      }
+    }
+    const activeNormalizedRequests = normalizedRequests.filter((r: any) => !r.isCancelled);
 
     const findDocByTypes = (types: string[]) =>
       normalizedDocs.find(
@@ -1780,7 +1802,7 @@ export class CompanyAdminDataService implements OnModuleInit {
           identificationMasked: slot.identificationMasked,
         };
       }),
-      ...normalizedRequests.map((req: any) => ({
+      ...activeNormalizedRequests.map((req: any) => ({
         type: `ADDITIONAL_${req.id}`,
         requestId: req.id,
         title: req.documentName,
@@ -1815,7 +1837,7 @@ export class CompanyAdminDataService implements OnModuleInit {
       (s) => s.status === 'NOT_UPLOADED'
     ).length;
     const notApplicableCount = slots.filter((s) => !s.applicable && !s.isAdditionalDocument).length;
-    const optionalRequestedCount = normalizedRequests.filter((r: any) => r.isMandatory === false).length;
+    const optionalRequestedCount = activeNormalizedRequests.filter((r: any) => r.isMandatory === false).length;
     const isFullyVerified =
       applicableSlots.length > 0 &&
       verifiedRequiredCount >= applicableSlots.length &&
@@ -2602,19 +2624,21 @@ export class CompanyAdminDataService implements OnModuleInit {
           status: 'FLAGGED_UNMATCHED',
           isActive: w.isActive !== false,
         });
-        if (!filters?.includeLegacy) continue;
+        // Include broken vendorId relationships immediately so Admin can spot flagged records;
+        // exclude unlinked platform seed hubs unless includeLegacy is explicitly enabled.
+        if (ownerId === '' && !filters?.includeLegacy) continue;
       }
 
       const loc = formatAddressParts(w, rawV, normV);
       const isActive = w.isActive !== false && w.status !== 'INACTIVE';
       const warehouseName = String(w.warehouseName || w.name || '').trim() || 'Vendor Dispatch Hub';
-      const vendorName =
-        rawV?.businessInfo?.businessName ||
-        normV?.businessName ||
-        rawV?.storeName ||
-        normV?.storeName ||
-        ownerId ||
-        'Unlinked Legacy Hub';
+      const vendorName = isVendorOwned
+        ? rawV?.businessInfo?.businessName ||
+          normV?.businessName ||
+          rawV?.storeName ||
+          normV?.storeName ||
+          'Vendor information unavailable'
+        : 'Vendor information unavailable';
 
       vendorOwnedEntries.push({
         ...w,
@@ -2625,16 +2649,24 @@ export class CompanyAdminDataService implements OnModuleInit {
         name: warehouseName,
         warehouseName,
         vendorName,
-        vendorStoreName: rawV?.storeName || normV?.storeName || '',
-        vendorApplicationId: rawV?.applicationId || (normV as any)?.applicationId || '',
-        vendorStatus: rawV?.status || normV?.approvalStatus || '',
-        vendorEmail: rawV?.email || normV?.email || '',
-        vendorPhone: rawV?.phone || normV?.phone || '',
-        vendorContactName: rawV?.name || rawV?.businessInfo?.contactPerson || normV?.contactPerson || '',
-        vendorBusinessAddress: loc.vendorBusinessAddress,
+        vendorStoreName: isVendorOwned ? rawV?.storeName || normV?.storeName || '' : '',
+        vendorApplicationId: isVendorOwned ? rawV?.applicationId || (normV as any)?.applicationId || '' : '',
+        vendorStatus: isVendorOwned ? rawV?.status || normV?.approvalStatus || '' : 'UNLINKED',
+        vendorEmail: isVendorOwned ? rawV?.email || normV?.email || '' : '',
+        vendorPhone: isVendorOwned ? rawV?.phone || normV?.phone || '' : '',
+        vendorContactName: isVendorOwned
+          ? rawV?.name || rawV?.businessInfo?.contactPerson || normV?.contactPerson || ''
+          : '',
+        vendorBusinessAddress: isVendorOwned ? loc.vendorBusinessAddress : 'Vendor information unavailable',
         locationSource: w.locationSource || 'registeredBusinessAddress',
         ownershipType: isVendorOwned ? 'VENDOR_OWNED' : 'LEGACY_PLATFORM',
+        ownershipMissing: !isVendorOwned,
         needsManualReview: !isVendorOwned,
+        flagReason: !isVendorOwned
+          ? ownerId
+            ? `Referenced vendorId "${ownerId}" was not found in vendor records — flagged for data review`
+            : 'Missing vendorId ownership relationship — flagged for data review'
+          : undefined,
         address: loc.address,
         addressSnapshot: loc.addressSnapshot,
         city: loc.city,
@@ -2655,12 +2687,27 @@ export class CompanyAdminDataService implements OnModuleInit {
       });
     }
 
+    // Compute per-vendor total warehouse counts across all tenant warehouses
+    const vendorTotalsMap = new Map<string, { total: number; active: number; inactive: number }>();
+    for (const entry of vendorOwnedEntries) {
+      if (!entry.vendorId || entry.ownershipMissing) continue;
+      const cur = vendorTotalsMap.get(entry.vendorId) || { total: 0, active: 0, inactive: 0 };
+      cur.total += 1;
+      if (entry.isActive !== false) cur.active += 1;
+      else cur.inactive += 1;
+      vendorTotalsMap.set(entry.vendorId, cur);
+    }
+    for (const entry of vendorOwnedEntries) {
+      const counts = entry.vendorId ? vendorTotalsMap.get(entry.vendorId) : undefined;
+      entry.vendorTotalWarehouses = counts?.total ?? 0;
+    }
+
     const cities = Array.from(new Set(vendorOwnedEntries.map((w) => w.city).filter(Boolean))).sort();
     const states = Array.from(new Set(vendorOwnedEntries.map((w) => w.state).filter(Boolean))).sort();
     const directoryVendors = Array.from(
       new Map(
         vendorOwnedEntries
-          .filter((w) => w.vendorId)
+          .filter((w) => w.vendorId && !w.ownershipMissing)
           .map((w) => [
             w.vendorId,
             {
@@ -2668,15 +2715,16 @@ export class CompanyAdminDataService implements OnModuleInit {
               businessName: w.vendorName,
               storeName: w.vendorStoreName,
               applicationId: w.vendorApplicationId,
+              warehouseCount: vendorTotalsMap.get(w.vendorId)?.total ?? 1,
             },
           ])
       ).values()
     ).sort((a, b) => String(a.businessName).localeCompare(String(b.businessName)));
 
-    const totalWarehouses = vendorOwnedEntries.length;
-    const activeWarehouses = vendorOwnedEntries.filter((w) => w.isActive !== false).length;
-    const inactiveWarehouses = totalWarehouses - activeWarehouses;
-    const totalVendorsRepresented = directoryVendors.length;
+    const overallTotalWarehouses = vendorOwnedEntries.length;
+    const overallActiveWarehouses = vendorOwnedEntries.filter((w) => w.isActive !== false).length;
+    const overallInactiveWarehouses = overallTotalWarehouses - overallActiveWarehouses;
+    const overallTotalVendors = directoryVendors.length;
 
     let enriched = [...vendorOwnedEntries];
     const vendorAssignedCount = filters?.vendorId && filters.vendorId !== 'ALL'
@@ -2692,6 +2740,8 @@ export class CompanyAdminDataService implements OnModuleInit {
           String(w.vendorStoreName || '').toLowerCase().includes(q) ||
           String(w.vendorId || '').toLowerCase().includes(q) ||
           String(w.vendorApplicationId || '').toLowerCase().includes(q) ||
+          String(w.vendorEmail || '').toLowerCase().includes(q) ||
+          String(w.vendorPhone || '').toLowerCase().includes(q) ||
           String(w.code || '').toLowerCase().includes(q) ||
           String(w.id || '').toLowerCase().includes(q) ||
           String(w.city || '').toLowerCase().includes(q) ||
@@ -2714,20 +2764,62 @@ export class CompanyAdminDataService implements OnModuleInit {
       enriched = enriched.filter((w) => (w.isActive !== false) === wantActive);
     }
 
+    // Matching summary counts update dynamically when search or filters are applied
+    const matchingActive = enriched.filter((w) => w.isActive !== false).length;
+    const matchingInactive = enriched.length - matchingActive;
+    const matchingVendorsSet = new Set(
+      enriched.filter((w) => w.vendorId && !w.ownershipMissing).map((w) => w.vendorId)
+    );
+    const matchingFlagged = enriched.filter((w) => w.needsManualReview).length;
+
+    // Build vendor-grouped view payload from matched records without duplicating items
+    const groupMap = new Map<string, any>();
+    for (const w of enriched) {
+      const gKey = w.vendorId && !w.ownershipMissing ? w.vendorId : '__UNLINKED__';
+      let grp = groupMap.get(gKey);
+      if (!grp) {
+        grp = {
+          vendorId: w.vendorId || null,
+          vendorName: w.vendorName,
+          vendorEmail: w.vendorEmail || '',
+          vendorPhone: w.vendorPhone || '',
+          ownershipMissing: Boolean(w.ownershipMissing),
+          totalWarehouses: 0,
+          activeWarehouses: 0,
+          inactiveWarehouses: 0,
+          warehouses: [],
+        };
+        groupMap.set(gKey, grp);
+      }
+      grp.totalWarehouses += 1;
+      if (w.isActive !== false) grp.activeWarehouses += 1;
+      else grp.inactiveWarehouses += 1;
+      grp.warehouses.push(w);
+    }
+    const vendorGroups = Array.from(groupMap.values()).sort((a, b) =>
+      String(a.vendorName).localeCompare(String(b.vendorName))
+    );
+
     return {
       warehouses: enriched,
+      vendorGroups,
       cities,
       states,
       vendors: directoryVendors,
       vendorAssignedCount,
-      flaggedLegacyCount: flaggedLegacyWarehouses.length,
+      flaggedLegacyCount: matchingFlagged,
       flaggedLegacyWarehouses,
       summary: {
-        totalWarehouses,
-        activeWarehouses,
-        inactiveWarehouses,
-        totalVendorsRepresented,
+        totalWarehouses: enriched.length,
+        activeWarehouses: matchingActive,
+        inactiveWarehouses: matchingInactive,
+        totalVendorsRepresented: matchingVendorsSet.size,
+        matchingFlaggedCount: matchingFlagged,
         flaggedLegacyCount: flaggedLegacyWarehouses.length,
+        overallTotalWarehouses,
+        overallActiveWarehouses,
+        overallInactiveWarehouses,
+        overallTotalVendors,
       },
     };
   }

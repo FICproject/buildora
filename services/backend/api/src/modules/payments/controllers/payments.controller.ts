@@ -27,211 +27,24 @@ import { orderSyncService } from '../../orders/services/order-sync.service';
 import {
   PaymentRecord,
   createAuthoritativeOrder,
+  failOrCancelWalletTopup,
   finalizeSuccessfulOnlinePayment,
+  finalizeSuccessfulWalletTopup,
   findPaymentRecord,
+  findWalletTransaction,
   idempotencyOrderCache,
   savePaymentRecord,
 } from '../payment-ledger.service';
-
-const processedWebhookEvents = new Set<string>();
-const methodsCapabilityCache = new Map<
-  string,
-  {
-    fetchedAt: number;
-    enabledMethods: {
-      upi: boolean;
-      upiIntent: boolean;
-      card: boolean;
-      netbanking: boolean;
-      wallet: boolean;
-      paylater: boolean;
-    };
-  }
->();
-
-function timingSafeHexEqual(a: string, b: string): boolean {
-  const cleanA = String(a || '').trim().toLowerCase();
-  const cleanB = String(b || '').trim().toLowerCase();
-  if (!cleanA || !cleanB || cleanA.length !== cleanB.length) return false;
-  try {
-    return crypto.timingSafeEqual(Buffer.from(cleanA, 'utf8'), Buffer.from(cleanB, 'utf8'));
-  } catch {
-    return false;
-  }
-}
-
-function getRazorpayCredentials() {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
-  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim() || '';
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || '';
-  const isValidKeyFormat = keyId.startsWith('rzp_test_') || keyId.startsWith('rzp_live_');
-  const configured = Boolean(keyId && keySecret && isValidKeyFormat);
-  const mode = keyId.startsWith('rzp_live_') ? 'LIVE' : keyId.startsWith('rzp_test_') ? 'TEST' : 'UNCONFIGURED';
-  return { keyId, keySecret, webhookSecret, configured, mode };
-}
-
-function maskVpa(vpa?: string): string {
-  const clean = String(vpa || '').trim();
-  const atIdx = clean.indexOf('@');
-  if (atIdx <= 1) return clean;
-  const local = clean.slice(0, atIdx);
-  const domain = clean.slice(atIdx);
-  const visible = local.slice(0, 2);
-  return `${visible}${'•'.repeat(Math.max(2, Math.min(4, local.length - 2)))}${domain}`;
-}
-
-function formatChannelDetails(entity: any): string | undefined {
-  if (!entity || !entity.method) return undefined;
-  const m = String(entity.method).toLowerCase();
-  if (m === 'upi') {
-    return entity.vpa ? `UPI (${maskVpa(entity.vpa)})` : 'UPI';
-  }
-  if (m === 'card') {
-    const net = entity.card?.network || '';
-    const last4 = entity.card?.last4 ? `•••• ${entity.card.last4}` : '';
-    return [net, entity.card?.type || 'Card', last4].filter(Boolean).join(' ').trim();
-  }
-  if (m === 'netbanking') {
-    return entity.bank ? `Netbanking (${entity.bank})` : 'Netbanking';
-  }
-  if (m === 'wallet') {
-    return entity.wallet ? `Wallet (${entity.wallet})` : 'Wallet';
-  }
-  if (m === 'paylater') {
-    return entity.wallet ? `Pay Later (${entity.wallet})` : 'Pay Later';
-  }
-  return String(entity.method).toUpperCase();
-}
-
-async function fetchRazorpayEnabledMethods(keyId: string) {
-  const cached = methodsCapabilityCache.get(keyId);
-  if (cached && Date.now() - cached.fetchedAt < 60_000) {
-    return cached.enabledMethods;
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  try {
-    const res = await fetch(`https://api.razorpay.com/v1/methods?key_id=${encodeURIComponent(keyId)}`, {
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const j = (await res.json()) as any;
-    const enabledMethods = {
-      upi: Boolean(j.upi),
-      upiIntent: Boolean(j.upi_intent),
-      card: Boolean(j.card),
-      netbanking: Boolean(j.netbanking),
-      wallet: Boolean(j.wallet),
-      paylater: Boolean(j.paylater),
-    };
-    methodsCapabilityCache.set(keyId, { fetchedAt: Date.now(), enabledMethods });
-    return enabledMethods;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function fetchUpstreamRazorpayPayment(params: {
-  keyId: string;
-  keySecret: string;
-  paymentId: string;
-}) {
-  const authHeader = 'Basic ' + Buffer.from(`${params.keyId}:${params.keySecret}`).toString('base64');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch(
-      `https://api.razorpay.com/v1/payments/${encodeURIComponent(params.paymentId)}`,
-      {
-        headers: { Authorization: authHeader },
-        signal: controller.signal,
-      }
-    );
-    if (!res.ok) return null;
-    return (await res.json()) as any;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function createUpstreamRazorpayOrder(params: {
-  keyId: string;
-  keySecret: string;
-  amountInPaise: number;
-  currency: string;
-  receipt: string;
-  notes?: Record<string, string>;
-}) {
-  const authHeader = 'Basic ' + Buffer.from(`${params.keyId}:${params.keySecret}`).toString('base64');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-
-  let rzpRes: Response;
-  try {
-    rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: authHeader,
-      },
-      body: JSON.stringify({
-        amount: params.amountInPaise,
-        currency: params.currency,
-        receipt: params.receipt,
-        notes: params.notes || {},
-      }),
-      signal: controller.signal,
-    });
-  } catch (err: any) {
-    throw new BadRequestException({
-      code: 'RAZORPAY_UNREACHABLE',
-      message:
-        err?.name === 'AbortError'
-          ? 'Razorpay gateway timed out while creating payment order. Please try again.'
-          : 'Unable to reach Razorpay payment gateway. Check internet connectivity and retry.',
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-
-  if (!rzpRes.ok) {
-    let errDescription = 'Failed to create Razorpay order.';
-    try {
-      const errJson = (await rzpRes.json()) as { error?: { description?: string; code?: string } };
-      if (errJson?.error?.description) {
-        errDescription = errJson.error.description;
-      }
-    } catch {
-      // ignore non-json upstream body
-    }
-
-    if (rzpRes.status === 401) {
-      throw new BadRequestException({
-        code: 'RAZORPAY_AUTH_FAILED',
-        message:
-          'Razorpay Test Mode credentials rejected (Authentication failed). Update RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in services/backend/api/.env with active Test Mode keys and restart the backend.',
-      });
-    }
-
-    throw new BadRequestException({
-      code: 'RAZORPAY_ORDER_FAILED',
-      message: `Razorpay error: ${errDescription}`,
-    });
-  }
-
-  return (await rzpRes.json()) as {
-    id: string;
-    amount: number;
-    currency: string;
-    receipt?: string;
-    status: string;
-  };
-}
+import {
+  createUpstreamRazorpayOrder,
+  fetchRazorpayEnabledMethods,
+  fetchUpstreamRazorpayOrderPayments,
+  fetchUpstreamRazorpayPayment,
+  formatChannelDetails,
+  getRazorpayCredentials,
+  processedWebhookEvents,
+  timingSafeHexEqual,
+} from '../razorpay.util';
 
 @Controller('api/v1/payments')
 export class PaymentsController implements OnModuleInit {
@@ -577,11 +390,12 @@ export class PaymentsController implements OnModuleInit {
     }
 
     // Fetch authoritative payment entity from Razorpay to verify order/amount/currency & capture exact method (UPI, card, netbanking, wallet, paylater)
-    const rzpPaymentEntity = await fetchUpstreamRazorpayPayment({
+    const rzpLookup = await fetchUpstreamRazorpayPayment({
       keyId: creds.keyId,
       keySecret: creds.keySecret,
       paymentId: body.razorpayPaymentId,
     });
+    const rzpPaymentEntity = rzpLookup.entity;
 
     if (rzpPaymentEntity) {
       if (rzpPaymentEntity.order_id && rzpPaymentEntity.order_id !== body.razorpayOrderId) {
@@ -775,16 +589,16 @@ export class PaymentsController implements OnModuleInit {
       };
     }
 
-    const authHeaderRzp = 'Basic ' + Buffer.from(`${creds.keyId}:${creds.keySecret}`).toString('base64');
-    const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(rzpOrderId)}/payments`, {
-      headers: { Authorization: authHeaderRzp },
+    const ordLookup = await fetchUpstreamRazorpayOrderPayments({
+      keyId: creds.keyId,
+      keySecret: creds.keySecret,
+      razorpayOrderId: rzpOrderId,
     });
-    if (!res.ok) {
+    if (!ordLookup.ok) {
       throw new BadRequestException('Unable to query Razorpay payment reconciliation status right now.');
     }
 
-    const json = (await res.json()) as { items?: any[] };
-    const captured = (json.items || []).find((p: any) => p.status === 'captured');
+    const captured = ordLookup.items.find((p: any) => p.status === 'captured');
     if (captured) {
       const finalized = await finalizeSuccessfulOnlinePayment({
         order,
@@ -806,7 +620,7 @@ export class PaymentsController implements OnModuleInit {
       };
     }
 
-    const failed = (json.items || []).find((p: any) => p.status === 'failed');
+    const failed = ordLookup.items.find((p: any) => p.status === 'failed');
     if (failed && order.paymentStatus !== 'PAID') {
       await this.failPayment({
         razorpayOrderId: rzpOrderId,
@@ -832,6 +646,25 @@ export class PaymentsController implements OnModuleInit {
     @Headers('x-razorpay-signature') rzpSignature?: string,
     @Headers('x-razorpay-event-id') rzpEventId?: string,
     @Req() req?: any
+  ) {
+    return this.processWebhookPayload(payload, rzpSignature, rzpEventId, req);
+  }
+
+  @Post('razorpay/webhook')
+  async handleRazorpayWebhook(
+    @Body() payload: any,
+    @Headers('x-razorpay-signature') rzpSignature?: string,
+    @Headers('x-razorpay-event-id') rzpEventId?: string,
+    @Req() req?: any
+  ) {
+    return this.processWebhookPayload(payload, rzpSignature, rzpEventId, req);
+  }
+
+  private async processWebhookPayload(
+    payload: any,
+    rzpSignature?: string,
+    rzpEventId?: string,
+    req?: any
   ) {
     const creds = getRazorpayCredentials();
     const webhookSecret = creds.webhookSecret || creds.keySecret;
@@ -863,8 +696,80 @@ export class PaymentsController implements OnModuleInit {
     }
 
     const rzpOrderId = payEntity?.order_id || ordEntity?.id;
+    const walletTransactionId =
+      payEntity?.notes?.walletTransactionId || ordEntity?.notes?.walletTransactionId;
     const buildoraOrderId = payEntity?.notes?.buildoraOrderId || ordEntity?.notes?.buildoraOrderId;
-    const payment = findPaymentRecord({ razorpayOrderId: rzpOrderId, orderId: buildoraOrderId });
+    const payment = findPaymentRecord({
+      razorpayOrderId: rzpOrderId,
+      orderId: buildoraOrderId,
+      walletTransactionId,
+    });
+    const walletTx = findWalletTransaction({
+      transactionId: walletTransactionId || payment?.walletTransactionId,
+      razorpayOrderId: rzpOrderId,
+    });
+    const isWalletTopup =
+      Boolean(walletTx) ||
+      payment?.purpose === 'WALLET_TOPUP' ||
+      payEntity?.notes?.purpose === 'WALLET_TOPUP' ||
+      ordEntity?.notes?.purpose === 'WALLET_TOPUP';
+
+    if (isWalletTopup && walletTx) {
+      if (event === 'payment.captured' || event === 'order.paid') {
+        if (payEntity?.id) {
+          const finalized = await finalizeSuccessfulWalletTopup({
+            walletTx,
+            payment,
+            razorpayOrderId: rzpOrderId || walletTx.razorpayOrderId || '',
+            razorpayPaymentId: payEntity.id,
+            verifiedBy: 'WEBHOOK',
+            verifiedGatewayMethod: payEntity.method,
+            paymentChannelDetails: formatChannelDetails(payEntity),
+            gatewayAmountInPaise: typeof payEntity.amount === 'number' ? payEntity.amount : undefined,
+            gatewayCurrency: payEntity.currency,
+          });
+          if (eventKey) {
+            processedWebhookEvents.add(eventKey);
+            if (finalized.payment) {
+              finalized.payment.processedWebhookEventIds = Array.from(
+                new Set([...(finalized.payment.processedWebhookEventIds || []), eventKey])
+              );
+              await savePaymentRecord(finalized.payment);
+            }
+          }
+          this.logger.log(
+            `Processed wallet top-up webhook ${event} (${eventKey}), alreadyCredited=${finalized.alreadyCredited}.`
+          );
+          return {
+            received: true,
+            purpose: 'WALLET_TOPUP',
+            alreadyCredited: finalized.alreadyCredited,
+            event,
+            eventId: eventKey,
+          };
+        }
+      } else if (event === 'payment.failed') {
+        await failOrCancelWalletTopup({
+          walletTx,
+          payment,
+          cancelled: false,
+          reason: payEntity?.error_description || 'Webhook reported payment.failed',
+          razorpayPaymentId: payEntity?.id,
+        });
+        if (eventKey) processedWebhookEvents.add(eventKey);
+        this.logger.log(`Processed wallet top-up failure webhook (${eventKey}).`);
+      } else {
+        if (eventKey) processedWebhookEvents.add(eventKey);
+        this.logger.log(`Acknowledged unhandled wallet Razorpay webhook event ${event} (${eventKey}).`);
+      }
+      return {
+        received: true,
+        purpose: 'WALLET_TOPUP',
+        event,
+        eventId: eventKey,
+      };
+    }
+
     const order = buildoraOrderId
       ? (dbStore.orders.find((o) => o.id === buildoraOrderId || o.orderNumber === buildoraOrderId) as any)
       : rzpOrderId

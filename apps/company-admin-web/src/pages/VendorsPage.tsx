@@ -110,6 +110,17 @@ export const VendorsPage: React.FC = () => {
   const [reqDueDate, setReqDueDate] = useState('');
   const [submittingRequest, setSubmittingRequest] = useState(false);
 
+  // Confirm removal/cancellation of Admin-requested additional document
+  const [removeDocConfirm, setRemoveDocConfirm] = useState<{
+    vendor: any;
+    requestId: string;
+    documentName: string;
+    isMandatory: boolean;
+    hasUploadedDoc: boolean;
+    docStatus?: string;
+  } | null>(null);
+  const [removingDocRequest, setRemovingDocRequest] = useState(false);
+
   // Sync ?status= or ?vendorId= URL parameters
   useEffect(() => {
     const stParam = searchParams.get('status');
@@ -322,6 +333,29 @@ export const VendorsPage: React.FC = () => {
     }
   };
 
+  const handleConfirmRemoveAdditionalDoc = async () => {
+    if (!removeDocConfirm || removingDocRequest) return;
+    setRemovingDocRequest(true);
+    try {
+      const { vendor: targetVendor, requestId } = removeDocConfirm;
+      await adminApi.removeAdditionalKycRequest(targetVendor.id, requestId);
+      setRemoveDocConfirm(null);
+      pushToast({
+        title: 'Document Request Removed',
+        message: 'Additional document request removed successfully.',
+      });
+      await Promise.all([openVendorDetail(targetVendor.id), loadVendors()]);
+    } catch (err: any) {
+      pushToast({
+        title: 'Removal Failed',
+        message: err?.message || 'Unable to remove additional document request.',
+        variant: 'error',
+      });
+    } finally {
+      setRemovingDocRequest(false);
+    }
+  };
+
   const handleVerifyBank = async (
     vendorId: string,
     status: 'VERIFIED' | 'REJECTED',
@@ -482,7 +516,25 @@ export const VendorsPage: React.FC = () => {
           actor: r.requestedByName || r.requestedBy,
           reason: r.reasonForRequest || r.description,
           instructions: r.instructions,
-          status: r.document ? r.displayStatus || r.status : 'NOT_UPLOADED',
+          status: r.document ? r.displayStatus || r.status : r.isCancelled ? 'CANCELLED' : 'NOT_UPLOADED',
+        });
+      }
+      if (r.isCancelled || ['CANCELLED', 'WITHDRAWN'].includes(String(r.status || '').toUpperCase())) {
+        entries.push({
+          id: `${r.id}-cancelled`,
+          docTitle: r.documentName,
+          docType: 'ADDITIONAL_REQUESTED',
+          fileName: r.document
+            ? `${r.document.fileName} (Preserved in Archive)`
+            : r.isMandatory !== false
+              ? 'Mandatory Request Withdrawn'
+              : 'Optional Request Withdrawn',
+          event: 'Additional Document Request Cancelled',
+          timestamp: r.cancelledAt || r.updatedAt || r.requestedAt,
+          actor: r.cancelledByName || r.cancelledBy || 'Company Admin',
+          reason: r.cancellationReason || r.reasonForRequest,
+          status: 'CANCELLED',
+          versionDoc: r.document || undefined,
         });
       }
     }
@@ -506,6 +558,7 @@ export const VendorsPage: React.FC = () => {
               : d.verificationStatus === 'PENDING'
                 ? 'SUBMITTED'
                 : d.verificationStatus || 'SUBMITTED',
+          versionDoc: d.isRequestCancelled ? d : undefined,
         });
       }
       if (d.reviewedAt) {
@@ -1091,189 +1144,235 @@ export const VendorsPage: React.FC = () => {
                 </Button>
               </div>
 
-              {docs.length === 0 &&
-              missingApplicableSlots.length === 0 &&
-              (!Array.isArray(v.additionalDocumentRequests) || v.additionalDocumentRequests.length === 0) ? (
-                <p className="text-xs text-[#6F6E65] p-3 border border-[#E8E5D9] rounded-lg">
-                  No KYC documents uploaded yet.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {docs.map((doc: any) => {
-                    const docStatus = doc.displayStatus || doc.verificationStatus || doc.status || 'SUBMITTED';
-                    const rawVerStatus = String(doc.verificationStatus || doc.status || 'SUBMITTED').toUpperCase();
-                    const prevVersions: any[] = Array.isArray(doc.previousVersions)
-                      ? doc.previousVersions
-                      : [];
-                    const linkedReq = doc.requestId
-                      ? (v.additionalDocumentRequests || []).find((r: any) => r.id === doc.requestId)
-                      : null;
+              {(() => {
+                const isReqCancelled = (r: any) =>
+                  Boolean(r?.isCancelled) ||
+                  ['CANCELLED', 'WITHDRAWN'].includes(String(r?.status || '').toUpperCase());
+                const activeAdditionalReqs = (v.additionalDocumentRequests || []).filter(
+                  (r: any) => !isReqCancelled(r)
+                );
+                const activeDocs = docs.filter((doc: any) => {
+                  const linkedReq = doc.requestId
+                    ? (v.additionalDocumentRequests || []).find((r: any) => r.id === doc.requestId)
+                    : null;
+                  if (doc.isRequestCancelled || (linkedReq && isReqCancelled(linkedReq))) {
+                    return false;
+                  }
+                  return true;
+                });
+                const unuploadedAdditionalReqs = activeAdditionalReqs.filter((r: any) => !r.document);
 
-                    return (
-                      <div
-                        key={doc.id}
-                        className={`p-3.5 border rounded-xl text-xs bg-white space-y-2.5 transition-colors ${
-                          rawVerStatus === 'REJECTED'
-                            ? 'border-[#DC4444]/40 bg-[#FEF2F2]/30'
-                            : 'border-[#E8E5D9] hover:border-[#EFD30B]'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setPreviewDoc(doc)}
-                            className="flex items-start gap-2.5 text-left min-w-0 flex-1 group cursor-pointer"
-                            title="Click to inspect uploaded KYC document"
-                          >
-                            <div className="w-8 h-8 rounded-lg bg-[#F2F0E8] border border-[#E8E5D9] flex items-center justify-center text-[#25251F] shrink-0">
-                              <FileText className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <p className="font-semibold text-[#25251F]">
-                                  {doc.title || doc.type}
-                                  {doc.version ? (
-                                    <span className="ml-1.5 text-[10px] font-mono text-[#6F6E65]">
-                                      v{doc.version}
-                                    </span>
-                                  ) : null}
-                                </p>
-                                {(doc.isAdditionalDocument || doc.requestId) && (
-                                  <span className="px-1.5 py-0.5 rounded bg-[#FEFCE8] border border-[#EFD30B] text-[10px] font-bold text-[#1A1A19]">
-                                    Additional Requested • {doc.isMandatory !== false ? 'Mandatory' : 'Optional'}
-                                  </span>
-                                )}
+                if (
+                  activeDocs.length === 0 &&
+                  missingApplicableSlots.length === 0 &&
+                  unuploadedAdditionalReqs.length === 0
+                ) {
+                  return (
+                    <p className="text-xs text-[#6F6E65] p-3 border border-[#E8E5D9] rounded-lg">
+                      No KYC documents uploaded yet.
+                    </p>
+                  );
+                }
+
+                return (
+                  <div className="space-y-2.5">
+                    {activeDocs.map((doc: any) => {
+                      const docStatus = doc.displayStatus || doc.verificationStatus || doc.status || 'SUBMITTED';
+                      const rawVerStatus = String(doc.verificationStatus || doc.status || 'SUBMITTED').toUpperCase();
+                      const prevVersions: any[] = Array.isArray(doc.previousVersions)
+                        ? doc.previousVersions
+                        : [];
+                      const linkedReq = doc.requestId
+                        ? (v.additionalDocumentRequests || []).find((r: any) => r.id === doc.requestId)
+                        : null;
+                      const isAdminAdditionalReq = Boolean((doc.isAdditionalDocument || doc.requestId) && (linkedReq?.id || doc.requestId));
+                      const resolvedRequestId = linkedReq?.id || doc.requestId;
+
+                      return (
+                        <div
+                          key={doc.id}
+                          className={`p-3.5 border rounded-xl text-xs bg-white space-y-2.5 transition-colors ${
+                            rawVerStatus === 'REJECTED'
+                              ? 'border-[#DC4444]/40 bg-[#FEF2F2]/30'
+                              : 'border-[#E8E5D9] hover:border-[#EFD30B]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewDoc(doc)}
+                              className="flex items-start gap-2.5 text-left min-w-0 flex-1 group cursor-pointer"
+                              title="Click to inspect uploaded KYC document"
+                            >
+                              <div className="w-8 h-8 rounded-lg bg-[#F2F0E8] border border-[#E8E5D9] flex items-center justify-center text-[#25251F] shrink-0">
+                                <FileText className="w-4 h-4" />
                               </div>
-                              <p className="text-[#6F6E65] truncate">
-                                File: <span className="font-medium text-[#25251F]">{doc.fileName}</span>
-                                {doc.fileSize
-                                  ? ` • ${Math.max(1, Math.round(doc.fileSize / 1024))} KB`
-                                  : ''}
-                                {doc.identificationNumberMasked
-                                  ? ` • Linked ID: ${doc.identificationNumberMasked}`
-                                  : ''}
-                              </p>
-                              <p className="text-[11px] text-[#6F6E65]">
-                                Uploaded: {doc.uploadedAt ? formatDateTime(doc.uploadedAt) : '—'}
-                                {doc.reviewedAt ? ` • Reviewed: ${formatDateTime(doc.reviewedAt)}` : ''}
-                                {linkedReq?.dueDate ? ` • Due: ${linkedReq.dueDate}` : ''}
-                              </p>
-                            </div>
-                          </button>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <Badge variant={statusBadgeVariant(docStatus)}>
-                              {String(docStatus).replace(/_/g, ' ')}
-                            </Badge>
-                          </div>
-                        </div>
-
-                        {rawVerStatus === 'REJECTED' && (doc.rejectionReason || doc.additionalInstructions) && (
-                          <div className="px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#DC4444]/25 text-[11px] text-[#DC4444] space-y-0.5">
-                            {doc.rejectionReason && (
-                              <p>
-                                <span className="font-semibold">Rejection Reason:</span> {doc.rejectionReason}
-                              </p>
-                            )}
-                            {doc.additionalInstructions && (
-                              <p className="text-[#92400E]">
-                                <span className="font-semibold">Instructions:</span> {doc.additionalInstructions}
-                              </p>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#E8E5D9]">
-                          <Button size="sm" variant="primary" onClick={() => setPreviewDoc(doc)}>
-                            <Eye className="w-3.5 h-3.5" /> View Document
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleDownloadDoc(v.id, doc)}
-                          >
-                            <Download className="w-3.5 h-3.5" /> Download
-                          </Button>
-                          {rawVerStatus !== 'VERIFIED' && (
-                            <Button
-                              size="sm"
-                              variant="success"
-                              onClick={() => handleVerifyDoc(v.id, doc.id, 'VERIFIED')}
-                            >
-                              Verify
-                            </Button>
-                          )}
-                          {rawVerStatus !== 'UNDER_REVIEW' &&
-                            rawVerStatus !== 'VERIFIED' &&
-                            rawVerStatus !== 'REJECTED' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleVerifyDoc(v.id, doc.id, 'UNDER_REVIEW')}
-                              >
-                                Under Review
-                              </Button>
-                            )}
-                          {rawVerStatus !== 'REJECTED' && (
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              onClick={() => openRejectDocModal(v, doc)}
-                            >
-                              Reject
-                            </Button>
-                          )}
-                        </div>
-
-                        {prevVersions.length > 0 && (
-                          <div className="pt-2 border-t border-dashed border-[#E8E5D9] space-y-1">
-                            <p className="text-[11px] font-semibold text-[#6F6E65] flex items-center gap-1">
-                              <History className="w-3 h-3" /> Previous Submissions ({prevVersions.length})
-                            </p>
-                            {prevVersions.map((pv: any) => (
-                              <div
-                                key={pv.id}
-                                className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-[#F9F8F4] px-2.5 py-1.5 rounded-lg"
-                              >
-                                <div className="min-w-0 truncate">
-                                  <span className="font-mono font-semibold text-[#6F6E65] mr-1">
-                                    v{pv.version || 1}
-                                  </span>
-                                  <span className="font-medium text-[#25251F]">{pv.fileName}</span>
-                                  {pv.rejectionReason && (
-                                    <span className="text-[#DC4444]"> — {pv.rejectionReason}</span>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="font-semibold text-[#25251F]">
+                                    {doc.title || doc.type}
+                                    {doc.version ? (
+                                      <span className="ml-1.5 text-[10px] font-mono text-[#6F6E65]">
+                                        v{doc.version}
+                                      </span>
+                                    ) : null}
+                                  </p>
+                                  {(doc.isAdditionalDocument || doc.requestId) && (
+                                    <span className="px-1.5 py-0.5 rounded bg-[#FEFCE8] border border-[#EFD30B] text-[10px] font-bold text-[#1A1A19]">
+                                      Additional Requested • {doc.isMandatory !== false ? 'Mandatory' : 'Optional'}
+                                    </span>
                                   )}
                                 </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <Badge variant={statusBadgeVariant(pv.verificationStatus)}>
-                                    {pv.verificationStatus}
-                                  </Badge>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPreviewDoc({
-                                        ...pv,
-                                        type: doc.type,
-                                        title: `${doc.title || doc.type} (v${pv.version || 1} Archive)`,
-                                        isHistoricalVersion: true,
-                                      })
-                                    }
-                                    className="text-[#315E9B] hover:underline font-medium cursor-pointer"
-                                  >
-                                    View Previous Document
-                                  </button>
-                                </div>
+                                <p className="text-[#6F6E65] truncate">
+                                  File: <span className="font-medium text-[#25251F]">{doc.fileName}</span>
+                                  {doc.fileSize
+                                    ? ` • ${Math.max(1, Math.round(doc.fileSize / 1024))} KB`
+                                    : ''}
+                                  {doc.identificationNumberMasked
+                                    ? ` • Linked ID: ${doc.identificationNumberMasked}`
+                                    : ''}
+                                </p>
+                                <p className="text-[11px] text-[#6F6E65]">
+                                  Uploaded: {doc.uploadedAt ? formatDateTime(doc.uploadedAt) : '—'}
+                                  {doc.reviewedAt ? ` • Reviewed: ${formatDateTime(doc.reviewedAt)}` : ''}
+                                  {linkedReq?.dueDate ? ` • Due: ${linkedReq.dueDate}` : ''}
+                                </p>
                               </div>
-                            ))}
+                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <Badge variant={statusBadgeVariant(docStatus)}>
+                                {String(docStatus).replace(/_/g, ' ')}
+                              </Badge>
+                              {isAdminAdditionalReq && resolvedRequestId && (
+                                <button
+                                  type="button"
+                                  data-testid={`remove-additional-doc-${resolvedRequestId}`}
+                                  title="Remove Document Request"
+                                  aria-label="Remove Document Request"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setRemoveDocConfirm({
+                                      vendor: v,
+                                      requestId: resolvedRequestId,
+                                      documentName: doc.title || linkedReq?.documentName || 'Additional Document',
+                                      isMandatory: doc.isMandatory !== false,
+                                      hasUploadedDoc: true,
+                                      docStatus: rawVerStatus,
+                                    });
+                                  }}
+                                  className="p-1 rounded-md text-[#6F6E65] hover:text-[#DC4444] hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
 
-                  {/* Unuploaded Dynamic Additional Document Requests */}
-                  {(v.additionalDocumentRequests || [])
-                    .filter((r: any) => !r.document)
-                    .map((req: any) => (
+                          {rawVerStatus === 'REJECTED' && (doc.rejectionReason || doc.additionalInstructions) && (
+                            <div className="px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#DC4444]/25 text-[11px] text-[#DC4444] space-y-0.5">
+                              {doc.rejectionReason && (
+                                <p>
+                                  <span className="font-semibold">Rejection Reason:</span> {doc.rejectionReason}
+                                </p>
+                              )}
+                              {doc.additionalInstructions && (
+                                <p className="text-[#92400E]">
+                                  <span className="font-semibold">Instructions:</span> {doc.additionalInstructions}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#E8E5D9]">
+                            <Button size="sm" variant="primary" onClick={() => setPreviewDoc(doc)}>
+                              <Eye className="w-3.5 h-3.5" /> View Document
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleDownloadDoc(v.id, doc)}
+                            >
+                              <Download className="w-3.5 h-3.5" /> Download
+                            </Button>
+                            {rawVerStatus !== 'VERIFIED' && (
+                              <Button
+                                size="sm"
+                                variant="success"
+                                onClick={() => handleVerifyDoc(v.id, doc.id, 'VERIFIED')}
+                              >
+                                Verify
+                              </Button>
+                            )}
+                            {rawVerStatus !== 'UNDER_REVIEW' &&
+                              rawVerStatus !== 'VERIFIED' &&
+                              rawVerStatus !== 'REJECTED' && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleVerifyDoc(v.id, doc.id, 'UNDER_REVIEW')}
+                                >
+                                  Under Review
+                                </Button>
+                              )}
+                            {rawVerStatus !== 'REJECTED' && (
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                onClick={() => openRejectDocModal(v, doc)}
+                              >
+                                Reject
+                              </Button>
+                            )}
+                          </div>
+
+                          {prevVersions.length > 0 && (
+                            <div className="pt-2 border-t border-dashed border-[#E8E5D9] space-y-1">
+                              <p className="text-[11px] font-semibold text-[#6F6E65] flex items-center gap-1">
+                                <History className="w-3 h-3" /> Previous Submissions ({prevVersions.length})
+                              </p>
+                              {prevVersions.map((pv: any) => (
+                                <div
+                                  key={pv.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-[#F9F8F4] px-2.5 py-1.5 rounded-lg"
+                                >
+                                  <div className="min-w-0 truncate">
+                                    <span className="font-mono font-semibold text-[#6F6E65] mr-1">
+                                      v{pv.version || 1}
+                                    </span>
+                                    <span className="font-medium text-[#25251F]">{pv.fileName}</span>
+                                    {pv.rejectionReason && (
+                                      <span className="text-[#DC4444]"> — {pv.rejectionReason}</span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <Badge variant={statusBadgeVariant(pv.verificationStatus)}>
+                                      {pv.verificationStatus}
+                                    </Badge>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPreviewDoc({
+                                          ...pv,
+                                          type: doc.type,
+                                          title: `${doc.title || doc.type} (v${pv.version || 1} Archive)`,
+                                          isHistoricalVersion: true,
+                                        })
+                                      }
+                                      className="text-[#315E9B] hover:underline font-medium cursor-pointer"
+                                    >
+                                      View Previous Document
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {/* Unuploaded Dynamic Additional Document Requests */}
+                    {unuploadedAdditionalReqs.map((req: any) => (
                       <div
                         key={`req-${req.id}`}
                         className="p-3.5 border border-dashed border-[#D97706]/50 rounded-xl text-xs bg-[#FFFBEB]/60 space-y-1.5"
@@ -1310,27 +1409,48 @@ export const VendorsPage: React.FC = () => {
                               {req.dueDate ? ` • Due: ${req.dueDate}` : ''}
                             </p>
                           </div>
-                          <Badge variant="warning">NOT UPLOADED / ACTION REQUIRED</Badge>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Badge variant="warning">NOT UPLOADED / ACTION REQUIRED</Badge>
+                            <button
+                              type="button"
+                              data-testid={`remove-additional-doc-${req.id}`}
+                              title="Remove Document Request"
+                              aria-label="Remove Document Request"
+                              onClick={() =>
+                                setRemoveDocConfirm({
+                                  vendor: v,
+                                  requestId: req.id,
+                                  documentName: req.documentName,
+                                  isMandatory: req.isMandatory !== false,
+                                  hasUploadedDoc: false,
+                                })
+                              }
+                              className="p-1 rounded-md text-[#6F6E65] hover:text-[#DC4444] hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
 
-                  {missingApplicableSlots
-                    .filter((slot: any) => !slot.isAdditionalDocument)
-                    .map((slot: any) => (
-                      <div
-                        key={`missing-${slot.type}`}
-                        className="p-3 border border-dashed border-[#E8E5D9] rounded-xl text-xs bg-[#F9F8F4] flex flex-wrap items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-[#25251F]">{slot.title}</p>
-                          <p className="text-[11px] text-[#6F6E65]">Not Uploaded</p>
+                    {missingApplicableSlots
+                      .filter((slot: any) => !slot.isAdditionalDocument)
+                      .map((slot: any) => (
+                        <div
+                          key={`missing-${slot.type}`}
+                          className="p-3 border border-dashed border-[#E8E5D9] rounded-xl text-xs bg-[#F9F8F4] flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-[#25251F]">{slot.title}</p>
+                            <p className="text-[11px] text-[#6F6E65]">Not Uploaded</p>
+                          </div>
+                          <Badge variant="warning">Not Uploaded</Badge>
                         </div>
-                        <Badge variant="warning">Not Uploaded</Badge>
-                      </div>
-                    ))}
-                </div>
-              )}
+                      ))}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Section D: Document Verification History */}
@@ -1937,6 +2057,58 @@ export const VendorsPage: React.FC = () => {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Remove Additional Document Request Confirmation Modal */}
+      <Modal
+        open={Boolean(removeDocConfirm)}
+        onClose={() => !removingDocRequest && setRemoveDocConfirm(null)}
+        title="Remove Additional Document Request"
+      >
+        {removeDocConfirm && (
+          <div className="space-y-4 text-xs">
+            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-[#FEF2F2]/70 border border-[#DC4444]/25">
+              <AlertCircle className="w-5 h-5 text-[#DC4444] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold text-[#25251F]">
+                  Are you sure you want to remove this additional document request?
+                </p>
+                <p className="text-[#6F6E65]">
+                  Requested Document:{' '}
+                  <strong className="text-[#25251F]">{removeDocConfirm.documentName}</strong>{' '}
+                  ({removeDocConfirm.isMandatory ? 'Mandatory' : 'Optional'})
+                </p>
+                {removeDocConfirm.hasUploadedDoc && (
+                  <p className="text-[11px] text-[#6F6E65]">
+                    This request already has a submitted document ({removeDocConfirm.docStatus}).
+                    Removing the request will safely cancel it from active vendor requirements
+                    while preserving the uploaded file and full verification history in Section D &amp; Audit Logs.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={removingDocRequest}
+                onClick={() => setRemoveDocConfirm(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                data-testid="confirm-remove-additional-doc-btn"
+                disabled={removingDocRequest}
+                onClick={handleConfirmRemoveAdditionalDoc}
+              >
+                {removingDocRequest ? 'Removing...' : 'Remove'}
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Secure KYC Document Preview Modal */}
