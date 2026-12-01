@@ -30,7 +30,6 @@ export const VendorAppLayout: React.FC = () => {
     if (pathname.includes('/products')) return 'Products';
     if (pathname.includes('/inventory')) return 'Inventory';
     if (pathname.includes('/orders') || pathname.includes('/shipping')) return 'Orders';
-    if (pathname.includes('/quotations')) return 'Bulk Orders / Quotations';
     if (
       pathname.includes('/pricing-offers') ||
       pathname.includes('/bulk-pricing') ||

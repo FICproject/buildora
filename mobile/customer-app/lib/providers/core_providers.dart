@@ -1,0 +1,126 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../config/app_config.dart';
+import '../config/environment.dart';
+import '../constants/app_constants.dart';
+import '../core/auth/auth_foundation_notifier.dart';
+import '../core/network/dio_client.dart';
+import '../core/storage/local_cache_service.dart';
+import '../core/storage/secure_storage_service.dart';
+
+/// App configuration provider (overridable in tests or build flavors).
+final appConfigProvider = Provider<AppConfig>((ref) {
+  return AppConfig.fromEnvironment();
+});
+
+final environmentProvider = Provider<AppEnvironment>((ref) {
+  return ref.watch(appConfigProvider).env;
+});
+
+final themeModeProvider = Provider<ThemeMode>((ref) => ThemeMode.light);
+
+/// Must be overridden inside `ProviderScope` at startup after awaiting `SharedPreferences.getInstance()`.
+final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
+  throw UnimplementedError('sharedPreferencesProvider must be overridden in main()');
+});
+
+final secureStorageProvider = Provider<SecureStorageService>((ref) {
+  return SecureStorageService();
+});
+
+final localCacheProvider = Provider<LocalCacheService>((ref) {
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return LocalCacheService(prefs);
+});
+
+/// High-level shell session metadata used by navigation badges and route headers.
+class AppShellState {
+  final bool initialized;
+  final bool onboardingCompleted;
+  final bool isAuthenticated;
+  final String pincode;
+  final String city;
+  final int cartCount;
+  final int unreadNotifications;
+
+  const AppShellState({
+    this.initialized = false,
+    this.onboardingCompleted = false,
+    this.isAuthenticated = false,
+    this.pincode = AppConstants.defaultPincode,
+    this.city = AppConstants.defaultCity,
+    this.cartCount = 0,
+    this.unreadNotifications = 0,
+  });
+
+  AppShellState copyWith({
+    bool? initialized,
+    bool? onboardingCompleted,
+    bool? isAuthenticated,
+    String? pincode,
+    String? city,
+    int? cartCount,
+    int? unreadNotifications,
+  }) {
+    return AppShellState(
+      initialized: initialized ?? this.initialized,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      isAuthenticated: isAuthenticated ?? this.isAuthenticated,
+      pincode: pincode ?? this.pincode,
+      city: city ?? this.city,
+      cartCount: cartCount ?? this.cartCount,
+      unreadNotifications: unreadNotifications ?? this.unreadNotifications,
+    );
+  }
+}
+
+class AppShellNotifier extends Notifier<AppShellState> {
+  @override
+  AppShellState build() {
+    final cache = ref.watch(localCacheProvider);
+    return AppShellState(
+      initialized: true,
+      onboardingCompleted: cache.hasCompletedOnboarding,
+      pincode: cache.selectedPincode,
+      city: cache.selectedCity,
+    );
+  }
+
+  void setAuthenticated(bool value) {
+    state = state.copyWith(isAuthenticated: value);
+  }
+
+  Future<void> completeOnboarding() async {
+    await ref.read(localCacheProvider).setOnboardingCompleted(true);
+    state = state.copyWith(onboardingCompleted: true);
+  }
+
+  Future<void> updateLocation({required String pincode, required String city}) async {
+    await ref.read(localCacheProvider).saveLocation(pincode: pincode, city: city);
+    state = state.copyWith(pincode: pincode, city: city);
+  }
+
+  void setCartCount(int count) {
+    state = state.copyWith(cartCount: count < 0 ? 0 : count);
+  }
+
+  void setUnreadNotifications(int count) {
+    state = state.copyWith(unreadNotifications: count < 0 ? 0 : count);
+  }
+}
+
+final appShellProvider =
+    NotifierProvider<AppShellNotifier, AppShellState>(AppShellNotifier.new);
+
+final apiClientProvider = Provider<BuildoraApiClient>((ref) {
+  final config = ref.watch(appConfigProvider);
+  final storage = ref.watch(secureStorageProvider);
+  return BuildoraApiClient(
+    config: config,
+    secureStorage: storage,
+    onSessionExpired: () async {
+      ref.read(authFoundationProvider.notifier).markSessionExpired();
+    },
+  );
+});

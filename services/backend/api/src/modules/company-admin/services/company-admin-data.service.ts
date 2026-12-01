@@ -1263,17 +1263,6 @@ export class CompanyAdminDataService implements OnModuleInit {
         isRead: false,
         createdAt: nowIso,
         link: '/products/pending',
-      },
-      {
-        id: 'alt-3',
-        tenantId: DEFAULT_TENANT_ID,
-        title: 'Bulk RFQ Quotes Received (Rs 4,38,500)',
-        message: 'Apex Building Supplies submitted a formal quote for Prestige Civil Contractors.',
-        type: 'ORDER',
-        severity: 'INFO',
-        isRead: false,
-        createdAt: nowIso,
-        link: '/quotations',
       }
     );
 
@@ -2118,8 +2107,17 @@ export class CompanyAdminDataService implements OnModuleInit {
           (vendorObj.approvalStatus as string) === 'ACTIVE';
         const isSuspended = Boolean(anyVp.isSuspended);
         const approvalStatus = vp.approvalStatus || 'APPROVED';
+        const categoryHierarchyActive = taxonomyService.isProductCategoryHierarchyActive(vp, vpTenant);
         const storefrontVisible =
-          approvalStatus === 'APPROVED' && vp.isActive !== false && !isSuspended && vendorActive;
+          approvalStatus === 'APPROVED' &&
+          vp.isActive !== false &&
+          !isSuspended &&
+          vendorActive &&
+          categoryHierarchyActive;
+        const submittedAt =
+          anyVp.lastSubmittedAt || anyVp.submittedAt || vp.createdAt || vp.updatedAt;
+        const hasPendingRevision =
+          anyVp.revisionStatus === 'PENDING_APPROVAL' || Boolean(anyVp.hasPendingChanges);
 
         merged.push({
           ...vp,
@@ -2139,8 +2137,15 @@ export class CompanyAdminDataService implements OnModuleInit {
               : 0),
           lowStockThreshold,
           tenantId: vpTenant,
-          vendorName: vendorNameMap.get(vp.vendorId) || 'Apex Building Supplies',
+          vendorName: vendorObj?.businessName || vendorObj?.storeName || vendorNameMap.get(vp.vendorId) || 'Apex Building Supplies',
+          vendorBusinessName: vendorObj?.businessName || vendorObj?.storeName || vendorNameMap.get(vp.vendorId) || 'Apex Building Supplies',
           vendorStatus: vendorObj?.approvalStatus || 'APPROVED',
+          submittedAt,
+          lastSubmittedAt: anyVp.lastSubmittedAt || submittedAt,
+          hasPendingRevision,
+          revisionStatus: anyVp.revisionStatus,
+          categoryHierarchyActive,
+          rejectionHistory: Array.isArray(anyVp.rejectionHistory) ? anyVp.rejectionHistory : [],
           isSuspended,
           storefrontVisible,
           isVisibleOnStorefront: custProd
@@ -2167,8 +2172,12 @@ export class CompanyAdminDataService implements OnModuleInit {
               : 'HEALTHY';
         const isSuspended = Boolean(anyCp.isSuspended);
         const approvalStatus = anyCp.approvalStatus || 'APPROVED';
+        const categoryHierarchyActive = taxonomyService.isProductCategoryHierarchyActive(anyCp, tenantId);
         const storefrontVisible =
-          approvalStatus === 'APPROVED' && anyCp.isActive !== false && !isSuspended;
+          approvalStatus === 'APPROVED' &&
+          anyCp.isActive !== false &&
+          !isSuspended &&
+          categoryHierarchyActive;
 
         merged.push({
           id: cp.id,

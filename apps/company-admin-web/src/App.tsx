@@ -7,9 +7,9 @@ import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { VendorsPage } from './pages/VendorsPage';
 import { CatalogProductsPage } from './pages/CatalogProductsPage';
+import { ProductApprovalsPage } from './pages/ProductApprovalsPage';
 import { InventoryPage } from './pages/InventoryWarehousesPage';
 import { OrdersPage } from './pages/OrdersPage';
-import { QuotationsPage } from './pages/QuotationsPage';
 import { PricingPromotionsPage } from './pages/PricingPromotionsPage';
 import { WebsiteContentPage } from './pages/WebsiteContentPage';
 import { CustomersPage, DeliveryLogisticsPage } from './pages/CustomersLogisticsPage';
@@ -50,8 +50,9 @@ export function App() {
           <Route index element={<DashboardPage />} />
           <Route path="vendors" element={<VendorsPage />} />
           {/* Unified Products & Inventory Routes */}
+          <Route path="product-approvals" element={<ProductApprovalsPage />} />
           <Route path="products" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="ALL" />} />
-          <Route path="products/pending" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="PENDING_APPROVAL" />} />
+          <Route path="products/pending" element={<ProductApprovalsPage />} />
           <Route path="products/approved" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="APPROVED" />} />
           <Route path="products/rejected" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="REJECTED" />} />
           <Route path="products/warehouses" element={<Navigate to="/warehouses" replace />} />
@@ -77,7 +78,9 @@ export function App() {
           <Route path="warehouses/:id" element={<WarehouseDetailPage />} />
           <Route path="logs" element={<GlobalLogsPage />} />
           <Route path="orders" element={<OrdersPage />} />
-          <Route path="quotations" element={<QuotationsPage />} />
+          <Route path="quotations" element={<Navigate to="/orders" replace />} />
+          <Route path="quotations/*" element={<Navigate to="/orders" replace />} />
+          <Route path="bulk-orders" element={<Navigate to="/orders" replace />} />
           <Route path="pricing" element={<PricingPromotionsPage />} />
           <Route path="customers" element={<CustomersPage />} />
           <Route path="delivery" element={<DeliveryLogisticsPage />} />

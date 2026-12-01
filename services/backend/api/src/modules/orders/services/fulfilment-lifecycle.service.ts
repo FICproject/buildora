@@ -18,6 +18,7 @@ import { dbStore } from '../../../database/store';
 import {
   DispatchAssignmentModel,
   PlatformOrderModel,
+  PlatformProductModel,
   PlatformShipmentModel,
   platformPersistenceService,
 } from '../../../database/platform-persistence.service';
@@ -153,11 +154,22 @@ const PRE_DISPATCH_STATUSES = new Set([
   'PARTIALLY_ACCEPTED',
   'ACCEPTED',
   'CONFIRMED',
+  'PREPARING',
   'PICKING_IN_PROGRESS',
   'PACKING_IN_PROGRESS',
   'PROCESSING',
   'PACKED',
+  'READY_FOR_PICKUP',
   'READY_FOR_DISPATCH',
+]);
+
+const POST_PICKUP_STATUSES = new Set([
+  'PICKED_UP',
+  'DISPATCHED',
+  'IN_TRANSIT',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'COMPLETED',
 ]);
 
 class FulfilmentLifecycleService {
@@ -205,6 +217,142 @@ class FulfilmentLifecycleService {
     target.statusHistory.push(hist);
   }
 
+  public appendTimeline(
+    target: Record<string, any>,
+    entry: { status: string; title: string; description?: string; timestamp?: string }
+  ) {
+    if (!Array.isArray(target.timeline)) {
+      target.timeline = [];
+    }
+    const ts = entry.timestamp || new Date().toISOString();
+    const dup = target.timeline.some(
+      (t: any) => String(t.status || '').toUpperCase() === entry.status.toUpperCase() && t.title === entry.title
+    );
+    if (!dup) {
+      target.timeline.push({
+        status: entry.status,
+        title: entry.title,
+        description: entry.description,
+        timestamp: ts,
+      });
+    }
+  }
+
+  public matchEligibleDeliveryPartners(
+    tenantId: string,
+    pickupPincode?: string,
+    deliveryPincode?: string,
+    totalWeightKg = 50
+  ) {
+    const partners = Array.from(companyAdminDataService.deliveryPartners.values()).filter(
+      (dp) => (!tenantId || dp.tenantId === tenantId) && dp.status === 'ACTIVE'
+    );
+    return partners
+      .filter((dp) => {
+        const capMatch =
+          !Array.isArray(dp.vehicleTypes) ||
+          dp.vehicleTypes.length === 0 ||
+          dp.vehicleTypes.some((vt: string) => normalizeVehicleType(vt).maxWeightKg >= totalWeightKg);
+        const pinList = Array.isArray(dp.servicePincodes) ? dp.servicePincodes : [];
+        const pinMatch =
+          pinList.length === 0 ||
+          !deliveryPincode ||
+          pinList.includes(deliveryPincode) ||
+          (pickupPincode ? pinList.includes(pickupPincode) : false);
+        return capMatch && pinMatch;
+      })
+      .sort((a, b) => Number(a.activeDeliveries || 0) - Number(b.activeDeliveries || 0));
+  }
+
+  public resolveVendorOrderPickupContext(
+    vendorId: string,
+    vendorOrder: VendorOrder & Record<string, any>,
+    preferredWarehouseId?: string,
+    options?: { requireActive?: boolean; validateLocationStock?: boolean }
+  ) {
+    const b = this.getBindings();
+    const vendor = b.getVendorRecords().get(vendorId);
+    const allVendorWhs = b
+      .getVendorWarehouses()
+      .filter((w: any) => w.vendorId === vendorId && w.ownershipType !== 'LEGACY_PLATFORM');
+    const activeVendorWhs = allVendorWhs.filter(
+      (w: any) => w.isActive !== false && w.status !== 'INACTIVE'
+    );
+    const vendorAddr: any = vendor?.businessInfo?.address || {};
+
+    // Inspect product-to-warehouse stock mapping across the vendor's active locations
+    const vProds = b.getVendorProducts().filter((p: any) => p.vendorId === vendorId);
+    let anyMultiMapped = false;
+    const candidateWhIds = activeVendorWhs.map((w: any) => w.id);
+    const eligibleWarehouseIds = activeVendorWhs.length > 0
+      ? activeVendorWhs
+          .filter((wh: any) => {
+            return (vendorOrder.items || []).every((it: any) => {
+              const vp = vProds.find(
+                (p: any) =>
+                  p.id === it.productId ||
+                  p.id === `vp-${it.productId}` ||
+                  p.id.replace(/^vp-/, '') === it.productId ||
+                  (it.sku && p.sku === it.sku)
+              );
+              const whStocks = vp?.warehouseStocks;
+              if (whStocks && typeof whStocks === 'object' && Object.keys(whStocks).length > 0) {
+                if (Object.keys(whStocks).length > 1) anyMultiMapped = true;
+                if (whStocks[wh.id] !== undefined) {
+                  return Number(whStocks[wh.id]) >= Number(it.quantity || 1);
+                }
+                return activeVendorWhs.length === 1;
+              }
+              return activeVendorWhs.length <= 1 || wh.isPrimary || wh.id === vp?.warehouseId;
+            });
+          })
+          .map((w: any) => w.id)
+      : [];
+
+    const chosenId =
+      preferredWarehouseId ||
+      (vendorOrder as any).pickupWarehouseId ||
+      eligibleWarehouseIds[0] ||
+      undefined;
+
+    const baseInfo = this.resolveVendorPickupWarehouse(vendorId, chosenId, {
+      requireActive: Boolean(options?.requireActive),
+      validateOwnership: Boolean(options?.requireActive && preferredWarehouseId),
+    });
+
+    if (
+      options?.validateLocationStock &&
+      preferredWarehouseId &&
+      candidateWhIds.length > 1 &&
+      anyMultiMapped &&
+      !eligibleWarehouseIds.includes(preferredWarehouseId)
+    ) {
+      throw new BadRequestException(
+        `Selected pickup location "${baseInfo.pickupWarehouseName}" does not have sufficient mapped stock for all ordered items.`
+      );
+    }
+
+    const wh = baseInfo.warehouse;
+    const city = wh?.city || vendorAddr.city || 'Bengaluru';
+    const state = wh?.state || vendorAddr.state || 'Karnataka';
+    const pincode = wh?.pincode || vendorAddr.pincode || '560001';
+    const locationStockMapped = candidateWhIds.length <= 1 || anyMultiMapped;
+    const warning =
+      candidateWhIds.length > 1 && !anyMultiMapped
+        ? 'Multiple pickup locations exist without per-location stock mapping on all SKUs; verify stock physically at the selected pickup location.'
+        : undefined;
+
+    return {
+      ...baseInfo,
+      city,
+      state,
+      pincode,
+      eligibleWarehouseIds,
+      locationStockMapped,
+      warning,
+    };
+  }
+
   public getOrderShipments(orderNumber: string, vendorOrderId?: string): ShipmentRecord[] {
     return (dbStore.shipments || []).filter(
       (s: ShipmentRecord) =>
@@ -216,7 +364,7 @@ class FulfilmentLifecycleService {
   public resolveVendorPickupWarehouse(
     vendorId: string,
     preferredWarehouseId?: string,
-    options?: { requireActive?: boolean }
+    options?: { requireActive?: boolean; validateOwnership?: boolean }
   ): {
     warehouse: any | null;
     vendor: any;
@@ -233,15 +381,27 @@ class FulfilmentLifecycleService {
       (w: any) => w.isActive !== false && w.status !== 'INACTIVE'
     );
 
+    const isSyntheticFallback =
+      preferredWarehouseId === 'vendor-registered-address' ||
+      String(preferredWarehouseId || '').startsWith('vwh-addr-');
+
     let selectedWh: any = null;
-    if (preferredWarehouseId) {
+    if (preferredWarehouseId && !isSyntheticFallback) {
       selectedWh = allVendorWhs.find((w: any) => w.id === preferredWarehouseId);
       if (!selectedWh) {
-        throw new BadRequestException(
-          'Selected pickup warehouse does not belong to this vendor.'
-        );
-      }
-      if (selectedWh.isActive === false || selectedWh.status === 'INACTIVE') {
+        if (options?.requireActive || options?.validateOwnership) {
+          throw new BadRequestException(
+            'Selected pickup warehouse does not belong to this vendor.'
+          );
+        }
+        selectedWh =
+          activeVendorWhs.find((w: any) => w.isPrimary) ||
+          activeVendorWhs[0] ||
+          null;
+      } else if (
+        (selectedWh.isActive === false || selectedWh.status === 'INACTIVE') &&
+        (options?.requireActive || options?.validateOwnership)
+      ) {
         throw new BadRequestException(
           `Warehouse "${selectedWh.warehouseName || selectedWh.name}" is inactive and cannot be used for new pickups or deliveries.`
         );
@@ -415,25 +575,25 @@ class FulfilmentLifecycleService {
     }
     if (
       active.every((s) =>
-        ['DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(s)
+        ['PICKED_UP', 'DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(s)
       )
     ) {
       return 'DISPATCHED';
     }
     if (
       active.some((s) =>
-        ['DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(s)
+        ['PICKED_UP', 'DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(s)
       )
     ) {
       return 'PARTIALLY_DISPATCHED';
     }
-    if (active.every((s) => s === 'READY_FOR_DISPATCH')) {
+    if (active.every((s) => ['READY_FOR_PICKUP', 'READY_FOR_DISPATCH'].includes(s))) {
       return 'READY_FOR_DISPATCH';
     }
     if (active.some((s) => ['PACKING_IN_PROGRESS', 'PACKED'].includes(s))) {
       return 'PACKING_IN_PROGRESS';
     }
-    if (active.some((s) => ['PICKING_IN_PROGRESS', 'PROCESSING'].includes(s))) {
+    if (active.some((s) => ['PREPARING', 'PICKING_IN_PROGRESS', 'PROCESSING'].includes(s))) {
       return 'PICKING_IN_PROGRESS';
     }
     if (active.every((s) => ['VENDOR_ACCEPTED', 'ACCEPTED'].includes(s))) {
@@ -515,12 +675,14 @@ class FulfilmentLifecycleService {
       VENDOR_ACCEPTED: 'Vendor Accepted',
       ACCEPTED: 'Vendor Accepted',
       CONFIRMED: 'Order Confirmed',
-      PICKING_IN_PROGRESS: 'Picking Materials at Depot',
-      PACKING_IN_PROGRESS: 'Packing & Weight Inspection',
+      PREPARING: 'Preparing Order',
+      PICKING_IN_PROGRESS: 'Preparing Materials',
+      PACKING_IN_PROGRESS: 'Preparing & Packing',
       PACKED: 'Packed & Ready',
-      READY_FOR_DISPATCH: 'Ready for Dispatch',
+      READY_FOR_PICKUP: 'Ready for Pickup',
+      READY_FOR_DISPATCH: 'Ready for Pickup',
       PARTIALLY_DISPATCHED: 'Partially Dispatched',
-      DISPATCHED: 'Handed Over & Dispatched',
+      DISPATCHED: 'Picked Up by Delivery Partner',
       IN_TRANSIT: 'In Transit to Site',
       OUT_FOR_DELIVERY: 'Out for Delivery',
       PARTIALLY_DELIVERED: 'Partially Delivered',
@@ -574,34 +736,120 @@ class FulfilmentLifecycleService {
         `Cannot accept order from status "${vo.status}".`
       );
     }
+    if ((vo as any).stockReservationConfirmed) {
+      throw new BadRequestException('Order has already been accepted and stock confirmed.');
+    }
 
     const masterOrder = dbStore.orders.find((o) => o.orderNumber === vo.orderNumber) as any;
+    const payMethod = String(masterOrder?.paymentMethod || (vo as any).paymentMethod || 'COD').toUpperCase();
+    const payStatus = String(masterOrder?.paymentStatus || (vo as any).paymentStatus || 'PENDING').toUpperCase();
+    if (payMethod !== 'COD' && ['FAILED', 'CANCELLED', 'PENDING'].includes(payStatus)) {
+      throw new BadRequestException(
+        `Cannot accept order #${vo.orderNumber}: online payment status is ${payStatus}.`
+      );
+    }
+
+    const tenantId = vo.tenantId || masterOrder?.tenantId || 'tenant-buildora-blr';
+    const checkoutHandledStock = Boolean(
+      masterOrder &&
+        !masterOrder.stockReleased &&
+        (masterOrder.stockReservedOnly || payMethod === 'COD' || payStatus === 'PAID')
+    );
+
+    const pendingReservations: Array<{ vendProd: any; custProd: any; qty: number }> = [];
     for (const item of vo.items || []) {
-      const catProd = dbStore.products.find(
-        (p: any) => p.id === item.productId || p.sku === item.sku
+      const qty = Math.max(1, Number(item.quantity || 1));
+      const custProd = dbStore.products.find(
+        (p: any) =>
+          p.id === item.productId ||
+          `vp-${p.id}` === item.productId ||
+          p.id === String(item.productId || '').replace(/^vp-/, '') ||
+          (item.sku && p.sku === item.sku)
       ) as any;
       const vendProd = b
         .getVendorProducts()
-        .find((p: any) => p.vendorId === vendorId && (p.id === item.productId || p.sku === item.sku));
-      const available = Number(vendProd?.stock ?? catProd?.stockQuantity ?? catProd?.stock ?? 999);
-      if (!masterOrder?.stockReserved && available < Number(item.quantity || 1)) {
-        throw new BadRequestException(
-          `Insufficient live stock for "${item.name}" (available: ${available}, required: ${item.quantity}). Report shortage or reject with reason.`
+        .find(
+          (p: any) =>
+            p.vendorId === vendorId &&
+            (p.id === item.productId ||
+              p.id === `vp-${item.productId}` ||
+              p.id.replace(/^vp-/, '') === item.productId ||
+              (item.sku && p.sku === item.sku))
         );
+
+      const primary = vendProd || custProd;
+      const totalStock = Number(primary?.stockCount ?? primary?.stockQuantity ?? primary?.stock ?? 0);
+      const reservedStock = Number(primary?.reservedStock ?? 0);
+      const availableUnreserved = Math.max(0, totalStock - reservedStock);
+
+      let hasValidStock = false;
+      if (!primary) {
+        hasValidStock = false;
+      } else if (checkoutHandledStock) {
+        hasValidStock = masterOrder?.stockReservedOnly
+          ? reservedStock >= qty && totalStock >= qty
+          : totalStock >= 0 && reservedStock <= totalStock;
+      } else {
+        hasValidStock = availableUnreserved >= qty;
+      }
+
+      if (!hasValidStock) {
+        await platformNotificationService.dispatch({
+          tenantId,
+          recipientRole: 'VENDOR',
+          recipientId: vendorId,
+          type: 'STOCK',
+          title: `Stock Validation Failure #${vo.orderNumber}`,
+          message: `Insufficient live stock for "${item.name}" (available: ${availableUnreserved}, required: ${qty}). Reconcile inventory or reject with reason.`,
+          severity: 'CRITICAL',
+          actionUrl: '/inventory',
+          metadata: { orderId: vo.id, orderNumber: vo.orderNumber, sku: item.sku, dedupKey: `stock-fail-${vo.id}` },
+        });
+        throw new BadRequestException(
+          `Insufficient live stock for "${item.name}" (available: ${availableUnreserved}, required: ${qty}). Reconcile inventory or reject with reason.`
+        );
+      }
+
+      if (!checkoutHandledStock && vendProd) {
+        pendingReservations.push({ vendProd, custProd, qty });
       }
     }
 
     const nowIso = new Date().toISOString();
+    // Reserve stock atomically if not already reserved/deducted at checkout
+    for (const r of pendingReservations) {
+      r.vendProd.reservedStock = Number(r.vendProd.reservedStock || 0) + r.qty;
+      r.vendProd.inStock = Math.max(0, Number(r.vendProd.stockCount || 0) - r.vendProd.reservedStock) > 0;
+      r.vendProd.updatedAt = nowIso;
+      if (r.custProd) {
+        r.custProd.reservedStock = r.vendProd.reservedStock;
+        r.custProd.inStock = r.vendProd.inStock;
+      }
+      await platformPersistenceService.upsert(PlatformProductModel, r.vendProd);
+    }
+
+    const pickupCtx = this.resolveVendorOrderPickupContext(vendorId, vo, (vo as any).pickupWarehouseId);
     const prev = vo.status;
     vo.status = 'VENDOR_ACCEPTED';
-    vo.acceptedAt = nowIso;
+    (vo as any).acceptedAt = nowIso;
+    (vo as any).stockReservationConfirmed = true;
+    (vo as any).pickupWarehouseId = pickupCtx.pickupWarehouseId;
+    (vo as any).pickupWarehouseName = pickupCtx.pickupWarehouseName;
+    (vo as any).pickupAddressSnapshot = pickupCtx.pickupAddress;
     vo.updatedAt = nowIso;
+
     this.appendHistory(vo, {
       previousStatus: prev,
       newStatus: 'VENDOR_ACCEPTED',
       updatedBy: actorName,
       role: 'VENDOR',
       remarks: note || 'Vendor verified stock & accepted order for fulfilment.',
+      timestamp: nowIso,
+    });
+    this.appendTimeline(vo, {
+      status: 'VENDOR_ACCEPTED',
+      title: 'Vendor Accepted',
+      description: note || `Accepted by ${vo.vendorName || actorName}.`,
       timestamp: nowIso,
     });
     await platformPersistenceService.upsert(PlatformOrderModel, vo);
@@ -614,17 +862,37 @@ class FulfilmentLifecycleService {
 
     if (masterOrder?.customerId) {
       await platformNotificationService.dispatch({
-        tenantId: vo.tenantId || 'tenant-buildora-blr',
+        tenantId,
         recipientRole: 'CUSTOMER',
         recipientId: masterOrder.customerId,
         type: 'ORDER',
         title: `Vendor Accepted #${vo.orderNumber}`,
-        message: 'Your materials are scheduled for depot picking.',
+        message: 'Your order was accepted by the vendor and will be prepared soon.',
         severity: 'INFO',
-        actionUrl: '/orders',
-        metadata: { orderNumber: vo.orderNumber, vendorOrderId: vo.id },
+        actionUrl: `/orders/${vo.orderNumber}`,
+        metadata: { orderNumber: vo.orderNumber, vendorOrderId: vo.id, dedupKey: `cust-accept-${vo.id}` },
       });
     }
+
+    await platformNotificationService.dispatch({
+      tenantId,
+      recipientRole: 'VENDOR',
+      recipientId: vendorId,
+      type: 'ORDER',
+      title: `Order Accepted #${vo.orderNumber}`,
+      message: `Order #${vo.orderNumber} accepted. Stock confirmed and queued for preparation.`,
+      severity: 'SUCCESS',
+      actionUrl: '/orders',
+      metadata: { orderId: vo.id, orderNumber: vo.orderNumber, dedupKey: `vend-accept-${vo.id}` },
+    });
+
+    realtimeBus.emitToVendor(vendorId, 'order.status.updated', {
+      orderId: vo.id,
+      orderNumber: vo.orderNumber,
+      status: vo.status,
+      order: vo,
+    }, tenantId);
+
     return vo;
   }
 
@@ -643,7 +911,7 @@ class FulfilmentLifecycleService {
     const b = this.getBindings();
     const vo = this.getOwnedVendorOrder(vendorId, vendorOrderId);
     const cur = String(vo.status || '').toUpperCase();
-    if (!this.isPreDispatchStatus(cur) || ['DISPATCHED', 'IN_TRANSIT', 'DELIVERED'].includes(cur)) {
+    if (POST_PICKUP_STATUSES.has(cur) || cur === 'REJECTED' || cur === 'CANCELLED') {
       throw new BadRequestException(
         `Cannot reject order once it is "${vo.status}".`
       );
@@ -652,9 +920,10 @@ class FulfilmentLifecycleService {
     const nowIso = new Date().toISOString();
     const prev = vo.status;
     vo.status = 'REJECTED';
-    vo.rejectionReason = cleanReason;
-    vo.rejectedAt = nowIso;
+    (vo as any).rejectionReason = cleanReason;
+    (vo as any).rejectedAt = nowIso;
     vo.updatedAt = nowIso;
+
     this.appendHistory(vo, {
       previousStatus: prev,
       newStatus: 'REJECTED',
@@ -663,18 +932,65 @@ class FulfilmentLifecycleService {
       remarks: `Rejected by vendor: ${cleanReason}`,
       timestamp: nowIso,
     });
-    await platformPersistenceService.upsert(PlatformOrderModel, vo);
+    this.appendTimeline(vo, {
+      status: 'REJECTED',
+      title: 'Order Rejected',
+      description: cleanReason,
+      timestamp: nowIso,
+    });
 
     await b.releaseStockForVendorOrder(vo, cleanReason);
+
+    const masterOrder = dbStore.orders.find((o) => o.orderNumber === vo.orderNumber) as any;
+    const payMethod = String(masterOrder?.paymentMethod || (vo as any).paymentMethod || 'COD').toUpperCase();
+    const payStatus = String(masterOrder?.paymentStatus || (vo as any).paymentStatus || 'PENDING').toUpperCase();
+    if (payStatus === 'PAID' && payMethod !== 'COD') {
+      // Trigger cancellation/refund workflow without falsely marking gateway refund complete
+      (vo as any).refundStatus = 'REFUND_INITIATED';
+      if (masterOrder) {
+        masterOrder.refundStatus = 'REFUND_INITIATED';
+        masterOrder.refundReason = cleanReason;
+        await platformPersistenceService.upsert(PlatformOrderModel, masterOrder);
+      }
+    }
+
+    await platformPersistenceService.upsert(PlatformOrderModel, vo);
 
     await this.recomputeAndBroadcastMasterOrder(
       vo.orderNumber,
       { role: 'VENDOR', name: actorName },
-      `Supplier (${vo.vendorName || vendorId}) rejected split: ${cleanReason}`
+      `Supplier (${vo.vendorName || vendorId}) rejected order: ${cleanReason}`
     );
 
+    const tenantId = vo.tenantId || 'tenant-buildora-blr';
     await platformNotificationService.dispatch({
-      tenantId: vo.tenantId || 'tenant-buildora-blr',
+      tenantId,
+      recipientRole: 'VENDOR',
+      recipientId: vendorId,
+      type: 'ORDER',
+      title: `Order Rejected #${vo.orderNumber}`,
+      message: `Order #${vo.orderNumber} rejected (${cleanReason}). Stock reservation released.`,
+      severity: 'WARNING',
+      actionUrl: '/orders',
+      metadata: { orderId: vo.id, orderNumber: vo.orderNumber, reason: cleanReason, dedupKey: `vend-reject-${vo.id}` },
+    });
+
+    if (masterOrder?.customerId) {
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'CUSTOMER',
+        recipientId: masterOrder.customerId,
+        type: 'ORDER',
+        title: `Order Rejected #${vo.orderNumber}`,
+        message: `Vendor could not fulfil items in #${vo.orderNumber}: ${cleanReason}.${payStatus === 'PAID' && payMethod !== 'COD' ? ' Authorized refund workflow initiated.' : ''}`,
+        severity: 'WARNING',
+        actionUrl: `/orders/${vo.orderNumber}`,
+        metadata: { orderNumber: vo.orderNumber, vendorOrderId: vo.id, reason: cleanReason, dedupKey: `cust-reject-${vo.id}` },
+      });
+    }
+
+    await platformNotificationService.dispatch({
+      tenantId,
       recipientRole: 'ADMIN',
       recipientId: 'TENANT_ADMIN',
       type: 'ORDER',
@@ -682,9 +998,259 @@ class FulfilmentLifecycleService {
       message: `${vo.vendorName || vendorId} rejected order #${vo.orderNumber}. Reason: ${cleanReason}`,
       severity: 'WARNING',
       actionUrl: '/orders',
-      metadata: { orderNumber: vo.orderNumber, vendorOrderId: vo.id, reason: cleanReason },
+      metadata: { orderNumber: vo.orderNumber, vendorOrderId: vo.id, reason: cleanReason, dedupKey: `admin-reject-${vo.id}` },
     });
+
+    realtimeBus.emitToVendor(vendorId, 'order.status.updated', {
+      orderId: vo.id,
+      orderNumber: vo.orderNumber,
+      status: 'REJECTED',
+      order: vo,
+    }, tenantId);
+
     return vo;
+  }
+
+  async vendorStartPreparing(
+    vendorId: string,
+    vendorOrderId: string,
+    actorName = 'Vendor Staff',
+    note?: string
+  ) {
+    const vo = this.getOwnedVendorOrder(vendorId, vendorOrderId);
+    const cur = String(vo.status || '').toUpperCase();
+    if (!['VENDOR_ACCEPTED', 'ACCEPTED'].includes(cur)) {
+      throw new BadRequestException(
+        `Order must be Accepted before starting preparation (current status: ${vo.status}).`
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const prev = vo.status;
+    vo.status = 'PREPARING';
+    (vo as any).preparingAt = nowIso;
+    vo.updatedAt = nowIso;
+
+    const msg = note?.trim() || 'Vendor started preparing ordered products for pickup.';
+    this.appendHistory(vo, {
+      previousStatus: prev,
+      newStatus: 'PREPARING',
+      updatedBy: actorName,
+      role: 'VENDOR',
+      remarks: msg,
+      timestamp: nowIso,
+    });
+    this.appendTimeline(vo, {
+      status: 'PREPARING',
+      title: 'Preparing',
+      description: msg,
+      timestamp: nowIso,
+    });
+    await platformPersistenceService.upsert(PlatformOrderModel, vo);
+
+    await this.recomputeAndBroadcastMasterOrder(
+      vo.orderNumber,
+      { role: 'VENDOR', name: actorName },
+      `Supplier started preparing #${vo.orderNumber}.`
+    );
+
+    const masterOrder = dbStore.orders.find((o) => o.orderNumber === vo.orderNumber) as any;
+    const tenantId = vo.tenantId || 'tenant-buildora-blr';
+    if (masterOrder?.customerId) {
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'CUSTOMER',
+        recipientId: masterOrder.customerId,
+        type: 'ORDER',
+        title: `Preparing Order #${vo.orderNumber}`,
+        message: 'The vendor is currently preparing your items for pickup.',
+        severity: 'INFO',
+        actionUrl: `/orders/${vo.orderNumber}`,
+        metadata: { orderNumber: vo.orderNumber, vendorOrderId: vo.id, dedupKey: `cust-prep-${vo.id}` },
+      });
+    }
+
+    realtimeBus.emitToVendor(vendorId, 'order.status.updated', {
+      orderId: vo.id,
+      orderNumber: vo.orderNumber,
+      status: vo.status,
+      order: vo,
+    }, tenantId);
+
+    return vo;
+  }
+
+  async vendorMarkReadyForPickup(
+    vendorId: string,
+    vendorOrderId: string,
+    actorName = 'Vendor Staff',
+    options?: {
+      warehouseId?: string;
+      confirmItemsPrepared?: boolean;
+      confirmQuantitiesVerified?: boolean;
+      notes?: string;
+    }
+  ) {
+    if (options?.confirmItemsPrepared === false || options?.confirmQuantitiesVerified === false) {
+      throw new BadRequestException(
+        'Please confirm all ordered items and quantities are prepared before marking Ready for Pickup.'
+      );
+    }
+
+    const vo = this.getOwnedVendorOrder(vendorId, vendorOrderId);
+    const cur = String(vo.status || '').toUpperCase();
+    if (
+      ![
+        'PREPARING',
+        'VENDOR_ACCEPTED',
+        'ACCEPTED',
+        'PICKING_IN_PROGRESS',
+        'PACKING_IN_PROGRESS',
+        'PROCESSING',
+        'PACKED',
+      ].includes(cur)
+    ) {
+      throw new BadRequestException(
+        `Cannot mark Ready for Pickup from status "${vo.status}".`
+      );
+    }
+
+    const pickupCtx = this.resolveVendorOrderPickupContext(
+      vendorId,
+      vo,
+      options?.warehouseId || (vo as any).pickupWarehouseId,
+      { requireActive: true, validateLocationStock: true }
+    );
+
+    const nowIso = new Date().toISOString();
+    const prev = vo.status;
+    vo.status = 'READY_FOR_PICKUP';
+    (vo as any).readyForPickupAt = nowIso;
+    (vo as any).readyForDispatchAt = nowIso;
+    vo.updatedAt = nowIso;
+    (vo as any).pickupWarehouseId = pickupCtx.pickupWarehouseId;
+    (vo as any).pickupWarehouseName = pickupCtx.pickupWarehouseName;
+    (vo as any).pickupAddressSnapshot = pickupCtx.pickupAddress;
+    (vo as any).pickupLocation = {
+      warehouseId: pickupCtx.pickupWarehouseId,
+      warehouseName: pickupCtx.pickupWarehouseName,
+      address: pickupCtx.pickupAddress,
+      city: pickupCtx.city,
+      state: pickupCtx.state,
+      pincode: pickupCtx.pincode,
+      locationStockMapped: pickupCtx.locationStockMapped,
+      warning: pickupCtx.warning,
+    };
+
+    const masterOrder = dbStore.orders.find(
+      (o) => o.orderNumber === vo.orderNumber
+    ) as any;
+    const shipment = await this.ensureShipmentForVendorOrder(vo, masterOrder, {
+      warehouseId: pickupCtx.warehouse?.id,
+      requireActiveWarehouse: true,
+    });
+
+    const tenantId = vo.tenantId || masterOrder?.tenantId || 'tenant-buildora-blr';
+    const deliveryPincode = masterOrder?.deliveryAddress?.pincode || vo.deliveryAddress?.pincode;
+    const eligiblePartners = this.matchEligibleDeliveryPartners(
+      tenantId,
+      pickupCtx.pincode,
+      deliveryPincode,
+      Number(shipment.totalWeightKg || 50)
+    );
+
+    if (['CREATED', 'ASSIGNED'].includes(String(shipment.status || 'CREATED'))) {
+      (shipment as any).pickupWarehouseId = pickupCtx.pickupWarehouseId;
+      (shipment as any).pickupWarehouseName = pickupCtx.pickupWarehouseName;
+      shipment.pickupAddress = pickupCtx.pickupAddress;
+      shipment.dispatchHub = pickupCtx.pickupWarehouseName;
+      (shipment as any).eligibleForAssignment = true;
+      (shipment as any).assignmentStatus = shipment.partnerId ? 'ASSIGNED' : 'AWAITING_PARTNER';
+      (shipment as any).eligiblePartnersCount = eligiblePartners.length;
+      (shipment as any).eligiblePartnerIds = eligiblePartners.map((p) => p.id);
+      shipment.updatedAt = nowIso;
+      await platformPersistenceService.upsert(PlatformShipmentModel, shipment);
+    }
+
+    const msg =
+      options?.notes?.trim() ||
+      `Order prepared and marked Ready for Pickup at ${pickupCtx.pickupWarehouseName}. Eligible delivery partners notified (${eligiblePartners.length} available).`;
+
+    this.appendHistory(vo, {
+      previousStatus: prev,
+      newStatus: 'READY_FOR_PICKUP',
+      updatedBy: actorName,
+      role: 'VENDOR',
+      remarks: msg,
+      timestamp: nowIso,
+    });
+    this.appendTimeline(vo, {
+      status: 'READY_FOR_PICKUP',
+      title: 'Ready for Pickup',
+      description: msg,
+      timestamp: nowIso,
+    });
+    await platformPersistenceService.upsert(PlatformOrderModel, vo);
+
+    await platformNotificationService.dispatch({
+      tenantId,
+      recipientRole: 'ADMIN',
+      recipientId: 'TENANT_ADMIN',
+      type: 'ORDER',
+      title: `Ready for Pickup #${vo.orderNumber}`,
+      message: `${vo.vendorName || vendorId} marked #${vo.orderNumber} Ready for Pickup at ${pickupCtx.pickupWarehouseName} (${eligiblePartners.length} active partner(s) matched).`,
+      severity: 'INFO',
+      actionUrl: '/delivery',
+      metadata: {
+        orderNumber: vo.orderNumber,
+        vendorOrderId: vo.id,
+        shipmentId: shipment.id,
+        pickupWarehouseId: pickupCtx.pickupWarehouseId,
+        eligiblePartnersCount: eligiblePartners.length,
+        dedupKey: `admin-rfp-${vo.id}`,
+      },
+    });
+
+    if (masterOrder?.customerId) {
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'CUSTOMER',
+        recipientId: masterOrder.customerId,
+        type: 'ORDER',
+        title: `Ready for Pickup #${vo.orderNumber}`,
+        message: 'Your order is packed and awaiting delivery partner pickup.',
+        severity: 'INFO',
+        actionUrl: `/orders/${vo.orderNumber}`,
+        metadata: { orderNumber: vo.orderNumber, vendorOrderId: vo.id, dedupKey: `cust-rfp-${vo.id}` },
+      });
+    }
+
+    await this.recomputeAndBroadcastMasterOrder(
+      vo.orderNumber,
+      { role: 'VENDOR', name: actorName },
+      `Order packed and ready for delivery partner pickup (${pickupCtx.pickupWarehouseName}).`
+    );
+
+    realtimeBus.emitVendorAndAdmin(
+      vendorId,
+      'order.ready_for_pickup',
+      {
+        orderId: vo.id,
+        orderNumber: vo.orderNumber,
+        shipmentId: shipment.id,
+        pickupLocation: (vo as any).pickupLocation,
+        eligiblePartnersCount: eligiblePartners.length,
+      },
+      tenantId
+    );
+    realtimeBus.emitToVendor(vendorId, 'order.status.updated', {
+      orderId: vo.id,
+      orderNumber: vo.orderNumber,
+      status: vo.status,
+      order: vo,
+    }, tenantId);
+
+    return { vendorOrder: vo, shipment, eligiblePartnersCount: eligiblePartners.length };
   }
 
   async vendorConfirmPicking(
@@ -1285,6 +1851,19 @@ class FulfilmentLifecycleService {
     }
 
     for (const vo of targetVOs) {
+      this.appendTimeline(vo, {
+        status: 'ASSIGNED',
+        title: 'Delivery Partner Assigned',
+        description: `${partner.name} • ${driverName} (${assignment.vehicleNumber})`,
+        timestamp: nowIso,
+      });
+      await platformPersistenceService.upsert(PlatformOrderModel, vo);
+      realtimeBus.emitVendorAndAdmin(
+        vo.vendorId,
+        'delivery.partner.assigned',
+        { orderNumber: orderKey, vendorOrderId: vo.id, assignment },
+        tenantId
+      );
       realtimeBus.emitToVendor(
         vo.vendorId,
         'order.status.updated',
@@ -1296,11 +1875,11 @@ class FulfilmentLifecycleService {
         recipientRole: 'VENDOR',
         recipientId: vo.vendorId,
         type: 'ORDER',
-        title: `Vehicle Assigned #${orderKey}`,
-        message: `${spec.label} (${assignment.vehicleNumber}) via ${partner.name} assigned for pickup.`,
+        title: `Delivery Partner Assigned #${orderKey}`,
+        message: `${driverName} (${spec.label} • ${assignment.vehicleNumber}) via ${partner.name} assigned for pickup.`,
         severity: 'INFO',
         actionUrl: '/orders',
-        metadata: { orderNumber: orderKey, vendorOrderId: vo.id },
+        metadata: { orderNumber: orderKey, vendorOrderId: vo.id, dedupKey: `dp-assigned-${vo.id}-${partner.id}` },
       });
     }
 
@@ -1362,7 +1941,7 @@ class FulfilmentLifecycleService {
 
     const nowIso = new Date().toISOString();
     const voStatusMap: Record<string, VendorOrderStatus> = {
-      PICKED_UP: 'DISPATCHED',
+      PICKED_UP: 'PICKED_UP',
       IN_TRANSIT: 'IN_TRANSIT',
       OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
     };
@@ -1390,7 +1969,7 @@ class FulfilmentLifecycleService {
           payload.failureReason ||
           `Shipment moved to ${rawUpper}`,
         timestamp: nowIso,
-        actor: payload.actorName || 'Logistics Control',
+        actor: payload.actorName || 'Delivery Partner',
       });
       await platformPersistenceService.upsert(PlatformShipmentModel, sh);
       updatedShipments.push(sh);
@@ -1399,12 +1978,14 @@ class FulfilmentLifecycleService {
       if (nextVoStatus) {
         const prev = vo.status;
         vo.status = nextVoStatus;
+        if (nextVoStatus === 'PICKED_UP') (vo as any).pickedUpAt = (vo as any).pickedUpAt || nowIso;
+        if (nextVoStatus === 'OUT_FOR_DELIVERY') (vo as any).outForDeliveryAt = (vo as any).outForDeliveryAt || nowIso;
         vo.updatedAt = nowIso;
         this.appendHistory(vo, {
           previousStatus: prev,
           newStatus: nextVoStatus,
-          updatedBy: payload.actorName || 'Dispatch Team',
-          role: 'ADMIN',
+          updatedBy: payload.actorName || 'Delivery Partner',
+          role: 'DELIVERY_PARTNER',
           remarks:
             payload.note ||
             payload.delayReason ||
@@ -1412,7 +1993,39 @@ class FulfilmentLifecycleService {
             this.formatHumanStatus(nextVoStatus),
           timestamp: nowIso,
         });
+        this.appendTimeline(vo, {
+          status: nextVoStatus,
+          title:
+            nextVoStatus === 'PICKED_UP'
+              ? 'Picked Up'
+              : nextVoStatus === 'OUT_FOR_DELIVERY'
+              ? 'Out for Delivery'
+              : this.formatHumanStatus(nextVoStatus),
+          description: payload.note || this.formatHumanStatus(nextVoStatus),
+          timestamp: nowIso,
+        });
         await platformPersistenceService.upsert(PlatformOrderModel, vo);
+
+        const tenantId = vo.tenantId || masterOrder?.tenantId || 'tenant-buildora-blr';
+        realtimeBus.emitToVendor(
+          vo.vendorId,
+          'order.status.updated',
+          { orderId: vo.id, orderNumber: vo.orderNumber, status: nextVoStatus, order: vo },
+          tenantId
+        );
+        if (nextVoStatus === 'PICKED_UP') {
+          await platformNotificationService.dispatch({
+            tenantId,
+            recipientRole: 'VENDOR',
+            recipientId: vo.vendorId,
+            type: 'ORDER',
+            title: `Order Picked Up #${vo.orderNumber}`,
+            message: `Delivery partner (${sh.driverName || payload.actorName || 'Assigned Rider'}) collected order #${vo.orderNumber}.`,
+            severity: 'INFO',
+            actionUrl: '/orders',
+            metadata: { orderId: vo.id, orderNumber: vo.orderNumber, dedupKey: `vend-pickup-${vo.id}` },
+          });
+        }
       }
 
       if (mappedShipmentStatus === 'PICKED_UP') {
@@ -1532,6 +2145,9 @@ class FulfilmentLifecycleService {
       vo.status = finalVoStatus;
       vo.deliveredAt = nowIso;
       if (finalVoStatus === 'COMPLETED') vo.completedAt = nowIso;
+      if ((masterOrder?.paymentMethod === 'COD' || (vo as any).paymentMethod === 'COD') && (vo as any).paymentStatus !== 'PAID') {
+        (vo as any).paymentStatus = 'PAID';
+      }
       vo.updatedAt = nowIso;
       this.appendHistory(vo, {
         previousStatus: prev,
@@ -1539,6 +2155,12 @@ class FulfilmentLifecycleService {
         updatedBy: payload.actorName,
         role: payload.actorRole,
         remarks: `Site delivery confirmed via OTP for ${payload.recipientName.trim()}.`,
+        timestamp: nowIso,
+      });
+      this.appendTimeline(vo, {
+        status: finalVoStatus,
+        title: 'Delivered',
+        description: `Delivered to ${payload.recipientName.trim()}.`,
         timestamp: nowIso,
       });
       await platformPersistenceService.upsert(PlatformOrderModel, vo);
@@ -1550,12 +2172,24 @@ class FulfilmentLifecycleService {
       await b.ensureFinancials(vo, masterOrder);
       invoices.push(inv);
 
+      const tenantId = vo.tenantId || masterOrder?.tenantId || 'tenant-buildora-blr';
       realtimeBus.emitToVendor(
         vo.vendorId,
         'order.status.updated',
-        { orderNumber: vo.orderNumber, vendorOrderId: vo.id, status: finalVoStatus, invoiceNumber: inv.invoiceNumber },
-        vo.tenantId || 'tenant-buildora-blr'
+        { orderNumber: vo.orderNumber, vendorOrderId: vo.id, status: finalVoStatus, invoiceNumber: inv.invoiceNumber, order: vo },
+        tenantId
       );
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'VENDOR',
+        recipientId: vo.vendorId,
+        type: 'ORDER',
+        title: `Order Delivered #${vo.orderNumber}`,
+        message: `Order #${vo.orderNumber} delivered to ${payload.recipientName.trim()}. Settlement accrued and GST Tax Invoice ${inv.invoiceNumber} ready.`,
+        severity: 'SUCCESS',
+        actionUrl: '/orders',
+        metadata: { orderId: vo.id, orderNumber: vo.orderNumber, invoiceNumber: inv.invoiceNumber, dedupKey: `vend-deliv-${vo.id}` },
+      });
     }
 
     const orderNum = masterOrder?.orderNumber || targetVOs[0].orderNumber;
@@ -1690,7 +2324,7 @@ class FulfilmentLifecycleService {
           detectedAt: vo.createdAt,
         });
       }
-      if (status === 'READY_FOR_DISPATCH' && ageMins > 30) {
+      if ((status === 'READY_FOR_PICKUP' || status === 'READY_FOR_DISPATCH') && ageMins > 30) {
         exceptions.push({
           id: `exc-disp-${vo.id}`,
           type: 'DISPATCH_SLA_DELAY',

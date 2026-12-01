@@ -69,7 +69,7 @@ export const LoginPage: React.FC = () => {
               Unified Enterprise Control Tower
             </h1>
             <p className="text-sm text-[#D4D2C7] leading-relaxed">
-              Manage vendor onboarding, catalog approvals, warehouse stock, bulk RFQs, 60-minute dispatch, settlements, and customer storefront content in real time.
+              Manage vendor onboarding, catalog approvals, warehouse stock, 60-minute dispatch, settlements, and customer storefront content in real time.
             </p>
           </div>
 

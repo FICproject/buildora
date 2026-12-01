@@ -17,6 +17,7 @@ import { ServiceabilityController } from './modules/warehouses/controllers/servi
 import { CheckoutController } from './modules/checkout/controllers/checkout.controller';
 import { VendorController } from './modules/vendors/controllers/vendor.controller';
 import { AdminVendorApprovalController } from './modules/vendors/controllers/admin-vendor-approval.controller';
+import { DeliveryController } from './modules/delivery/controllers/delivery.controller';
 import { ConstructionCalculatorController } from './modules/construction-calculator/controllers/construction-calculator.controller';
 import { ConstructionCalculatorService } from './modules/construction-calculator/services/construction-calculator.service';
 import { CompanyAdminModule } from './modules/company-admin/company-admin.module';
@@ -41,6 +42,7 @@ import { RealtimeModule } from './modules/realtime/realtime.module';
     ServiceabilityController,
     VendorController,
     AdminVendorApprovalController,
+    DeliveryController,
     ConstructionCalculatorController,
   ],
   providers: [

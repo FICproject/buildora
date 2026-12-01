@@ -10,6 +10,7 @@ import {
   Query,
   Headers,
   BadRequestException,
+  ConflictException,
   NotFoundException,
   UnauthorizedException,
   ForbiddenException,
@@ -98,10 +99,6 @@ import { realtimeBus } from '../../realtime/realtime-bus';
 import { platformNotificationService } from '../../notifications/platform-notification.service';
 import { companyAdminSecurityService } from '../../company-admin/services/company-admin-security.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
-import {
-  companyAdminPersistenceService,
-  CompanyQuotationModel,
-} from '../../company-admin/services/company-admin-persistence.service';
 import { orderSyncService } from '../../orders/services/order-sync.service';
 import { gstInvoiceService } from '../../orders/services/gst-invoice.service';
 import {
@@ -2228,14 +2225,9 @@ export class VendorController implements OnModuleInit {
       getVendorRecords: () => vendorRecords,
       getVendorWarehouses: () => vendorWarehouses,
       getVendorInvoices: () => vendorInvoices,
-      releaseStockForVendorOrder: async (vo, _reason) => {
+      releaseStockForVendorOrder: async (vo, reason) => {
         const custOrder = dbStore.orders.find((o) => o.orderNumber === vo.orderNumber);
-        if (custOrder && (custOrder as any).stockReserved) {
-          await orderSyncService.releaseOrderStock(
-            (vo.items || []).map((i: any) => ({ productId: i.productId, sku: i.sku, quantity: i.quantity, name: i.name })),
-            vo.orderNumber
-          );
-        }
+        await orderSyncService.releaseVendorOrderSplitStock(vo, custOrder, reason);
       },
       ensureFinancials: async (vo, masterOrder) => {
         await orderSyncService.ensureDeliveredFinancials(vo, masterOrder);
@@ -5551,11 +5543,19 @@ export class VendorController implements OnModuleInit {
       );
     }
 
+    prods.sort((a: any, b: any) => {
+      const timeA = new Date(a.lastSubmittedAt || a.submittedAt || a.updatedAt || a.createdAt || 0).getTime();
+      const timeB = new Date(b.lastSubmittedAt || b.submittedAt || b.updatedAt || b.createdAt || 0).getTime();
+      if (timeB !== timeA) return timeB - timeA;
+      return String(b.id || '').localeCompare(String(a.id || ''));
+    });
+
     return {
       success: true,
       total: prods.length,
       data: prods.map((p) => ({
         ...p,
+        submittedAt: (p as any).lastSubmittedAt || (p as any).submittedAt || p.createdAt,
         status: resolveVendorProductDisplayStatus(p),
         categoryHierarchyActive: taxonomyService.isProductCategoryHierarchyActive(
           p,
@@ -5591,7 +5591,8 @@ export class VendorController implements OnModuleInit {
   @Post('products')
   async createProduct(
     @Body() body: Partial<VendorProduct> & Record<string, any>,
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     const isDraft = body.isDraft === true || body.approvalStatus === 'DRAFT' || body.status === 'DRAFT';
@@ -5602,9 +5603,12 @@ export class VendorController implements OnModuleInit {
       );
     }
 
+    const trimmedName = String(body.name || '').trim();
+    const trimmedSku = String(body.sku || '').trim();
+
     if (
-      !body.name ||
-      !body.sku ||
+      !trimmedName ||
+      !trimmedSku ||
       (!body.childCategoryId &&
         !body.childCategorySlug &&
         !body.childCategoryName &&
@@ -5624,6 +5628,39 @@ export class VendorController implements OnModuleInit {
     const rawCatInput = body.childCategoryId || body.categorySlug || body.categoryId || body.category;
     const rawSubInput = body.productTypeId || body.productTypeSlug || body.productTypeName || body.subcategorySlug || body.subcategoryId || body.subcategory || body.subCategory;
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+
+    const idempotencyKey = String(idempotencyHeader || body.idempotencyKey || '').trim();
+    if (idempotencyKey) {
+      const existingIdempotent = vendorProducts.find(
+        (p) =>
+          p.vendorId === vendor.id &&
+          (p.tenantId || DEFAULT_TENANT_ID) === tenantId &&
+          String((p as any).idempotencyKey || '') === idempotencyKey
+      );
+      if (existingIdempotent) {
+        return {
+          success: true,
+          idempotent: true,
+          message:
+            existingIdempotent.approvalStatus === 'DRAFT'
+              ? 'Product draft already saved.'
+              : 'Product already submitted for Company Admin approval.',
+          data: existingIdempotent,
+        };
+      }
+    }
+
+    const duplicateSkuProduct = vendorProducts.find(
+      (p) =>
+        p.vendorId === vendor.id &&
+        (p.tenantId || DEFAULT_TENANT_ID) === tenantId &&
+        String(p.sku || '').trim().toLowerCase() === trimmedSku.toLowerCase()
+    );
+    if (duplicateSkuProduct) {
+      throw new ConflictException(
+        `A product with SKU "${trimmedSku}" already exists in your catalog.`
+      );
+    }
 
     const hierarchy = taxonomyService.resolveAndValidateProductTaxonomy(
       {
@@ -5696,18 +5733,20 @@ export class VendorController implements OnModuleInit {
     const richFields = this.normalizeAndValidateRichFields(body, null, isDraft, true);
 
     const id = `vp-prod-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const slugBase = body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const slugBase = trimmedName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const slug = `${slugBase}-${id.slice(-4)}`;
     const stockCount = Math.max(0, Number(body.stockCount ?? body.stock ?? 0));
     const approvalStatus = isDraft ? 'DRAFT' : 'PENDING_APPROVAL';
+    const nowIso = new Date().toISOString();
 
     const newProd: VendorProduct & Record<string, any> = {
       id,
       vendorId: vendor.id,
       tenantId,
-      name: body.name,
+      name: trimmedName,
       slug,
-      sku: body.sku,
+      sku: trimmedSku,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
       brand: body.brand || vendor.storeName || 'Buildora Verified',
       brandId: hierarchy.brandId,
       brandSlug: (body.brand || vendor.storeName || 'buildora').toLowerCase().replace(/\s+/g, '-'),
@@ -5773,15 +5812,17 @@ export class VendorController implements OnModuleInit {
       approvalStatus,
       isActive: false,
       isSuspended: false,
+      ...(isDraft ? {} : { submittedAt: nowIso, lastSubmittedAt: nowIso }),
+      rejectionHistory: [],
       version: 1,
       versionHistory: [
         {
           version: 1,
           action: isDraft ? 'CREATED_DRAFT' : 'SUBMITTED_FOR_APPROVAL',
           actor: vendor.email,
-          timestamp: new Date().toISOString(),
+          timestamp: nowIso,
           snapshot: {
-            name: body.name,
+            name: trimmedName,
             price: Number(body.price),
             mrp: Number(body.mrp),
             stockCount,
@@ -5793,11 +5834,11 @@ export class VendorController implements OnModuleInit {
           id: `paud-${Date.now()}`,
           action: isDraft ? 'PRODUCT_DRAFT_CREATED' : 'PRODUCT_SUBMITTED',
           actor: vendor.email,
-          timestamp: new Date().toISOString(),
+          timestamp: nowIso,
         },
       ],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      createdAt: nowIso,
+      updatedAt: nowIso
     };
 
     vendorProducts.unshift(newProd);
@@ -5836,7 +5877,7 @@ export class VendorController implements OnModuleInit {
         title: `New Product Submitted: ${newProd.name}`,
         message: `${vendor.storeName} submitted SKU ${newProd.sku} for quality & catalog approval.`,
         severity: 'INFO',
-        actionUrl: '/products',
+        actionUrl: '/product-approvals',
         metadata: { productId: newProd.id, vendorId: vendor.id, sku: newProd.sku },
       });
       realtimeBus.emitVendorAndAdmin(vendor.id, 'product.submitted', { product: newProd }, tenantId);
@@ -6107,24 +6148,27 @@ export class VendorController implements OnModuleInit {
           ...(body.specifications || {}),
         };
       }
+      const revisionNowIso = new Date().toISOString();
       existing.pendingRevision = { ...(existing.pendingRevision || {}), ...staged };
       existing.revisionStatus = 'PENDING_APPROVAL';
       existing.hasPendingChanges = true;
+      (existing as any).submittedAt = (existing as any).submittedAt || revisionNowIso;
+      (existing as any).lastSubmittedAt = revisionNowIso;
       existing.version = nextVersion;
       existing.versionHistory.unshift({
         version: nextVersion,
         action: 'REVISION_PENDING_APPROVAL',
         actor: vendor.email,
-        timestamp: new Date().toISOString(),
+        timestamp: revisionNowIso,
         snapshot: staged,
       });
       existing.auditLogs.unshift({
         id: `paud-${Date.now()}`,
         action: 'PRODUCT_REVISION_SUBMITTED',
         actor: vendor.email,
-        timestamp: new Date().toISOString(),
+        timestamp: revisionNowIso,
       });
-      existing.updatedAt = new Date().toISOString();
+      existing.updatedAt = revisionNowIso;
       syncVendorProductToCustomerCatalog(existing);
       await platformPersistenceService.upsert(PlatformProductModel, existing);
 
@@ -6136,7 +6180,7 @@ export class VendorController implements OnModuleInit {
         title: `Product Revision Pending Review: ${existing.name}`,
         message: `${vendor.storeName} updated SKU ${existing.sku}. Changes await approval before going live.`,
         severity: 'INFO',
-        actionUrl: '/products',
+        actionUrl: '/product-approvals',
         metadata: { productId: existing.id, vendorId: vendor.id },
       });
       realtimeBus.emitVendorAndAdmin(vendor.id, 'product.submitted', { product: existing, isRevision: true }, tenantId);
@@ -6252,27 +6296,66 @@ export class VendorController implements OnModuleInit {
       ? Math.round(((existing.mrp - existing.price) / existing.mrp) * 100)
       : 0;
 
-    if ((existing.approvalStatus === 'DRAFT' || existing.approvalStatus === 'REJECTED') && !isDraft && body.submitForApproval !== false) {
+    const nowIso = new Date().toISOString();
+    const wasRejected = existing.approvalStatus === 'REJECTED';
+    const isResubmitting =
+      (existing.approvalStatus === 'DRAFT' || wasRejected) &&
+      !isDraft &&
+      body.submitForApproval !== false;
+
+    if (isResubmitting) {
+      if (wasRejected && existing.rejectionReason) {
+        const hist = Array.isArray((existing as any).rejectionHistory)
+          ? [...(existing as any).rejectionHistory]
+          : [];
+        const alreadyRecorded = hist.some(
+          (entry: any) =>
+            entry?.reason === existing.rejectionReason &&
+            entry?.rejectedAt === ((existing as any).rejectedAt || existing.updatedAt)
+        );
+        if (!alreadyRecorded) {
+          hist.unshift({
+            reason: existing.rejectionReason,
+            rejectedAt: (existing as any).rejectedAt || existing.updatedAt || nowIso,
+            rejectedBy: (existing as any).rejectedBy || 'Company Admin',
+            version: existing.version || 1,
+          });
+        }
+        (existing as any).rejectionHistory = hist;
+      }
       existing.approvalStatus = 'PENDING_APPROVAL';
       existing.isActive = false;
       existing.rejectionReason = undefined;
+      (existing as any).submittedAt = (existing as any).submittedAt || nowIso;
+      (existing as any).lastSubmittedAt = nowIso;
+      if (wasRejected) {
+        (existing as any).resubmittedAt = nowIso;
+      }
     }
 
     existing.version = nextVersion;
     existing.versionHistory.unshift({
       version: nextVersion,
-      action: 'UPDATED',
+      action: isResubmitting
+        ? wasRejected
+          ? 'RESUBMITTED_FOR_APPROVAL'
+          : 'SUBMITTED_FOR_APPROVAL'
+        : 'UPDATED',
       actor: vendor.email,
-      timestamp: new Date().toISOString(),
+      timestamp: nowIso,
       snapshot: { name: existing.name, price: existing.price, mrp: existing.mrp, stockCount: existing.stockCount },
     });
     existing.auditLogs.unshift({
       id: `paud-${Date.now()}`,
-      action: 'PRODUCT_UPDATED',
+      action: isResubmitting
+        ? wasRejected
+          ? 'PRODUCT_RESUBMITTED'
+          : 'PRODUCT_SUBMITTED'
+        : 'PRODUCT_UPDATED',
       actor: vendor.email,
-      timestamp: new Date().toISOString(),
+      timestamp: nowIso,
     });
-    existing.updatedAt = new Date().toISOString();
+    existing.updatedAt = nowIso;
 
     syncVendorProductToCustomerCatalog(existing);
     await platformPersistenceService.upsert(PlatformProductModel, existing);
@@ -6283,10 +6366,10 @@ export class VendorController implements OnModuleInit {
         recipientRole: 'ADMIN',
         recipientId: 'TENANT_ADMIN',
         type: 'PRODUCT',
-        title: `Product Submitted for Approval: ${existing.name}`,
-        message: `${vendor.storeName} submitted SKU ${existing.sku} for review.`,
+        title: `${wasRejected ? 'Product Resubmitted' : 'Product Submitted'} for Approval: ${existing.name}`,
+        message: `${vendor.storeName} ${wasRejected ? 'resubmitted' : 'submitted'} SKU ${existing.sku} for review.`,
         severity: 'INFO',
-        actionUrl: '/products',
+        actionUrl: '/product-approvals',
         metadata: { productId: existing.id, vendorId: vendor.id },
       });
       realtimeBus.emitVendorAndAdmin(vendor.id, 'product.submitted', { product: existing }, tenantId);
@@ -6956,26 +7039,291 @@ export class VendorController implements OnModuleInit {
   }
 
   // ==========================================
-  // 8. ORDERS & 60-MIN SITE DISPATCH WORKFLOW
+  // 8. VENDOR DIRECT FULFILMENT ORDERS WORKFLOW
   // ==========================================
+  private normalizeVendorStatusBucket(status?: string): string {
+    const st = String(status || 'NEW').toUpperCase();
+    if (['NEW', 'ORDER_PLACED', 'PAYMENT_VERIFIED', 'PAYMENT_PENDING'].includes(st)) return 'NEW';
+    if (['VENDOR_ACCEPTED', 'ACCEPTED', 'CONFIRMED'].includes(st)) return 'ACCEPTED';
+    if (['PREPARING', 'PICKING_IN_PROGRESS', 'PACKING_IN_PROGRESS', 'PROCESSING', 'PACKED'].includes(st)) return 'PREPARING';
+    if (['READY_FOR_PICKUP', 'READY_FOR_DISPATCH'].includes(st)) return 'READY_FOR_PICKUP';
+    if (['PICKED_UP', 'DISPATCHED', 'IN_TRANSIT'].includes(st)) return 'PICKED_UP';
+    if (st === 'OUT_FOR_DELIVERY') return 'OUT_FOR_DELIVERY';
+    if (['DELIVERED', 'COMPLETED'].includes(st)) return 'DELIVERED';
+    if (['REJECTED', 'CANCELLED'].includes(st)) return 'REJECTED_CANCELLED';
+    return st;
+  }
+
+  private enrichVendorOrder(o: any, vendor: any, tenantId: string) {
+    const master = dbStore.orders.find((m: any) => m.orderNumber === o.orderNumber) as any;
+    const shipment = fulfilmentLifecycleService.getOrderShipments(o.orderNumber, o.id)[0] || null;
+    const invoice = gstInvoiceService.getExistingVendorInvoice(o.id) || null;
+    const myProds = vendorProducts.filter((p) => p.vendorId === vendor.id);
+    const pickupCtx = fulfilmentLifecycleService.resolveVendorOrderPickupContext(
+      vendor.id,
+      o,
+      o.pickupWarehouseId || shipment?.pickupWarehouseId
+    );
+    const activeWarehouses = vendorWarehouses
+      .filter(
+        (w: any) =>
+          w.vendorId === vendor.id &&
+          w.ownershipType !== 'LEGACY_PLATFORM' &&
+          w.isActive !== false &&
+          w.status !== 'INACTIVE'
+      )
+      .map((w: any) => ({
+        id: w.id,
+        name: w.warehouseName || w.name || 'Pickup Location',
+        city: w.city || vendor?.businessInfo?.address?.city || 'Bengaluru',
+        state: w.state || vendor?.businessInfo?.address?.state || 'Karnataka',
+        pincode: w.pincode || vendor?.businessInfo?.address?.pincode || '560001',
+        address: w.addressSnapshot || [w.address, w.city, w.state, w.pincode].filter(Boolean).join(', '),
+        isPrimary: Boolean(w.isPrimary),
+      }));
+
+    const paymentMethod = String(master?.paymentMethod || o.paymentMethod || 'COD').toUpperCase();
+    const paymentStatus = String(master?.paymentStatus || o.paymentStatus || (paymentMethod === 'COD' ? 'PENDING' : 'PAID')).toUpperCase();
+    const bucket = this.normalizeVendorStatusBucket(o.status);
+
+    const enrichedItems = (o.items || []).map((item: any) => {
+      const vp = myProds.find(
+        (p: any) =>
+          p.id === item.productId ||
+          p.id === `vp-${item.productId}` ||
+          p.id.replace(/^vp-/, '') === item.productId ||
+          (item.sku && p.sku === item.sku)
+      ) as any;
+      const cp = dbStore.products.find(
+        (p: any) =>
+          p.id === item.productId ||
+          `vp-${p.id}` === item.productId ||
+          (item.sku && p.sku === item.sku)
+      ) as any;
+      const primary = vp || cp;
+      const qty = Math.max(1, Number(item.quantity || 1));
+      const stockCount = Number(primary?.stockCount ?? primary?.stock ?? 0);
+      const reservedStock = Number(primary?.reservedStock ?? 0);
+      const availableStock = Math.max(0, stockCount - reservedStock);
+
+      let stockReservationStatus: 'RESERVED' | 'DEDUCTED' | 'RELEASED' | 'INSUFFICIENT' | 'UNAVAILABLE' = 'UNAVAILABLE';
+      if (!primary) {
+        stockReservationStatus = 'UNAVAILABLE';
+      } else if (o.stockReleased || master?.stockReleased || bucket === 'REJECTED_CANCELLED') {
+        stockReservationStatus = 'RELEASED';
+      } else if (master?.stockReservedOnly) {
+        stockReservationStatus = reservedStock >= qty && stockCount >= qty ? 'RESERVED' : 'INSUFFICIENT';
+      } else if (o.stockReservationConfirmed || ['ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(bucket)) {
+        stockReservationStatus = 'RESERVED';
+      } else if (paymentMethod === 'COD' && master) {
+        stockReservationStatus = 'DEDUCTED';
+      } else {
+        stockReservationStatus = availableStock >= qty ? 'RESERVED' : 'INSUFFICIENT';
+      }
+
+      const gstRate = Number(item.gstRate ?? vp?.gstRate ?? cp?.gstRate ?? 18);
+      const unitPrice = Number(item.unitPrice ?? item.price ?? 0);
+      const lineTotal = Math.round(Number(item.totalAmount ?? item.totalPrice ?? unitPrice * qty));
+      const gstAmount =
+        typeof item.gstAmount === 'number'
+          ? Number(item.gstAmount)
+          : Math.round(lineTotal * (gstRate / (100 + gstRate)));
+      const taxableAmount =
+        typeof item.taxableAmount === 'number'
+          ? Number(item.taxableAmount)
+          : Math.max(0, lineTotal - gstAmount);
+
+      const whStocks = vp?.warehouseStocks;
+      const eligibleLocationIds =
+        whStocks && typeof whStocks === 'object' && Object.keys(whStocks).length > 0
+          ? Object.entries(whStocks)
+              .filter(([, count]) => Number(count) >= qty)
+              .map(([whId]) => whId)
+          : pickupCtx.eligibleWarehouseIds;
+
+      return {
+        ...item,
+        brand: item.brand || vp?.brand || cp?.brand || 'Verified Brand',
+        unit: item.unit || vp?.unit || cp?.unit || 'Unit',
+        hsnCode: item.hsnCode || vp?.hsnCode || cp?.hsnCode || '—',
+        gstRate,
+        unitPrice,
+        taxableAmount,
+        gstAmount,
+        totalAmount: lineTotal,
+        image: item.image || vp?.images?.[0] || cp?.images?.[0] || '',
+        stockCount,
+        reservedStock,
+        availableStock,
+        stockReservationStatus,
+        eligibleLocationIds,
+      };
+    });
+
+    const computedSubtotal =
+      Number(o.subtotal || 0) ||
+      enrichedItems.reduce((s: number, it: any) => s + Number(it.taxableAmount || 0), 0);
+    const computedGst =
+      Number(o.gstAmount ?? o.gstTotal ?? 0) ||
+      enrichedItems.reduce((s: number, it: any) => s + Number(it.gstAmount || 0), 0);
+    const computedTotal =
+      Number(o.totalAmount || 0) ||
+      enrichedItems.reduce((s: number, it: any) => s + Number(it.totalAmount || 0), 0) ||
+      computedSubtotal + computedGst;
+
+    const dispatchAssign = companyAdminDataService.dispatchAssignments.get(o.orderNumber) as any;
+    const assignedPartnerName = shipment?.partnerName || dispatchAssign?.partnerName;
+    const deliveryPartner = shipment?.driverName || dispatchAssign?.driverName
+      ? {
+          partnerId: shipment?.partnerId || dispatchAssign?.partnerId,
+          partnerName: assignedPartnerName || 'Delivery Partner Fleet',
+          driverName: shipment?.driverName || dispatchAssign?.driverName,
+          driverPhone: shipment?.driverPhone || dispatchAssign?.driverPhone,
+          vehicleNumber: shipment?.vehicleNumber || dispatchAssign?.vehicleNumber,
+          vehicleType: shipment?.vehicleType || dispatchAssign?.vehicleType,
+          assignmentStatus: shipment?.status || dispatchAssign?.status || 'ASSIGNED',
+          assignedAt: dispatchAssign?.assignedAt || shipment?.updatedAt,
+          pickedUpAt: shipment?.dispatchedAt || o.pickedUpAt,
+          deliveredAt: shipment?.deliveredAt || o.deliveredAt,
+        }
+      : null;
+
+    const deliveryAddress = master?.deliveryAddress || o.deliveryAddress || {};
+    const pickupLocation = {
+      warehouseId: pickupCtx.pickupWarehouseId,
+      warehouseName: pickupCtx.pickupWarehouseName,
+      address: pickupCtx.pickupAddress,
+      city: pickupCtx.city,
+      state: pickupCtx.state,
+      pincode: pickupCtx.pincode,
+      locationStockMapped: pickupCtx.locationStockMapped,
+      warning: pickupCtx.warning,
+      eligibleWarehouseIds: pickupCtx.eligibleWarehouseIds,
+      activeWarehouses,
+    };
+
+    const eligiblePartnersCount =
+      (shipment as any)?.eligiblePartnersCount ??
+      fulfilmentLifecycleService.matchEligibleDeliveryPartners(
+        tenantId,
+        pickupCtx.pincode,
+        deliveryAddress?.pincode,
+        Number(shipment?.totalWeightKg || 50)
+      ).length;
+
+    return {
+      ...o,
+      statusBucket: bucket,
+      subtotal: computedSubtotal,
+      gstTotal: computedGst,
+      gstAmount: computedGst,
+      totalAmount: computedTotal,
+      items: enrichedItems,
+      paymentMethod,
+      paymentStatus,
+      refundStatus: master?.refundStatus || o.refundStatus,
+      deliverySpeed: master?.deliverySpeed || o.deliveryOption || 'ASAP_60',
+      deliveryAddress,
+      customerName: master?.customerName || o.customerName || deliveryAddress?.recipientName || 'Customer',
+      customerPhone: master?.customerPhone || o.customerPhone || deliveryAddress?.mobile || '',
+      buyerGstin: master?.gstin || o.buyerGstin,
+      companyName: master?.companyName || o.companyName,
+      pickupWarehouseId: pickupCtx.pickupWarehouseId,
+      pickupWarehouseName: pickupCtx.pickupWarehouseName,
+      pickupAddressSnapshot: pickupCtx.pickupAddress,
+      pickupLocation,
+      deliveryPartner,
+      eligiblePartnersCount,
+      shipment,
+      invoice: invoice && String(invoice.status || '').toUpperCase() !== 'CANCELLED' ? invoice : null,
+    };
+  }
+
   @Get('orders')
   async getOrders(
     @Headers('authorization') authHeader?: string,
     @Query('status') status?: string,
-    @Query('search') search?: string
+    @Query('search') search?: string,
+    @Query('paymentStatus') paymentStatus?: string,
+    @Query('paymentMethod') paymentMethod?: string,
+    @Query('date') date?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    let orders = vendorOrders.filter((o) => o.vendorId === vendor.id);
-    if (status && status !== 'ALL') {
-      const targetSt = status.toUpperCase();
-      orders = orders.filter((o) => String(o.status).toUpperCase() === targetSt);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+
+    // Deduplicate vendor splits belonging strictly to this vendor + tenant
+    const dedupMap = new Map<string, any>();
+    for (const o of vendorOrders) {
+      if (o.vendorId !== vendor.id) continue;
+      if ((o.tenantId || DEFAULT_TENANT_ID) !== tenantId) continue;
+      const key = `${o.orderNumber}::${o.vendorId}`;
+      const existing = dedupMap.get(key);
+      if (!existing || String(o.updatedAt || o.createdAt || '') >= String(existing.updatedAt || existing.createdAt || '')) {
+        dedupMap.set(key, o);
+      }
     }
+
+    const allEnriched = Array.from(dedupMap.values())
+      .map((o) => this.enrichVendorOrder(o, vendor, tenantId))
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+    // Compute live backend summary counts across all vendor orders before filtering
+    const summaryCounts = {
+      totalOrders: allEnriched.length,
+      newOrders: allEnriched.filter((o) => o.statusBucket === 'NEW').length,
+      accepted: allEnriched.filter((o) => o.statusBucket === 'ACCEPTED').length,
+      preparing: allEnriched.filter((o) => o.statusBucket === 'PREPARING').length,
+      readyForPickup: allEnriched.filter((o) => o.statusBucket === 'READY_FOR_PICKUP').length,
+      pickedUp: allEnriched.filter((o) => o.statusBucket === 'PICKED_UP').length,
+      outForDelivery: allEnriched.filter((o) => o.statusBucket === 'OUT_FOR_DELIVERY').length,
+      delivered: allEnriched.filter((o) => o.statusBucket === 'DELIVERED').length,
+      rejectedCancelled: allEnriched.filter((o) => o.statusBucket === 'REJECTED_CANCELLED').length,
+    };
+
+    let orders = [...allEnriched];
+    if (status && status.toUpperCase() !== 'ALL') {
+      const target = status.trim().toUpperCase();
+      orders = orders.filter(
+        (o) =>
+          o.statusBucket === target ||
+          String(o.status || '').toUpperCase() === target
+      );
+    }
+
+    if (paymentStatus && paymentStatus.toUpperCase() !== 'ALL') {
+      const ps = paymentStatus.trim().toUpperCase();
+      orders = orders.filter((o) => String(o.paymentStatus || '').toUpperCase() === ps);
+    }
+
+    if (paymentMethod && paymentMethod.toUpperCase() !== 'ALL') {
+      const pm = paymentMethod.trim().toUpperCase();
+      orders = orders.filter((o) => String(o.paymentMethod || '').toUpperCase() === pm);
+    }
+
+    if (date && date.trim()) {
+      const targetDay = date.trim().slice(0, 10);
+      orders = orders.filter((o) => String(o.createdAt || '').slice(0, 10) === targetDay);
+    } else if (dateFrom || dateTo) {
+      orders = orders.filter((o) => {
+        const day = String(o.createdAt || '').slice(0, 10);
+        if (dateFrom && day < dateFrom.slice(0, 10)) return false;
+        if (dateTo && day > dateTo.slice(0, 10)) return false;
+        return true;
+      });
+    }
+
     if (search && search.trim()) {
       const q = search.trim().toLowerCase();
       orders = orders.filter(
         (o) =>
           String(o.orderNumber || o.id).toLowerCase().includes(q) ||
+          String(o.id || '').toLowerCase().includes(q) ||
           String(o.customerName || '').toLowerCase().includes(q) ||
+          String(o.customerPhone || '').toLowerCase().includes(q) ||
           (o.items || []).some(
             (i: any) =>
               String(i.name || '').toLowerCase().includes(q) ||
@@ -6983,27 +7331,22 @@ export class VendorController implements OnModuleInit {
           )
       );
     }
-    const enriched = orders.map((o: any) => {
-      const master = dbStore.orders.find((m: any) => m.orderNumber === o.orderNumber) as any;
-      const shipment = fulfilmentLifecycleService.getOrderShipments(o.orderNumber, o.id)[0] || null;
-      const invoice = gstInvoiceService.getExistingVendorInvoice(o.id) || null;
-      return {
-        ...o,
-        paymentMethod: master?.paymentMethod || o.paymentMethod || 'COD',
-        paymentStatus: master?.paymentStatus || o.paymentStatus || 'PENDING',
-        deliverySpeed: master?.deliverySpeed || 'ASAP_60',
-        deliveryAddress: master?.deliveryAddress || o.deliveryAddress,
-        customerPhone: master?.customerPhone || o.customerPhone,
-        buyerGstin: master?.gstin,
-        companyName: master?.companyName,
-        shipment,
-        invoice,
-      };
-    });
+
+    const total = orders.length;
+    const limit = Math.max(1, Math.min(100, Number(limitParam || 50)));
+    const page = Math.max(1, Number(pageParam || 1));
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const startIdx = (Math.min(page, totalPages) - 1) * limit;
+    const paginated = orders.slice(startIdx, startIdx + limit);
+
     return {
       success: true,
-      total: enriched.length,
-      data: enriched
+      total,
+      page: Math.min(page, totalPages),
+      limit,
+      totalPages,
+      summaryCounts,
+      data: paginated,
     };
   }
 
@@ -7013,36 +7356,24 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     const anyOrder = vendorOrders.find((o) => o.id === id || o.orderNumber === id) as any;
-    if (anyOrder && anyOrder.vendorId !== vendor.id) {
-      const mineForNum = vendorOrders.find((o) => o.orderNumber === id && o.vendorId === vendor.id);
-      if (!mineForNum) {
-        throw new ForbiddenException('Access denied: this order belongs to another vendor.');
-      }
-    }
-    const order = vendorOrders.find(
-      (o) => (o.id === id || o.orderNumber === id) && o.vendorId === vendor.id
+    const owned = vendorOrders.find(
+      (o) =>
+        (o.id === id || o.orderNumber === id) &&
+        o.vendorId === vendor.id &&
+        (o.tenantId || DEFAULT_TENANT_ID) === tenantId
     ) as any;
-    if (!order) throw new NotFoundException('Order not found for your vendor account');
-
-    const master = dbStore.orders.find((m: any) => m.orderNumber === order.orderNumber) as any;
-    const shipment = fulfilmentLifecycleService.getOrderShipments(order.orderNumber, order.id)[0] || null;
-    const invoice = gstInvoiceService.getExistingVendorInvoice(order.id) || null;
+    if (!owned) {
+      if (anyOrder) {
+        throw new ForbiddenException('Access denied: this order belongs to another vendor or tenant.');
+      }
+      throw new NotFoundException('Order not found for your vendor account');
+    }
 
     return {
       success: true,
-      data: {
-        ...order,
-        paymentMethod: master?.paymentMethod || order.paymentMethod || 'COD',
-        paymentStatus: master?.paymentStatus || order.paymentStatus || 'PENDING',
-        deliverySpeed: master?.deliverySpeed || 'ASAP_60',
-        deliveryAddress: master?.deliveryAddress || order.deliveryAddress,
-        customerPhone: master?.customerPhone || order.customerPhone,
-        buyerGstin: master?.gstin,
-        companyName: master?.companyName,
-        shipment,
-        invoice,
-      }
+      data: this.enrichVendorOrder(owned, vendor, tenantId),
     };
   }
 
@@ -7053,19 +7384,29 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     const anyOrder = vendorOrders.find((o) => o.id === id || o.orderNumber === id) as any;
-    if (anyOrder && anyOrder.vendorId !== vendor.id && !vendorOrders.some((o) => o.orderNumber === id && o.vendorId === vendor.id)) {
-      throw new ForbiddenException('Access denied: you cannot update another vendor order.');
-    }
     const order = vendorOrders.find(
-      (o) => (o.id === id || o.orderNumber === id) && o.vendorId === vendor.id
+      (o) =>
+        (o.id === id || o.orderNumber === id) &&
+        o.vendorId === vendor.id &&
+        (o.tenantId || DEFAULT_TENANT_ID) === tenantId
     ) as any;
-    if (!order) throw new NotFoundException('Order not found for your vendor account');
+    if (!order) {
+      if (anyOrder) {
+        throw new ForbiddenException('Access denied: you cannot update another vendor order.');
+      }
+      throw new NotFoundException('Order not found for your vendor account');
+    }
 
     const requestedStatus = String(body.status || '').toUpperCase();
-    if (requestedStatus === 'DELIVERED' || requestedStatus === 'COMPLETED') {
+    if (
+      ['PICKED_UP', 'DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED'].includes(
+        requestedStatus
+      )
+    ) {
       throw new ForbiddenException(
-        'Vendors cannot mark site delivery COMPLETED/DELIVERED without customer Delivery OTP confirmation.'
+        'Vendors cannot manually mark an order Picked Up, Out for Delivery, or Delivered. Authorized Delivery Partner confirmation is required.'
       );
     }
 
@@ -7074,7 +7415,7 @@ export class VendorController implements OnModuleInit {
     return {
       success: true,
       message: `Order status updated to ${body.status} and synchronized with customer`,
-      data: order
+      data: this.enrichVendorOrder(order, vendor, tenantId),
     };
   }
 
@@ -7094,8 +7435,8 @@ export class VendorController implements OnModuleInit {
 
     return {
       success: true,
-      message: 'Order accepted for site fulfillment.',
-      data: order
+      message: 'Order accepted and stock confirmed.',
+      data: this.enrichVendorOrder(order, vendor, vendor.tenantId || DEFAULT_TENANT_ID),
     };
   }
 
@@ -7115,8 +7456,29 @@ export class VendorController implements OnModuleInit {
 
     return {
       success: true,
-      message: 'Order rejected and reserved stock released.',
-      data: order
+      message: 'Order rejected and stock reservation released.',
+      data: this.enrichVendorOrder(order, vendor, vendor.tenantId || DEFAULT_TENANT_ID),
+    };
+  }
+
+  @Post('orders/:id/start-preparing')
+  async startPreparingOrder(
+    @Param('id') id: string,
+    @Body() body?: { note?: string },
+    @Headers('authorization') authHeader?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const order = await fulfilmentLifecycleService.vendorStartPreparing(
+      vendor.id,
+      id,
+      vendor.name || vendor.storeName,
+      body?.note
+    );
+
+    return {
+      success: true,
+      message: 'Order preparation started.',
+      data: this.enrichVendorOrder(order, vendor, vendor.tenantId || DEFAULT_TENANT_ID),
     };
   }
 
@@ -7652,44 +8014,54 @@ export class VendorController implements OnModuleInit {
     };
   }
 
-  @Post('orders/:id/ready-for-dispatch')
-  async markOrderReadyForDispatch(
+  @Post('orders/:id/ready-for-pickup')
+  async markOrderReadyForPickup(
     @Param('id') id: string,
-    @Body() body?: { warehouseId?: string },
+    @Body() body?: { warehouseId?: string; confirmItemsPrepared?: boolean; confirmQuantitiesVerified?: boolean; notes?: string },
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const resData = await fulfilmentLifecycleService.vendorMarkReadyForDispatch(
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const resData = await fulfilmentLifecycleService.vendorMarkReadyForPickup(
       vendor.id,
       id,
       vendor.name || vendor.storeName,
-      body?.warehouseId
+      {
+        warehouseId: body?.warehouseId,
+        confirmItemsPrepared: body?.confirmItemsPrepared,
+        confirmQuantitiesVerified: body?.confirmQuantitiesVerified,
+        notes: body?.notes,
+      }
     );
     return {
       success: true,
-      message: `Staged for dispatch (${resData.shipment.id}).`,
-      data: resData,
+      message: `Order marked Ready for Pickup (${resData.shipment.id}). ${resData.eligiblePartnersCount} eligible delivery partner(s) notified.`,
+      data: {
+        ...resData,
+        vendorOrder: this.enrichVendorOrder(resData.vendorOrder, vendor, tenantId),
+      },
     };
+  }
+
+  @Post('orders/:id/ready-for-dispatch')
+  async markOrderReadyForDispatch(
+    @Param('id') id: string,
+    @Body() body?: { warehouseId?: string; confirmItemsPrepared?: boolean; confirmQuantitiesVerified?: boolean; notes?: string },
+    @Headers('authorization') authHeader?: string
+  ) {
+    return this.markOrderReadyForPickup(id, body, authHeader);
   }
 
   @Post('orders/:id/handover')
   async handoverToDriver(
-    @Param('id') id: string,
-    @Body() body: { vehicleNumber?: string; driverName?: string; driverPhone?: string; handoverRef?: string; notes?: string },
+    @Param('id') _id: string,
+    @Body() _body: { vehicleNumber?: string; driverName?: string; driverPhone?: string; handoverRef?: string; notes?: string },
     @Headers('authorization') authHeader?: string
   ) {
-    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const resData = await fulfilmentLifecycleService.vendorHandoverToDriver(
-      vendor.id,
-      id,
-      body || {},
-      vendor.name || vendor.storeName
+    await resolveStrictAuthenticatedVendor(authHeader);
+    throw new ForbiddenException(
+      'Vendors cannot manually mark an order as Picked Up or Dispatched. Delivery Partner confirmation is required.'
     );
-    return {
-      success: true,
-      message: `Dispatched and GST Tax Invoice ${resData.invoice.invoiceNumber} generated.`,
-      data: resData,
-    };
   }
 
   // ==========================================
@@ -8241,131 +8613,6 @@ export class VendorController implements OnModuleInit {
       success: true,
       message: 'Onboarding details saved.',
       data: serializeVendorProfile(vendor),
-    };
-  }
-
-  @Get('quotations')
-  async getVendorQuotations(@Headers('authorization') authHeader?: string) {
-    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
-    const list = Array.from(companyAdminDataService.quotations.values())
-      .filter(
-        (q) =>
-          (q.tenantId || DEFAULT_TENANT_ID) === tenantId &&
-          (q.assignedVendorIds.length === 0 ||
-            q.assignedVendorIds.includes(vendor.id) ||
-            q.selectedVendorId === vendor.id)
-      )
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return {
-      success: true,
-      count: list.length,
-      data: list,
-    };
-  }
-
-  @Post('quotations/:id/quote')
-  async submitVendorQuotation(
-    @Param('id') id: string,
-    @Body() body: { quotedAmount?: number; totalQuotedAmount?: number; deliveryDays?: number; notes?: string },
-    @Headers('authorization') authHeader?: string
-  ) {
-    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
-    const quote = companyAdminDataService.quotations.get(id);
-    if (!quote || (quote.tenantId || DEFAULT_TENANT_ID) !== tenantId) {
-      throw new NotFoundException('Quotation request not found');
-    }
-    if (
-      quote.assignedVendorIds.length > 0 &&
-      !quote.assignedVendorIds.includes(vendor.id) &&
-      quote.selectedVendorId !== vendor.id
-    ) {
-      throw new ForbiddenException('Quotation belongs to another vendor');
-    }
-    const targetEstimate = quote.items.reduce((s, it) => s + Number(it.quantity || 0) * Number(it.targetPrice || 0), 0);
-    const amt = Number(body.quotedAmount ?? body.totalQuotedAmount ?? targetEstimate);
-    if (isNaN(amt) || amt <= 0) {
-      throw new BadRequestException('Valid quoted amount is required');
-    }
-    if (!quote.assignedVendorIds.includes(vendor.id)) {
-      quote.assignedVendorIds.push(vendor.id);
-    }
-    const nowIso = new Date().toISOString();
-    const vendorName = vendor.storeName || vendor.businessInfo?.businessName || vendor.name;
-    const idx = quote.vendorQuotes.findIndex((vq) => vq.vendorId === vendor.id);
-    const entry = {
-      vendorId: vendor.id,
-      vendorName,
-      totalQuotedAmount: amt,
-      deliveryDays: Number(body.deliveryDays || 1),
-      notes: body.notes || '',
-      status: 'SUBMITTED' as const,
-      submittedAt: nowIso,
-    };
-    if (idx >= 0) quote.vendorQuotes[idx] = entry;
-    else quote.vendorQuotes.push(entry);
-
-    quote.status = 'QUOTES_RECEIVED';
-    quote.negotiationHistory.push({
-      id: `neg-${Date.now()}`,
-      actor: vendorName,
-      role: 'VENDOR',
-      message: body.notes || `Submitted vendor quote for ₹${amt.toLocaleString('en-IN')}`,
-      proposedTotal: amt,
-      createdAt: nowIso,
-    });
-    quote.updatedAt = nowIso;
-    companyAdminDataService.quotations.set(quote.id, quote);
-    await companyAdminPersistenceService.upsert(CompanyQuotationModel, quote);
-    realtimeBus.emitVendorAndAdmin(vendor.id, 'order.status.updated', { quotation: quote }, tenantId);
-    return {
-      success: true,
-      message: 'Quotation submitted to buyer.',
-      data: quote,
-    };
-  }
-
-  @Put('quotations/:id/status')
-  async updateVendorQuotationStatus(
-    @Param('id') id: string,
-    @Body()
-    body: {
-      status:
-      | 'INCOMING'
-      | 'VENDOR_ASSIGNED'
-      | 'QUOTES_RECEIVED'
-      | 'UNDER_NEGOTIATION'
-      | 'APPROVED'
-      | 'CONVERTED_TO_ORDER'
-      | 'REJECTED';
-      notes?: string;
-    },
-    @Headers('authorization') authHeader?: string
-  ) {
-    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
-    const quote = companyAdminDataService.quotations.get(id);
-    if (!quote || (quote.tenantId || DEFAULT_TENANT_ID) !== tenantId) {
-      throw new NotFoundException('Quotation request not found');
-    }
-    quote.status = body.status;
-    if (body.notes) {
-      quote.negotiationHistory.push({
-        id: `neg-${Date.now()}`,
-        actor: vendor.storeName || vendor.name,
-        role: 'VENDOR',
-        message: body.notes,
-        createdAt: new Date().toISOString(),
-      });
-    }
-    quote.updatedAt = new Date().toISOString();
-    companyAdminDataService.quotations.set(quote.id, quote);
-    await companyAdminPersistenceService.upsert(CompanyQuotationModel, quote);
-    return {
-      success: true,
-      message: `Quotation status updated to ${body.status}`,
-      data: quote,
     };
   }
 

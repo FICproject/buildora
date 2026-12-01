@@ -1,0 +1,235 @@
+import 'package:flutter/material.dart';
+import '../../../../common/widgets/app_buttons.dart';
+import '../../../../constants/app_constants.dart';
+import '../../../../core/animations/app_animations.dart';
+import '../../../../theme/app_colors.dart';
+import '../../../../theme/app_spacing.dart';
+import '../../domain/entities/cart_entities.dart';
+
+/// Displays backend-calculated cart summary cleanly distinguishing estimated
+/// totals from confirmed checkout payable totals.
+class CartPriceSummaryCard extends StatelessWidget {
+  final CartPriceSummary summary;
+  final bool hasBlockingIssues;
+  final bool isGuest;
+  final VoidCallback? onCheckoutHook;
+
+  const CartPriceSummaryCard({
+    super.key,
+    required this.summary,
+    required this.hasBlockingIssues,
+    required this.isGuest,
+    this.onCheckoutHook,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final totalSavings = summary.mrpSavings + summary.itemDiscount;
+
+    return AnimatedSize(
+      duration: reduceMotion ? Duration.zero : BuildoraMotion.normal,
+      curve: Curves.easeOutCubic,
+      child: Container(
+        key: const Key('cart_price_summary_card'),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceWhite,
+          borderRadius: AppRadius.lgAll,
+          border: Border.all(color: AppColors.border),
+          boxShadow: AppShadows.card,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Cart Price Summary',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.textPrimary,
+                  ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _SummaryRow(
+              label:
+                  'Item Subtotal (${summary.itemCount} ${summary.itemCount == 1 ? 'unit' : 'units'})',
+              value: AppConstants.formatInr(summary.subtotal),
+            ),
+            if (summary.itemDiscount > 0) ...[
+              const SizedBox(height: AppSpacing.xs + 2),
+              _SummaryRow(
+                label: 'Bulk / Tier Discounts',
+                value: '-${AppConstants.formatInr(summary.itemDiscount)}',
+                valueColor: AppColors.success,
+              ),
+            ],
+            if (summary.mrpSavings > 0) ...[
+              const SizedBox(height: AppSpacing.xs + 2),
+              _SummaryRow(
+                label: 'Savings vs MRP',
+                value: '-${AppConstants.formatInr(summary.mrpSavings)}',
+                valueColor: AppColors.success,
+              ),
+            ],
+            if (summary.handlingFee > 0) ...[
+              const SizedBox(height: AppSpacing.xs + 2),
+              _SummaryRow(
+                label: 'Estimated Handling Charges',
+                value: AppConstants.formatInr(summary.handlingFee),
+              ),
+            ],
+            if (summary.gstTotal > 0) ...[
+              const SizedBox(height: AppSpacing.xs + 2),
+              _SummaryRow(
+                label: 'Included GST Estimate',
+                value: AppConstants.formatInr(summary.gstTotal),
+                valueColor: AppColors.textSecondary,
+              ),
+            ],
+            const SizedBox(height: AppSpacing.xs + 2),
+            _SummaryRow(
+              label: 'Delivery Charges',
+              value: summary.deliveryFee != null
+                  ? AppConstants.formatInr(summary.deliveryFee!)
+                  : 'Calculated at checkout',
+              valueColor: AppColors.brandBlue700,
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+              child: Divider(height: 1, color: AppColors.border),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Estimated Total',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w900,
+                            ),
+                      ),
+                      Text(
+                        'Excl. checkout delivery & coupons',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: AppColors.textMuted,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                AnimatedSwitcher(
+                  duration: reduceMotion ? Duration.zero : BuildoraMotion.fast,
+                  child: Text(
+                    AppConstants.formatInr(summary.estimatedTotal),
+                    key: ValueKey<double>(summary.estimatedTotal),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.brandBlue900,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+            if (totalSavings > 0) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.successBg,
+                  borderRadius: AppRadius.smAll,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.local_offer_outlined,
+                      size: 15,
+                      color: AppColors.success,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'You save ${AppConstants.formatInr(totalSavings)} on catalogue prices.',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: AppColors.success,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Final payable total, delivery fee, coupons, and GST invoice breakdown are validated and confirmed by the server at checkout.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                    height: 1.35,
+                  ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            BuildoraButton(
+              key: const Key('cart_checkout_hook_button'),
+              variant: BuildoraButtonVariant.actionGreen,
+              label: hasBlockingIssues
+                  ? 'Resolve Cart Issues First'
+                  : isGuest
+                      ? 'Sign In to Checkout (Phase 9)'
+                      : 'Proceed to Checkout (Phase 9)',
+              leadingIcon: hasBlockingIssues
+                  ? Icons.warning_amber_rounded
+                  : Icons.arrow_forward_rounded,
+              onPressed: hasBlockingIssues ? null : onCheckoutHook,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  const _SummaryRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: valueColor ?? AppColors.textPrimary,
+                ),
+          ),
+        ),
+      ],
+    );
+  }
+}

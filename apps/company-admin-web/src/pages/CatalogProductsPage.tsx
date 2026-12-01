@@ -71,8 +71,12 @@ export const CatalogProductsPage: React.FC<{
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [vendorSearch, setVendorSearch] = useState('');
-  const [sortBy, setSortBy] = useState('name');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [sortBy, setSortBy] = useState(
+    initialStatusFilter === 'PENDING_APPROVAL' ? 'submittedAt' : 'name'
+  );
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>(
+    initialStatusFilter === 'PENDING_APPROVAL' ? 'desc' : 'asc'
+  );
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState({ total: 0, page: 1, limit: 15, totalPages: 1 });
   const [summary, setSummary] = useState({
@@ -175,7 +179,12 @@ export const CatalogProductsPage: React.FC<{
   }, [initialSection]);
 
   useEffect(() => {
-    setStatusFilter(initialStatusFilter || 'ALL');
+    const next = initialStatusFilter || 'ALL';
+    setStatusFilter(next);
+    if (next === 'PENDING_APPROVAL') {
+      setSortBy('submittedAt');
+      setSortDir('desc');
+    }
     setPage(1);
   }, [initialStatusFilter]);
 
@@ -693,6 +702,10 @@ export const CatalogProductsPage: React.FC<{
                 onChange={(e) => {
                   const nextStatus = e.target.value;
                   setStatusFilter(nextStatus);
+                  if (nextStatus === 'PENDING_APPROVAL') {
+                    setSortBy('submittedAt');
+                    setSortDir('desc');
+                  }
                   setPage(1);
                   const statusPathMap: Record<string, string> = {
                     ALL: '/products',
@@ -722,6 +735,7 @@ export const CatalogProductsPage: React.FC<{
                   className="flex-1 min-w-0 px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   aria-label="Sort by"
                 >
+                  <option value="submittedAt">Sort: Submitted Date</option>
                   <option value="name">Sort: Name</option>
                   <option value="availableStock">Sort: Available Stock</option>
                   <option value="reservedStock">Sort: Reserved</option>

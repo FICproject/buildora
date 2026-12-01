@@ -1,20 +1,44 @@
-import { Controller, Get, Put, Patch, Post, Delete, Body, Param, Headers, ForbiddenException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Put,
+  Patch,
+  Post,
+  Delete,
+  Body,
+  Param,
+  Headers,
+  ForbiddenException,
+  BadRequestException,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import * as crypto from 'crypto';
 import { Address, CustomerProfile } from '@buildora/types';
 import { requireCustomer } from '../../../common/customer-auth.util';
 import { dbStore } from '../../../database/store';
 import {
   PlatformCustomerAddressModel,
+  PlatformCustomerCartModel,
   PlatformCustomerWishlistModel,
   platformPersistenceService,
 } from '../../../database/platform-persistence.service';
-import { vendorProducts } from '../../vendors/controllers/vendor.controller';
+import { DEFAULT_TENANT_ID, vendorProducts } from '../../vendors/controllers/vendor.controller';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import {
   companyAdminPersistenceService,
   CompanyCustomerModel,
 } from '../../company-admin/services/company-admin-persistence.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
+import {
+  enrichStorefrontProduct,
+  isProductCustomerVisible,
+} from '../../products/controllers/products.controller';
+import {
+  buildCartSummarySnapshot,
+  resolveCartCatalogEntry,
+  revalidateAndNormalizeCart,
+} from '../../cart/controllers/cart.controller';
 
 interface PhoneChangeSession {
   sessionId: string;
@@ -156,20 +180,61 @@ export class CustomerController {
     return dbStore.customerAddresses.get(customerId)!;
   }
 
-  private resolveWishlistCatalogProducts(rawList: any[]): any[] {
+  private async ensureCustomerWishlistLoaded(customerId: string): Promise<any[]> {
+    if (dbStore.customerWishlists.has(customerId)) {
+      return dbStore.customerWishlists.get(customerId) || [];
+    }
+    if (platformPersistenceService.isDbConnected()) {
+      try {
+        const doc = await PlatformCustomerWishlistModel.findOne({ customerId }).lean().exec();
+        const persisted = doc && Array.isArray((doc as any).items) ? (doc as any).items : [];
+        dbStore.customerWishlists.set(customerId, persisted);
+        return persisted;
+      } catch {
+        // Fallback cleanly on transient database read error
+      }
+    }
+    dbStore.customerWishlists.set(customerId, []);
+    return [];
+  }
+
+  private async ensureCustomerCartLoaded(customerId: string): Promise<any[]> {
+    if (dbStore.customerCarts.has(customerId)) {
+      return dbStore.customerCarts.get(customerId) || [];
+    }
+    if (platformPersistenceService.isDbConnected()) {
+      try {
+        const doc = await PlatformCustomerCartModel.findOne({ customerId }).lean().exec();
+        const persisted = doc && Array.isArray((doc as any).items) ? (doc as any).items : [];
+        dbStore.customerCarts.set(customerId, persisted);
+        return persisted;
+      } catch {
+        // Fallback cleanly
+      }
+    }
+    dbStore.customerCarts.set(customerId, []);
+    return [];
+  }
+
+  private resolveWishlistCatalogProducts(
+    rawList: any[],
+    tenantId: string = DEFAULT_TENANT_ID
+  ): any[] {
     const seen = new Set<string>();
     const result: any[] = [];
     for (const entry of Array.isArray(rawList) ? rawList : []) {
       const pid = typeof entry === 'string' ? entry : entry?.id || entry?.productId;
-      if (!pid || seen.has(pid)) continue;
+      if (!pid || seen.has(String(pid))) continue;
       const catalogMatch =
-        dbStore.products.find((p) => p.id === pid || p.slug === pid) ||
-        vendorProducts.find((vp) => vp.id === pid || vp.slug === pid);
-      const item = catalogMatch || (typeof entry === 'object' && entry?.id ? entry : null);
-      if (item && (item as any).isActive !== false) {
-        seen.add(item.id || pid);
-        result.push(item);
+        dbStore.products.find((p) => p.id === pid || p.slug === pid || p.sku === pid) ||
+        vendorProducts.find((vp) => vp.id === pid || vp.slug === pid || vp.sku === pid);
+      if (!catalogMatch || !isProductCustomerVisible(catalogMatch, tenantId)) {
+        continue;
       }
+      const enriched = enrichStorefrontProduct(catalogMatch, tenantId);
+      if (seen.has(enriched.id)) continue;
+      seen.add(enriched.id);
+      result.push(enriched);
     }
     return result;
   }
@@ -408,11 +473,25 @@ export class CustomerController {
   // CUSTOMER WISHLIST PERSISTENCE & GUEST MERGE
   // ========================================================
 
+  private async persistCustomerWishlist(customerId: string, items: any[]) {
+    dbStore.customerWishlists.set(customerId, items);
+    await platformPersistenceService.upsert(PlatformCustomerWishlistModel, {
+      id: `wl-${customerId}`,
+      customerId,
+      items,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   @Get('wishlist')
-  getWishlist(@Headers('authorization') authHeader?: string) {
+  async getWishlist(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string
+  ) {
     const cust = requireCustomer(authHeader);
-    const raw = dbStore.customerWishlists.get(cust.sub) || [];
-    const items = this.resolveWishlistCatalogProducts(raw);
+    const cleanTenant = tenantId || DEFAULT_TENANT_ID;
+    const raw = await this.ensureCustomerWishlistLoaded(cust.sub);
+    const items = this.resolveWishlistCatalogProducts(raw, cleanTenant);
     dbStore.customerWishlists.set(cust.sub, items);
     return {
       success: true,
@@ -423,19 +502,15 @@ export class CustomerController {
   @Post('wishlist/merge')
   async mergeWishlist(
     @Body() body: { items?: any[] },
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const serverItems = dbStore.customerWishlists.get(cust.sub) || [];
+    const cleanTenant = tenantId || DEFAULT_TENANT_ID;
+    const serverItems = await this.ensureCustomerWishlistLoaded(cust.sub);
     const guestItems = Array.isArray(body?.items) ? body.items : [];
-    const items = this.resolveWishlistCatalogProducts([...serverItems, ...guestItems]);
-    dbStore.customerWishlists.set(cust.sub, items);
-    await platformPersistenceService.upsert(PlatformCustomerWishlistModel, {
-      id: `wl-${cust.sub}`,
-      customerId: cust.sub,
-      items,
-      updatedAt: new Date().toISOString(),
-    });
+    const items = this.resolveWishlistCatalogProducts([...serverItems, ...guestItems], cleanTenant);
+    await this.persistCustomerWishlist(cust.sub, items);
     return {
       success: true,
       data: items,
@@ -445,28 +520,198 @@ export class CustomerController {
   @Post('wishlist/toggle')
   async toggleWishlistItem(
     @Body() body: { productId: string; product?: any },
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const current = this.resolveWishlistCatalogProducts(dbStore.customerWishlists.get(cust.sub) || []);
-    const exists = current.some((p) => p.id === body.productId);
+    const cleanTenant = tenantId || DEFAULT_TENANT_ID;
+    const current = this.resolveWishlistCatalogProducts(
+      await this.ensureCustomerWishlistLoaded(cust.sub),
+      cleanTenant
+    );
+    const pid = String(body?.productId || '').trim();
+    const exists = current.some((p) => p.id === pid || p.slug === pid);
     let nextItems: any[];
     if (exists) {
-      nextItems = current.filter((p) => p.id !== body.productId);
+      nextItems = current.filter((p) => p.id !== pid && p.slug !== pid);
     } else {
-      nextItems = this.resolveWishlistCatalogProducts([body.product || body.productId, ...current]);
+      nextItems = this.resolveWishlistCatalogProducts([body.product || pid, ...current], cleanTenant);
     }
-    dbStore.customerWishlists.set(cust.sub, nextItems);
-    await platformPersistenceService.upsert(PlatformCustomerWishlistModel, {
-      id: `wl-${cust.sub}`,
-      customerId: cust.sub,
-      items: nextItems,
-      updatedAt: new Date().toISOString(),
-    });
+    await this.persistCustomerWishlist(cust.sub, nextItems);
     return {
       success: true,
       wishlisted: !exists,
       data: nextItems,
+    };
+  }
+
+  @Post('wishlist/items')
+  async addWishlistItem(
+    @Body() body: { productId?: string },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string
+  ) {
+    const cust = requireCustomer(authHeader);
+    const cleanTenant = tenantId || DEFAULT_TENANT_ID;
+    const pid = String(body?.productId || '').trim();
+    if (!pid) {
+      throw new BadRequestException({ code: 'INVALID_PRODUCT', message: 'Product ID is required.' });
+    }
+    const resolvedTarget = this.resolveWishlistCatalogProducts([pid], cleanTenant);
+    if (resolvedTarget.length === 0) {
+      throw new NotFoundException({
+        code: 'PRODUCT_UNAVAILABLE',
+        message: 'Product is unavailable or cannot be added to wishlist.',
+      });
+    }
+    const current = this.resolveWishlistCatalogProducts(
+      await this.ensureCustomerWishlistLoaded(cust.sub),
+      cleanTenant
+    );
+    const targetId = resolvedTarget[0].id;
+    const nextItems = current.some((p) => p.id === targetId)
+      ? current
+      : this.resolveWishlistCatalogProducts([targetId, ...current], cleanTenant);
+    await this.persistCustomerWishlist(cust.sub, nextItems);
+    return {
+      success: true,
+      wishlisted: true,
+      data: nextItems,
+    };
+  }
+
+  @Delete('wishlist/items/:productId')
+  async removeWishlistItem(
+    @Param('productId') productId: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string
+  ) {
+    const cust = requireCustomer(authHeader);
+    const cleanTenant = tenantId || DEFAULT_TENANT_ID;
+    const pid = String(productId || '').trim();
+    const current = this.resolveWishlistCatalogProducts(
+      await this.ensureCustomerWishlistLoaded(cust.sub),
+      cleanTenant
+    );
+    const nextItems = current.filter((p) => p.id !== pid && p.slug !== pid);
+    await this.persistCustomerWishlist(cust.sub, nextItems);
+    return {
+      success: true,
+      wishlisted: false,
+      data: nextItems,
+    };
+  }
+
+  @Post('wishlist/move-to-cart')
+  async moveWishlistItemToCart(
+    @Body() body: { productId?: string; variantId?: string; quantity?: number },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string
+  ) {
+    const cust = requireCustomer(authHeader);
+    const cleanTenant = tenantId || DEFAULT_TENANT_ID;
+    const pid = String(body?.productId || '').trim();
+    if (!pid) {
+      throw new BadRequestException({ code: 'INVALID_PRODUCT', message: 'Product ID is required.' });
+    }
+
+    const rawProd =
+      dbStore.products.find((p) => p.id === pid || p.slug === pid || p.sku === pid) ||
+      vendorProducts.find((vp) => vp.id === pid || vp.slug === pid || vp.sku === pid);
+    if (!rawProd || !isProductCustomerVisible(rawProd, cleanTenant)) {
+      throw new NotFoundException({
+        code: 'PRODUCT_UNAVAILABLE',
+        message: 'This product is currently unavailable.',
+      });
+    }
+
+    const variants = Array.isArray((rawProd as any).variants) ? (rawProd as any).variants : [];
+    let resolvedVariantId = body?.variantId?.trim();
+    if (!resolvedVariantId && variants.length === 1) {
+      resolvedVariantId = String(variants[0].id || '');
+    } else if (!resolvedVariantId && variants.length > 1) {
+      throw new BadRequestException({
+        code: 'VARIANT_REQUIRED',
+        message: `Please select an option for ${rawProd.name} before adding to cart.`,
+      });
+    }
+
+    const catalog = resolveCartCatalogEntry(rawProd.id, resolvedVariantId, cleanTenant);
+    if (!catalog) {
+      throw new BadRequestException({
+        code: 'PRODUCT_UNAVAILABLE',
+        message: 'Selected product option is currently unavailable.',
+      });
+    }
+    if (catalog.maxStock <= 0) {
+      throw new ConflictException({
+        code: 'OUT_OF_STOCK',
+        message: `${catalog.name} is currently out of stock.`,
+        availableStock: 0,
+      });
+    }
+
+    const existingCart = await this.ensureCustomerCartLoaded(cust.sub);
+    const existingLine = existingCart.find(
+      (it) =>
+        it.productId === catalog.productId &&
+        (it.variantId || '') === (catalog.variantId || '')
+    );
+    const requestedAdd = body?.quantity !== undefined ? Math.floor(Number(body.quantity)) : catalog.moq;
+    const cap = catalog.maxOrderQuantity
+      ? Math.min(catalog.maxStock, catalog.maxOrderQuantity)
+      : catalog.maxStock;
+    const nextQty = existingLine
+      ? existingLine.quantity + Math.max(1, requestedAdd)
+      : Math.max(Math.max(1, requestedAdd), Math.min(catalog.moq, cap));
+
+    if (nextQty > cap) {
+      throw new ConflictException({
+        code: 'INSUFFICIENT_STOCK',
+        message: `Only ${cap} units available for ${catalog.name}.`,
+        availableStock: cap,
+      });
+    }
+
+    const nextCartRaw = existingLine
+      ? existingCart.map((it) =>
+          it.productId === catalog.productId &&
+          (it.variantId || '') === (catalog.variantId || '')
+            ? { ...it, ...catalog, quantity: nextQty }
+            : it
+        )
+      : [...existingCart, { ...catalog, quantity: nextQty }];
+
+    const revalidated = revalidateAndNormalizeCart(nextCartRaw, cleanTenant);
+    dbStore.customerCarts.set(cust.sub, revalidated.items);
+    await platformPersistenceService.upsert(PlatformCustomerCartModel, {
+      id: `cart-${cust.sub}`,
+      customerId: cust.sub,
+      items: revalidated.items,
+      updatedAt: new Date().toISOString(),
+    });
+
+    const currentWl = this.resolveWishlistCatalogProducts(
+      await this.ensureCustomerWishlistLoaded(cust.sub),
+      cleanTenant
+    );
+    const nextWishlist = currentWl.filter((p) => p.id !== catalog.productId && p.slug !== pid);
+    await this.persistCustomerWishlist(cust.sub, nextWishlist);
+
+    const summary = buildCartSummarySnapshot(revalidated.items, cleanTenant);
+    return {
+      success: true,
+      data: {
+        wishlist: nextWishlist,
+        cart: {
+          items: revalidated.items,
+          unavailableItems: revalidated.unavailableItems,
+          issues: revalidated.issues,
+          adjustments: revalidated.adjustments,
+          itemCount: summary.itemCount,
+          summary,
+        },
+      },
     };
   }
 

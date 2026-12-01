@@ -201,6 +201,19 @@ export class PlatformNotificationService implements OnModuleInit {
     phone?: string;
   }): Promise<UnifiedNotificationRecord> {
     const tenantId = input.tenantId || 'tenant-buildora-blr';
+    const dedupKey = input.metadata?.dedupKey ? String(input.metadata.dedupKey) : '';
+    if (dedupKey) {
+      const existing = this.notifications.find(
+        (n) =>
+          n.tenantId === tenantId &&
+          n.recipientRole === input.recipientRole &&
+          n.recipientId === input.recipientId &&
+          n.metadata?.dedupKey === dedupKey
+      );
+      if (existing) {
+        return existing;
+      }
+    }
     const pref = this.getPreferences(tenantId, input.recipientRole, input.recipientId);
 
     const deliveryStatus: UnifiedNotificationRecord['deliveryStatus'] = {

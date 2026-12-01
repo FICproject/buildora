@@ -1,11 +1,12 @@
-import { Controller, Get, Header, Headers, NotFoundException, Param, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Header, Headers, NotFoundException, Param, Query } from '@nestjs/common';
 import {
   applyCategoryFilters,
   filterConfigsToDimensions,
+  getAvailableFiltersForCatalog,
   LEGACY_CATEGORY_SLUG_ALIASES,
 } from '@buildora/constants';
 import { dbStore } from '../../../database/store';
-import { isProductCustomerVisible } from '../../products/controllers/products.controller';
+import { isProductCustomerVisible, matchesProductSearch } from '../../products/controllers/products.controller';
 import { taxonomyService } from '../services/taxonomy.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { vendorPromotions } from '../../vendors/controllers/vendor.controller';
@@ -528,18 +529,84 @@ export class CatalogueController {
   getPublicFilters(
     @Headers('x-tenant-id') tenantId?: string,
     @Query('category') category?: string,
+    @Query('mainCategory') mainCategory?: string,
+    @Query('childCategory') childCategoryQuery?: string,
     @Query('subcategory') subcategory?: string,
+    @Query('productType') productType?: string,
     @Query('collection') collectionSlug?: string,
     @Query('newLaunchCollectionId') collectionId?: string,
-    @Query('child') childNeedle?: string
+    @Query('child') childNeedle?: string,
+    @Query('brand') brand?: string,
+    @Query('search') search?: string,
+    @Query('minPrice') minPrice?: string,
+    @Query('maxPrice') maxPrice?: string,
+    @Query('inStockOnly') inStockOnly?: string,
+    @Query('asapOnly') asapOnly?: string,
+    @Query('specifications') specifications?: string
   ) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
-    const rawNeedle = (category || '').trim().toLowerCase();
+    const effectiveCategoryParam = category || childCategoryQuery || mainCategory || '';
+    const effectiveSubParam = productType || subcategory;
+    const rawNeedle = effectiveCategoryParam.trim().toLowerCase();
     const canonicalSlug = LEGACY_CATEGORY_SLUG_ALIASES[rawNeedle] || rawNeedle;
+
+    const cleanSearch = (search || '').trim().toLowerCase();
+    if (cleanSearch.length > 120) {
+      throw new BadRequestException('Search query cannot exceed 120 characters.');
+    }
+    const parsedMinPrice = minPrice !== undefined && minPrice !== '' ? Number(minPrice) : undefined;
+    const parsedMaxPrice = maxPrice !== undefined && maxPrice !== '' ? Number(maxPrice) : undefined;
+    if (parsedMinPrice !== undefined && (!Number.isFinite(parsedMinPrice) || parsedMinPrice < 0)) {
+      throw new BadRequestException('minPrice must be a non-negative number.');
+    }
+    if (parsedMaxPrice !== undefined && (!Number.isFinite(parsedMaxPrice) || parsedMaxPrice < 0)) {
+      throw new BadRequestException('maxPrice must be a non-negative number.');
+    }
+    if (parsedMinPrice !== undefined && parsedMaxPrice !== undefined && parsedMinPrice > parsedMaxPrice) {
+      throw new BadRequestException('minPrice cannot exceed maxPrice.');
+    }
+
+    let parsedSpecs: Record<string, string[]> = {};
+    if (specifications) {
+      try {
+        const dec = JSON.parse(specifications);
+        if (dec && typeof dec === 'object' && !Array.isArray(dec)) {
+          parsedSpecs = dec;
+        }
+      } catch {
+        throw new BadRequestException('Invalid specifications filter JSON.');
+      }
+    }
+
+    const activeFilters = {
+      childCategories: childCategoryQuery
+        ? childCategoryQuery.split(',').map((c) => c.trim()).filter(Boolean)
+        : [],
+      brands: brand ? brand.split(',').map((b) => b.trim()).filter(Boolean) : [],
+      subcategories: effectiveSubParam
+        ? effectiveSubParam.split(',').map((s) => s.trim()).filter(Boolean)
+        : [],
+      inStockOnly: inStockOnly === 'true',
+      asapOnly: asapOnly === 'true',
+      minPrice: parsedMinPrice,
+      maxPrice: parsedMaxPrice,
+      specifications: parsedSpecs,
+      searchQuery: cleanSearch || undefined,
+    };
+    const hasAnyActiveFilter =
+      activeFilters.childCategories.length > 0 ||
+      activeFilters.brands.length > 0 ||
+      activeFilters.subcategories.length > 0 ||
+      activeFilters.inStockOnly ||
+      activeFilters.asapOnly ||
+      activeFilters.minPrice !== undefined ||
+      activeFilters.maxPrice !== undefined ||
+      Object.keys(activeFilters.specifications).length > 0 ||
+      Boolean(activeFilters.searchQuery);
 
     const collectionScope = taxonomyService.resolveNewLaunchCollectionScope(
       cleanTenant,
-      collectionId || collectionSlug || category,
+      collectionId || collectionSlug || effectiveCategoryParam,
       false,
       true
     );
@@ -578,7 +645,8 @@ export class CatalogueController {
         [],
         [],
         undefined,
-        col.id
+        col.id,
+        hasAnyActiveFilter ? activeFilters : undefined
       );
       return {
         success: true,
@@ -606,14 +674,18 @@ export class CatalogueController {
       (a) =>
         (!a.tenantId || a.tenantId === cleanTenant) &&
         a.isFilterable !== false &&
-        (!category ||
-          a.categoryName?.toLowerCase() === category.toLowerCase() ||
+        (!effectiveCategoryParam ||
+          a.categoryName?.toLowerCase() === effectiveCategoryParam.toLowerCase() ||
           a.categoryName?.toLowerCase() === canonicalSlug ||
-          a.code?.toLowerCase() === category.toLowerCase())
+          a.code?.toLowerCase() === effectiveCategoryParam.toLowerCase())
     );
-    const fieldSchemas = taxonomyService.getTenantFieldSchemas(cleanTenant, canonicalSlug || category, false);
+    const fieldSchemas = taxonomyService.getTenantFieldSchemas(
+      cleanTenant,
+      canonicalSlug || effectiveCategoryParam,
+      false
+    );
 
-    // Filter customer-visible approved products scoped to matched category/subcategory
+    // Filter customer-visible approved products scoped to matched category/subcategory/search
     const visibleProducts = dbStore.products
       .filter((p) => isProductCustomerVisible(p, cleanTenant))
       .map((p) => ({
@@ -626,18 +698,45 @@ export class CatalogueController {
         data: {
           filterConfigs: [],
           availableFilters: [],
+          hasFilterConfiguration: false,
           attributes: [],
           fieldSchemas: [],
           totalMatchingProducts: 0,
         },
       };
     }
+
+    const searchFilteredVisible = cleanSearch
+      ? visibleProducts.filter((p) => matchesProductSearch(p, cleanSearch))
+      : visibleProducts;
+
+    // Global catalog / search results mode (no specific Main or Child category selected)
+    if (!canonicalSlug) {
+      const globalAvailableFilters = getAvailableFiltersForCatalog(
+        searchFilteredVisible,
+        undefined,
+        allChildren
+      );
+      return {
+        success: true,
+        data: {
+          filterConfigs: [],
+          availableFilters: globalAvailableFilters,
+          hasFilterConfiguration: false,
+          filterConfigVersion: taxonomyService.getFilterSyncVersion(cleanTenant),
+          attributes: [],
+          fieldSchemas: [],
+          totalMatchingProducts: searchFilteredVisible.length,
+        },
+      };
+    }
+
     const categoryProducts = matchedChild
-      ? visibleProducts.filter((p) => {
+      ? searchFilteredVisible.filter((p) => {
           const sameChild = p.childCategoryId === matchedChild.id || p.childCategorySlug === matchedChild.slug;
           if (!sameChild) return false;
-          if (subcategory) {
-            const subLow = subcategory.trim().toLowerCase();
+          if (effectiveSubParam) {
+            const subLow = effectiveSubParam.trim().toLowerCase();
             return (
               p.productTypeSlug?.toLowerCase() === subLow ||
               p.subcategorySlug?.toLowerCase() === subLow ||
@@ -648,14 +747,14 @@ export class CatalogueController {
           return true;
         })
       : matchedMain
-      ? visibleProducts.filter((p) => p.mainCategoryId === matchedMain.id || p.mainCategorySlug === matchedMain.slug)
-      : visibleProducts;
+      ? searchFilteredVisible.filter((p) => p.mainCategoryId === matchedMain.id || p.mainCategorySlug === matchedMain.slug)
+      : searchFilteredVisible;
 
     const childCategoriesForFilter = matchedChild
       ? matchedChild.productTypes || matchedChild.subcategories || []
       : [];
     const mainChildCategoriesForFilter = matchedMain ? matchedMain.childCategories || [] : [];
-    const subNeedle = subcategory ? subcategory.trim().toLowerCase() : '';
+    const subNeedle = effectiveSubParam ? effectiveSubParam.trim().toLowerCase() : '';
     const matchedProductType =
       subNeedle && matchedChild
         ? childCategoriesForFilter.find(
@@ -672,7 +771,9 @@ export class CatalogueController {
       categoryProducts,
       childCategoriesForFilter,
       mainChildCategoriesForFilter,
-      matchedProductType?.id
+      matchedProductType?.id,
+      undefined,
+      hasAnyActiveFilter ? activeFilters : undefined
     );
 
     return {

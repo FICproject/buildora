@@ -20,7 +20,6 @@ import { VendorDashboardPage } from '../pages/dashboard/VendorDashboardPage';
 import { VendorProductsPage } from '../pages/products/VendorProductsPage';
 import { VendorOrdersPage } from '../pages/orders/VendorOrdersPage';
 import { VendorInventoryPage } from '../pages/inventory/VendorInventoryPage';
-import { VendorQuotationsPage } from '../pages/quotations/VendorQuotationsPage';
 import { VendorPricingOffersPage } from '../pages/pricing/VendorPricingOffersPage';
 import { VendorWarehousesPage } from '../pages/warehouses/VendorWarehousesPage';
 import { VendorDeliveryPage } from '../pages/delivery/VendorDeliveryPage';
@@ -75,7 +74,9 @@ export const AppRoutes: React.FC = () => {
           <Route path="/inventory" element={<VendorInventoryPage />} />
           <Route path="/orders" element={<VendorOrdersPage />} />
           <Route path="/shipping" element={<VendorOrdersPage />} />
-          <Route path="/quotations" element={<VendorQuotationsPage />} />
+          <Route path="/quotations" element={<Navigate to="/orders" replace />} />
+          <Route path="/quotations/*" element={<Navigate to="/orders" replace />} />
+          <Route path="/bulk-orders" element={<Navigate to="/orders" replace />} />
           <Route path="/pricing-offers" element={<VendorPricingOffersPage initialTab="BULK_TIERS" />} />
           <Route path="/bulk-pricing" element={<VendorPricingOffersPage initialTab="BULK_TIERS" />} />
           <Route path="/promotions" element={<VendorPricingOffersPage initialTab="PROMOTIONS" />} />

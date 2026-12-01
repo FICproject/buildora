@@ -299,6 +299,9 @@ export const adminApi = {
   getProducts: (status = 'ALL', search = '', extra?: {
     stockStatus?: string;
     categoryId?: string;
+    mainCategoryId?: string;
+    childCategoryId?: string;
+    submittedDate?: string;
     vendorId?: string;
     vendorSearch?: string;
     sortBy?: string;
@@ -312,6 +315,9 @@ export const adminApi = {
     if (search) q.set('search', search);
     if (extra?.stockStatus) q.set('stockStatus', extra.stockStatus);
     if (extra?.categoryId) q.set('categoryId', extra.categoryId);
+    if (extra?.mainCategoryId) q.set('mainCategoryId', extra.mainCategoryId);
+    if (extra?.childCategoryId) q.set('childCategoryId', extra.childCategoryId);
+    if (extra?.submittedDate) q.set('submittedDate', extra.submittedDate);
     if (extra?.vendorId) q.set('vendorId', extra.vendorId);
     if (extra?.vendorSearch) q.set('vendorSearch', extra.vendorSearch);
     if (extra?.sortBy) q.set('sortBy', extra.sortBy);
@@ -321,10 +327,43 @@ export const adminApi = {
     if (extra?.limit) q.set('limit', String(extra.limit));
     return rawRequest<any>(`/company-admin/products?${q.toString()}`);
   },
+  getProductApprovals: (params?: {
+    status?: string;
+    search?: string;
+    categoryId?: string;
+    mainCategoryId?: string;
+    childCategoryId?: string;
+    submittedDate?: string;
+    vendorId?: string;
+    vendorSearch?: string;
+    sortBy?: string;
+    sortDir?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+  }) => {
+    const q = new URLSearchParams();
+    q.set('status', params?.status || 'PENDING_APPROVAL');
+    q.set('includeMeta', '1');
+    q.set('sortBy', params?.sortBy || 'submittedAt');
+    q.set('sortDir', params?.sortDir || 'desc');
+    if (params?.search) q.set('search', params.search);
+    if (params?.categoryId) q.set('categoryId', params.categoryId);
+    if (params?.mainCategoryId) q.set('mainCategoryId', params.mainCategoryId);
+    if (params?.childCategoryId) q.set('childCategoryId', params.childCategoryId);
+    if (params?.submittedDate) q.set('submittedDate', params.submittedDate);
+    if (params?.vendorId) q.set('vendorId', params.vendorId);
+    if (params?.vendorSearch) q.set('vendorSearch', params.vendorSearch);
+    if (params?.page) q.set('page', String(params.page));
+    if (params?.limit) q.set('limit', String(params.limit));
+    return rawRequest<any>(`/company-admin/products/approvals?${q.toString()}`);
+  },
   getProductDetail: (id: string) =>
     rawRequest<any>(`/company-admin/products/${encodeURIComponent(id)}`),
-  approveProduct: (id: string) =>
-    rawRequest<any>(`/company-admin/products/${id}/approve`, { method: 'PATCH' }),
+  approveProduct: (id: string, notes?: string) =>
+    rawRequest<any>(`/company-admin/products/${id}/approve`, {
+      method: 'PATCH',
+      ...(notes ? { body: JSON.stringify({ notes }) } : {}),
+    }),
   rejectProduct: (id: string, reason: string) =>
     rawRequest<any>(`/company-admin/products/${id}/reject`, {
       method: 'PATCH',
@@ -796,42 +835,6 @@ export const adminApi = {
       method: 'PATCH',
       body: JSON.stringify({ status, resolutionNote }),
     }),
-
-  // Quotations
-  getQuotations: (status = 'ALL') =>
-    rawRequest<any[]>(`/company-admin/quotations?status=${encodeURIComponent(status)}`),
-  createQuotation: (payload: any) =>
-    rawRequest<any>('/company-admin/quotations', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  assignVendorsToQuote: (id: string, vendorIds: string[]) =>
-    rawRequest<any>(`/company-admin/quotations/${id}/assign-vendors`, {
-      method: 'POST',
-      body: JSON.stringify({ vendorIds }),
-    }),
-  recordVendorQuote: (id: string, payload: any) =>
-    rawRequest<any>(`/company-admin/quotations/${id}/vendor-quote`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  negotiateQuotation: (id: string, message: string, proposedTotal?: number) =>
-    rawRequest<any>(`/company-admin/quotations/${id}/negotiate`, {
-      method: 'POST',
-      body: JSON.stringify({ message, proposedTotal }),
-    }),
-  approveQuotation: (id: string, vendorId?: string, finalAmount?: number) =>
-    rawRequest<any>(`/company-admin/quotations/${id}/approve`, {
-      method: 'POST',
-      body: JSON.stringify({ vendorId, finalAmount }),
-    }),
-  rejectQuotation: (id: string, reason: string) =>
-    rawRequest<any>(`/company-admin/quotations/${id}/reject`, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    }),
-  convertQuotationToOrder: (id: string) =>
-    rawRequest<any>(`/company-admin/quotations/${id}/convert-to-order`, { method: 'POST' }),
 
   // Pricing & Promotions
   getPricingPromotions: () => rawRequest<any>('/company-admin/pricing-promotions'),

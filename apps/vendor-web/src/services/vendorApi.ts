@@ -1088,9 +1088,14 @@ export const vendorApi = {
     return request<VendorProduct[]>(`/vendor/products${queryStr}`, {}, localProducts);
   },
 
-  async createProduct(product: Partial<VendorProduct>): Promise<VendorProduct> {
+  async createProduct(product: Partial<VendorProduct> & { idempotencyKey?: string }): Promise<VendorProduct> {
+    const headers: Record<string, string> = {};
+    if (product?.idempotencyKey) {
+      headers['Idempotency-Key'] = String(product.idempotencyKey);
+    }
     const created = await apiRequest<any>('/vendor/products', {
       method: 'POST',
+      headers,
       body: product,
       fallbackErrorMessage: 'Failed to submit product.'
     });
@@ -1169,9 +1174,78 @@ export const vendorApi = {
   },
 
   // Orders
+  async getOrdersFeed(params?: {
+    status?: string;
+    search?: string;
+    paymentStatus?: string;
+    paymentMethod?: string;
+    date?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    data: VendorOrder[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    summaryCounts: {
+      totalOrders: number;
+      newOrders: number;
+      accepted: number;
+      preparing: number;
+      readyForPickup: number;
+      pickedUp: number;
+      outForDelivery: number;
+      delivered: number;
+      rejectedCancelled: number;
+    };
+  }> {
+    const q = new URLSearchParams();
+    if (params?.status && params.status !== 'ALL') q.set('status', params.status);
+    if (params?.search?.trim()) q.set('search', params.search.trim());
+    if (params?.paymentStatus && params.paymentStatus !== 'ALL') q.set('paymentStatus', params.paymentStatus);
+    if (params?.paymentMethod && params.paymentMethod !== 'ALL') q.set('paymentMethod', params.paymentMethod);
+    if (params?.date) q.set('date', params.date);
+    if (params?.page) q.set('page', String(params.page));
+    if (params?.limit) q.set('limit', String(params.limit));
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    const res = await apiRequest<any>(`/vendor/orders${qs}`, {
+      method: 'GET',
+      fallbackErrorMessage: 'Failed to load vendor orders.',
+    });
+    const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+    const fallbackCounts = {
+      totalOrders: list.length,
+      newOrders: 0,
+      accepted: 0,
+      preparing: 0,
+      readyForPickup: 0,
+      pickedUp: 0,
+      outForDelivery: 0,
+      delivered: 0,
+      rejectedCancelled: 0,
+    };
+    return {
+      data: list,
+      total: Number(res?.total ?? list.length),
+      page: Number(res?.page ?? 1),
+      limit: Number(res?.limit ?? 15),
+      totalPages: Number(res?.totalPages ?? 1),
+      summaryCounts: res?.summaryCounts || fallbackCounts,
+    };
+  },
+
   async getOrders(status?: string): Promise<VendorOrder[]> {
-    const q = status ? `?status=${status}` : '';
-    return request<VendorOrder[]>(`/vendor/orders${q}`, {}, []);
+    const feed = await this.getOrdersFeed(status ? { status } : undefined);
+    return feed.data;
+  },
+
+  async getOrderById(id: string): Promise<VendorOrder & Record<string, any>> {
+    const res = await apiRequest<any>(`/vendor/orders/${encodeURIComponent(id)}`, {
+      method: 'GET',
+      fallbackErrorMessage: 'Failed to load order details.',
+    });
+    return res?.data || res;
   },
 
   async updateOrderStatus(orderId: string, status: VendorOrder['status'], note?: string): Promise<VendorOrder> {
@@ -1351,9 +1425,10 @@ export const vendorApi = {
   },
 
   // Order Actions & Packing Slip
-  async acceptOrder(id: string) {
+  async acceptOrder(id: string, note?: string) {
     return apiRequest(`/vendor/orders/${encodeURIComponent(id)}/accept`, {
       method: 'POST',
+      body: note ? { note } : {},
       fallbackErrorMessage: 'Failed to accept order.'
     });
   },
@@ -1363,6 +1438,30 @@ export const vendorApi = {
       method: 'POST',
       body: { reason },
       fallbackErrorMessage: 'Failed to reject order.'
+    });
+  },
+
+  async startPreparingOrder(id: string, note?: string) {
+    return apiRequest(`/vendor/orders/${encodeURIComponent(id)}/start-preparing`, {
+      method: 'POST',
+      body: note ? { note } : {},
+      fallbackErrorMessage: 'Failed to mark order as preparing.'
+    });
+  },
+
+  async markReadyForPickup(
+    id: string,
+    payload: {
+      warehouseId?: string;
+      confirmItemsPrepared: boolean;
+      confirmQuantitiesVerified: boolean;
+      notes?: string;
+    }
+  ) {
+    return apiRequest(`/vendor/orders/${encodeURIComponent(id)}/ready-for-pickup`, {
+      method: 'POST',
+      body: payload,
+      fallbackErrorMessage: 'Failed to mark order Ready for Pickup.'
     });
   },
 
@@ -1614,54 +1713,6 @@ export const vendorApi = {
       method: 'PUT',
       body: data,
       fallbackErrorMessage: 'Failed to update delivery settings.'
-    });
-  },
-
-  // Bulk Orders & Quotations (RFQ)
-  async getQuotations() {
-    const raw = await request<any[]>('/vendor/quotations', {});
-    return (Array.isArray(raw) ? raw : []).map((q: any) => {
-      const mappedStatus =
-        q.status === 'INCOMING' || q.status === 'VENDOR_ASSIGNED'
-          ? 'PENDING_QUOTE'
-          : q.status === 'QUOTES_RECEIVED' || q.status === 'UNDER_NEGOTIATION'
-            ? 'QUOTED'
-            : q.status === 'APPROVED' || q.status === 'CONVERTED_TO_ORDER'
-              ? 'ACCEPTED'
-              : q.status;
-      const latestQuote = Array.isArray(q.vendorQuotes) && q.vendorQuotes.length > 0
-        ? q.vendorQuotes[q.vendorQuotes.length - 1]
-        : null;
-      return {
-        ...q,
-        rfqNumber: q.rfqNumber || q.quoteNumber || q.id,
-        contactPerson: q.contactPerson || q.customerName,
-        phone: q.phone || q.customerPhone,
-        siteLocation: q.siteLocation || q.siteAddress,
-        status: mappedStatus,
-        quotedTotal: q.quotedTotal ?? latestQuote?.totalQuotedAmount ?? q.finalApprovedAmount ?? 0,
-        vendorNotes: q.vendorNotes || latestQuote?.notes || '',
-      };
-    });
-  },
-
-  async submitQuotation(id: string, payload: { quotedTotal: number; items: any[]; validUntil?: string; vendorNotes?: string }) {
-    return request<any>(`/vendor/quotations/${encodeURIComponent(id)}/quote`, {
-      method: 'POST',
-      body: JSON.stringify({
-        totalQuotedAmount: payload.quotedTotal,
-        notes: payload.vendorNotes,
-        validUntil: payload.validUntil,
-        items: payload.items,
-      }),
-    });
-  },
-
-  async updateQuotationStatus(id: string, status: 'ACCEPTED' | 'REJECTED') {
-    const backendStatus = status === 'ACCEPTED' ? 'APPROVED' : 'REJECTED';
-    return request<any>(`/vendor/quotations/${encodeURIComponent(id)}/status`, {
-      method: 'PUT',
-      body: JSON.stringify({ status: backendStatus }),
     });
   },
 

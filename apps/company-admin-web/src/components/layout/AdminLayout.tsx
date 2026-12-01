@@ -6,7 +6,6 @@ import {
   Package,
   Boxes,
   ShoppingCart,
-  FileSpreadsheet,
   Tags,
   Users,
   Warehouse,
@@ -56,6 +55,14 @@ const NAV_ITEMS: NavItem[] = [
   { path: '/', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" />, permission: 'dashboard:read', group: 'Command' },
   { path: '/vendors', label: 'Vendors', icon: <Store className="w-4 h-4" />, permission: 'vendors:read', group: 'Supply & Orders' },
   {
+    path: '/product-approvals',
+    label: 'Product Approvals',
+    icon: <CheckCircle2 className="w-4 h-4" />,
+    permission: 'products:read',
+    group: 'Supply & Orders',
+    matchPaths: ['/product-approvals', '/products/pending'],
+  },
+  {
     path: '/products',
     label: 'Products & Inventory',
     icon: <Package className="w-4 h-4" />,
@@ -65,7 +72,6 @@ const NAV_ITEMS: NavItem[] = [
   },
   { path: '/warehouses', label: 'Warehouses', icon: <Warehouse className="w-4 h-4" />, permission: 'warehouses:read', group: 'Supply & Orders' },
   { path: '/orders', label: 'Orders & Returns', icon: <ShoppingCart className="w-4 h-4" />, permission: 'orders:read', group: 'Supply & Orders' },
-  { path: '/quotations', label: 'Bulk Quotations', icon: <FileSpreadsheet className="w-4 h-4" />, permission: 'quotations:read', group: 'Supply & Orders' },
   { path: '/pricing', label: 'Pricing & Offers', icon: <Tags className="w-4 h-4" />, permission: 'pricing:read', group: 'Customers & Finance' },
   { path: '/customers', label: 'Customers', icon: <Users className="w-4 h-4" />, permission: 'customers:read', group: 'Customers & Finance' },
   { path: '/delivery', label: 'Delivery & Dispatch', icon: <Truck className="w-4 h-4" />, permission: 'delivery:read', group: 'Customers & Finance' },
@@ -108,6 +114,7 @@ export const AdminLayout: React.FC = () => {
   const [pwdModalOpen, setPwdModalOpen] = useState(false);
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
   const [unreadAlerts, setUnreadAlerts] = useState(0);
+  const [pendingProductApprovals, setPendingProductApprovals] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -122,6 +129,18 @@ export const AdminLayout: React.FC = () => {
           setUnreadAlerts(unread);
         })
         .catch(() => {});
+      adminApi
+        .getProductApprovals({ limit: 1 })
+        .then((res) => {
+          if (!active) return;
+          const count =
+            res?.approvalSummary?.pendingCount ??
+            res?.summary?.pendingCount ??
+            res?.meta?.total ??
+            0;
+          setPendingProductApprovals(Number(count) || 0);
+        })
+        .catch(() => {});
     };
     loadUnread();
     const onRealtime = () => loadUnread();
@@ -134,6 +153,9 @@ export const AdminLayout: React.FC = () => {
 
   const isNavItemActive = (item: NavItem) => {
     if (item.path === '/') return location.pathname === '/';
+    if (item.path === '/products' && location.pathname.startsWith('/products/pending')) {
+      return false;
+    }
     if (item.matchPaths?.some((p) => location.pathname.startsWith(p))) return true;
     return (
       location.pathname.startsWith(item.path) ||
@@ -337,7 +359,22 @@ export const AdminLayout: React.FC = () => {
                           >
                             {item.icon}
                           </span>
-                          {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
+                          {(!collapsed || isMobile) && (
+                            <span className="flex items-center justify-between flex-1 min-w-0 gap-2">
+                              <span className="truncate">{item.label}</span>
+                              {item.path === '/product-approvals' && pendingProductApprovals > 0 && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none shrink-0 ${
+                                    active
+                                      ? 'bg-[#1A1A19] text-[#EFD30B]'
+                                      : 'bg-[#EFD30B] text-[#1A1A19]'
+                                  }`}
+                                >
+                                  {pendingProductApprovals}
+                                </span>
+                              )}
+                            </span>
+                          )}
                         </>
                       );
                     }}

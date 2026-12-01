@@ -9,6 +9,7 @@ export type OrderStatus =
   | 'PARTIALLY_ACCEPTED'
   | 'VENDOR_ACCEPTED'
   | 'ACCEPTED'
+  | 'PREPARING'
   | 'PICKING_IN_PROGRESS'
   | 'PACKING_IN_PROGRESS'
   | 'PROCESSING'
@@ -16,8 +17,10 @@ export type OrderStatus =
   | 'WAREHOUSE_ASSIGNED'
   | 'PICKING'
   | 'PACKED'
+  | 'READY_FOR_PICKUP'
   | 'READY_FOR_DISPATCH'
   | 'PARTIALLY_DISPATCHED'
+  | 'PICKED_UP'
   | 'DISPATCHED'
   | 'IN_TRANSIT'
   | 'OUT_FOR_DELIVERY'
@@ -1461,11 +1464,14 @@ export type VendorOrderStatus =
   | 'VENDOR_ACCEPTED'
   | 'ACCEPTED'
   | 'REJECTED'
+  | 'PREPARING'
   | 'PICKING_IN_PROGRESS'
   | 'PACKING_IN_PROGRESS'
   | 'PROCESSING'
   | 'PACKED'
+  | 'READY_FOR_PICKUP'
   | 'READY_FOR_DISPATCH'
+  | 'PICKED_UP'
   | 'DISPATCHED'
   | 'IN_TRANSIT'
   | 'OUT_FOR_DELIVERY'
@@ -1563,15 +1569,30 @@ export interface VendorOrderItem {
   productId: string;
   sku: string;
   name: string;
+  brand?: string;
+  unit?: string;
+  packSize?: string;
+  variantId?: string;
   variantName?: string;
+  selectedAttributes?: Record<string, string>;
+  hsnCode?: string;
+  gstRate?: number;
   image: string;
   unitPrice: number;
   quantity: number;
+  taxableAmount?: number;
   gstAmount: number;
+  totalPrice?: number;
   totalAmount: number;
+  priceIncludesGst?: boolean;
   commissionRate: number;
   commissionAmount: number;
   netPayout: number;
+  availableStock?: number;
+  reservedStock?: number;
+  stockCount?: number;
+  stockReservationStatus?: 'RESERVED' | 'DEDUCTED' | 'RELEASED' | 'INSUFFICIENT' | 'UNAVAILABLE';
+  eligibleLocationIds?: string[];
 }
 
 export interface VendorOrder {
@@ -1581,19 +1602,48 @@ export interface VendorOrder {
   vendorId: string;
   tenantId: string;
   createdAt: string;
+  updatedAt?: string;
   status: VendorOrderStatus;
   items: VendorOrderItem[];
   subtotal: number;
   gstTotal: number;
+  gstAmount?: number;
   commissionTotal: number;
   netPayout: number;
   deliveryAddress: Address;
   pickupAddress?: Address;
+  pickupWarehouseId?: string;
+  pickupWarehouseName?: string;
+  pickupAddressSnapshot?: string;
+  pickupLocation?: {
+    warehouseId?: string;
+    warehouseName: string;
+    address: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    locationStockMapped?: boolean;
+    warning?: string;
+  };
   deliveryOption: DeliverySpeed;
   estimatedDispatchTime?: string;
   totalAmount?: number;
   customerName?: string;
   customerPhone?: string;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  refundStatus?: string;
+  acceptedAt?: string;
+  preparingAt?: string;
+  readyForPickupAt?: string;
+  readyForDispatchAt?: string;
+  pickedUpAt?: string;
+  outForDeliveryAt?: string;
+  deliveredAt?: string;
+  rejectedAt?: string;
+  rejectionReason?: string;
+  cancelledAt?: string;
+  statusHistory?: OrderStatusHistoryEntry[];
   timeline: {
     status: VendorOrderStatus;
     title: string;

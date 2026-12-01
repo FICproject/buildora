@@ -234,7 +234,7 @@ export const DashboardPage: React.FC = () => {
               ]}
               icon={<Package className="w-5 h-5" />}
               toneClass="bg-[#ECFDF5] text-[#16845B]"
-              onClick={() => navigate('/products/pending')}
+              onClick={() => navigate('/product-approvals')}
             />
 
             <OverviewSummaryCard

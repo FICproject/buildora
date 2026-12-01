@@ -74,14 +74,12 @@ import {
 } from '../services/company-admin-security.service';
 import {
   companyAdminDataService,
-  CompanyQuotationRecord,
   CompanyContentRecord,
 } from '../services/company-admin-data.service';
 import {
   companyAdminPersistenceService,
   CompanyTenantModel,
   CompanyAdminUserModel,
-  CompanyQuotationModel,
   CompanyContentModel,
   CompanyDeliveryPartnerModel,
   CompanyCustomerModel,
@@ -232,7 +230,13 @@ export class CompanyAdminController {
     );
 
     // Product approvals & inventory (current records)
-    const pendingProducts = products.filter((p) => p.approvalStatus === 'PENDING_APPROVAL');
+    const pendingProducts = products
+      .filter((p) => this.isProductPendingApproval(p))
+      .sort(
+        (a, b) =>
+          this.getProductSubmittedMs(b) - this.getProductSubmittedMs(a) ||
+          String(b.id || '').localeCompare(String(a.id || ''))
+      );
     const approvedProducts = products.filter((p) => p.approvalStatus === 'APPROVED');
     const rejectedProducts = products.filter((p) => p.approvalStatus === 'REJECTED');
     const liveProducts = approvedProducts.filter((p) => p.isActive);
@@ -254,14 +258,16 @@ export class CompanyAdminController {
       'ORDER_PLACED',
       'CONFIRMED',
       'ACCEPTED',
+      'PREPARING',
       'PROCESSING',
+      'READY_FOR_PICKUP',
       'READY_FOR_DISPATCH',
     ]);
     const pendingOrders = allOrders.filter((o) =>
       pendingOrderStatuses.has(String(o.status || '').toUpperCase())
     );
     const activeDispatches = allOrders.filter((o) =>
-      ['DISPATCHED', 'OUT_FOR_DELIVERY'].includes(String(o.status || '').toUpperCase())
+      ['PICKED_UP', 'DISPATCHED', 'OUT_FOR_DELIVERY'].includes(String(o.status || '').toUpperCase())
     );
     const deliveredOrders = filteredOrders.filter(
       (o) => String(o.status || '').toUpperCase() === 'DELIVERED'
@@ -393,7 +399,7 @@ export class CompanyAdminController {
         pendingSince: earliestIso(pendingProducts),
         status: 'PENDING_APPROVAL',
         actionLabel: 'Review',
-        route: '/products/pending',
+        route: '/product-approvals',
       },
       {
         id: 'payment-refund-actions',
@@ -2053,33 +2059,75 @@ export class CompanyAdminController {
 
   // ==================== 3. PRODUCT & CATALOG MANAGEMENT ====================
 
-  @Get('products')
-  listProducts(
-    @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Query('status') status?: string,
-    @Query('stockStatus') stockStatus?: string,
-    @Query('categoryId') categoryId?: string,
-    @Query('vendorId') vendorId?: string,
-    @Query('vendorSearch') vendorSearch?: string,
-    @Query('search') search?: string,
-    @Query('sortBy') sortBy?: string,
-    @Query('sortDir') sortDir?: string,
-    @Query('includeMeta') includeMeta?: string,
-    @Query('page') pageStr?: string,
-    @Query('limit') limitStr?: string
+  private isProductPendingApproval(p: any): boolean {
+    if (!p || p.isSuspended) return false;
+    return (
+      p.approvalStatus === 'PENDING_APPROVAL' ||
+      p.revisionStatus === 'PENDING_APPROVAL' ||
+      Boolean(p.hasPendingChanges)
+    );
+  }
+
+  private getProductSubmittedMs(p: any): number {
+    return (
+      new Date(p?.lastSubmittedAt || p?.submittedAt || p?.createdAt || p?.updatedAt || 0).getTime() ||
+      0
+    );
+  }
+
+  private queryTenantProducts(
+    tenantId: string,
+    params: {
+      status?: string;
+      stockStatus?: string;
+      categoryId?: string;
+      mainCategoryId?: string;
+      childCategoryId?: string;
+      submittedDate?: string;
+      vendorId?: string;
+      vendorSearch?: string;
+      search?: string;
+      sortBy?: string;
+      sortDir?: string;
+      includeMeta?: string;
+      page?: string;
+      limit?: string;
+      excludeDraftsWhenAll?: boolean;
+    }
   ) {
-    const { tenantId } = this.requireAdmin(authHeader, 'products:read', headerTenantId);
+    const {
+      status,
+      stockStatus,
+      categoryId,
+      mainCategoryId,
+      childCategoryId,
+      submittedDate,
+      vendorId,
+      vendorSearch,
+      search,
+      sortBy,
+      sortDir,
+      includeMeta,
+      page: pageStr,
+      limit: limitStr,
+      excludeDraftsWhenAll,
+    } = params;
+
     const allTenantProducts = companyAdminDataService.getTenantProducts(tenantId);
     let list = [...allTenantProducts];
 
     if (status && status !== 'ALL') {
       if (status === 'SUSPENDED') {
         list = list.filter((p) => Boolean(p.isSuspended));
+      } else if (status === 'PENDING_APPROVAL') {
+        list = list.filter((p) => this.isProductPendingApproval(p));
       } else {
         list = list.filter((p) => p.approvalStatus === status);
       }
+    } else if (excludeDraftsWhenAll) {
+      list = list.filter((p) => p.approvalStatus !== 'DRAFT' || this.isProductPendingApproval(p));
     }
+
     if (stockStatus && stockStatus !== 'ALL') {
       if (stockStatus === 'RESERVED') {
         list = list.filter((p) => Number(p.reservedStock || 0) > 0);
@@ -2097,6 +2145,21 @@ export class CompanyAdminController {
           p.categoryName === categoryId
       );
     }
+    if (mainCategoryId && mainCategoryId !== 'ALL') {
+      list = list.filter((p) => p.mainCategoryId === mainCategoryId);
+    }
+    if (childCategoryId && childCategoryId !== 'ALL') {
+      list = list.filter(
+        (p) => p.childCategoryId === childCategoryId || p.categoryId === childCategoryId
+      );
+    }
+    if (submittedDate && submittedDate.trim()) {
+      const targetDate = submittedDate.trim();
+      list = list.filter((p) => {
+        const iso = String(p.lastSubmittedAt || p.submittedAt || p.createdAt || '');
+        return iso.slice(0, 10) === targetDate;
+      });
+    }
     if (vendorId && vendorId !== 'ALL') {
       list = list.filter((p) => p.vendorId === vendorId);
     }
@@ -2105,6 +2168,7 @@ export class CompanyAdminController {
       list = list.filter(
         (p) =>
           p.vendorName?.toLowerCase().includes(vq) ||
+          p.vendorBusinessName?.toLowerCase().includes(vq) ||
           p.vendorId?.toLowerCase().includes(vq)
       );
     }
@@ -2115,22 +2179,55 @@ export class CompanyAdminController {
           p.name?.toLowerCase().includes(q) ||
           p.sku?.toLowerCase().includes(q) ||
           p.brand?.toLowerCase().includes(q) ||
-          p.vendorName?.toLowerCase().includes(q)
+          p.vendorName?.toLowerCase().includes(q) ||
+          p.vendorBusinessName?.toLowerCase().includes(q) ||
+          p.vendorId?.toLowerCase().includes(q)
       );
     }
 
-    if (sortBy) {
-      const dir = sortDir === 'desc' ? -1 : 1;
+    const effectiveSortBy = sortBy || (status === 'PENDING_APPROVAL' ? 'submittedAt' : undefined);
+    const effectiveSortDir = sortDir || (effectiveSortBy === 'submittedAt' ? 'desc' : 'asc');
+
+    if (effectiveSortBy) {
+      const dir = effectiveSortDir === 'desc' ? -1 : 1;
       list.sort((a, b) => {
-        if (sortBy === 'sellingPrice' || sortBy === 'availableStock' || sortBy === 'reservedStock') {
-          return (Number(a[sortBy] || 0) - Number(b[sortBy] || 0)) * dir;
+        if (effectiveSortBy === 'submittedAt') {
+          const diff = (this.getProductSubmittedMs(a) - this.getProductSubmittedMs(b)) * dir;
+          if (diff !== 0) return diff;
+          return String(a.id || '').localeCompare(String(b.id || '')) * dir;
         }
-        if (sortBy === 'updatedAt') {
-          return (new Date(a.updatedAt || 0).getTime() - new Date(b.updatedAt || 0).getTime()) * dir;
+        if (
+          effectiveSortBy === 'sellingPrice' ||
+          effectiveSortBy === 'availableStock' ||
+          effectiveSortBy === 'reservedStock'
+        ) {
+          const diff = (Number(a[effectiveSortBy] || 0) - Number(b[effectiveSortBy] || 0)) * dir;
+          if (diff !== 0) return diff;
+          return String(a.id || '').localeCompare(String(b.id || '')) * dir;
         }
-        return String(a.name || '').localeCompare(String(b.name || '')) * dir;
+        if (effectiveSortBy === 'updatedAt') {
+          const diff =
+            (new Date(a.updatedAt || 0).getTime() - new Date(b.updatedAt || 0).getTime()) * dir;
+          if (diff !== 0) return diff;
+          return String(a.id || '').localeCompare(String(b.id || '')) * dir;
+        }
+        const nameDiff = String(a.name || '').localeCompare(String(b.name || '')) * dir;
+        if (nameDiff !== 0) return nameDiff;
+        return String(a.id || '').localeCompare(String(b.id || '')) * dir;
       });
     }
+
+    const approvalSummary = {
+      pendingCount: allTenantProducts.filter((p) => this.isProductPendingApproval(p)).length,
+      approvedCount: allTenantProducts.filter(
+        (p) => p.approvalStatus === 'APPROVED' && !p.isSuspended
+      ).length,
+      rejectedCount: allTenantProducts.filter((p) => p.approvalStatus === 'REJECTED').length,
+      suspendedCount: allTenantProducts.filter((p) => Boolean(p.isSuspended)).length,
+      allSubmittedCount: allTenantProducts.filter(
+        (p) => p.approvalStatus !== 'DRAFT' || this.isProductPendingApproval(p)
+      ).length,
+    };
 
     if (includeMeta === '1') {
       const total = list.length;
@@ -2141,23 +2238,108 @@ export class CompanyAdminController {
       const paged = list.slice((safePage - 1) * limit, safePage * limit);
       const summary = {
         totalProducts: allTenantProducts.length,
-        totalAvailableStock: allTenantProducts.reduce((s, p) => s + Number(p.availableStock || 0), 0),
+        totalAvailableStock: allTenantProducts.reduce(
+          (s, p) => s + Number(p.availableStock || 0),
+          0
+        ),
         lowStockCount: allTenantProducts.filter((p) => p.stockHealth === 'LOW_STOCK').length,
         outOfStockCount: allTenantProducts.filter((p) => p.stockHealth === 'OUT_OF_STOCK').length,
-        reservedStockUnits: allTenantProducts.reduce((s, p) => s + Number(p.reservedStock || 0), 0),
-        reservedProductsCount: allTenantProducts.filter((p) => Number(p.reservedStock || 0) > 0).length,
+        reservedStockUnits: allTenantProducts.reduce(
+          (s, p) => s + Number(p.reservedStock || 0),
+          0
+        ),
+        reservedProductsCount: allTenantProducts.filter(
+          (p) => Number(p.reservedStock || 0) > 0
+        ).length,
+        ...approvalSummary,
       };
       return {
         success: true,
         data: {
           items: paged,
           summary,
+          approvalSummary,
           meta: { total, page: safePage, limit, totalPages },
         },
       };
     }
 
-    return { success: true, data: list };
+    return { success: true, data: list, approvalSummary };
+  }
+
+  @Get('products')
+  listProducts(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Query('status') status?: string,
+    @Query('stockStatus') stockStatus?: string,
+    @Query('categoryId') categoryId?: string,
+    @Query('mainCategoryId') mainCategoryId?: string,
+    @Query('childCategoryId') childCategoryId?: string,
+    @Query('submittedDate') submittedDate?: string,
+    @Query('vendorId') vendorId?: string,
+    @Query('vendorSearch') vendorSearch?: string,
+    @Query('search') search?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortDir') sortDir?: string,
+    @Query('includeMeta') includeMeta?: string,
+    @Query('page') pageStr?: string,
+    @Query('limit') limitStr?: string
+  ) {
+    const { tenantId } = this.requireAdmin(authHeader, 'products:read', headerTenantId);
+    return this.queryTenantProducts(tenantId, {
+      status,
+      stockStatus,
+      categoryId,
+      mainCategoryId,
+      childCategoryId,
+      submittedDate,
+      vendorId,
+      vendorSearch,
+      search,
+      sortBy,
+      sortDir,
+      includeMeta,
+      page: pageStr,
+      limit: limitStr,
+    });
+  }
+
+  @Get('products/approvals')
+  listProductApprovals(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Query('status') status?: string,
+    @Query('categoryId') categoryId?: string,
+    @Query('mainCategoryId') mainCategoryId?: string,
+    @Query('childCategoryId') childCategoryId?: string,
+    @Query('submittedDate') submittedDate?: string,
+    @Query('vendorId') vendorId?: string,
+    @Query('vendorSearch') vendorSearch?: string,
+    @Query('search') search?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortDir') sortDir?: string,
+    @Query('includeMeta') includeMeta?: string,
+    @Query('page') pageStr?: string,
+    @Query('limit') limitStr?: string
+  ) {
+    const { tenantId } = this.requireAdmin(authHeader, 'products:read', headerTenantId);
+    return this.queryTenantProducts(tenantId, {
+      status: status || 'PENDING_APPROVAL',
+      categoryId,
+      mainCategoryId,
+      childCategoryId,
+      submittedDate,
+      vendorId,
+      vendorSearch,
+      search,
+      sortBy: sortBy || 'submittedAt',
+      sortDir: sortDir || 'desc',
+      includeMeta: includeMeta || '1',
+      page: pageStr,
+      limit: limitStr,
+      excludeDraftsWhenAll: true,
+    });
   }
 
   @Get('products/:id')
@@ -2201,6 +2383,21 @@ export class CompanyAdminController {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'products:manage', headerTenantId);
     const { product } = this.findTenantProduct(tenantId, id);
 
+    if (
+      product.approvalStatus === 'APPROVED' &&
+      !product.hasPendingChanges &&
+      !product.pendingRevision &&
+      product.isActive !== false &&
+      !product.isSuspended
+    ) {
+      return {
+        success: true,
+        alreadyApproved: true,
+        data: product,
+        message: 'Product is already approved and live.',
+      };
+    }
+
     // Apply staged pending revision changes upon approval
     if (product.pendingRevision && typeof product.pendingRevision === 'object') {
       Object.assign(product, product.pendingRevision);
@@ -2213,12 +2410,14 @@ export class CompanyAdminController {
       product.hasPendingChanges = false;
     }
 
+    const nowIso = new Date().toISOString();
     product.approvalStatus = 'APPROVED';
     product.isActive = true;
     product.isSuspended = false;
     product.rejectionReason = undefined;
     product.approvedBy = admin.email;
-    product.approvedAt = new Date().toISOString();
+    product.approvedById = admin.sub;
+    product.approvedAt = nowIso;
     product.version = (Number(product.version) || 1) + 1;
     if (!Array.isArray(product.versionHistory)) product.versionHistory = [];
     product.versionHistory.unshift({
@@ -2226,7 +2425,7 @@ export class CompanyAdminController {
       action: 'APPROVED',
       actor: admin.email,
       notes: body?.notes || 'Approved for Customer Storefront',
-      timestamp: new Date().toISOString(),
+      timestamp: nowIso,
       snapshot: {
         name: product.name,
         price: product.price ?? product.sellingPrice,
@@ -2234,7 +2433,7 @@ export class CompanyAdminController {
         stockCount: product.stockCount ?? product.stock,
       },
     });
-    product.updatedAt = new Date().toISOString();
+    product.updatedAt = nowIso;
     companyAdminDataService.syncCustomerPortalProduct(product);
     if (product.newLaunchCollectionId) {
       await taxonomyService.attachProductToNewLaunchCollection(tenantId, product);
@@ -2299,20 +2498,31 @@ export class CompanyAdminController {
       product.hasPendingChanges = false;
     }
 
+    const nowIso = new Date().toISOString();
+    const reasonTrimmed = body.reason.trim();
     product.approvalStatus = 'REJECTED';
     product.isActive = false;
-    product.rejectionReason = body.reason.trim();
+    product.rejectionReason = reasonTrimmed;
     product.rejectedBy = admin.email;
-    product.rejectedAt = new Date().toISOString();
+    product.rejectedById = admin.sub;
+    product.rejectedAt = nowIso;
+    if (!Array.isArray(product.rejectionHistory)) product.rejectionHistory = [];
+    product.rejectionHistory.unshift({
+      reason: reasonTrimmed,
+      rejectedAt: nowIso,
+      rejectedBy: admin.email,
+      rejectedById: admin.sub,
+      version: product.version || 1,
+    });
     if (!Array.isArray(product.versionHistory)) product.versionHistory = [];
     product.versionHistory.unshift({
       version: product.version || 1,
       action: 'REJECTED',
       actor: admin.email,
-      notes: body.reason.trim(),
-      timestamp: new Date().toISOString(),
+      notes: reasonTrimmed,
+      timestamp: nowIso,
     });
-    product.updatedAt = new Date().toISOString();
+    product.updatedAt = nowIso;
     companyAdminDataService.syncCustomerPortalProduct(product);
     await platformPersistenceService.upsert(PlatformProductModel, product);
 
@@ -2459,12 +2669,36 @@ export class CompanyAdminController {
     }
 
     const updated: any[] = [];
+    const nowIso = new Date().toISOString();
     for (const id of ids) {
       const { product } = this.findTenantProduct(tenantId, id);
+      if (product.pendingRevision && typeof product.pendingRevision === 'object') {
+        Object.assign(product, product.pendingRevision);
+        if (product.mrp && product.price) {
+          product.discount = Math.max(0, Math.round(((Number(product.mrp) - Number(product.price)) / Number(product.mrp)) * 100));
+          product.sellingPrice = Number(product.price);
+        }
+        delete product.pendingRevision;
+        product.revisionStatus = 'APPROVED';
+        product.hasPendingChanges = false;
+      }
       product.approvalStatus = 'APPROVED';
       product.isActive = true;
       product.isSuspended = false;
-      product.updatedAt = new Date().toISOString();
+      product.rejectionReason = undefined;
+      product.approvedBy = admin.email;
+      product.approvedById = admin.sub;
+      product.approvedAt = nowIso;
+      product.version = (Number(product.version) || 1) + 1;
+      if (!Array.isArray(product.versionHistory)) product.versionHistory = [];
+      product.versionHistory.unshift({
+        version: product.version,
+        action: 'APPROVED',
+        actor: admin.email,
+        notes: 'Bulk Approved for Customer Storefront',
+        timestamp: nowIso,
+      });
+      product.updatedAt = nowIso;
       companyAdminDataService.syncCustomerPortalProduct(product);
       if (product.newLaunchCollectionId) {
         await taxonomyService.attachProductToNewLaunchCollection(tenantId, product);
@@ -2472,6 +2706,17 @@ export class CompanyAdminController {
       }
       await platformPersistenceService.upsert(PlatformProductModel, product);
       if (product.vendorId) {
+        await platformNotificationService.dispatch({
+          tenantId,
+          recipientRole: 'VENDOR',
+          recipientId: product.vendorId,
+          type: 'PRODUCT',
+          title: `Product Approved: ${product.name}`,
+          message: `SKU ${product.sku} is now live on the BUILDORA 60 customer website.`,
+          severity: 'SUCCESS',
+          actionUrl: '/products',
+          metadata: { productId: product.id, sku: product.sku, approvalStatus: 'APPROVED' },
+        });
         realtimeBus.emitVendorAndAdmin(product.vendorId, 'product.approved', { product }, tenantId);
       }
       realtimeBus.emitPublic('product.approved', { product }, tenantId);
@@ -4966,419 +5211,6 @@ export class CompanyAdminController {
     return { success: true, data: ret };
   }
 
-  // ==================== 6. BULK ORDERS & QUOTATIONS ====================
-
-  @Get('quotations')
-  listQuotations(
-    @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Query('status') status?: string
-  ) {
-    const { tenantId } = this.requireAdmin(authHeader, 'quotations:read', headerTenantId);
-    let list = Array.from(companyAdminDataService.quotations.values()).filter(
-      (q) => q.tenantId === tenantId
-    );
-    if (status && status !== 'ALL') {
-      list = list.filter((q) => q.status === status);
-    }
-    return {
-      success: true,
-      data: list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    };
-  }
-
-  @Post('quotations')
-  createQuotation(
-    @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Body()
-    body?: {
-      customerName: string;
-      customerPhone: string;
-      customerEmail?: string;
-      projectName: string;
-      siteAddress: string;
-      pincode: string;
-      items: Array<{ name: string; sku?: string; unit: string; quantity: number; targetPrice: number }>;
-    },
-    @Req() req?: any
-  ) {
-    const { admin, tenantId } = this.requireAdmin(authHeader, 'quotations:manage', headerTenantId);
-    if (!body?.customerName || !body?.items?.length) {
-      throw new BadRequestException('Customer name and at least one material line item are required.');
-    }
-
-    const nowIso = new Date().toISOString();
-    const record: CompanyQuotationRecord = {
-      id: `quote-${Date.now()}`,
-      tenantId,
-      quoteNumber: `RFQ-${tenantId.slice(-3).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
-      customerId: `cust-${Date.now()}`,
-      customerName: body.customerName,
-      customerPhone: body.customerPhone || '+91 98450 00000',
-      customerEmail: body.customerEmail || '',
-      projectName: body.projectName || 'Commercial Construction',
-      siteAddress: body.siteAddress || 'Bengaluru',
-      pincode: body.pincode || '560034',
-      status: 'INCOMING',
-      items: body.items.map((it, idx) => ({
-        productId: `item-${idx + 1}`,
-        sku: it.sku || `RFQ-SKU-${idx + 1}`,
-        name: it.name,
-        unit: it.unit || 'Unit',
-        quantity: Number(it.quantity),
-        targetPrice: Number(it.targetPrice),
-      })),
-      assignedVendorIds: [],
-      vendorQuotes: [],
-      negotiationHistory: [
-        {
-          id: `neg-${Date.now()}`,
-          actor: admin.name,
-          role: admin.role,
-          message: 'Created bulk quotation request.',
-          createdAt: nowIso,
-        },
-      ],
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-
-    companyAdminDataService.quotations.set(record.id, record);
-    void companyAdminPersistenceService.upsert(CompanyQuotationModel, record);
-
-    companyAdminDataService.recordAuditLog({
-      tenantId,
-      actorId: admin.sub,
-      actorName: admin.name,
-      actorRole: admin.role,
-      action: 'QUOTATION_CREATED',
-      module: 'Quotations',
-      entityType: 'Quotation',
-      entityId: record.id,
-      details: `Created RFQ ${record.quoteNumber} for ${record.customerName}.`,
-      ipAddress: req?.ip || '127.0.0.1',
-    });
-
-    return { success: true, data: record };
-  }
-
-  private getTenantQuotationOrThrow(tenantId: string, id: string): CompanyQuotationRecord {
-    const q = companyAdminDataService.quotations.get(id);
-    if (!q) throw new NotFoundException('Quotation not found.');
-    if (q.tenantId !== tenantId) {
-      throw new ForbiddenException('Tenant isolation violation: Quotation belongs to another company.');
-    }
-    return q;
-  }
-
-  @Post('quotations/:id/assign-vendors')
-  assignVendorsToQuotation(
-    @Param('id') id: string,
-    @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Body() body?: { vendorIds: string[] },
-    @Req() req?: any
-  ) {
-    const { admin, tenantId } = this.requireAdmin(authHeader, 'quotations:manage', headerTenantId);
-    const quote = this.getTenantQuotationOrThrow(tenantId, id);
-    const vendorIds = body?.vendorIds || [];
-    if (!vendorIds.length) throw new BadRequestException('Select at least one vendor.');
-
-    const validVendors = vendorIds
-      .map((vid) => vendorRecords.get(vid))
-      .filter((v) => v && (v.tenantId || DEFAULT_TENANT_ID) === tenantId)
-      .map((v) => companyAdminDataService.normalizeVendor(v));
-
-    if (validVendors.length === 0) {
-      throw new BadRequestException('No valid company vendors found.');
-    }
-
-    for (const v of validVendors) {
-      if (!quote.assignedVendorIds.includes(v.id)) {
-        quote.assignedVendorIds.push(v.id);
-        quote.vendorQuotes.push({
-          vendorId: v.id,
-          vendorName: v.businessName,
-          totalQuotedAmount: 0,
-          deliveryDays: 2,
-          notes: 'Awaiting vendor price submission',
-          status: 'PENDING',
-        });
-      }
-    }
-    quote.status = 'VENDOR_ASSIGNED';
-    quote.updatedAt = new Date().toISOString();
-    void companyAdminPersistenceService.upsert(CompanyQuotationModel, quote);
-
-    companyAdminDataService.recordAuditLog({
-      tenantId,
-      actorId: admin.sub,
-      actorName: admin.name,
-      actorRole: admin.role,
-      action: 'QUOTATION_VENDORS_ASSIGNED',
-      module: 'Quotations',
-      entityType: 'Quotation',
-      entityId: quote.id,
-      details: `Assigned ${validVendors.map((v) => v.businessName).join(', ')} to ${quote.quoteNumber}.`,
-      ipAddress: req?.ip || '127.0.0.1',
-    });
-
-    return { success: true, data: quote };
-  }
-
-  @Post('quotations/:id/vendor-quote')
-  recordVendorQuote(
-    @Param('id') id: string,
-    @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Body()
-    body?: { vendorId: string; totalQuotedAmount: number; deliveryDays?: number; notes?: string }
-  ) {
-    const { tenantId } = this.requireAdmin(authHeader, 'quotations:manage', headerTenantId);
-    const quote = this.getTenantQuotationOrThrow(tenantId, id);
-    const rawVendor = vendorRecords.get(body?.vendorId || '');
-    if (!rawVendor || (rawVendor.tenantId || DEFAULT_TENANT_ID) !== tenantId) {
-      throw new BadRequestException('Vendor not found in company.');
-    }
-    const vendor = companyAdminDataService.normalizeVendor(rawVendor);
-
-    const existing = quote.vendorQuotes.find((vq) => vq.vendorId === vendor.id);
-    if (existing) {
-      existing.totalQuotedAmount = Number(body?.totalQuotedAmount || 0);
-      existing.deliveryDays = Number(body?.deliveryDays || 2);
-      existing.notes = body?.notes || 'Vendor quote updated';
-      existing.status = 'SUBMITTED';
-      existing.submittedAt = new Date().toISOString();
-    } else {
-      quote.vendorQuotes.push({
-        vendorId: vendor.id,
-        vendorName: vendor.businessName,
-        totalQuotedAmount: Number(body?.totalQuotedAmount || 0),
-        deliveryDays: Number(body?.deliveryDays || 2),
-        notes: body?.notes || 'Submitted',
-        status: 'SUBMITTED',
-        submittedAt: new Date().toISOString(),
-      });
-    }
-    quote.status = 'QUOTES_RECEIVED';
-    quote.negotiationHistory.push({
-      id: `neg-${Date.now()}`,
-      actor: vendor.businessName,
-      role: 'VENDOR',
-      message: body?.notes || `Submitted quote Rs ${body?.totalQuotedAmount}`,
-      proposedTotal: Number(body?.totalQuotedAmount || 0),
-      createdAt: new Date().toISOString(),
-    });
-    quote.updatedAt = new Date().toISOString();
-    void companyAdminPersistenceService.upsert(CompanyQuotationModel, quote);
-
-    return { success: true, data: quote };
-  }
-
-  @Post('quotations/:id/negotiate')
-  addQuotationNegotiation(
-    @Param('id') id: string,
-    @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Body() body?: { message: string; proposedTotal?: number }
-  ) {
-    const { admin, tenantId } = this.requireAdmin(authHeader, 'quotations:manage', headerTenantId);
-    const quote = this.getTenantQuotationOrThrow(tenantId, id);
-    if (!body?.message?.trim()) throw new BadRequestException('Negotiation message required.');
-
-    quote.status = 'UNDER_NEGOTIATION';
-    quote.negotiationHistory.push({
-      id: `neg-${Date.now()}`,
-      actor: admin.name,
-      role: admin.role,
-      message: body.message.trim(),
-      proposedTotal: body.proposedTotal,
-      createdAt: new Date().toISOString(),
-    });
-    quote.updatedAt = new Date().toISOString();
-    void companyAdminPersistenceService.upsert(CompanyQuotationModel, quote);
-
-    return { success: true, data: quote };
-  }
-
-  @Post('quotations/:id/approve')
-  approveQuotation(
-    @Param('id') id: string,
-    @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Body() body?: { vendorId?: string; finalAmount?: number },
-    @Req() req?: any
-  ) {
-    const { admin, tenantId } = this.requireAdmin(authHeader, 'quotations:manage', headerTenantId);
-    const quote = this.getTenantQuotationOrThrow(tenantId, id);
-
-    const selectedQuote =
-      quote.vendorQuotes.find((v) => v.vendorId === body?.vendorId) ||
-      quote.vendorQuotes.find((v) => v.status === 'SUBMITTED');
-
-    const finalAmount =
-      body?.finalAmount ||
-      selectedQuote?.totalQuotedAmount ||
-      quote.items.reduce((s, it) => s + it.quantity * it.targetPrice, 0);
-
-    for (const vq of quote.vendorQuotes) {
-      vq.status =
-        selectedQuote && vq.vendorId === selectedQuote.vendorId ? 'SELECTED' : 'DECLINED';
-    }
-    quote.selectedVendorId = selectedQuote?.vendorId || body?.vendorId || DEFAULT_VENDOR_ID;
-    quote.finalApprovedAmount = finalAmount;
-    quote.status = 'APPROVED';
-    quote.updatedAt = new Date().toISOString();
-    void companyAdminPersistenceService.upsert(CompanyQuotationModel, quote);
-
-    companyAdminDataService.recordAuditLog({
-      tenantId,
-      actorId: admin.sub,
-      actorName: admin.name,
-      actorRole: admin.role,
-      action: 'QUOTATION_APPROVED',
-      module: 'Quotations',
-      entityType: 'Quotation',
-      entityId: quote.id,
-      details: `Approved ${quote.quoteNumber} at Rs ${finalAmount}.`,
-      ipAddress: req?.ip || '127.0.0.1',
-    });
-
-    return { success: true, data: quote };
-  }
-
-  @Post('quotations/:id/reject')
-  rejectQuotation(
-    @Param('id') id: string,
-    @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Body() body?: { reason: string }
-  ) {
-    const { tenantId } = this.requireAdmin(authHeader, 'quotations:manage', headerTenantId);
-    const quote = this.getTenantQuotationOrThrow(tenantId, id);
-    quote.status = 'REJECTED';
-    quote.negotiationHistory.push({
-      id: `neg-${Date.now()}`,
-      actor: 'Company Admin',
-      role: 'COMPANY_ADMIN',
-      message: `Rejected: ${body?.reason || 'No agreement reached'}`,
-      createdAt: new Date().toISOString(),
-    });
-    quote.updatedAt = new Date().toISOString();
-    void companyAdminPersistenceService.upsert(CompanyQuotationModel, quote);
-    return { success: true, data: quote };
-  }
-
-  @Post('quotations/:id/convert-to-order')
-  convertQuotationToOrder(
-    @Param('id') id: string,
-    @Headers('authorization') authHeader?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-    @Req() req?: any
-  ) {
-    const { admin, tenantId } = this.requireAdmin(authHeader, 'quotations:manage', headerTenantId);
-    const quote = this.getTenantQuotationOrThrow(tenantId, id);
-    if (quote.status === 'CONVERTED_TO_ORDER' && quote.convertedOrderId) {
-      throw new BadRequestException(`Quotation already converted to order ${quote.convertedOrderId}.`);
-    }
-
-    const total =
-      quote.finalApprovedAmount ||
-      quote.items.reduce((s, it) => s + it.quantity * it.targetPrice, 0);
-    const orderNumber = `ORD-BLK-${Math.floor(10000 + Math.random() * 90000)}`;
-    const nowIso = new Date().toISOString();
-
-    const newOrder: any = {
-      id: `ord-${Date.now()}`,
-      orderNumber,
-      tenantId,
-      vendorId: quote.selectedVendorId || DEFAULT_VENDOR_ID,
-      customerId: quote.customerId,
-      customerName: quote.customerName,
-      customerPhone: quote.customerPhone,
-      status: 'CONFIRMED',
-      paymentStatus: 'PENDING',
-      paymentMethod: 'COD',
-      grandTotal: total,
-      totalAmount: total,
-      subtotal: total,
-      gstTotal: 0,
-      deliveryFee: 0,
-      itemDiscount: 0,
-      couponDiscount: 0,
-      walletUsed: 0,
-      isBusinessOrder: true,
-      deliveryOption: 'SCHEDULED',
-      estimatedDeliveryTime: '48 Hours',
-      deliveryAddress: {
-        id: 'addr-rfq',
-        type: 'CONSTRUCTION_SITE',
-        recipientName: quote.customerName,
-        mobile: quote.customerPhone,
-        building: quote.projectName,
-        street: quote.siteAddress,
-        area: quote.projectName,
-        city: 'Bengaluru',
-        state: 'Karnataka',
-        pincode: quote.pincode,
-        isDefault: false,
-      },
-      timeline: [
-        {
-          status: 'CONFIRMED',
-          title: 'Bulk Order Confirmed',
-          description: `Converted from ${quote.quoteNumber}`,
-          timestamp: nowIso,
-          completed: true,
-        },
-      ],
-      sourceQuotationId: quote.id,
-      items: quote.items.map((it) => ({
-        productId: it.productId,
-        sku: it.sku,
-        name: it.name,
-        slug: it.sku.toLowerCase(),
-        brand: 'Buildora Bulk',
-        image: '',
-        unit: it.unit,
-        unitPrice: it.targetPrice,
-        quantity: it.quantity,
-        gstAmount: 0,
-        totalAmount: it.quantity * it.targetPrice,
-      })),
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-
-    if (tenantId === DEFAULT_TENANT_ID) {
-      dbStore.orders.unshift(newOrder);
-      vendorOrders.unshift({ ...newOrder });
-    } else {
-      companyAdminDataService.tenantOrders.unshift(newOrder);
-    }
-
-    quote.status = 'CONVERTED_TO_ORDER';
-    quote.convertedOrderId = orderNumber;
-    quote.updatedAt = nowIso;
-    void companyAdminPersistenceService.upsert(CompanyQuotationModel, quote);
-
-    companyAdminDataService.recordAuditLog({
-      tenantId,
-      actorId: admin.sub,
-      actorName: admin.name,
-      actorRole: admin.role,
-      action: 'QUOTATION_CONVERTED_TO_ORDER',
-      module: 'Quotations',
-      entityType: 'Order',
-      entityId: newOrder.id,
-      details: `Converted ${quote.quoteNumber} into Order ${orderNumber} (Rs ${total}).`,
-      ipAddress: req?.ip || '127.0.0.1',
-    });
-
-    return { success: true, data: { quotation: quote, order: newOrder } };
-  }
-
   // ==================== 7. PRICING & PROMOTIONS ====================
 
   @Get('pricing-promotions')
@@ -6039,7 +5871,9 @@ export class CompanyAdminController {
         [
           'CONFIRMED',
           'ACCEPTED',
+          'PREPARING',
           'PROCESSING',
+          'READY_FOR_PICKUP',
           'READY_FOR_DISPATCH',
           'ORDER_PLACED',
         ].includes(String(o.status).toUpperCase())

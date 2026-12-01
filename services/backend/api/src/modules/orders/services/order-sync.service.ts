@@ -6,6 +6,7 @@ import {
   PlatformProductModel,
   PlatformSettlementModel,
   PlatformStockMovementModel,
+  PlatformWalletTxnModel,
   VendorInvoiceModel,
   platformPersistenceService,
 } from '../../../database/platform-persistence.service';
@@ -53,15 +54,18 @@ function resolveProductWarehouseMeta(product: any, vendorId: string) {
 }
 
 export const ALLOWED_VENDOR_ORDER_TRANSITIONS: Record<string, string[]> = {
-  NEW: ['VENDOR_ACCEPTED', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'PICKING_IN_PROGRESS', 'PROCESSING'],
-  VENDOR_ACCEPTED: ['PICKING_IN_PROGRESS', 'PROCESSING', 'PACKING_IN_PROGRESS', 'PACKED', 'READY_FOR_DISPATCH', 'CANCELLED'],
-  ACCEPTED: ['PICKING_IN_PROGRESS', 'PROCESSING', 'PACKING_IN_PROGRESS', 'PACKED', 'READY_FOR_DISPATCH', 'CANCELLED'],
-  PICKING_IN_PROGRESS: ['PACKING_IN_PROGRESS', 'PACKED', 'READY_FOR_DISPATCH', 'CANCELLED'],
-  PROCESSING: ['PACKING_IN_PROGRESS', 'PACKED', 'READY_FOR_DISPATCH', 'DISPATCHED', 'CANCELLED'],
-  PACKING_IN_PROGRESS: ['PACKED', 'READY_FOR_DISPATCH', 'CANCELLED'],
-  PACKED: ['READY_FOR_DISPATCH', 'DISPATCHED', 'CANCELLED'],
-  READY_FOR_DISPATCH: ['DISPATCHED', 'CANCELLED'],
-  DISPATCHED: ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'FAILED_ATTEMPT', 'DELIVERED', 'RETURN_REQUESTED'],
+  NEW: ['VENDOR_ACCEPTED', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'PREPARING', 'PICKING_IN_PROGRESS', 'PROCESSING'],
+  VENDOR_ACCEPTED: ['PREPARING', 'PICKING_IN_PROGRESS', 'PROCESSING', 'PACKING_IN_PROGRESS', 'PACKED', 'READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'REJECTED', 'CANCELLED'],
+  ACCEPTED: ['PREPARING', 'PICKING_IN_PROGRESS', 'PROCESSING', 'PACKING_IN_PROGRESS', 'PACKED', 'READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'REJECTED', 'CANCELLED'],
+  PREPARING: ['READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'REJECTED', 'CANCELLED'],
+  PICKING_IN_PROGRESS: ['PREPARING', 'PACKING_IN_PROGRESS', 'PACKED', 'READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'REJECTED', 'CANCELLED'],
+  PROCESSING: ['PREPARING', 'PACKING_IN_PROGRESS', 'PACKED', 'READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'DISPATCHED', 'REJECTED', 'CANCELLED'],
+  PACKING_IN_PROGRESS: ['PACKED', 'READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'REJECTED', 'CANCELLED'],
+  PACKED: ['READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'DISPATCHED', 'REJECTED', 'CANCELLED'],
+  READY_FOR_PICKUP: ['PICKED_UP', 'DISPATCHED', 'REJECTED', 'CANCELLED'],
+  READY_FOR_DISPATCH: ['PICKED_UP', 'DISPATCHED', 'REJECTED', 'CANCELLED'],
+  PICKED_UP: ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'FAILED_ATTEMPT', 'DELIVERED', 'RETURN_REQUESTED'],
+  DISPATCHED: ['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'FAILED_ATTEMPT', 'DELIVERED', 'RETURN_REQUESTED'],
   IN_TRANSIT: ['OUT_FOR_DELIVERY', 'FAILED_ATTEMPT', 'DELIVERED'],
   OUT_FOR_DELIVERY: ['DELIVERED', 'FAILED_ATTEMPT'],
   FAILED_ATTEMPT: ['OUT_FOR_DELIVERY', 'IN_TRANSIT', 'CANCELLED'],
@@ -346,14 +350,20 @@ class OrderSyncService {
     order.stockReservedOnly = false;
     order.paymentStatus = 'PAID';
     await platformPersistenceService.upsert(PlatformOrderModel, order);
+    for (const vo of vendorOrders) {
+      if (vo.orderNumber === order.orderNumber) {
+        (vo as any).stockReservedOnly = false;
+      }
+    }
   }
 
-  async releaseOrderStock(order: any, reason: string) {
-    if (!order?.items?.length || order.stockReleased) return;
+  /** Shared helper that atomically restores reserved or deducted stock for a list of order items. */
+  private async releaseItemsStock(
+    items: any[],
+    options: { orderNumber: string; wasReservedOnly: boolean; reason: string; performedBy?: string }
+  ) {
     const nowIso = new Date().toISOString();
-    const wasReservedOnly = Boolean(order.stockReservedOnly);
-
-    for (const item of order.items) {
+    for (const item of items) {
       const qty = Math.max(1, Number(item.quantity || 1));
       const custProd = this.findCustomerProductMatch(item.productId, item.sku);
       const vendProd = this.findVendorProductMatch(item.productId, item.sku || custProd?.sku);
@@ -363,7 +373,7 @@ class OrderSyncService {
       const before = Number(primary.stockCount ?? 0);
       const prevReserved = Number(primary.reservedStock ?? 0);
 
-      if (wasReservedOnly) {
+      if (options.wasReservedOnly) {
         const nextReserved = Math.max(0, prevReserved - qty);
         if (vendProd) {
           vendProd.reservedStock = nextReserved;
@@ -414,12 +424,12 @@ class OrderSyncService {
         warehouseId: whMeta.warehouseId,
         warehouseName: whMeta.warehouseName,
         type: 'RETURN',
-        quantityDelta: wasReservedOnly ? 0 : qty,
+        quantityDelta: options.wasReservedOnly ? 0 : qty,
         quantityBefore: before,
         quantityAfter: after,
-        reason,
-        referenceNumber: order.orderNumber,
-        performedBy: 'Order Sync Engine',
+        reason: options.reason,
+        referenceNumber: options.orderNumber,
+        performedBy: options.performedBy || 'Order Sync Engine',
         createdAt: nowIso,
       };
       vendorStockMovements.unshift(movement);
@@ -433,6 +443,68 @@ class OrderSyncService {
         availableStock: avail,
         inStock: avail > 0,
       });
+      realtimeBus.emitVendorAndAdmin(vendorId, 'inventory.updated', {
+        productId: primary.id,
+        sku: primary.sku,
+        stockCount: after,
+        availableStock: avail,
+        movement,
+      });
+    }
+  }
+
+  /** Releases stock belonging to a single rejected vendor order split idempotently. */
+  async releaseVendorOrderSplitStock(vendorOrder: any, masterOrder: any, reason: string) {
+    if (!vendorOrder?.items?.length || vendorOrder.stockReleased || masterOrder?.stockReleased) {
+      return;
+    }
+    const wasReservedOnly = Boolean(
+      masterOrder ? masterOrder.stockReservedOnly : vendorOrder.stockReservedOnly
+    );
+    await this.releaseItemsStock(vendorOrder.items, {
+      orderNumber: vendorOrder.orderNumber,
+      wasReservedOnly,
+      reason,
+      performedBy: 'Vendor Rejection Release',
+    });
+    vendorOrder.stockReleased = true;
+    vendorOrder.stockReservedOnly = false;
+    await platformPersistenceService.upsert(PlatformOrderModel, vendorOrder);
+
+    if (masterOrder) {
+      const siblings = vendorOrders.filter((vo) => vo.orderNumber === masterOrder.orderNumber);
+      if (siblings.length > 0 && siblings.every((vo: any) => Boolean(vo.stockReleased))) {
+        masterOrder.stockReleased = true;
+        masterOrder.stockReservedOnly = false;
+        await platformPersistenceService.upsert(PlatformOrderModel, masterOrder);
+      }
+    }
+  }
+
+  async releaseOrderStock(order: any, reason: string) {
+    if (!order?.items?.length || order.stockReleased) return;
+    const wasReservedOnly = Boolean(order.stockReservedOnly);
+    const siblings = vendorOrders.filter((vo) => vo.orderNumber === order.orderNumber) as any[];
+    // Skip items whose vendor split already released its stock individually
+    const itemsToRelease =
+      siblings.length > 0
+        ? siblings.filter((s) => !s.stockReleased).flatMap((s) => s.items || [])
+        : order.items;
+
+    if (itemsToRelease.length > 0) {
+      await this.releaseItemsStock(itemsToRelease, {
+        orderNumber: order.orderNumber,
+        wasReservedOnly,
+        reason,
+      });
+    }
+
+    for (const vo of siblings) {
+      if (!vo.stockReleased) {
+        vo.stockReleased = true;
+        vo.stockReservedOnly = false;
+        await platformPersistenceService.upsert(PlatformOrderModel, vo);
+      }
     }
 
     order.stockReleased = true;
@@ -447,7 +519,15 @@ class OrderSyncService {
       const vendProd = this.findVendorProductMatch(item.productId, item.sku || custProd?.sku);
       const vendorId = item.vendorId || vendProd?.vendorId || custProd?.vendorId || DEFAULT_VENDOR_ID;
       const list = byVendor.get(vendorId) || [];
-      list.push({ ...item, vendorId, gstRate: item.gstRate ?? vendProd?.gstRate ?? custProd?.gstRate ?? 18 });
+      list.push({
+        ...item,
+        vendorId,
+        brand: item.brand || vendProd?.brand || custProd?.brand || '',
+        hsnCode: item.hsnCode || vendProd?.hsnCode || custProd?.hsnCode || '',
+        unit: item.unit || vendProd?.unit || custProd?.unit || 'Unit',
+        packSize: item.packSize || vendProd?.packSize || custProd?.packSize || 'Standard',
+        gstRate: Number(item.gstRate ?? vendProd?.gstRate ?? custProd?.gstRate ?? 18),
+      });
       byVendor.set(vendorId, list);
     }
 
@@ -459,6 +539,15 @@ class OrderSyncService {
         : [addr.building, addr.street, addr.area, addr.city, addr.pincode].filter(Boolean).join(', ');
 
     for (const [vendorId, items] of byVendor.entries()) {
+      // Idempotency guard: prevent duplicate VendorOrder splits for the same customer order + vendor
+      const existingSplit = vendorOrders.find(
+        (vo) => vo.orderNumber === order.orderNumber && vo.vendorId === vendorId
+      );
+      if (existingSplit) {
+        createdVendorOrders.push(existingSplit);
+        continue;
+      }
+
       const tenantCfg = companyAdminDataService.getTenantConfig(tenantId);
       const vendorRec = vendorRecords.get(vendorId) as any;
       const commissionRatePercent = Number(
@@ -466,21 +555,50 @@ class OrderSyncService {
       );
       const defaultGstRate = Number(tenantCfg?.taxConfig?.defaultGstRate ?? 18);
 
-      const subtotal = items.reduce(
-        (sum, it) => sum + Number(it.unitPrice ?? it.price ?? 0) * Number(it.quantity ?? 1),
-        0
-      );
-      const gstAmount = Math.round(
-        items.reduce((sum, it) => {
-          const line = Number(it.unitPrice ?? it.price ?? 0) * Number(it.quantity ?? 1);
-          return sum + (line * Number(it.gstRate ?? defaultGstRate)) / 100;
-        }, 0)
-      );
-      const platformFee = Math.round((subtotal * commissionRatePercent) / 100);
-      const netPayout = Math.max(0, subtotal - platformFee);
+      const mappedItems = items.map((it) => {
+        const unitPrice = Number(it.effectiveUnitPrice ?? it.unitPrice ?? it.price ?? 0);
+        const quantity = Math.max(1, Number(it.quantity || 1));
+        const gstRate = Number(it.gstRate ?? defaultGstRate);
+        const lineTotal = Math.round(Number(it.totalAmount ?? it.totalPrice ?? unitPrice * quantity));
+        const gstAmt =
+          typeof it.gstAmount === 'number'
+            ? it.gstAmount
+            : Math.round(lineTotal * (gstRate / (100 + gstRate)));
+        const taxableAmount = Math.max(0, lineTotal - gstAmt);
+        const commAmt = Math.round((lineTotal * commissionRatePercent) / 100);
+        return {
+          productId: it.productId,
+          variantId: it.variantId,
+          variantName: it.variantName || (it.variantId ? it.unit : undefined),
+          sku: it.sku || '',
+          name: it.name,
+          brand: it.brand || '',
+          hsnCode: it.hsnCode || '',
+          gstRate,
+          image: it.image || '',
+          quantity,
+          unitPrice,
+          taxableAmount,
+          gstAmount: gstAmt,
+          totalPrice: taxableAmount,
+          totalAmount: lineTotal,
+          priceIncludesGst: true,
+          commissionRate: commissionRatePercent,
+          commissionAmount: commAmt,
+          netPayout: Math.max(0, lineTotal - commAmt),
+          unit: it.unit || 'Unit',
+          packSize: it.packSize || 'Standard',
+        };
+      });
+
+      const subtotal = mappedItems.reduce((sum, it) => sum + Number(it.taxableAmount || 0), 0);
+      const gstAmount = mappedItems.reduce((sum, it) => sum + Number(it.gstAmount || 0), 0);
+      const totalAmount = mappedItems.reduce((sum, it) => sum + Number(it.totalAmount || 0), 0);
+      const platformFee = mappedItems.reduce((sum, it) => sum + Number(it.commissionAmount || 0), 0);
+      const netPayout = Math.max(0, totalAmount - platformFee);
 
       const vOrder: VendorOrder & Record<string, any> = {
-        id: `vord-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        id: `vord-${order.orderNumber}-${vendorId}`.replace(/[^a-zA-Z0-9_-]/g, ''),
         parentOrderId: order.id,
         customerOrderId: order.id,
         orderNumber: order.orderNumber,
@@ -510,30 +628,7 @@ class OrderSyncService {
         pincode: addr.pincode || '560001',
         deliveryOption: order.deliverySpeed || 'ASAP_60',
         deliverySpeed: order.deliverySpeed || 'ASAP_60',
-        items: items.map((it) => {
-          const unitPrice = Number(it.unitPrice ?? it.price ?? 0);
-          const quantity = Number(it.quantity || 1);
-          const lineSubtotal = unitPrice * quantity;
-          const gstAmt = Math.round((lineSubtotal * Number(it.gstRate ?? defaultGstRate)) / 100);
-          const commAmt = Math.round((lineSubtotal * commissionRatePercent) / 100);
-          return {
-            productId: it.productId,
-            variantId: it.variantId,
-            sku: it.sku || '',
-            name: it.name,
-            image: it.image || '',
-            quantity,
-            unitPrice,
-            gstAmount: gstAmt,
-            totalPrice: lineSubtotal,
-            totalAmount: lineSubtotal + gstAmt,
-            commissionRate: commissionRatePercent,
-            commissionAmount: commAmt,
-            netPayout: Math.max(0, lineSubtotal - commAmt),
-            unit: it.unit || 'Unit',
-            packSize: it.packSize || 'Standard',
-          };
-        }),
+        items: mappedItems,
         subtotal,
         gstTotal: gstAmount,
         gstAmount,
@@ -541,7 +636,9 @@ class OrderSyncService {
         deliveryCharge: order.deliveryFee || 0,
         platformFee,
         netPayout,
-        totalAmount: subtotal + gstAmount,
+        totalAmount,
+        stockReservedOnly: Boolean(order.stockReservedOnly),
+        stockReleased: false,
         paymentMethod: order.paymentMethod || 'COD',
         paymentStatus: order.paymentStatus || (order.paymentMethod === 'COD' ? 'PENDING' : 'PAID'),
         status: 'NEW',
@@ -550,7 +647,7 @@ class OrderSyncService {
           {
             status: 'NEW',
             title: 'New Customer Order Received',
-            description: `Customer order #${order.orderNumber} allocated for vendor fulfillment.`,
+            description: `Customer order #${order.orderNumber} received for vendor fulfillment.`,
             timestamp: new Date().toISOString(),
           },
         ],
@@ -565,11 +662,11 @@ class OrderSyncService {
         recipientRole: 'VENDOR',
         recipientId: vendorId,
         type: 'ORDER',
-        title: `New Order #${order.orderNumber}`,
-        message: `${items.length} line item(s) worth ₹${subtotal.toLocaleString()} awaiting confirmation.`,
+        title: `New Customer Order #${order.orderNumber}`,
+        message: `${mappedItems.length} item(s) worth ₹${totalAmount.toLocaleString('en-IN')} awaiting confirmation.`,
         severity: 'INFO',
         actionUrl: '/orders',
-        metadata: { orderId: vOrder.id, orderNumber: order.orderNumber },
+        metadata: { orderId: vOrder.id, orderNumber: order.orderNumber, dedupKey: `new-order-${vOrder.id}` },
       });
 
       realtimeBus.emitToVendor(vendorId, 'order.created', { order: vOrder }, tenantId);
@@ -580,6 +677,7 @@ class OrderSyncService {
       vendorId: vo.vendorId,
       status: vo.status,
       subtotal: vo.subtotal,
+      totalAmount: vo.totalAmount,
     }));
 
     return createdVendorOrders;
@@ -613,11 +711,14 @@ class OrderSyncService {
       NEW: 'ORDER_PLACED',
       VENDOR_ACCEPTED: 'VENDOR_ACCEPTED',
       ACCEPTED: 'VENDOR_ACCEPTED',
+      PREPARING: 'PICKING_IN_PROGRESS',
       PICKING_IN_PROGRESS: 'PICKING_IN_PROGRESS',
       PROCESSING: 'PICKING_IN_PROGRESS',
       PACKING_IN_PROGRESS: 'PACKING_IN_PROGRESS',
       PACKED: 'PACKING_IN_PROGRESS',
+      READY_FOR_PICKUP: 'READY_FOR_DISPATCH',
       READY_FOR_DISPATCH: 'READY_FOR_DISPATCH',
+      PICKED_UP: 'DISPATCHED',
       DISPATCHED: 'DISPATCHED',
       IN_TRANSIT: 'IN_TRANSIT',
       OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
@@ -666,7 +767,7 @@ class OrderSyncService {
         vendorOrder.paymentStatus = 'PAID';
       }
 
-      if (nextVendorStatus === 'DISPATCHED' || nextVendorStatus === 'DELIVERED') {
+      if (nextVendorStatus === 'PICKED_UP' || nextVendorStatus === 'DISPATCHED' || nextVendorStatus === 'DELIVERED') {
         await gstInvoiceService.buildVendorGstInvoice(vendorOrder, custOrder);
       }
 
@@ -675,32 +776,43 @@ class OrderSyncService {
         await this.ensureDeliveredFinancials(vendorOrder, custOrder);
       }
 
-      // Release stock & refund wallet if REJECTED/CANCELLED by vendor
-      if ((nextVendorStatus === 'REJECTED' || nextVendorStatus === 'CANCELLED') && siblingOrders.every((vo) => vo.status === 'CANCELLED' || vo.status === 'REJECTED')) {
-        await this.releaseOrderStock(
+      // Release vendor split stock & initiate authorized refund workflow when rejected/cancelled
+      if (nextVendorStatus === 'REJECTED' || nextVendorStatus === 'CANCELLED') {
+        await this.releaseVendorOrderSplitStock(
+          vendorOrder,
           custOrder,
-          `Order #${custOrder.orderNumber} ${nextVendorStatus.toLowerCase()} by supplier`
+          `Split #${vendorOrder.orderNumber} ${nextVendorStatus.toLowerCase()} by supplier`
         );
-        if (custOrder.paymentStatus === 'PAID' || (custOrder.walletUsed && custOrder.walletUsed > 0)) {
-          const refundAmt = custOrder.paymentStatus === 'PAID'
-            ? Number(custOrder.grandTotal || custOrder.payableAmount || custOrder.totalAmount || 0)
-            : Number(custOrder.walletUsed || 0);
-          if (refundAmt > 0 && !custOrder.refundedOnCancel) {
-            custOrder.refundedOnCancel = true;
-            dbStore.walletBalance += refundAmt;
-            dbStore.walletTransactions.unshift({
+        if (siblingOrders.every((vo) => vo.status === 'CANCELLED' || vo.status === 'REJECTED')) {
+          if ((custOrder.walletUsed || 0) > 0 && !custOrder.walletRefundedOnCancel) {
+            custOrder.walletRefundedOnCancel = true;
+            const walletRefund = Number(custOrder.walletUsed || 0);
+            const custRec = custOrder.customerId
+              ? companyAdminDataService.customers.get(custOrder.customerId)
+              : undefined;
+            if (custRec) {
+              custRec.walletBalance = Number(custRec.walletBalance || 0) + walletRefund;
+            }
+            dbStore.walletBalance += walletRefund;
+            const refTx: any = {
               id: `tx-ref-${Date.now()}`,
               customerId: custOrder.customerId,
               referenceNumber: `WRF-${Date.now().toString().slice(-6)}`,
               type: 'CREDIT',
-              amount: refundAmt,
+              amount: walletRefund,
               category: 'REFUND',
               status: 'COMPLETED',
               orderId: custOrder.orderNumber,
-              description: `Automatic refund for rejected/cancelled order #${custOrder.orderNumber}`,
+              description: `Wallet refund for rejected/cancelled order #${custOrder.orderNumber}`,
               createdAt: nowIso,
-              balanceAfter: dbStore.walletBalance,
-            } as any);
+              balanceAfter: custRec ? custRec.walletBalance : dbStore.walletBalance,
+            };
+            dbStore.walletTransactions.unshift(refTx);
+            await platformPersistenceService.upsert(PlatformWalletTxnModel, refTx);
+          }
+          if (custOrder.paymentStatus === 'PAID' && custOrder.paymentMethod !== 'COD') {
+            custOrder.refundStatus = 'REFUND_INITIATED';
+            (vendorOrder as any).refundStatus = 'REFUND_INITIATED';
           }
         }
       }
@@ -739,30 +851,9 @@ class OrderSyncService {
   }
 
   public async ensureDeliveredFinancials(vendorOrder: any, custOrder: any) {
-    const existingInv = vendorInvoices.find((i) => i.orderNumber === vendorOrder.orderNumber && i.vendorId === vendorOrder.vendorId);
-    if (!existingInv) {
-      const gstHalf = Math.round((vendorOrder.gstAmount || 0) / 2);
-      const inv: VendorInvoice = {
-        id: `inv-${Date.now()}`,
-        invoiceNumber: `INV-BLD-${Date.now().toString().slice(-6)}`,
-        orderId: vendorOrder.id,
-        orderNumber: vendorOrder.orderNumber,
-        vendorId: vendorOrder.vendorId,
-        customerName: vendorOrder.customerName || 'Customer',
-        invoiceDate: new Date().toISOString().split('T')[0],
-        subtotal: vendorOrder.subtotal || 0,
-        discount: 0,
-        taxableAmount: vendorOrder.subtotal || 0,
-        cgstAmount: gstHalf,
-        sgstAmount: (vendorOrder.gstAmount || 0) - gstHalf,
-        igstAmount: 0,
-        totalAmount: (vendorOrder.subtotal || 0) + (vendorOrder.gstAmount || 0),
-        pdfUrl: `/api/v1/vendor/invoices/${vendorOrder.orderNumber}`,
-        status: 'GENERATED',
-      };
-      vendorInvoices.unshift(inv);
-      await platformPersistenceService.upsert(VendorInvoiceModel, inv);
-    }
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { gstInvoiceService } = require('./gst-invoice.service');
+    await gstInvoiceService.buildVendorGstInvoice(vendorOrder, custOrder);
 
     const existingSettl = vendorSettlements.find(
       (s: any) => s.orderNumber === vendorOrder.orderNumber && s.vendorId === vendorOrder.vendorId

@@ -27,6 +27,8 @@ export type RealtimeEventName =
   | 'filters.updated'
   | 'order.created'
   | 'order.status.updated'
+  | 'order.ready_for_pickup'
+  | 'delivery.partner.assigned'
   | 'payment.status.updated'
   | 'wallet.balance.updated'
   | 'settlement.status.updated'

@@ -5,7 +5,6 @@ import {
   Package,
   Boxes,
   ShoppingCart,
-  FileSpreadsheet,
   Tag,
   Warehouse,
   Truck,
@@ -48,12 +47,15 @@ export const VendorSidebar: React.FC<VendorSidebarProps> = ({
   onCloseMobile,
 }) => {
   const { vendor, logout } = useVendorAuthStore();
-  const { orders } = useVendorOrderStore();
+  const { orders, summaryCounts } = useVendorOrderStore();
   const { unreadCount } = useVendorNotificationStore();
 
-  const pendingOrdersCount = orders.filter(
-    (o) => o.status === 'NEW' || o.status === 'ACCEPTED'
-  ).length;
+  const pendingOrdersCount =
+    summaryCounts && (summaryCounts.totalOrders > 0 || orders.length === 0)
+      ? summaryCounts.newOrders + summaryCounts.accepted
+      : orders.filter(
+          (o) => o.status === 'NEW' || o.status === 'ACCEPTED' || o.status === 'VENDOR_ACCEPTED'
+        ).length;
 
   const navGroups: NavGroup[] = [
     {
@@ -77,7 +79,6 @@ export const VendorSidebar: React.FC<VendorSidebarProps> = ({
           icon: ShoppingCart,
           badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
         },
-        { to: '/quotations', label: 'Bulk Orders / Quotations', icon: FileSpreadsheet },
         { to: '/pricing-offers', label: 'Pricing & Offers', icon: Tag },
         { to: '/delivery', label: 'Delivery & Dispatch', icon: Truck },
         { to: '/customers', label: 'Customers', icon: Users },

@@ -15,11 +15,51 @@ import {
   CATEGORY_ATTRIBUTE_TEMPLATES,
   LEGACY_CATEGORY_SLUG_ALIASES,
   LEGACY_PRODUCT_TYPE_SLUG_ALIASES,
+  extractProductValuesForDimension,
+  filterConfigsToDimensions,
   getAttributeTemplatesForCategory,
 } from '@buildora/constants';
 import { vendorRecords, vendorProducts } from '../../vendors/controllers/vendor.controller';
 import { taxonomyService } from '../../catalogue/services/taxonomy.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
+
+const MAX_SEARCH_QUERY_LENGTH = 120;
+
+function normalizeValidatedSearch(raw?: string): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (trimmed.length > MAX_SEARCH_QUERY_LENGTH) {
+    throw new BadRequestException(`Search query cannot exceed ${MAX_SEARCH_QUERY_LENGTH} characters.`);
+  }
+  return trimmed.toLowerCase();
+}
+
+function parseValidatedNonNegativePrice(raw: string | undefined, fieldLabel: string): number | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0) {
+    throw new BadRequestException(`${fieldLabel} must be a non-negative number.`);
+  }
+  return num;
+}
+
+export function matchesProductSearch(p: any, needle: string): boolean {
+  if (!needle) return true;
+  const fields = [
+    p.name,
+    p.brand,
+    p.sku,
+    p.id,
+    p.category,
+    p.childCategoryName,
+    p.mainCategoryName,
+    p.subcategory,
+    p.productTypeName,
+    ...(p.specifications && typeof p.specifications === 'object' ? Object.values(p.specifications) : []),
+    ...(p.categoryAttributes && typeof p.categoryAttributes === 'object' ? Object.values(p.categoryAttributes) : []),
+  ];
+  return fields.some((val) => val !== undefined && val !== null && String(val).toLowerCase().includes(needle));
+}
 
 export function isProductCustomerVisible(p: any, tenantId = 'tenant-buildora-blr'): boolean {
   if (!p) return false;
@@ -48,7 +88,7 @@ export function isProductCustomerVisible(p: any, tenantId = 'tenant-buildora-blr
   return true;
 }
 
-function enrichStorefrontProduct(p: any, tenantId = 'tenant-buildora-blr') {
+export function enrichStorefrontProduct(p: any, tenantId = 'tenant-buildora-blr') {
   const vp = vendorProducts.find((v) => v.id === p.id || v.sku === p.sku) as any;
   const vendorId = p.vendorId || vp?.vendorId || 'vnd-apex-01';
   const vendor = vendorRecords.get(vendorId);
@@ -67,6 +107,11 @@ function enrichStorefrontProduct(p: any, tenantId = 'tenant-buildora-blr') {
     commissionRate: _commissionRate,
     commissionAmount: _commissionAmount,
     netPayout: _netPayout,
+    costPrice: _costPrice,
+    vendorCost: _vendorCost,
+    purchasePrice: _purchasePrice,
+    margin: _margin,
+    marginPercent: _marginPercent,
     lowStockThreshold: _lowStockThreshold,
     revisionStatus: _revisionStatus,
     hasPendingChanges: _hasPendingChanges,
@@ -188,6 +233,17 @@ export class ProductsController {
     @Query('limit') limit?: string
   ) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
+    const validatedMinPrice = parseValidatedNonNegativePrice(minPrice, 'minPrice');
+    const validatedMaxPrice = parseValidatedNonNegativePrice(maxPrice, 'maxPrice');
+    if (
+      validatedMinPrice !== undefined &&
+      validatedMaxPrice !== undefined &&
+      validatedMinPrice > validatedMaxPrice
+    ) {
+      throw new BadRequestException('minPrice cannot exceed maxPrice.');
+    }
+    const validatedSearch = normalizeValidatedSearch(search);
+
     const pool = taxonomyService.getTenantPool(cleanTenant);
 
     const seenIds = new Set<string>();
@@ -318,9 +374,9 @@ export class ProductsController {
       );
     }
     if (brand) {
-      const brands = brand.split(',').map((b) => b.trim().toLowerCase());
+      const brands = brand.split(',').map((b) => b.trim().toLowerCase()).filter(Boolean);
       result = result.filter(
-        (p) => brands.includes(p.brandSlug.toLowerCase()) || brands.includes(p.brand.toLowerCase())
+        (p) => brands.includes((p.brandSlug || '').toLowerCase()) || brands.includes((p.brand || '').toLowerCase())
       );
     }
     if (inStockOnly === 'true') {
@@ -367,41 +423,80 @@ export class ProductsController {
         return sizes.some((s) => prodSize && String(prodSize).toLowerCase().includes(s));
       });
     }
-    if (minPrice) {
-      result = result.filter((p) => p.price >= Number(minPrice));
+    if (validatedMinPrice !== undefined) {
+      result = result.filter((p) => p.price >= validatedMinPrice);
     }
-    if (maxPrice) {
-      result = result.filter((p) => p.price <= Number(maxPrice));
+    if (validatedMaxPrice !== undefined) {
+      result = result.filter((p) => p.price <= validatedMaxPrice);
     }
     if (specifications) {
+      let parsed: any;
       try {
-        const parsed = JSON.parse(specifications);
-        for (const [key, values] of Object.entries(parsed)) {
-          if (Array.isArray(values) && values.length > 0) {
-            result = result.filter((p) => {
-              const specVal = p.specifications?.[key];
-              const attrVal = p.categoryAttributes?.[key];
-              return values.some(
-                (v) =>
-                  (specVal && String(specVal).toLowerCase() === String(v).toLowerCase()) ||
-                  (attrVal && String(attrVal).toLowerCase() === String(v).toLowerCase())
-              );
-            });
-          }
-        }
+        parsed = JSON.parse(specifications);
       } catch {
-        // Ignore invalid specifications JSON
+        throw new BadRequestException('Invalid specifications filter JSON.');
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new BadRequestException('Specifications filter must be a key-to-array map.');
+      }
+
+      // Resolve active Admin-configured dimensions so mobile and web match identical attributes.
+      const singleChildId =
+        scopedParentChildIds && scopedParentChildIds.size === 1
+          ? Array.from(scopedParentChildIds)[0]
+          : undefined;
+      const activeConfigs = taxonomyService
+        .getCategoryFilterConfigs(cleanTenant, {
+          childCategoryId: singleChildId,
+          useDraft: false,
+          includeInactive: false,
+          showInCustomer: true,
+        });
+      const configuredDims = filterConfigsToDimensions(activeConfigs);
+      const dimById = new Map(configuredDims.map((d) => [d.id.toLowerCase(), d]));
+      const hasManagedDims = singleChildId !== undefined && configuredDims.length > 0;
+
+      for (const [key, values] of Object.entries(parsed)) {
+        if (!Array.isArray(values) || values.length === 0) continue;
+        const dimKey = key.trim().toLowerCase();
+        if (dimKey === 'rating') {
+          const ratingTargets = values.map((v) => String(v));
+          result = result.filter((p) =>
+            ratingTargets.some((rStr) => {
+              if (rStr.includes('4.5')) return (p.rating || 0) >= 4.5;
+              if (rStr.includes('4')) return (p.rating || 0) >= 4.0;
+              if (rStr.includes('3')) return (p.rating || 0) >= 3.0;
+              return false;
+            })
+          );
+          continue;
+        }
+
+        const matchedDim = dimById.get(dimKey);
+        if (hasManagedDims && !matchedDim) {
+          throw new BadRequestException(`Filter dimension "${key}" is not configured or inactive for this category.`);
+        }
+
+        const expectedLower = values.map((v) => String(v).trim().toLowerCase());
+        result = result.filter((p) => {
+          if (matchedDim) {
+            const extracted = extractProductValuesForDimension(p, matchedDim);
+            if (extracted.some((ev) => expectedLower.includes(ev.toLowerCase()))) {
+              return true;
+            }
+          }
+          const specVal = p.specifications?.[key];
+          const attrVal = p.categoryAttributes?.[key];
+          return expectedLower.some(
+            (ev) =>
+              (specVal !== undefined && String(specVal).toLowerCase() === ev) ||
+              (attrVal !== undefined && String(attrVal).toLowerCase() === ev)
+          );
+        });
       }
     }
-    if (search) {
-      const q = search.toLowerCase().trim();
-      result = result.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.brand.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q)
-      );
+    if (validatedSearch) {
+      result = result.filter((p) => matchesProductSearch(p, validatedSearch));
     }
 
     if (sortBy === 'price_asc' || sortBy === 'price-low') {
@@ -458,45 +553,65 @@ export class ProductsController {
     @Query('q') q?: string,
     @Headers('x-tenant-id') tenantId?: string
   ) {
-    if (!q || !q.trim()) {
-      return { success: true, data: { products: [], categories: [], brands: [] } };
+    const needle = normalizeValidatedSearch(q);
+    if (!needle) {
+      return { success: true, data: { products: [], categories: [], productTypes: [], brands: [] } };
     }
 
     const cleanTenant = tenantId || 'tenant-buildora-blr';
-    const needle = q.toLowerCase().trim();
 
     const matchedProducts = dbStore.products
       .filter((p) => isProductCustomerVisible(p, cleanTenant))
-      .filter(
-        (p) =>
-          p.name.toLowerCase().includes(needle) ||
-          p.brand.toLowerCase().includes(needle) ||
-          p.category.toLowerCase().includes(needle)
-      )
-      .slice(0, 6)
-      .map((p) => enrichStorefrontProduct(p, cleanTenant));
+      .map((p) => enrichStorefrontProduct(p, cleanTenant))
+      .filter((p) => matchesProductSearch(p, needle))
+      .slice(0, 8);
 
     const activePool = taxonomyService.getTenantPool(cleanTenant);
+    const activeChildMap = new Map<string, any>();
     const matchedCategories = activePool.childCategories
-      .filter(
-        (c) =>
+      .filter((c) => {
+        const active =
           c.isActive !== false &&
-          taxonomyService.isMainCategoryActiveForPortals(cleanTenant, c.mainCategoryId) &&
-          c.name.toLowerCase().includes(needle)
-      )
-      .slice(0, 4);
+          taxonomyService.isMainCategoryActiveForPortals(cleanTenant, c.mainCategoryId);
+        if (active) activeChildMap.set(c.id, c);
+        return active && c.name.toLowerCase().includes(needle);
+      })
+      .slice(0, 6);
 
-    const matchedBrands = dbStore.brands.filter(
-      (b: any) => b.isActive !== false && (!b.tenantId || b.tenantId === cleanTenant) && b.name.toLowerCase().includes(needle)
-    ).slice(0, 4);
+    const matchedProductTypes = activePool.productTypes
+      .filter((pt) => {
+        if (pt.isActive === false) return false;
+        const parentChild = activeChildMap.get(pt.childCategoryId);
+        if (!parentChild) return false;
+        return pt.name.toLowerCase().includes(needle) || pt.slug.toLowerCase().includes(needle);
+      })
+      .slice(0, 6)
+      .map((pt) => {
+        const parentChild = activeChildMap.get(pt.childCategoryId);
+        return {
+          ...pt,
+          categorySlug: parentChild?.slug || '',
+          childCategoryName: parentChild?.name || '',
+        };
+      });
+
+    const matchedBrands = dbStore.brands
+      .filter(
+        (b: any) =>
+          b.isActive !== false &&
+          (!b.tenantId || b.tenantId === cleanTenant) &&
+          String(b.name || '').toLowerCase().includes(needle)
+      )
+      .slice(0, 6);
 
     return {
       success: true,
       data: {
         products: matchedProducts,
         categories: matchedCategories,
-        brands: matchedBrands
-      }
+        productTypes: matchedProductTypes,
+        brands: matchedBrands,
+      },
     };
   }
 
@@ -518,19 +633,39 @@ export class ProductsController {
     }
 
     const cleanTenant = tenantId || 'tenant-buildora-blr';
-    const issues: Array<{ productId: string; variantId?: string; code: string; message: string }> = [];
+    const issues: Array<{
+      productId: string;
+      variantId?: string;
+      code: string;
+      message: string;
+      previousPrice?: number;
+      currentPrice?: number;
+      availableStock?: number;
+    }> = [];
     const validatedItems: any[] = [];
 
     for (const item of body.items) {
-      const rawProd = dbStore.products.find(
-        (p) => p.id === item.productId || p.sku === item.productId || `vp-${p.id}` === item.productId
-      );
+      const rawProd =
+        dbStore.products.find(
+          (p) =>
+            p.id === item.productId ||
+            p.slug === item.productId ||
+            p.sku === item.productId ||
+            `vp-${p.id}` === item.productId
+        ) ||
+        vendorProducts.find(
+          (vp) =>
+            vp.id === item.productId ||
+            vp.slug === item.productId ||
+            vp.sku === item.productId
+        );
       if (!rawProd || !isProductCustomerVisible(rawProd, cleanTenant)) {
         issues.push({
           productId: item.productId,
           variantId: item.variantId,
           code: 'PRODUCT_NOT_FOUND',
-          message: `Product is no longer available or is currently suspended.`
+          message: `Product is no longer available or is currently suspended.`,
+          availableStock: 0,
         });
         continue;
       }
@@ -541,22 +676,35 @@ export class ProductsController {
           productId: prod.id,
           variantId: item.variantId,
           code: 'OUT_OF_STOCK',
-          message: `${prod.name} is currently out of stock.`
+          message: `${prod.name} is currently out of stock.`,
+          availableStock: 0,
         });
         continue;
       }
 
       let currentPrice = prod.price;
+      let currentMrp = prod.mrp ?? prod.price;
       let availableStock = prod.availableStock;
+      let resolvedName = prod.name;
+      let resolvedUnit = prod.unit || 'unit';
+      let resolvedImage =
+        Array.isArray(prod.images) && prod.images.length > 0 ? prod.images[0] : '';
+      let resolvedVariantName: string | undefined;
+      let resolvedOptions: Record<string, string> | undefined;
+      let moq = Math.max(1, Number(prod.moq ?? 1));
+      let maxOrderQuantity = Number((prod as any).maxOrderQuantity ?? 0) || undefined;
 
-      if (item.variantId && prod.variants) {
-        const variant = prod.variants.find((v) => v.id === item.variantId || v.sku === item.variantId);
+      if (item.variantId && Array.isArray(prod.variants)) {
+        const variant = prod.variants.find(
+          (v: any) => v.id === item.variantId || v.sku === item.variantId
+        );
         if (!variant) {
           issues.push({
             productId: prod.id,
             variantId: item.variantId,
             code: 'VARIANT_NOT_FOUND',
-            message: `Selected option for ${prod.name} is no longer available.`
+            message: `Selected option for ${prod.name} is no longer available.`,
+            availableStock: 0,
           });
           continue;
         }
@@ -566,7 +714,8 @@ export class ProductsController {
             productId: prod.id,
             variantId: variant.id,
             code: 'VARIANT_UNAVAILABLE',
-            message: `${prod.name} (${variant.name}) is no longer an available option.`
+            message: `${prod.name} (${variant.name}) is no longer an available option.`,
+            availableStock: 0,
           });
           continue;
         }
@@ -576,42 +725,92 @@ export class ProductsController {
             productId: prod.id,
             variantId: variant.id,
             code: 'VARIANT_OUT_OF_STOCK',
-            message: `${prod.name} (${variant.name}) is out of stock.`
+            message: `${prod.name} (${variant.name}) is out of stock.`,
+            availableStock: 0,
           });
           continue;
         }
 
-        currentPrice = variant.price;
+        currentPrice = Number(variant.price ?? prod.price);
+        currentMrp = Number(variant.mrp ?? currentMrp);
+        resolvedVariantName = variant.name;
+        resolvedName = `${prod.name} (${variant.name})`;
+        resolvedUnit = variant.unit || variant.size || variant.name || resolvedUnit;
+        resolvedImage = variant.image || resolvedImage;
+        if (variant.attributes && typeof variant.attributes === 'object') {
+          resolvedOptions = variant.attributes;
+        }
+        moq = Math.max(1, Number((variant as any).moq ?? moq));
+        const vMax = Number((variant as any).maxOrderQuantity ?? 0);
+        if (vMax > 0) maxOrderQuantity = vMax;
         if (variant.stock !== undefined) {
-          availableStock = variant.stock;
+          availableStock = Math.max(0, Number(variant.stock));
         }
       }
 
-      if (item.quantity > availableStock) {
+      const effectiveCap = maxOrderQuantity
+        ? Math.min(availableStock, maxOrderQuantity)
+        : availableStock;
+      if (item.quantity > effectiveCap) {
         issues.push({
           productId: prod.id,
           variantId: item.variantId,
           code: 'INSUFFICIENT_STOCK',
-          message: `Only ${availableStock} units available for ${prod.name}. Requested: ${item.quantity}.`
+          message: `Only ${effectiveCap} units available for ${resolvedName}. Requested: ${item.quantity}.`,
+          availableStock: effectiveCap,
+        });
+      } else if (item.quantity < Math.min(moq, effectiveCap)) {
+        issues.push({
+          productId: prod.id,
+          variantId: item.variantId,
+          code: 'MIN_QUANTITY_REQUIRED',
+          message: `Minimum order quantity for ${resolvedName} is ${moq}.`,
+          availableStock: effectiveCap,
         });
       }
 
-      if (item.unitPrice !== undefined && item.unitPrice !== currentPrice) {
+      if (
+        item.unitPrice !== undefined &&
+        Math.abs(Number(item.unitPrice) - Number(currentPrice)) > 0
+      ) {
         issues.push({
           productId: prod.id,
           variantId: item.variantId,
           code: 'PRICE_CHANGED',
-          message: `Price for ${prod.name} changed from ₹${item.unitPrice} to ₹${currentPrice}.`
+          message: `Price for ${resolvedName} updated from ₹${Math.round(Number(item.unitPrice))} to ₹${Math.round(currentPrice)}.`,
+          previousPrice: Math.round(Number(item.unitPrice)),
+          currentPrice: Math.round(currentPrice),
+          availableStock: effectiveCap,
         });
       }
 
+      const speeds = Array.isArray(prod.deliverySpeedAvailable)
+        ? prod.deliverySpeedAvailable
+        : [];
       validatedItems.push({
         productId: prod.id,
         variantId: item.variantId,
-        name: prod.name,
+        variantName: resolvedVariantName,
+        selectedOptions: resolvedOptions,
+        name: resolvedName,
+        slug: prod.slug,
+        brand: prod.brand || 'Buildora Verified',
+        image: resolvedImage,
+        unit: resolvedUnit,
+        vendorId: prod.vendorId,
+        vendorName: prod.vendorName,
+        vendorCity: prod.vendorCity,
+        vendorVerified: prod.vendorVerified,
         currentPrice,
-        availableStock,
-        inStock: true
+        price: currentPrice,
+        mrp: currentMrp,
+        gstRate: Number(prod.gstRate ?? 18),
+        moq,
+        maxOrderQuantity,
+        availableStock: effectiveCap,
+        inStock: true,
+        isAsap60: speeds.some((s: any) => String(s).toUpperCase() === 'ASAP_60'),
+        bulkPricing: prod.bulkPricing,
       });
     }
 

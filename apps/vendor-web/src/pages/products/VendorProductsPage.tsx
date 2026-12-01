@@ -263,6 +263,7 @@ export const VendorProductsPage: React.FC = () => {
   const [editingProduct, setEditingProduct] = useState<VendorProduct | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<VendorProduct | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [submissionIdempotencyKey, setSubmissionIdempotencyKey] = useState('');
 
   // Form states
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5>(1);
@@ -390,22 +391,27 @@ export const VendorProductsPage: React.FC = () => {
         detail.event === 'newLaunches.updated' ||
         detail.event === 'product.approved' ||
         detail.event === 'product.rejected' ||
+        detail.event === 'product.suspended' ||
+        detail.event === 'product.submitted' ||
         detail.event === 'product.updated'
       ) {
         refreshVendorTaxonomy();
         fetchProducts();
       }
     };
-    const onFocusRefresh = () => {
-      if (document.visibilityState === 'visible') refreshVendorTaxonomy();
+    const handleFocusOrVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshVendorTaxonomy();
+        fetchProducts();
+      }
     };
     window.addEventListener('buildora:vendor:realtime', onVendorRealtime);
-    window.addEventListener('focus', refreshVendorTaxonomy);
-    document.addEventListener('visibilitychange', onFocusRefresh);
+    window.addEventListener('focus', handleFocusOrVisibility);
+    document.addEventListener('visibilitychange', handleFocusOrVisibility);
     return () => {
       window.removeEventListener('buildora:vendor:realtime', onVendorRealtime);
-      window.removeEventListener('focus', refreshVendorTaxonomy);
-      document.removeEventListener('visibilitychange', onFocusRefresh);
+      window.removeEventListener('focus', handleFocusOrVisibility);
+      document.removeEventListener('visibilitychange', handleFocusOrVisibility);
     };
   }, []);
 
@@ -657,6 +663,7 @@ export const VendorProductsPage: React.FC = () => {
     setWizardStep(1);
     setFormError(null);
     setFieldErrors({});
+    setSubmissionIdempotencyKey(`vp-idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     setName('');
     setSku(`SKU-BLR-${Math.floor(1000 + Math.random() * 9000)}`);
     const defaultMain = availableMainCategories[0];
@@ -1271,23 +1278,42 @@ export const VendorProductsPage: React.FC = () => {
         deliverySpeedAvailable: deliveryModes.length > 0 ? deliveryModes : ['STANDARD'],
         attributes: finalAttributes,
         variants: finalVariants,
+        ...(!editingProduct && submissionIdempotencyKey
+          ? { idempotencyKey: submissionIdempotencyKey }
+          : {}),
       };
 
       if (editingProduct) {
         const ok = await updateProduct(editingProduct.id, productData as any);
-        if (ok && finalVariants && finalVariants.length > 0) {
+        if (!ok) {
+          const msg = useVendorProductStore.getState().error || 'Failed to update product. Please check your entries.';
+          setFormError(msg);
+          toast.error(msg);
+          return;
+        }
+        if (finalVariants && finalVariants.length > 0) {
           await vendorApi.updateProductVariants(editingProduct.id, finalVariants, finalAttributes);
         }
-        if (ok) toast.success('Product updated and synced for review.');
+        await fetchProducts();
+        toast.success(
+          editingProduct.approvalStatus === 'REJECTED' && !submitAsDraft
+            ? 'Product corrected and resubmitted for Company Admin approval.'
+            : 'Product updated and synced for review.'
+        );
       } else {
         const ok = await addProduct(productData as any);
-        if (ok) {
-          toast.success(
-            submitAsDraft
-              ? 'Product saved as Draft.'
-              : 'Product submitted for Company Admin approval.'
-          );
+        if (!ok) {
+          const msg = useVendorProductStore.getState().error || 'Failed to submit product. Please try again.';
+          setFormError(msg);
+          toast.error(msg);
+          return;
         }
+        await fetchProducts();
+        toast.success(
+          submitAsDraft
+            ? 'Product saved as Draft.'
+            : 'Product submitted for Company Admin approval.'
+        );
       }
       setIsModalOpen(false);
     } catch (err: any) {

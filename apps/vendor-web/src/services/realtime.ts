@@ -119,18 +119,53 @@ export function initVendorRealtime() {
     refreshAll('inventory.updated', payload);
   });
 
+  const seenEventTimestamps = new Map<string, number>();
+  const isDuplicateEvent = (key: string, ttlMs = 3000) => {
+    const now = Date.now();
+    const prev = seenEventTimestamps.get(key);
+    if (prev && now - prev < ttlMs) return true;
+    seenEventTimestamps.set(key, now);
+    if (seenEventTimestamps.size > 100) {
+      for (const [k, ts] of seenEventTimestamps.entries()) {
+        if (now - ts > ttlMs * 4) seenEventTimestamps.delete(k);
+      }
+    }
+    return false;
+  };
+
   socket.on('order.created', (payload) => {
+    const key = `created:${payload?.order?.id || payload?.order?.orderNumber || ''}`;
+    if (isDuplicateEvent(key)) return;
     void useVendorOrderStore.getState().fetchOrders();
     toast.success(`New order received #${payload?.order?.orderNumber || ''}`);
     refreshAll('order.created', payload);
   });
 
   socket.on('order.status.updated', (payload) => {
+    const key = `status:${payload?.orderId || payload?.orderNumber || ''}:${payload?.status || ''}`;
+    if (isDuplicateEvent(key, 1200)) return;
     void useVendorOrderStore.getState().fetchOrders();
     refreshAll('order.status.updated', payload);
   });
 
+  socket.on('order.ready_for_pickup', (payload) => {
+    const key = `rfp:${payload?.orderId || payload?.orderNumber || ''}`;
+    if (isDuplicateEvent(key, 1500)) return;
+    void useVendorOrderStore.getState().fetchOrders();
+    refreshAll('order.ready_for_pickup', payload);
+  });
+
+  socket.on('delivery.partner.assigned', (payload) => {
+    const key = `dp:${payload?.vendorOrderId || payload?.orderNumber || ''}:${payload?.assignment?.partnerId || ''}`;
+    if (isDuplicateEvent(key, 1500)) return;
+    void useVendorOrderStore.getState().fetchOrders();
+    toast.info(`Delivery partner assigned for #${payload?.orderNumber || ''}`);
+    refreshAll('delivery.partner.assigned', payload);
+  });
+
   socket.on('payment.status.updated', (payload) => {
+    const key = `pay:${payload?.orderNumber || ''}:${payload?.paymentStatus || ''}`;
+    if (isDuplicateEvent(key, 1500)) return;
     void useVendorOrderStore.getState().fetchOrders();
     refreshAll('payment.status.updated', payload);
   });
