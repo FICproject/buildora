@@ -2,20 +2,30 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  ArrowRightLeft,
-  Edit3,
-  Eye,
-  SlidersHorizontal,
-  Search,
-  Store,
-  AlertTriangle,
+  Building2,
+  Calendar,
+  ExternalLink,
+  Mail,
+  MapPin,
+  Phone,
+  Power,
   RefreshCw,
+  ShieldCheck,
+  Store,
 } from 'lucide-react';
-import { adminApi, formatINR } from '../services/adminApi';
-import { Badge, Button, Card, EmptyState, Modal, statusBadgeVariant, useToastStore } from '../components/ui';
-import { WarehouseFormModal } from '../components/WarehouseFormModal';
-import { ProductInventoryDetailDrawer } from '../components/ProductInventoryDetailDrawer';
-import { parseProductPackaging } from '../utils/stockFormat';
+import { adminApi } from '../services/adminApi';
+import { Badge, Button, Card, EmptyState, Modal, useToastStore } from '../components/ui';
+
+function formatRegDate(value?: string | null): string {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 export const WarehouseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -25,32 +35,8 @@ export const WarehouseDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<any>(null);
-  const [allWarehouses, setAllWarehouses] = useState<any[]>([]);
-  const [allVendors, setAllVendors] = useState<any[]>([]);
-
-  const [stockFilter, setStockFilter] = useState<'ALL' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'RESERVED'>('ALL');
-  const [vendorFilter, setVendorFilter] = useState('ALL');
-  const [search, setSearch] = useState('');
-
-  const [editWarehouseOpen, setEditWarehouseOpen] = useState(false);
-  const [viewProductId, setViewProductId] = useState<string | null>(null);
-
-  const [adjustItem, setAdjustItem] = useState<any>(null);
-  const [adjustForm, setAdjustForm] = useState({
-    adjustmentType: 'ADD' as 'ADD' | 'SUBTRACT' | 'SET' | 'RESERVE' | 'RELEASE' | 'RETURN',
-    quantity: 10,
-    reason: 'Warehouse stock update',
-    remarks: '',
-  });
-
-  const [transferModal, setTransferModal] = useState(false);
-  const [transferForm, setTransferForm] = useState({
-    productId: '',
-    toWarehouseId: '',
-    quantity: 10,
-    reason: 'Rebalancing warehouse stock',
-    remarks: '',
-  });
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const loadDetail = async (silent = false) => {
     if (!id) return;
@@ -59,20 +45,10 @@ export const WarehouseDetailPage: React.FC = () => {
       setError(null);
     }
     try {
-      const [whDetail, whList, vendorList] = await Promise.all([
-        adminApi.getWarehouseDetail(id, {
-          filter: stockFilter,
-          search,
-          vendorId: vendorFilter,
-        }),
-        allWarehouses.length ? Promise.resolve(allWarehouses) : adminApi.getWarehouses(),
-        allVendors.length ? Promise.resolve(allVendors) : adminApi.getVendors('ALL', ''),
-      ]);
-      setDetail(whDetail);
-      if (Array.isArray(whList)) setAllWarehouses(whList);
-      if (Array.isArray(vendorList)) setAllVendors(vendorList);
+      const res = await adminApi.getWarehouseDetail(id);
+      setDetail(res);
     } catch (err: any) {
-      setError(err?.message || 'Unable to load warehouse stock details.');
+      setError(err?.message || 'Unable to load vendor warehouse details.');
     } finally {
       if (!silent) setLoading(false);
     }
@@ -80,548 +56,292 @@ export const WarehouseDetailPage: React.FC = () => {
 
   useEffect(() => {
     void loadDetail();
-  }, [id, stockFilter, vendorFilter]);
+  }, [id]);
 
   useEffect(() => {
     const onRealtime = (evt: Event) => {
       const detailEvt = (evt as CustomEvent).detail || {};
       if (
         detailEvt.event === 'inventory.updated' ||
-        detailEvt.event === 'serviceability.updated' ||
-        detailEvt.event === 'order.created' ||
-        detailEvt.event === 'order.status.updated'
+        detailEvt.event === 'serviceability.updated'
       ) {
         void loadDetail(true);
       }
     };
     window.addEventListener('buildora:admin:realtime', onRealtime);
     return () => window.removeEventListener('buildora:admin:realtime', onRealtime);
-  }, [id, stockFilter, vendorFilter, search]);
+  }, [id]);
 
-  const submitAdjust = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!adjustItem || !detail?.warehouse?.id) return;
+  const handleToggleStatus = async () => {
+    if (!detail?.warehouse) return;
+    const isCurrentlyActive =
+      detail.warehouse.isActive !== false && detail.warehouse.status !== 'INACTIVE';
+    setUpdatingStatus(true);
     try {
-      await adminApi.adjustInventory({
-        productId: adjustItem.id,
-        warehouseId: detail.warehouse.id,
-        adjustmentType: adjustForm.adjustmentType,
-        quantity: Number(adjustForm.quantity),
-        reason: adjustForm.reason,
-        remarks: adjustForm.remarks || undefined,
-      });
+      await adminApi.updateWarehouseStatus(detail.warehouse.id, !isCurrentlyActive);
       pushToast({
-        title: 'Warehouse Stock Updated',
-        message: `${adjustItem.sku} @ ${detail.warehouse.name} reconciled cleanly.`,
+        title: !isCurrentlyActive ? 'Warehouse Activated' : 'Warehouse Deactivated',
+        message: `${detail.warehouse.warehouseName || detail.warehouse.name} is now ${
+          !isCurrentlyActive ? 'ACTIVE' : 'INACTIVE'
+        }.`,
       });
-      setAdjustItem(null);
-      setAdjustForm((prev) => ({ ...prev, remarks: '' }));
+      setConfirmOpen(false);
       await loadDetail(true);
     } catch (err: any) {
-      pushToast({ title: 'Adjustment Failed', message: err.message, variant: 'error' });
+      pushToast({
+        title: 'Status Update Failed',
+        message: err?.message || 'Unable to update warehouse status.',
+        variant: 'error',
+      });
+    } finally {
+      setUpdatingStatus(false);
     }
   };
 
-  const submitTransfer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!detail?.warehouse?.id) return;
-    try {
-      const res = await adminApi.transferWarehouseStock({
-        productId: transferForm.productId,
-        fromWarehouseId: detail.warehouse.id,
-        toWarehouseId: transferForm.toWarehouseId,
-        quantity: Number(transferForm.quantity),
-        reason: transferForm.reason,
-        remarks: transferForm.remarks || undefined,
-      });
-      pushToast({
-        title: 'Stock Transfer Completed',
-        message: `Reference ${res?.transferRef || ''} created & synced.`,
-      });
-      setTransferModal(false);
-      await loadDetail(true);
-    } catch (err: any) {
-      pushToast({ title: 'Transfer Failed', message: err.message, variant: 'error' });
-    }
-  };
-
-  if (loading && !detail) {
-    return <div className="py-16 text-center text-xs text-[#6F6E65]">Loading warehouse dashboard...</div>;
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <Button size="sm" variant="secondary" onClick={() => navigate('/warehouses')}>
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to Vendor Warehouse Directory
+        </Button>
+        <Card className="p-8 animate-pulse border border-[#E8E5D9]">
+          <div className="h-5 w-1/3 bg-[#F2F0E8] rounded" />
+          <div className="h-4 w-1/2 bg-[#F2F0E8] rounded mt-3" />
+        </Card>
+      </div>
+    );
   }
 
   if (error || !detail?.warehouse) {
     return (
       <div className="space-y-4">
-        <Button size="sm" variant="outline" onClick={() => navigate('/warehouses')}>
-          <ArrowLeft className="w-4 h-4" /> Back to Warehouses
+        <Button size="sm" variant="secondary" onClick={() => navigate('/warehouses')}>
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to Vendor Warehouse Directory
         </Button>
-        <div className="bg-white border border-[#DC4444]/35 rounded-xl p-5 flex items-center justify-between text-xs text-[#DC4444]">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{error || 'Warehouse not found.'}</span>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => loadDetail(false)}>
-            <RefreshCw className="w-3.5 h-3.5" /> Retry
-          </Button>
-        </div>
+        <EmptyState
+          title="Vendor warehouse not found"
+          description={error || 'The requested vendor warehouse could not be located.'}
+          action={
+            <Button variant="secondary" onClick={() => void loadDetail()}>
+              <RefreshCw className="w-3.5 h-3.5" />
+              Retry
+            </Button>
+          }
+        />
       </div>
     );
   }
 
-  const wh = detail.warehouse;
-  const kpis = detail.kpis || {};
-  const assignedVendors: any[] = detail.assignedVendors || [];
-  const items: any[] = detail.items || [];
-  const tabCounts = detail.tabCounts || { ALL: 0, LOW_STOCK: 0, OUT_OF_STOCK: 0, RESERVED: 0 };
-  const otherWarehouses = allWarehouses.filter((w) => w.id !== wh.id && w.isActive !== false);
+  const w = detail.warehouse;
+  const vendor = detail.vendorDetails || {};
+  const loc = detail.pickupLocation || {};
+  const isActive = w.isActive !== false && w.status !== 'INACTIVE';
+  const hasCoords =
+    Number.isFinite(Number(loc.latitude)) &&
+    Number.isFinite(Number(loc.longitude)) &&
+    Number(loc.latitude) !== 0 &&
+    Number(loc.longitude) !== 0;
 
   return (
-    <div className="space-y-5 pb-8">
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => navigate('/warehouses')}>
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Warehouses
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button size="sm" variant="secondary" onClick={() => navigate('/warehouses')}>
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Directory
+          </Button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold text-[#25251F]">{w.warehouseName || w.name}</h1>
+              <Badge variant={isActive ? 'success' : 'error'}>
+                {isActive ? 'ACTIVE' : 'INACTIVE'}
+              </Badge>
+            </div>
+            <p className="text-xs text-[#6F6E65] mt-0.5 font-mono">{w.id}</p>
+          </div>
+        </div>
+
+        <Button
+          size="sm"
+          variant="secondary"
+          className={isActive ? 'text-[#DC4444]' : 'text-[#16845B]'}
+          onClick={() => setConfirmOpen(true)}
+        >
+          <Power className="w-3.5 h-3.5" />
+          {isActive ? 'Deactivate Pickup Location' : 'Activate Pickup Location'}
         </Button>
       </div>
 
-      {/* Warehouse Header */}
-      <div className="bg-white border border-[#E8E5D9] rounded-xl p-5 shadow-card flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#25251F] tracking-tight">{wh.name}</h1>
-            <Badge variant="yellow">{wh.code || wh.id}</Badge>
-            <Badge variant={wh.isActive !== false ? 'success' : 'error'}>
-              {wh.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
+      <div className="rounded-xl border border-[#E8E5D9] bg-white p-3.5 flex items-start gap-2.5 text-xs text-[#25251F]">
+        <ShieldCheck className="w-4 h-4 text-[#1A1A19] shrink-0 mt-0.5" />
+        <span>{detail.ownershipNotice}</span>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+        {/* Warehouse Info */}
+        <Card className="p-5 border border-[#E8E5D9] space-y-3">
+          <div className="flex items-center gap-2 font-bold text-[#25251F] border-b border-[#E8E5D9] pb-2">
+            <Building2 className="w-4 h-4 text-[#1A1A19]" />
+            Warehouse Information
+          </div>
+          <div className="space-y-2.5">
+            <div>
+              <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Warehouse Name</div>
+              <div className="font-semibold text-[#25251F] mt-0.5">{w.warehouseName || w.name}</div>
+            </div>
+            <div>
+              <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Reference ID</div>
+              <div className="font-mono text-[#25251F] mt-0.5">{w.id}</div>
+            </div>
+            <div>
+              <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Registration Date</div>
+              <div className="text-[#25251F] mt-0.5 flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5 text-[#6F6E65]" />
+                {formatRegDate(w.registrationDate || w.createdAt)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Designation</div>
+              <div className="text-[#25251F] mt-0.5">
+                {w.isPrimary ? 'Primary Dispatch Point' : 'Additional Dispatch Location'}
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        {/* Vendor Info */}
+        <Card className="p-5 border border-[#E8E5D9] space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-[#E8E5D9] pb-2">
+            <span className="flex items-center gap-2 font-bold text-[#25251F]">
+              <Store className="w-4 h-4 text-[#1A1A19]" />
+              Vendor Information
+            </span>
+            {vendor.id && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => navigate(`/vendors?vendorId=${encodeURIComponent(vendor.id)}`)}
+              >
+                <ExternalLink className="w-3 h-3" />
+                Inspect Vendor
+              </Button>
+            )}
+          </div>
+          <div className="space-y-2.5">
+            <div>
+              <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Business Name</div>
+              <div className="font-semibold text-[#25251F] mt-0.5">{vendor.businessName || '—'}</div>
+            </div>
+            <div>
+              <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Vendor ID</div>
+              <div className="font-mono text-[#25251F] mt-0.5">{vendor.id || '—'}</div>
+            </div>
+            <div>
+              <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Contact</div>
+              <div className="text-[#25251F] mt-0.5 space-y-0.5">
+                <div>{vendor.contactPerson || '—'}</div>
+                {vendor.email && (
+                  <div className="text-[#6F6E65] flex items-center gap-1">
+                    <Mail className="w-3 h-3" /> {vendor.email}
+                  </div>
+                )}
+                {vendor.phone && (
+                  <div className="text-[#6F6E65] flex items-center gap-1 font-mono">
+                    <Phone className="w-3 h-3" /> {vendor.phone}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Business Address</div>
+              <div className="text-[#25251F] mt-0.5 leading-snug">
+                {vendor.registeredBusinessAddress || '—'}
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        {/* Pickup Location */}
+        <Card className="p-5 border border-[#E8E5D9] space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-[#E8E5D9] pb-2">
+            <span className="flex items-center gap-2 font-bold text-[#25251F]">
+              <MapPin className="w-4 h-4 text-[#1A1A19]" />
+              Pickup Location
+            </span>
+            <Badge variant="default">
+              {loc.locationSource === 'vendorProvidedLocation'
+                ? 'Vendor Provided'
+                : 'Registered Address'}
             </Badge>
           </div>
-          <p className="text-xs text-[#6F6E65]">
-            {wh.address}, {wh.district || wh.city}, {wh.state} - {wh.pincode}, {wh.country || 'India'}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs pt-1">
-            <span className="text-[#6F6E65]">
-              Warehouse Manager:{' '}
-              <strong className="text-[#25251F]">{wh.contactPerson || 'Assigned Desk'}</strong>
-              {wh.phone ? ` (${wh.phone})` : ''}
-            </span>
-            <span className="text-[#6F6E65]">
-              Assigned Vendors: <strong className="text-[#25251F]">{assignedVendors.length}</strong>
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2 shrink-0">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setTransferForm({
-                productId: items[0]?.id || '',
-                toWarehouseId: otherWarehouses[0]?.id || '',
-                quantity: 1,
-                reason: 'Inter-warehouse replenishment',
-                remarks: '',
-              });
-              setTransferModal(true);
-            }}
-            disabled={items.length === 0 || otherWarehouses.length === 0}
-          >
-            <ArrowRightLeft className="w-3.5 h-3.5" /> Transfer Stock
-          </Button>
-          <Button size="sm" variant="primary" onClick={() => setEditWarehouseOpen(true)}>
-            <Edit3 className="w-3.5 h-3.5" /> Edit Warehouse
-          </Button>
-        </div>
-      </div>
-
-      {/* Warehouse Stock Overview KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card">
-          <p className="text-[11px] font-medium text-[#6F6E65]">Total Products / SKUs</p>
-          <p className="text-xl font-bold text-[#25251F] mt-1">{kpis.totalSkus ?? 0}</p>
-        </div>
-        <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card">
-          <p className="text-[11px] font-medium text-[#6F6E65]">Total Available Units</p>
-          <p className="text-xl font-bold text-[#16845B] mt-1">
-            {(kpis.totalAvailableUnits ?? 0).toLocaleString('en-IN')}
-          </p>
-        </div>
-        <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card">
-          <p className="text-[11px] font-medium text-[#6F6E65]">Reserved Units</p>
-          <p className="text-xl font-bold text-[#25251F] mt-1">
-            {(kpis.reservedUnits ?? 0).toLocaleString('en-IN')}
-          </p>
-        </div>
-        <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card">
-          <p className="text-[11px] font-medium text-[#6F6E65]">Low Stock Products</p>
-          <p className="text-xl font-bold text-[#D97706] mt-1">{kpis.lowStockProducts ?? 0}</p>
-        </div>
-        <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card">
-          <p className="text-[11px] font-medium text-[#6F6E65]">Out of Stock Products</p>
-          <p className="text-xl font-bold text-[#DC4444] mt-1">{kpis.outOfStockProducts ?? 0}</p>
-        </div>
-        <div className="bg-white border border-[#E8E5D9] rounded-xl p-3.5 shadow-card">
-          <p className="text-[11px] font-medium text-[#6F6E65]">Total Stock Valuation</p>
-          <p className="text-xl font-bold text-[#25251F] mt-1">{formatINR(kpis.totalValuation)}</p>
-        </div>
-      </div>
-
-      {/* Assigned Vendors Section */}
-      <Card
-        title={`Assigned Vendors (${assignedVendors.length})`}
-        subtitle="Vendors authorized to hold and fulfill stock from this warehouse"
-        noPadding
-      >
-        {assignedVendors.length === 0 ? (
-          <div className="p-5 text-xs text-[#6F6E65]">
-            No vendors are assigned to this warehouse yet. Click Edit Warehouse to assign vendors.
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-b-xl">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
-                  <th className="py-2.5 px-4">Vendor / Business Name</th>
-                  <th className="py-2.5 px-3">Vendor ID</th>
-                  <th className="py-2.5 px-3">Contact Details</th>
-                  <th className="py-2.5 px-3">GSTIN</th>
-                  <th className="py-2.5 px-3">Vendor Status</th>
-                  <th className="py-2.5 px-3">Products</th>
-                  <th className="py-2.5 px-3">Available Stock</th>
-                  <th className="py-2.5 px-4">Reserved Stock</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E8E5D9] bg-white">
-                {assignedVendors.map((v) => (
-                  <tr key={v.id} className="hover:bg-[#FEFCE8] transition-colors">
-                    <td className="py-2.5 px-4 font-semibold text-[#25251F] flex items-center gap-1.5">
-                      <Store className="w-3.5 h-3.5 text-[#6F6E65] shrink-0" />
-                      <span>{v.businessName}</span>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-[#6F6E65]">{v.id}</td>
-                    <td className="py-2.5 px-3 text-[#6F6E65]">
-                      {[v.email, v.phone].filter(Boolean).join(' • ') || '—'}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-[#25251F]">{v.gstin || '—'}</td>
-                    <td className="py-2.5 px-3">
-                      <Badge variant={statusBadgeVariant(v.approvalStatus)}>{v.approvalStatus}</Badge>
-                    </td>
-                    <td className="py-2.5 px-3 font-semibold text-[#25251F]">{v.productCount}</td>
-                    <td className="py-2.5 px-3 font-semibold text-[#16845B]">
-                      {Number(v.availableStock || 0).toLocaleString('en-IN')}
-                    </td>
-                    <td className="py-2.5 px-4 text-[#6F6E65]">
-                      {Number(v.reservedStock || 0).toLocaleString('en-IN')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      {/* Warehouse-Scoped Stock Filters */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            { id: 'ALL' as const, label: `All Stock (${tabCounts.ALL ?? 0})` },
-            { id: 'LOW_STOCK' as const, label: `Low Stock (${tabCounts.LOW_STOCK ?? 0})` },
-            { id: 'OUT_OF_STOCK' as const, label: `Out of Stock (${tabCounts.OUT_OF_STOCK ?? 0})` },
-            { id: 'RESERVED' as const, label: `Reserved (${tabCounts.RESERVED ?? 0})` },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setStockFilter(t.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                stockFilter === t.id
-                  ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold border-[#EFD30B] shadow-sm'
-                  : 'bg-white text-[#25251F] border-[#E8E5D9] hover:bg-[#F2F0E8]'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void loadDetail();
-          }}
-          className="flex flex-wrap items-center gap-2 text-xs"
-        >
-          <select
-            value={vendorFilter}
-            onChange={(e) => setVendorFilter(e.target.value)}
-            className="px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-          >
-            <option value="ALL">All Warehouse Vendors</option>
-            {assignedVendors.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.businessName}
-              </option>
-            ))}
-          </select>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#6F6E65] absolute left-2.5 top-2.5" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search SKU or product..."
-              className="pl-8 pr-3 py-2 bg-white border border-[#E8E5D9] rounded-lg focus:outline-none focus:border-[#EFD30B]"
-            />
-          </div>
-          <Button type="submit" size="sm" variant="primary">
-            Filter
-          </Button>
-        </form>
-      </div>
-
-      {/* Warehouse Stock Table */}
-      <Card noPadding>
-        {items.length === 0 ? (
-          <EmptyState
-            title="No matching stock in this warehouse"
-            description="No products match the selected filter criteria for this warehouse."
-          />
-        ) : (
-          <div className="overflow-x-auto rounded-xl">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#F2F0E8] border-b border-[#E8E5D9] text-[11px] font-semibold text-[#25251F] uppercase">
-                  <th className="py-3 px-4">Product / SKU</th>
-                  <th className="py-3 px-3">Vendor</th>
-                  <th className="py-3 px-3">Available</th>
-                  <th className="py-3 px-3">Reserved</th>
-                  <th className="py-3 px-3">Valuation</th>
-                  <th className="py-3 px-3">Health</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E8E5D9] bg-white">
-                {items.map((item) => {
-                  const pack = parseProductPackaging(item.availableStock, item.unit, item.packSize);
-                  return (
-                    <tr key={item.id} className="hover:bg-[#FEFCE8] transition-colors">
-                      <td className="py-3 px-4">
-                        <p className="font-semibold text-[#25251F]">{item.name}</p>
-                        <p className="font-mono text-[11px] text-[#6F6E65]">{item.sku}</p>
-                      </td>
-                      <td className="py-3 px-3 font-medium text-[#25251F]">{item.vendorName}</td>
-                      <td className="py-3 px-3 font-bold text-[#25251F]">{pack.formattedQuantityUnit}</td>
-                      <td className="py-3 px-3 text-[#6F6E65]">{item.reservedStock || 0}</td>
-                      <td className="py-3 px-3 font-medium text-[#25251F]">
-                        {formatINR(item.valuation)}
-                      </td>
-                      <td className="py-3 px-3">
-                        <Badge
-                          variant={
-                            item.stockHealth === 'OUT_OF_STOCK'
-                              ? 'error'
-                              : item.stockHealth === 'LOW_STOCK'
-                                ? 'warning'
-                                : 'success'
-                          }
-                        >
-                          {item.stockHealth === 'OUT_OF_STOCK'
-                            ? 'Out of Stock'
-                            : item.stockHealth === 'LOW_STOCK'
-                              ? 'Low Stock'
-                              : 'Healthy'}
-                        </Badge>
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
-                        <Button size="sm" variant="outline" onClick={() => setViewProductId(item.id)}>
-                          <Eye className="w-3.5 h-3.5" /> View
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            setAdjustItem(item);
-                            setAdjustForm({
-                              adjustmentType: 'ADD',
-                              quantity: 10,
-                              reason: `Warehouse ${wh.code || wh.name} stock adjustment`,
-                              remarks: '',
-                            });
-                          }}
-                        >
-                          <SlidersHorizontal className="w-3.5 h-3.5" /> Adjust
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      {/* Warehouse Stock Adjust Modal */}
-      <Modal
-        open={Boolean(adjustItem)}
-        onClose={() => setAdjustItem(null)}
-        title={`Adjust Warehouse Stock — ${adjustItem?.sku}`}
-      >
-        {adjustItem && (
-          <form onSubmit={submitAdjust} className="space-y-3.5 text-xs">
-            <div className="p-3 rounded-lg bg-[#F9F8F4] border border-[#E8E5D9] flex flex-wrap justify-between gap-2">
-              <span>
-                Warehouse: <strong className="text-[#25251F]">{wh.name}</strong>
-              </span>
-              <span>
-                Physical: <strong>{adjustItem.totalStock}</strong> • Reserved:{' '}
-                <strong>{adjustItem.reservedStock}</strong> • Available:{' '}
-                <strong className="text-[#16845B]">{adjustItem.availableStock}</strong>
-              </span>
+          <div className="space-y-2.5">
+            <div>
+              <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Address</div>
+              <div className="text-[#25251F] mt-0.5 leading-snug">
+                {loc.addressSnapshot || loc.address || '—'}
+              </div>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block font-semibold text-[#25251F] mb-1">Operation</label>
-                <select
-                  value={adjustForm.adjustmentType}
-                  onChange={(e) => setAdjustForm({ ...adjustForm, adjustmentType: e.target.value as any })}
-                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">City</div>
+                <div className="text-[#25251F] mt-0.5">{loc.city || '—'}</div>
+              </div>
+              <div>
+                <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">State</div>
+                <div className="text-[#25251F] mt-0.5">{loc.state || '—'}</div>
+              </div>
+              <div>
+                <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Pincode</div>
+                <div className="font-mono text-[#25251F] mt-0.5">{loc.pincode || '—'}</div>
+              </div>
+              <div>
+                <div className="text-[10.5px] uppercase text-[#6F6E65] font-semibold">Country</div>
+                <div className="text-[#25251F] mt-0.5">{loc.country || 'India'}</div>
+              </div>
+            </div>
+            {hasCoords && (
+              <div className="pt-1">
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                    `${loc.latitude},${loc.longitude}`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1A1A19] underline"
                 >
-                  <option value="ADD">Add / Receive Stock (+)</option>
-                  <option value="SUBTRACT">Reduce / Dispatch Stock (-)</option>
-                  <option value="SET">Manual Stock Correction (=)</option>
-                  <option value="RESERVE">Reserve Stock</option>
-                  <option value="RELEASE">Release Reserved Stock</option>
-                  <option value="RETURN">Return & Restock (+)</option>
-                </select>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  View Map Coordinates ({loc.latitude}, {loc.longitude})
+                </a>
               </div>
-              <div>
-                <label className="block font-semibold text-[#25251F] mb-1">Quantity</label>
-                <input
-                  type="number"
-                  min={adjustForm.adjustmentType === 'SET' ? 0 : 1}
-                  required
-                  value={adjustForm.quantity}
-                  onChange={(e) => setAdjustForm({ ...adjustForm, quantity: Number(e.target.value) })}
-                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-                />
-              </div>
-            </div>
+            )}
+          </div>
+        </Card>
+      </div>
 
-            <div>
-              <label className="block font-semibold text-[#25251F] mb-1">Reason *</label>
-              <input
-                required
-                value={adjustForm.reason}
-                onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-[#25251F] mb-1">Internal Remarks</label>
-              <input
-                value={adjustForm.remarks}
-                onChange={(e) => setAdjustForm({ ...adjustForm, remarks: e.target.value })}
-                placeholder="Optional reference or audit note"
-                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <Button type="button" variant="outline" onClick={() => setAdjustItem(null)}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary">
-                Apply Warehouse Adjustment
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
-
-      {/* Transfer Stock Between Warehouses Modal */}
       <Modal
-        open={transferModal}
-        onClose={() => setTransferModal(false)}
-        title={`Transfer Stock From ${wh.name}`}
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title={isActive ? 'Deactivate Vendor Warehouse' : 'Activate Vendor Warehouse'}
+        maxWidth="sm"
       >
-        <form onSubmit={submitTransfer} className="space-y-3.5 text-xs">
-          <div>
-            <label className="block font-semibold text-[#25251F] mb-1">Product *</label>
-            <select
-              required
-              value={transferForm.productId}
-              onChange={(e) => setTransferForm({ ...transferForm, productId: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-            >
-              {items.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.name} ({i.sku}) — Avail: {i.availableStock}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-[#25251F] mb-1">Destination Warehouse *</label>
-              <select
-                required
-                value={transferForm.toWarehouseId}
-                onChange={(e) => setTransferForm({ ...transferForm, toWarehouseId: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-              >
-                {otherWarehouses.map((ow) => (
-                  <option key={ow.id} value={ow.id}>
-                    {ow.name} ({ow.code || ow.id})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-semibold text-[#25251F] mb-1">Transfer Quantity *</label>
-              <input
-                type="number"
-                min={1}
-                required
-                value={transferForm.quantity}
-                onChange={(e) => setTransferForm({ ...transferForm, quantity: Number(e.target.value) })}
-                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block font-semibold text-[#25251F] mb-1">Reason *</label>
-            <input
-              required
-              value={transferForm.reason}
-              onChange={(e) => setTransferForm({ ...transferForm, reason: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="outline" onClick={() => setTransferModal(false)}>
+        <div className="space-y-4 text-xs">
+          <p className="text-[#25251F] leading-relaxed">
+            {isActive
+              ? `Deactivate ${w.warehouseName || w.name}? It will not be selected for new pickups or deliveries while historical orders remain preserved.`
+              : `Activate ${w.warehouseName || w.name}? It will resume eligibility for vendor pickup staging.`}
+          </p>
+          <div className="flex justify-end gap-2 pt-2 border-t border-[#E8E5D9]">
+            <Button size="sm" variant="secondary" onClick={() => setConfirmOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
-              Execute Transfer
+            <Button size="sm" disabled={updatingStatus} onClick={() => void handleToggleStatus()}>
+              {updatingStatus ? 'Updating...' : isActive ? 'Confirm Deactivate' : 'Confirm Activate'}
             </Button>
           </div>
-        </form>
+        </div>
       </Modal>
-
-      <WarehouseFormModal
-        open={editWarehouseOpen}
-        editingWarehouse={wh}
-        vendors={allVendors}
-        onClose={() => setEditWarehouseOpen(false)}
-        onSaved={() => loadDetail(true)}
-      />
-
-      <ProductInventoryDetailDrawer
-        productId={viewProductId}
-        onClose={() => setViewProductId(null)}
-        onUpdated={() => loadDetail(true)}
-      />
     </div>
   );
 };

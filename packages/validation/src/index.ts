@@ -940,6 +940,7 @@ export function validateVendorStep3(data: {
   state?: string;
   city?: string;
   completeAddress?: string;
+  warehouses?: Array<{ name?: string; warehouseName?: string }>;
 }): StepValidationResult {
   const errors: Record<string, string> = {};
 
@@ -958,6 +959,23 @@ export function validateVendorStep3(data: {
 
   const addrCheck = validateAddress(data.completeAddress || '');
   if (!addrCheck.isValid && addrCheck.error) errors.completeAddress = addrCheck.error;
+
+  if (Array.isArray(data.warehouses) && data.warehouses.length > 0) {
+    const seenNames = new Set<string>();
+    for (let idx = 0; idx < data.warehouses.length; idx++) {
+      const rawName = String(data.warehouses[idx]?.warehouseName || data.warehouses[idx]?.name || '').trim();
+      if (!rawName || rawName.length < 2) {
+        errors.warehouses = `Please enter a valid Warehouse Name (at least 2 characters) for warehouse row #${idx + 1}.`;
+        break;
+      }
+      const norm = rawName.toLowerCase();
+      if (seenNames.has(norm)) {
+        errors.warehouses = `Duplicate warehouse name "${rawName}". Please use unique names for each dispatch warehouse.`;
+        break;
+      }
+      seenNames.add(norm);
+    }
+  }
 
   return { isValid: Object.keys(errors).length === 0, errors };
 }
@@ -1163,7 +1181,8 @@ export function validateVendorRegistrationPayload(data: any): StepValidationResu
     country: data?.country,
     state: data?.state,
     city: data?.city,
-    completeAddress: data?.completeAddress
+    completeAddress: data?.completeAddress,
+    warehouses: data?.warehouses
   });
   const s4 = validateVendorStep4({
     aadhaarNumber: data?.aadhaarNumber,
@@ -1198,5 +1217,326 @@ export function validateVendorRegistrationPayload(data: any): StepValidationResu
   return {
     isValid: Object.keys(errors).length === 0,
     errors
+  };
+}
+
+// ==================== PRODUCT MEDIA, RICH CONTENT & RETURN POLICY VALIDATION ====================
+
+export const MIN_PRODUCT_IMAGES = 3;
+export const MAX_PRODUCT_IMAGES = 8;
+export const MAX_PRODUCT_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+export const MIN_PRODUCT_IMAGE_DIMENSION = 200;
+export const MAX_PRODUCT_IMAGE_DIMENSION = 6000;
+export const MAX_PRODUCT_HIGHLIGHTS = 15;
+export const MAX_HIGHLIGHT_LENGTH = 160;
+export const MAX_PRODUCT_DESCRIPTION_CHARS = 5000;
+export const MAX_PRODUCT_FAQS = 20;
+export const MAX_FAQ_QUESTION_LENGTH = 200;
+export const MAX_FAQ_ANSWER_LENGTH = 1000;
+export const PLATFORM_MIN_RETURN_WINDOW_DAYS = 2;
+export const PLATFORM_MAX_RETURN_WINDOW_DAYS = 30;
+export const PLATFORM_MANDATORY_PROTECTION_NOTE =
+  'Mandatory BUILDORA Platform Protection: Transit-damaged, defective, expired, or incorrect items delivered are eligible for return/replacement within 48 hours of delivery regardless of seller preference.';
+
+export function extractImageDimensionsFromBuffer(
+  bytes: Uint8Array
+): { width: number; height: number } | null {
+  if (!bytes || bytes.length < 24) return null;
+
+  // PNG: IHDR chunk starts at byte 16 (width: 4 bytes BE, height: 4 bytes BE)
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    const width =
+      ((bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19]) >>> 0;
+    const height =
+      ((bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23]) >>> 0;
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+
+  // WEBP: RIFF....WEBP + VP8X / VP8 / VP8L
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    const chunkType = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
+    if (chunkType === 'VP8X' && bytes.length >= 30) {
+      const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+      const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+      return { width, height };
+    }
+    if (chunkType === 'VP8 ' && bytes.length >= 30) {
+      const width = (bytes[26] | (bytes[27] << 8)) & 0x3fff;
+      const height = (bytes[28] | (bytes[29] << 8)) & 0x3fff;
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    if (chunkType === 'VP8L' && bytes.length >= 25) {
+      const bits = bytes[21] | (bytes[22] << 8) | (bytes[23] << 16) | (bytes[24] << 24);
+      const width = (bits & 0x3fff) + 1;
+      const height = ((bits >> 14) & 0x3fff) + 1;
+      return { width, height };
+    }
+  }
+
+  // JPEG: scan SOF0..SOF3 / SOF5..SOF7 / SOF9..SOF11 / SOF13..SOF15
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < bytes.length) {
+      if (bytes[i] !== 0xff) {
+        i++;
+        continue;
+      }
+      const marker = bytes[i + 1];
+      if (
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf)
+      ) {
+        const height = (bytes[i + 5] << 8) | bytes[i + 6];
+        const width = (bytes[i + 7] << 8) | bytes[i + 8];
+        return width > 0 && height > 0 ? { width, height } : null;
+      }
+      if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+        i += 2;
+        continue;
+      }
+      const segLen = (bytes[i + 2] << 8) | bytes[i + 3];
+      if (segLen < 2) break;
+      i += 2 + segLen;
+    }
+  }
+
+  return null;
+}
+
+const ALLOWED_HTML_TAGS = new Set([
+  'p',
+  'br',
+  'b',
+  'strong',
+  'i',
+  'em',
+  'u',
+  'h2',
+  'h3',
+  'h4',
+  'ul',
+  'ol',
+  'li',
+]);
+
+export function sanitizeRichTextHtml(rawHtml: string): string {
+  const input = String(rawHtml || '').trim();
+  if (!input) return '';
+  // Remove dangerous elements & their inner contents completely
+  let cleaned = input
+    .replace(/<(script|style|iframe|object|embed|svg|math|form|input|button|textarea|select|meta|link)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|style|iframe|object|embed|svg|math|form|input|button|textarea|select|meta|link)\b[^>]*\/?>/gi, '');
+
+  // Keep only safe allow-listed tags without attributes (prevents on* handlers, javascript:, style injection)
+  cleaned = cleaned.replace(/<\/?([a-zA-Z0-9]+)(?:\s+[^>]*)?>/g, (match, tagName) => {
+    const tag = String(tagName || '').toLowerCase();
+    if (!ALLOWED_HTML_TAGS.has(tag)) return '';
+    if (tag === 'br') return '<br />';
+    return match.startsWith('</') ? `</${tag}>` : `<${tag}>`;
+  });
+
+  // Neutralize any literal javascript: text left over
+  cleaned = cleaned.replace(/javascript\s*:/gi, '');
+  return cleaned.trim();
+}
+
+export function stripHtmlToText(html: string): string {
+  return String(html || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|h2|h3|h4|li|div)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '• ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function validateAndEnforceReturnPolicy(
+  input: any,
+  opts: { requireComplete?: boolean } = {}
+): {
+  isValid: boolean;
+  error?: string;
+  normalized?: {
+    policyType: 'RETURN_AND_EXCHANGE' | 'RETURN_ONLY' | 'EXCHANGE_ONLY' | 'NO_RETURN_NO_EXCHANGE';
+    returnWindowDays?: number;
+    exchangeWindowDays?: number;
+    returnEligibilityConditions?: string;
+    exchangeEligibilityConditions?: string;
+    acceptedReasons?: string[];
+    productConditionRequirements?: string;
+    packagingRequirements?: string;
+    additionalInstructions?: string;
+    platformMandatoryNote: string;
+    enforcedPlatformFloor: boolean;
+  };
+} {
+  if (!input || typeof input !== 'object') {
+    if (opts.requireComplete) {
+      return { isValid: false, error: 'Return & Exchange Policy configuration is required.' };
+    }
+    return { isValid: true };
+  }
+
+  const validTypes = [
+    'RETURN_AND_EXCHANGE',
+    'RETURN_ONLY',
+    'EXCHANGE_ONLY',
+    'NO_RETURN_NO_EXCHANGE',
+  ] as const;
+  const policyType = String(input.policyType || '').toUpperCase() as any;
+  if (!validTypes.includes(policyType)) {
+    return {
+      isValid: false,
+      error: 'Select a valid Return & Exchange Policy option.',
+    };
+  }
+
+  const allowReturn = policyType === 'RETURN_AND_EXCHANGE' || policyType === 'RETURN_ONLY';
+  const allowExchange = policyType === 'RETURN_AND_EXCHANGE' || policyType === 'EXCHANGE_ONLY';
+
+  const rawRetCond = String(input.returnEligibilityConditions || '').trim();
+  const rawExchCond = String(input.exchangeEligibilityConditions || '').trim();
+  const rawReasons = Array.isArray(input.acceptedReasons)
+    ? input.acceptedReasons.map((r: any) => String(r || '').trim()).filter(Boolean)
+    : [];
+  const rawProdCond = String(input.productConditionRequirements || '').trim();
+  const rawPkgCond = String(input.packagingRequirements || '').trim();
+  const rawExtra = String(input.additionalInstructions || '').trim();
+
+  const retWindowRaw =
+    input.returnWindowDays !== undefined && input.returnWindowDays !== '' && input.returnWindowDays !== null
+      ? Number(input.returnWindowDays)
+      : undefined;
+  const exchWindowRaw =
+    input.exchangeWindowDays !== undefined && input.exchangeWindowDays !== '' && input.exchangeWindowDays !== null
+      ? Number(input.exchangeWindowDays)
+      : undefined;
+
+  // Reject contradictory policy fields
+  if (policyType === 'RETURN_ONLY' && (rawExchCond || (exchWindowRaw !== undefined && exchWindowRaw > 0))) {
+    return {
+      isValid: false,
+      error: 'Exchange conditions cannot be specified when "Return Only" is selected.',
+    };
+  }
+  if (policyType === 'EXCHANGE_ONLY' && (rawRetCond || (retWindowRaw !== undefined && retWindowRaw > 0))) {
+    return {
+      isValid: false,
+      error: 'Return-only eligibility conditions cannot be specified when "Exchange Only" is selected.',
+    };
+  }
+  if (policyType === 'NO_RETURN_NO_EXCHANGE') {
+    if ((retWindowRaw !== undefined && retWindowRaw > 0) || (exchWindowRaw !== undefined && exchWindowRaw > 0)) {
+      return {
+        isValid: false,
+        error: 'Return/Exchange window days cannot be active when "No Return / No Exchange" is selected.',
+      };
+    }
+    const checkOverride = `${rawRetCond} ${rawExchCond} ${rawExtra}`.toLowerCase();
+    if (/no\s+(damage|defective|wrong)\s+refund|cannot\s+return\s+damaged/i.test(checkOverride)) {
+      return {
+        isValid: false,
+        error:
+          'Policy conflicts with BUILDORA platform policy: vendors cannot waive customer protection for transit-damaged, defective, or wrong items delivered.',
+      };
+    }
+  }
+
+  let returnWindowDays = allowReturn ? retWindowRaw : undefined;
+  let exchangeWindowDays = allowExchange ? exchWindowRaw : undefined;
+
+  if (allowReturn) {
+    if (returnWindowDays === undefined || Number.isNaN(returnWindowDays)) {
+      return { isValid: false, error: 'Return window (in days) is required.' };
+    }
+    if (returnWindowDays < PLATFORM_MIN_RETURN_WINDOW_DAYS) {
+      return {
+        isValid: false,
+        error: `BUILDORA platform policy requires a minimum ${PLATFORM_MIN_RETURN_WINDOW_DAYS}-day (48-hour) return window.`,
+      };
+    }
+    if (returnWindowDays > PLATFORM_MAX_RETURN_WINDOW_DAYS) {
+      return {
+        isValid: false,
+        error: `Return window cannot exceed ${PLATFORM_MAX_RETURN_WINDOW_DAYS} days.`,
+      };
+    }
+    if (opts.requireComplete && !rawRetCond) {
+      return { isValid: false, error: 'Return eligibility conditions are required.' };
+    }
+  }
+
+  if (allowExchange) {
+    if (exchangeWindowDays === undefined || Number.isNaN(exchangeWindowDays)) {
+      if (allowReturn && returnWindowDays) {
+        exchangeWindowDays = returnWindowDays;
+      } else {
+        return { isValid: false, error: 'Exchange window (in days) is required.' };
+      }
+    }
+    if (exchangeWindowDays < PLATFORM_MIN_RETURN_WINDOW_DAYS) {
+      return {
+        isValid: false,
+        error: `BUILDORA platform policy requires a minimum ${PLATFORM_MIN_RETURN_WINDOW_DAYS}-day (48-hour) exchange window.`,
+      };
+    }
+    if (exchangeWindowDays > PLATFORM_MAX_RETURN_WINDOW_DAYS) {
+      return {
+        isValid: false,
+        error: `Exchange window cannot exceed ${PLATFORM_MAX_RETURN_WINDOW_DAYS} days.`,
+      };
+    }
+    if (opts.requireComplete && !rawExchCond) {
+      return { isValid: false, error: 'Exchange eligibility conditions are required.' };
+    }
+  }
+
+  if (opts.requireComplete && (allowReturn || allowExchange)) {
+    if (rawReasons.length === 0) {
+      return { isValid: false, error: 'Select at least one accepted reason for return/exchange.' };
+    }
+    if (!rawProdCond) {
+      return { isValid: false, error: 'Product condition requirements are required.' };
+    }
+    if (!rawPkgCond) {
+      return { isValid: false, error: 'Packaging requirements are required.' };
+    }
+  }
+
+  return {
+    isValid: true,
+    normalized: {
+      policyType,
+      ...(allowReturn ? { returnWindowDays } : {}),
+      ...(allowExchange ? { exchangeWindowDays } : {}),
+      ...(allowReturn && rawRetCond ? { returnEligibilityConditions: rawRetCond } : {}),
+      ...(allowExchange && rawExchCond ? { exchangeEligibilityConditions: rawExchCond } : {}),
+      ...(allowReturn || allowExchange ? { acceptedReasons: rawReasons } : {}),
+      ...(rawProdCond ? { productConditionRequirements: rawProdCond } : {}),
+      ...(rawPkgCond ? { packagingRequirements: rawPkgCond } : {}),
+      ...(rawExtra ? { additionalInstructions: rawExtra } : {}),
+      platformMandatoryNote: PLATFORM_MANDATORY_PROTECTION_NOTE,
+      enforcedPlatformFloor: true,
+    },
   };
 }

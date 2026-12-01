@@ -76,6 +76,8 @@ export const VendorOrdersPage: React.FC = () => {
 
   // Packing Modal
   const [packingOrder, setPackingOrder] = useState<any>(null);
+  const [myWarehouses, setMyWarehouses] = useState<any[]>([]);
+  const [selectedPickupWarehouseId, setSelectedPickupWarehouseId] = useState<string>('');
   const [packingForm, setPackingForm] = useState({
     bagCount: 0,
     boxCount: 1,
@@ -87,6 +89,7 @@ export const VendorOrdersPage: React.FC = () => {
     fragileHandling: false,
     loadingRequirements: '',
     markReadyForDispatch: true,
+    warehouseId: '',
   });
 
   // Handover Modal
@@ -101,7 +104,25 @@ export const VendorOrdersPage: React.FC = () => {
 
   useEffect(() => {
     void fetchOrders();
+    void vendorApi
+      .getWarehouses()
+      .then((res) => {
+        const list = Array.isArray(res?.data) ? res.data : [];
+        setMyWarehouses(list);
+        const firstActive =
+          list.find((w: any) => w.isPrimary && w.isActive !== false && w.status !== 'INACTIVE') ||
+          list.find((w: any) => w.isActive !== false && w.status !== 'INACTIVE');
+        if (firstActive) {
+          setSelectedPickupWarehouseId((prev) => prev || firstActive.id);
+        }
+      })
+      .catch(() => {});
   }, [fetchOrders]);
+
+  const activeWarehouses = useMemo(
+    () => myWarehouses.filter((w) => w.isActive !== false && w.status !== 'INACTIVE'),
+    [myWarehouses]
+  );
 
   const kpis = useMemo(() => {
     const count = (statuses: string[]) =>
@@ -228,6 +249,14 @@ export const VendorOrdersPage: React.FC = () => {
       10,
       (order.items || []).reduce((s: number, i: any) => s + Number(i.quantity || 1) * 15, 0)
     );
+    const defaultWhId =
+      (order.pickupWarehouseId && activeWarehouses.some((w) => w.id === order.pickupWarehouseId)
+        ? order.pickupWarehouseId
+        : '') ||
+      selectedPickupWarehouseId ||
+      activeWarehouses.find((w) => w.isPrimary)?.id ||
+      activeWarehouses[0]?.id ||
+      '';
     setPackingForm({
       bagCount: 0,
       boxCount: Math.max(1, (order.items || []).length),
@@ -239,6 +268,7 @@ export const VendorOrdersPage: React.FC = () => {
       fragileHandling: Boolean(order.packingDetails?.fragileHandling),
       loadingRequirements: order.packingDetails?.loadingRequirements || '',
       markReadyForDispatch: true,
+      warehouseId: defaultWhId,
     });
   };
 
@@ -266,7 +296,16 @@ export const VendorOrdersPage: React.FC = () => {
   const handleMarkReady = async (order: any) => {
     setBusyId(order.id);
     try {
-      await markReadyForDispatch(order.id);
+      const targetWhId =
+        (selectedPickupWarehouseId && activeWarehouses.some((w) => w.id === selectedPickupWarehouseId)
+          ? selectedPickupWarehouseId
+          : undefined) ||
+        (order.pickupWarehouseId && activeWarehouses.some((w) => w.id === order.pickupWarehouseId)
+          ? order.pickupWarehouseId
+          : undefined) ||
+        activeWarehouses.find((w) => w.isPrimary)?.id ||
+        activeWarehouses[0]?.id;
+      await markReadyForDispatch(order.id, targetWhId);
       toast.success(`#${order.orderNumber} is Ready for Dispatch.`);
       refreshSelected(order.id);
     } catch (err: any) {
@@ -512,6 +551,17 @@ export const VendorOrdersPage: React.FC = () => {
                 {selectedOrder.buyerGstin && (
                   <p className="text-[#57534E] font-mono mt-0.5">Buyer GSTIN: {selectedOrder.buyerGstin}</p>
                 )}
+                {(selectedOrder.pickupWarehouseName || selectedOrder.shipment?.pickupWarehouseName || selectedOrder.pickupAddressSnapshot || selectedOrder.shipment?.pickupAddress) && (
+                  <p className="text-[#57534E] mt-0.5">
+                    Pickup Location:{' '}
+                    <strong className="text-[#292524]">
+                      {selectedOrder.pickupWarehouseName || selectedOrder.shipment?.pickupWarehouseName || 'Registered Address'}
+                    </strong>
+                    {(selectedOrder.pickupAddressSnapshot || selectedOrder.shipment?.pickupAddress)
+                      ? ` — ${selectedOrder.pickupAddressSnapshot || selectedOrder.shipment?.pickupAddress}`
+                      : ''}
+                  </p>
+                )}
               </div>
               <Badge variant={getStatusVariant(selectedOrder.status)}>
                 {String(selectedOrder.status).replace(/_/g, ' ')}
@@ -541,9 +591,25 @@ export const VendorOrdersPage: React.FC = () => {
                 </Button>
               )}
               {['PACKING_IN_PROGRESS', 'PACKED'].includes(selectedOrder.status) && (
-                <Button size="sm" onClick={() => handleMarkReady(selectedOrder)}>
-                  Mark Ready for Dispatch
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeWarehouses.length > 0 && (
+                    <select
+                      value={selectedPickupWarehouseId || activeWarehouses[0]?.id || ''}
+                      onChange={(e) => setSelectedPickupWarehouseId(e.target.value)}
+                      className="px-2.5 py-1.5 text-xs rounded-lg border border-[#E7E5E4] bg-white text-[#292524]"
+                      aria-label="Pickup Warehouse"
+                    >
+                      {activeWarehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          Pickup: {w.warehouseName || w.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <Button size="sm" onClick={() => handleMarkReady(selectedOrder)}>
+                    Mark Ready for Dispatch
+                  </Button>
+                </div>
               )}
               {selectedOrder.status === 'READY_FOR_DISPATCH' && (
                 <Button size="sm" onClick={() => openHandoverModal(selectedOrder)}>
@@ -787,6 +853,24 @@ export const VendorOrdersPage: React.FC = () => {
             onChange={(e) => setPackingForm({ ...packingForm, loadingRequirements: e.target.value })}
             className="w-full px-3 py-2 border border-[#E7E5E4] rounded-lg"
           />
+          {activeWarehouses.length > 0 && (
+            <div>
+              <label className="block text-[10px] font-semibold text-[#78716C] mb-1">
+                Pickup Warehouse Location
+              </label>
+              <select
+                value={packingForm.warehouseId}
+                onChange={(e) => setPackingForm({ ...packingForm, warehouseId: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E7E5E4] rounded-lg bg-white text-xs"
+              >
+                {activeWarehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.warehouseName || w.name} — {w.city || w.pincode}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <label className="flex items-center gap-2 font-medium text-[#57534E]">
               <input

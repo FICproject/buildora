@@ -662,6 +662,7 @@ export const adminApi = {
     search?: string;
     vendorId?: string;
     city?: string;
+    state?: string;
     status?: string;
     includeMeta?: boolean;
   }) => {
@@ -669,11 +670,17 @@ export const adminApi = {
     if (filters?.search) q.set('search', filters.search);
     if (filters?.vendorId && filters.vendorId !== 'ALL') q.set('vendorId', filters.vendorId);
     if (filters?.city && filters.city !== 'ALL') q.set('city', filters.city);
+    if (filters?.state && filters.state !== 'ALL') q.set('state', filters.state);
     if (filters?.status && filters.status !== 'ALL') q.set('status', filters.status);
     if (filters?.includeMeta) q.set('includeMeta', '1');
     const qs = q.toString();
     return rawRequest<any>(`/company-admin/warehouses${qs ? `?${qs}` : ''}`);
   },
+  updateWarehouseStatus: (id: string, isActive: boolean) =>
+    rawRequest<any>(`/company-admin/warehouses/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive, status: isActive ? 'ACTIVE' : 'INACTIVE' }),
+    }),
   getWarehouseDetail: (
     id: string,
     filters?: { filter?: string; search?: string; vendorId?: string }
@@ -688,7 +695,11 @@ export const adminApi = {
     );
   },
   getGlobalLogs: (params?: {
+    module?: string;
     category?: string;
+    activityType?: string;
+    severity?: string;
+    status?: string;
     warehouseId?: string;
     vendorId?: string;
     productSearch?: string;
@@ -696,18 +707,24 @@ export const adminApi = {
     from?: string;
     to?: string;
     search?: string;
+    sortDir?: 'asc' | 'desc';
     page?: number;
     limit?: number;
   }) => {
     const q = new URLSearchParams();
+    if (params?.module && params.module !== 'ALL') q.set('module', params.module);
     if (params?.category && params.category !== 'ALL') q.set('category', params.category);
+    if (params?.activityType && params.activityType !== 'ALL') q.set('activityType', params.activityType);
+    if (params?.severity && params.severity !== 'ALL') q.set('severity', params.severity);
+    if (params?.status && params.status !== 'ALL') q.set('status', params.status);
     if (params?.warehouseId && params.warehouseId !== 'ALL') q.set('warehouseId', params.warehouseId);
     if (params?.vendorId && params.vendorId !== 'ALL') q.set('vendorId', params.vendorId);
     if (params?.productSearch) q.set('productSearch', params.productSearch);
-    if (params?.performedBy) q.set('performedBy', params.performedBy);
+    if (params?.performedBy && params.performedBy !== 'ALL') q.set('performedBy', params.performedBy);
     if (params?.from) q.set('from', params.from);
     if (params?.to) q.set('to', params.to);
     if (params?.search) q.set('search', params.search);
+    if (params?.sortDir) q.set('sortDir', params.sortDir);
     if (params?.page) q.set('page', String(params.page));
     if (params?.limit) q.set('limit', String(params.limit));
     const qs = q.toString();

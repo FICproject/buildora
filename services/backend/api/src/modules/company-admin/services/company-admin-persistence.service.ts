@@ -18,9 +18,30 @@ const CompanyContentSchema = new Schema(
   { collection: 'company_content_items', strict: false }
 );
 const CompanyAuditLogSchema = new Schema(
-  { id: { type: String, required: true, unique: true }, tenantId: { type: String, index: true } },
+  {
+    id: { type: String, required: true, unique: true },
+    activityId: { type: String, index: true },
+    tenantId: { type: String, required: true, index: true },
+    module: { type: String, index: true },
+    action: { type: String, index: true },
+    description: { type: String },
+    entityType: { type: String, index: true },
+    entityId: { type: String, index: true },
+    referenceId: { type: String, index: true },
+    performedBy: { type: String, index: true },
+    performedByRole: { type: String },
+    severity: { type: String, default: 'SUCCESS', index: true },
+    status: { type: String, default: 'SUCCESS', index: true },
+    createdAt: { type: String, index: true },
+  },
   { collection: 'company_audit_logs', strict: false }
 );
+CompanyAuditLogSchema.index({ tenantId: 1, createdAt: -1 });
+CompanyAuditLogSchema.index({ module: 1, createdAt: -1 });
+CompanyAuditLogSchema.index({ entityType: 1, entityId: 1 });
+CompanyAuditLogSchema.index({ referenceId: 1 });
+CompanyAuditLogSchema.index({ performedBy: 1 });
+CompanyAuditLogSchema.index({ severity: 1, createdAt: -1 });
 const CompanyDeliveryPartnerSchema = new Schema(
   { id: { type: String, required: true, unique: true }, tenantId: { type: String, index: true } },
   { collection: 'company_delivery_partners', strict: false }

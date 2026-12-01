@@ -213,18 +213,109 @@ class FulfilmentLifecycleService {
     );
   }
 
+  public resolveVendorPickupWarehouse(
+    vendorId: string,
+    preferredWarehouseId?: string,
+    options?: { requireActive?: boolean }
+  ): {
+    warehouse: any | null;
+    vendor: any;
+    pickupWarehouseId: string;
+    pickupWarehouseName: string;
+    pickupAddress: string;
+  } {
+    const b = this.getBindings();
+    const vendor = b.getVendorRecords().get(vendorId);
+    const allVendorWhs = b
+      .getVendorWarehouses()
+      .filter((w: any) => w.vendorId === vendorId && w.ownershipType !== 'LEGACY_PLATFORM');
+    const activeVendorWhs = allVendorWhs.filter(
+      (w: any) => w.isActive !== false && w.status !== 'INACTIVE'
+    );
+
+    let selectedWh: any = null;
+    if (preferredWarehouseId) {
+      selectedWh = allVendorWhs.find((w: any) => w.id === preferredWarehouseId);
+      if (!selectedWh) {
+        throw new BadRequestException(
+          'Selected pickup warehouse does not belong to this vendor.'
+        );
+      }
+      if (selectedWh.isActive === false || selectedWh.status === 'INACTIVE') {
+        throw new BadRequestException(
+          `Warehouse "${selectedWh.warehouseName || selectedWh.name}" is inactive and cannot be used for new pickups or deliveries.`
+        );
+      }
+    } else {
+      if (options?.requireActive && allVendorWhs.length > 0 && activeVendorWhs.length === 0) {
+        throw new BadRequestException(
+          'All registered warehouses for this vendor are currently deactivated. Activate a pickup warehouse before dispatching.'
+        );
+      }
+      selectedWh =
+        activeVendorWhs.find((w: any) => w.isPrimary) ||
+        activeVendorWhs[0] ||
+        null;
+    }
+
+    const vendorAddr: any = vendor?.businessInfo?.address || {};
+    const addrParts = selectedWh
+      ? [
+          selectedWh.warehouseName || selectedWh.name,
+          selectedWh.addressSnapshot ||
+            [
+              selectedWh.address || vendorAddr.building,
+              selectedWh.city || vendorAddr.city,
+              selectedWh.state || vendorAddr.state,
+              selectedWh.pincode || vendorAddr.pincode,
+            ]
+              .filter(Boolean)
+              .join(', '),
+        ]
+      : [
+          vendor?.storeName || vendor?.businessInfo?.businessName || 'Vendor Pickup Location',
+          vendorAddr.building || vendorAddr.street,
+          vendorAddr.area,
+          vendorAddr.city,
+          vendorAddr.state,
+          vendorAddr.pincode,
+        ];
+
+    const pickupAddress =
+      addrParts.filter(Boolean).join(', ') || 'Vendor Registered Business Address';
+    const pickupWarehouseName =
+      selectedWh?.warehouseName ||
+      selectedWh?.name ||
+      vendor?.storeName ||
+      vendor?.businessInfo?.businessName ||
+      'Vendor Primary Pickup Location';
+    const pickupWarehouseId =
+      selectedWh?.id || (vendor ? `vwh-addr-${vendor.id}` : 'vendor-registered-address');
+
+    return {
+      warehouse: selectedWh,
+      vendor,
+      pickupWarehouseId,
+      pickupWarehouseName,
+      pickupAddress,
+    };
+  }
+
   public async ensureShipmentForVendorOrder(
     vo: VendorOrder & Record<string, any>,
-    masterOrder?: Order & Record<string, any>
+    masterOrder?: Order & Record<string, any>,
+    options?: { warehouseId?: string; requireActiveWarehouse?: boolean }
   ): Promise<ShipmentRecord> {
     let shipment = (dbStore.shipments || []).find(
       (s: ShipmentRecord) => s.vendorOrderId === vo.id
     ) as ShipmentRecord | undefined;
 
     if (!shipment) {
-      const b = this.getBindings();
-      const vendor = b.getVendorRecords().get(vo.vendorId);
-      const warehouse = b.getVendorWarehouses().find((w) => w.vendorId === vo.vendorId);
+      const pickupInfo = this.resolveVendorPickupWarehouse(
+        vo.vendorId,
+        options?.warehouseId || vo.pickupWarehouseId,
+        { requireActive: Boolean(options?.requireActiveWarehouse) }
+      );
       const totalWeightKg =
         Number(vo.packingDetails?.totalWeightKg || 0) ||
         (vo.items || []).reduce((sum: number, it: any) => {
@@ -238,16 +329,6 @@ class FulfilmentLifecycleService {
         VEHICLE_CAPACITY_SPECS.find((v) => v.maxWeightKg >= totalWeightKg)?.label ||
         'Heavy Goods Vehicle';
 
-      const vendorAddr = vendor?.businessInfo?.address || warehouse || {};
-      const pickupAddrStr = [
-        warehouse?.name || vendor?.storeName,
-        vendorAddr.street || warehouse?.addressLine1,
-        vendorAddr.city || warehouse?.city || 'Bengaluru',
-        vendorAddr.pincode || warehouse?.pincode,
-      ]
-        .filter(Boolean)
-        .join(', ');
-
       const shipAddr: any = masterOrder?.deliveryAddress || vo.deliveryAddress || {};
       const dropAddrStr = [
         shipAddr.building || shipAddr.line1 || shipAddr.street,
@@ -259,6 +340,10 @@ class FulfilmentLifecycleService {
         .filter(Boolean)
         .join(', ');
 
+      vo.pickupWarehouseId = pickupInfo.pickupWarehouseId;
+      vo.pickupWarehouseName = pickupInfo.pickupWarehouseName;
+      vo.pickupAddressSnapshot = pickupInfo.pickupAddress;
+
       const otp = String(Math.floor(1000 + Math.random() * 9000));
       const nowIso = new Date().toISOString();
       shipment = {
@@ -268,9 +353,11 @@ class FulfilmentLifecycleService {
         orderNumber: vo.orderNumber,
         vendorOrderId: vo.id,
         vendorId: vo.vendorId,
-        pickupAddress: pickupAddrStr || 'Vendor Dispatch Hub, Bengaluru',
+        pickupWarehouseId: pickupInfo.pickupWarehouseId,
+        pickupWarehouseName: pickupInfo.pickupWarehouseName,
+        pickupAddress: pickupInfo.pickupAddress,
         siteAddress: dropAddrStr || 'Customer Job Site',
-        dispatchHub: warehouse?.name || vendor?.storeName || 'Vendor Depot',
+        dispatchHub: pickupInfo.pickupWarehouseName,
         vehicleType: recommendedVehicle,
         packageCount: vo.packingDetails?.packageCount,
         totalWeightKg: Math.round(totalWeightKg * 10) / 10,
@@ -281,9 +368,9 @@ class FulfilmentLifecycleService {
             status: 'CREATED',
             title: 'Packed & Staged for Dispatch',
             description: `Estimated load weight: ${Math.round(totalWeightKg)} kg (${recommendedVehicle})`,
-            location: warehouse?.name || vendor?.storeName || 'Vendor Depot',
+            location: pickupInfo.pickupWarehouseName,
             timestamp: nowIso,
-            actor: vendor?.storeName || 'Vendor',
+            actor: pickupInfo.vendor?.storeName || pickupInfo.pickupWarehouseName || 'Vendor',
           },
         ],
         createdAt: nowIso,
@@ -731,6 +818,7 @@ class FulfilmentLifecycleService {
       loadingRequirements?: string;
       notes?: string;
       markReadyForDispatch?: boolean;
+      warehouseId?: string;
     },
     actorName = 'Packing Supervisor'
   ) {
@@ -816,10 +904,22 @@ class FulfilmentLifecycleService {
     await platformPersistenceService.upsert(PlatformOrderModel, vo);
 
     if (packing.markReadyForDispatch) {
+      const pickupInfo = this.resolveVendorPickupWarehouse(
+        vendorId,
+        packing.warehouseId || (vo as any).pickupWarehouseId,
+        { requireActive: true }
+      );
+      (vo as any).pickupWarehouseId = pickupInfo.pickupWarehouseId;
+      (vo as any).pickupWarehouseName = pickupInfo.pickupWarehouseName;
+      (vo as any).pickupAddressSnapshot = pickupInfo.pickupAddress;
+      await platformPersistenceService.upsert(PlatformOrderModel, vo);
       const masterOrder = dbStore.orders.find(
         (o) => o.orderNumber === vo.orderNumber
       ) as any;
-      await this.ensureShipmentForVendorOrder(vo, masterOrder);
+      await this.ensureShipmentForVendorOrder(vo, masterOrder, {
+        warehouseId: pickupInfo.warehouse?.id,
+        requireActiveWarehouse: true,
+      });
     }
 
     await this.recomputeAndBroadcastMasterOrder(
@@ -833,7 +933,8 @@ class FulfilmentLifecycleService {
   async vendorMarkReadyForDispatch(
     vendorId: string,
     vendorOrderId: string,
-    actorName = 'Dispatch Coordinator'
+    actorName = 'Dispatch Coordinator',
+    warehouseId?: string
   ) {
     const vo = this.getOwnedVendorOrder(vendorId, vendorOrderId);
     const cur = String(vo.status || '').toUpperCase();
@@ -852,23 +953,43 @@ class FulfilmentLifecycleService {
       );
     }
 
+    const pickupInfo = this.resolveVendorPickupWarehouse(
+      vendorId,
+      warehouseId || (vo as any).pickupWarehouseId,
+      { requireActive: true }
+    );
+
     const nowIso = new Date().toISOString();
     const prev = vo.status;
     vo.status = 'READY_FOR_DISPATCH';
     vo.readyForDispatchAt = nowIso;
     vo.updatedAt = nowIso;
+    (vo as any).pickupWarehouseId = pickupInfo.pickupWarehouseId;
+    (vo as any).pickupWarehouseName = pickupInfo.pickupWarehouseName;
+    (vo as any).pickupAddressSnapshot = pickupInfo.pickupAddress;
 
     const masterOrder = dbStore.orders.find(
       (o) => o.orderNumber === vo.orderNumber
     ) as any;
-    const shipment = await this.ensureShipmentForVendorOrder(vo, masterOrder);
+    const shipment = await this.ensureShipmentForVendorOrder(vo, masterOrder, {
+      warehouseId: pickupInfo.warehouse?.id,
+      requireActiveWarehouse: true,
+    });
+    if (['CREATED', 'ASSIGNED'].includes(String(shipment.status || 'CREATED'))) {
+      (shipment as any).pickupWarehouseId = pickupInfo.pickupWarehouseId;
+      (shipment as any).pickupWarehouseName = pickupInfo.pickupWarehouseName;
+      shipment.pickupAddress = pickupInfo.pickupAddress;
+      shipment.dispatchHub = pickupInfo.pickupWarehouseName;
+      shipment.updatedAt = nowIso;
+      await platformPersistenceService.upsert(PlatformShipmentModel, shipment);
+    }
 
     this.appendHistory(vo, {
       previousStatus: prev,
       newStatus: 'READY_FOR_DISPATCH',
       updatedBy: actorName,
       role: 'VENDOR',
-      remarks: `Material staged at bay (${shipment.totalWeightKg} kg). Shipment ${shipment.id} ready for vehicle assignment.`,
+      remarks: `Material staged at ${pickupInfo.pickupWarehouseName} (${shipment.totalWeightKg} kg). Shipment ${shipment.id} ready for vehicle assignment.`,
       timestamp: nowIso,
     });
     await platformPersistenceService.upsert(PlatformOrderModel, vo);
@@ -1067,6 +1188,23 @@ class FulfilmentLifecycleService {
     const driverName = payload.driverName || partner.contactPerson || `${partner.name} Driver`;
     const driverPhone = payload.driverPhone || partner.phone;
 
+    // Validate vendor pickup warehouses before assigning a new delivery
+    const primaryVo = targetVOs[0];
+    let resolvedPickupMeta = primaryVo
+      ? this.resolveVendorPickupWarehouse(
+          primaryVo.vendorId,
+          (primaryVo as any).pickupWarehouseId,
+          { requireActive: true }
+        )
+      : null;
+
+    const requestedHub =
+      payload.dispatchHub &&
+      payload.dispatchHub.trim() &&
+      payload.dispatchHub.trim() !== 'Bengaluru Primary Logistics Hub'
+        ? payload.dispatchHub.trim()
+        : '';
+
     const assignment: any = {
       orderId: orderKey,
       tenantId,
@@ -1076,7 +1214,13 @@ class FulfilmentLifecycleService {
       driverPhone,
       vehicleType: spec.label,
       vehicleNumber: payload.vehicleNumber.trim().toUpperCase(),
-      dispatchHub: payload.dispatchHub || 'Bengaluru Primary Logistics Hub',
+      pickupWarehouseId: resolvedPickupMeta?.pickupWarehouseId,
+      pickupWarehouseName: resolvedPickupMeta?.pickupWarehouseName,
+      pickupAddress: resolvedPickupMeta?.pickupAddress,
+      dispatchHub:
+        requestedHub ||
+        resolvedPickupMeta?.pickupWarehouseName ||
+        'Vendor Registered Pickup Location',
       estimatedDispatchTime: payload.estimatedDispatchTime || nowIso,
       estimatedArrivalTime:
         payload.estimatedArrivalTime ||
@@ -1092,14 +1236,25 @@ class FulfilmentLifecycleService {
 
     const updatedShipments: ShipmentRecord[] = [];
     for (const vo of targetVOs) {
-      const shipment = await this.ensureShipmentForVendorOrder(vo, masterOrder);
+      const voPickup = this.resolveVendorPickupWarehouse(
+        vo.vendorId,
+        (vo as any).pickupWarehouseId,
+        { requireActive: true }
+      );
+      const shipment = await this.ensureShipmentForVendorOrder(vo, masterOrder, {
+        warehouseId: voPickup.warehouse?.id,
+        requireActiveWarehouse: true,
+      });
       shipment.partnerId = partner.id;
       shipment.partnerName = partner.name;
       shipment.driverName = driverName;
       shipment.driverPhone = driverPhone;
       shipment.vehicleType = spec.label;
       shipment.vehicleNumber = assignment.vehicleNumber;
-      shipment.dispatchHub = assignment.dispatchHub;
+      (shipment as any).pickupWarehouseId = voPickup.pickupWarehouseId;
+      (shipment as any).pickupWarehouseName = voPickup.pickupWarehouseName;
+      shipment.pickupAddress = voPickup.pickupAddress;
+      shipment.dispatchHub = requestedHub || voPickup.pickupWarehouseName;
       shipment.estimatedDispatchTime = assignment.estimatedDispatchTime;
       shipment.estimatedArrivalTime = assignment.estimatedArrivalTime;
       if (shipment.status === 'CREATED') shipment.status = 'ASSIGNED';

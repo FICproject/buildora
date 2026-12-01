@@ -10,6 +10,44 @@ import { taxonomyService } from '../services/taxonomy.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { vendorPromotions } from '../../vendors/controllers/vendor.controller';
 
+function sortTaxonomyNodes<T extends { sortOrder?: number; name?: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const orderDiff = Number(a.sortOrder ?? 9999) - Number(b.sortOrder ?? 9999);
+    if (orderDiff !== 0) return orderDiff;
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+}
+
+function selectExploreCategories(mainCategories: any[], maxCards = 24) {
+  const selected: any[] = [];
+  const seenChildIds = new Set<string>();
+  const seenChildSlugs = new Set<string>();
+
+  for (const main of sortTaxonomyNodes<any>(mainCategories)) {
+    if (!main || main.isActive === false) continue;
+    const candidates = sortTaxonomyNodes<any>(
+      Array.isArray(main.childCategories) ? main.childCategories : []
+    );
+    const picked = candidates.find((child) => {
+      if (!child || child.isActive === false) return false;
+      const cid = String(child.id || '').trim();
+      const cname = String(child.name || '').trim();
+      const cslug = String(child.slug || '').trim().toLowerCase();
+      if (!cid || !cname || !cslug) return false;
+      if (seenChildIds.has(cid) || seenChildSlugs.has(cslug)) return false;
+      return true;
+    });
+    if (!picked) continue;
+
+    seenChildIds.add(String(picked.id).trim());
+    seenChildSlugs.add(String(picked.slug).trim().toLowerCase());
+    selected.push(picked);
+    if (selected.length >= maxCards) break;
+  }
+
+  return selected;
+}
+
 function buildTaxonomyData(tenantId?: string, includeHidden = false) {
   const cleanTenant = tenantId || 'tenant-buildora-blr';
   const pool = taxonomyService.getTenantPool(cleanTenant);
@@ -35,51 +73,56 @@ function buildTaxonomyData(tenantId?: string, includeHidden = false) {
     }
   }
 
-  const mainCategories = pool.mainCategories
-    .filter(
+  const mainCategories = sortTaxonomyNodes(
+    pool.mainCategories.filter(
       (m) =>
         includeHidden ||
         (m.isActive !== false && taxonomyService.isMainCategoryActiveForPortals(cleanTenant, m.id))
     )
-    .map((main) => {
-      const childCategories = pool.childCategories
-        .filter((c) => c.mainCategoryId === main.id && (includeHidden || c.isActive !== false))
-        .map((child) => {
-          const productTypes = pool.productTypes
-            .filter((pt) => pt.childCategoryId === child.id && (includeHidden || pt.isActive !== false))
-            .map((pt) => {
-              const count = typeCounts.get(pt.id) || 0;
-              return {
-                ...pt,
-                categorySlug: child.slug,
-                productCount: count,
-                itemCount: count,
-              };
-            });
-          const count = childCounts.get(child.id) || 0;
-          return {
-            ...child,
-            mainCategorySlug: main.slug,
-            mainCategoryName: main.name,
-            productCount: count,
-            itemCount: count,
-            subcategories: productTypes,
-            productTypes,
-          };
-        });
-
-      const count = mainCounts.get(main.id) || 0;
+  ).map((main) => {
+    const childCategories = sortTaxonomyNodes(
+      pool.childCategories.filter(
+        (c) => c.mainCategoryId === main.id && (includeHidden || c.isActive !== false)
+      )
+    ).map((child) => {
+      const productTypes = sortTaxonomyNodes(
+        pool.productTypes.filter(
+          (pt) => pt.childCategoryId === child.id && (includeHidden || pt.isActive !== false)
+        )
+      ).map((pt) => {
+        const count = typeCounts.get(pt.id) || 0;
+        return {
+          ...pt,
+          categorySlug: child.slug,
+          productCount: count,
+          itemCount: count,
+        };
+      });
+      const count = childCounts.get(child.id) || 0;
       return {
-        ...main,
-        childCount: childCategories.length,
+        ...child,
+        mainCategorySlug: main.slug,
+        mainCategoryName: main.name,
         productCount: count,
         itemCount: count,
-        childCategories,
+        subcategories: productTypes,
+        productTypes,
       };
     });
 
+    const count = mainCounts.get(main.id) || 0;
+    return {
+      ...main,
+      childCount: childCategories.length,
+      productCount: count,
+      itemCount: count,
+      childCategories,
+    };
+  });
+
   const allChildren = mainCategories.flatMap((m) => m.childCategories);
-  return { mainCategories, allChildren };
+  const exploreCategories = selectExploreCategories(mainCategories, 24);
+  return { mainCategories, allChildren, exploreCategories };
 }
 
 function resolveCustomerProductsWithTaxonomy(tenantId?: string) {
@@ -132,7 +175,7 @@ export class CatalogueController {
   @Header('Cache-Control', 'no-store, no-cache, must-revalidate')
   getTaxonomyTree(@Headers('x-tenant-id') tenantId?: string) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
-    const { mainCategories, allChildren } = buildTaxonomyData(cleanTenant, false);
+    const { mainCategories, allChildren, exploreCategories } = buildTaxonomyData(cleanTenant, false);
     const navMainCategories = mainCategories.filter((m) => m.showInNavigation !== false);
     const desktopNavigation = taxonomyService.getPublishedDesktopNavigation(cleanTenant, false);
     const publishMetadata = taxonomyService.getPublishMetadata(cleanTenant);
@@ -168,6 +211,7 @@ export class CatalogueController {
         mainCategories: navMainCategories,
         allMainCategories: mainCategories,
         childCategories: allChildren,
+        exploreCategories,
         productTypes: allProductTypes,
         navigationSections,
         desktopNavigation,
@@ -190,12 +234,14 @@ export class CatalogueController {
   }
 
   @Get('categories')
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate')
   getCategories(@Headers('x-tenant-id') tenantId?: string) {
-    const { mainCategories, allChildren } = buildTaxonomyData(tenantId, false);
+    const { mainCategories, allChildren, exploreCategories } = buildTaxonomyData(tenantId, false);
     return {
       success: true,
       data: allChildren,
       mainCategories,
+      exploreCategories,
     };
   }
 

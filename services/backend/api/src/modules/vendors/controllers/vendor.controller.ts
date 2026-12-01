@@ -46,8 +46,23 @@ import {
   VendorPromotion,
   VendorProductReview,
   VendorInvoice,
-  VendorSupportTicket
+  VendorSupportTicket,
+  ProductImageItem,
+  ProductFaq
 } from '@buildora/types';
+import {
+  MIN_PRODUCT_IMAGES,
+  MAX_PRODUCT_IMAGES,
+  MAX_PRODUCT_HIGHLIGHTS,
+  MAX_HIGHLIGHT_LENGTH,
+  MAX_PRODUCT_DESCRIPTION_CHARS,
+  MAX_PRODUCT_FAQS,
+  MAX_FAQ_QUESTION_LENGTH,
+  MAX_FAQ_ANSWER_LENGTH,
+  sanitizeRichTextHtml,
+  stripHtmlToText,
+  validateAndEnforceReturnPolicy,
+} from '@buildora/validation';
 import {
   SEED_PRODUCTS,
   MASTER_CATEGORIES,
@@ -1174,17 +1189,28 @@ export let vendorStockMovements: VendorStockMovement[] = [
 ];
 
 // Seed Warehouses
+// wh-1 matches DEFAULT_VENDOR_ID ('vnd-apex-01'); remaining seed hubs without vendorId
+// are preserved and flagged by syncAllVendorWarehousesIdempotent() as LEGACY_PLATFORM.
 export let vendorWarehouses: VendorWarehouse[] = [
   {
     id: 'wh-1',
+    vendorId: DEFAULT_VENDOR_ID,
+    tenantId: DEFAULT_TENANT_ID,
     name: 'Peenya Central Dispatch Depot',
+    warehouseName: 'Peenya Central Dispatch Depot',
     address: 'Plot 88, Peenya 2nd Stage, Industrial Area',
+    addressSnapshot: 'Plot 88, Peenya 2nd Stage, Industrial Area, Bengaluru, Karnataka, 560058',
+    locationSource: 'registeredBusinessAddress',
+    ownershipType: 'VENDOR_OWNED',
+    needsManualReview: false,
     city: 'Bengaluru',
     state: 'Karnataka',
     pincode: '560058',
     contactPerson: 'Ramesh Gowda',
     phone: '9845012348',
-    isPrimary: true
+    isPrimary: true,
+    isActive: true,
+    status: 'ACTIVE'
   },
   {
     id: 'wh-blr-02',
@@ -1195,6 +1221,9 @@ export let vendorWarehouses: VendorWarehouse[] = [
     pincode: '560066',
     contactPerson: 'Anand Murthy',
     phone: '9845099881',
+    ownershipType: 'LEGACY_PLATFORM',
+    needsManualReview: true,
+    status: 'FLAGGED_UNMATCHED',
     isPrimary: false
   },
   {
@@ -1206,6 +1235,9 @@ export let vendorWarehouses: VendorWarehouse[] = [
     pincode: '560100',
     contactPerson: 'Kishore Kumar',
     phone: '9845099882',
+    ownershipType: 'LEGACY_PLATFORM',
+    needsManualReview: true,
+    status: 'FLAGGED_UNMATCHED',
     isPrimary: false
   },
   {
@@ -1217,6 +1249,9 @@ export let vendorWarehouses: VendorWarehouse[] = [
     pincode: '560024',
     contactPerson: 'Manjunath Swamy',
     phone: '9845099883',
+    ownershipType: 'LEGACY_PLATFORM',
+    needsManualReview: true,
+    status: 'FLAGGED_UNMATCHED',
     isPrimary: false
   },
   {
@@ -1228,9 +1263,304 @@ export let vendorWarehouses: VendorWarehouse[] = [
     pincode: '560034',
     contactPerson: 'Srinivas Rao',
     phone: '9845099884',
+    ownershipType: 'LEGACY_PLATFORM',
+    needsManualReview: true,
+    status: 'FLAGGED_UNMATCHED',
     isPrimary: false
   }
 ];
+
+export function extractVendorBusinessAddress(vendor: BackendVendorRecord) {
+  const addr: any = vendor.businessInfo?.address || {};
+  const reg: any = vendor.registrationData || {};
+  const building = String(addr.building || reg.completeAddress || '').trim();
+  const street = String(addr.street || addr.area || reg.area || '').trim();
+  const city = String(addr.city || reg.city || '').trim();
+  const district = String(addr.district || reg.district || '').trim();
+  const state = String(addr.state || reg.state || '').trim();
+  const pincode = String(addr.pincode || reg.pincode || vendor.businessInfo?.pickupPincode || '').trim();
+  const country = String(addr.country || reg.country || 'India').trim() || 'India';
+  const addressLine = [building, street].filter(Boolean).join(', ') || building || '';
+  const fullSnapshot = [building, street, city, district && district !== city ? district : '', state, pincode]
+    .filter(Boolean)
+    .join(', ');
+  return {
+    building,
+    street,
+    addressLine,
+    city,
+    district,
+    state,
+    pincode,
+    country,
+    fullSnapshot,
+  };
+}
+
+export async function syncVendorWarehousesForVendor(
+  vendor: BackendVendorRecord,
+  options: {
+    incomingWarehouses?: any[];
+    createDefaultIfEmpty?: boolean;
+    pruneUnreferencedRemoved?: boolean;
+    persist?: boolean;
+  } = {}
+): Promise<VendorWarehouse[]> {
+  const nowIso = new Date().toISOString();
+  const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+  const addrMeta = extractVendorBusinessAddress(vendor);
+
+  const sourceList = Array.isArray(options.incomingWarehouses)
+    ? options.incomingWarehouses
+    : (vendor.warehouses && vendor.warehouses.length > 0
+      ? vendor.warehouses
+      : vendor.registrationData?.warehouses) || [];
+
+  const deduped: VendorWarehouse[] = [];
+  const seenKeys = new Set<string>();
+
+  for (let i = 0; i < sourceList.length; i++) {
+    const raw: any = sourceList[i];
+    const cleanName = String(raw?.warehouseName || raw?.name || '').trim();
+    if (!cleanName) continue;
+    const normKey = cleanName.toLowerCase();
+    if (seenKeys.has(normKey)) continue;
+    seenKeys.add(normKey);
+
+    const existing =
+      (vendorWarehouses.find(
+        (w: any) =>
+          (raw?.id && w.id === raw.id && (!w.vendorId || w.vendorId === vendor.id)) ||
+          (w.vendorId === vendor.id &&
+            String(w.warehouseName || w.name || '').trim().toLowerCase() === normKey)
+      ) as any) || null;
+
+    const useVendorProvidedLocation =
+      raw?.locationSource === 'vendorProvidedLocation' && Boolean(String(raw?.address || '').trim());
+
+    const activeFlag =
+      existing && typeof existing.isActive === 'boolean'
+        ? existing.isActive
+        : raw?.isActive !== false && raw?.status !== 'INACTIVE';
+
+    const resolvedId =
+      existing?.id ||
+      (raw?.id && !vendorWarehouses.some((w: any) => w.id === raw.id && w.vendorId && w.vendorId !== vendor.id)
+        ? String(raw.id)
+        : `vwh-${vendor.id}-${Date.now()}-${i + 1}`);
+
+    const resolvedAddress = useVendorProvidedLocation
+      ? String(raw.address).trim()
+      : addrMeta.addressLine || String(raw?.address || '').trim();
+    const resolvedCity = useVendorProvidedLocation
+      ? String(raw.city || addrMeta.city || '').trim()
+      : addrMeta.city || String(raw?.city || '').trim();
+    const resolvedDistrict = useVendorProvidedLocation
+      ? String(raw.district || addrMeta.district || '').trim()
+      : addrMeta.district || String(raw?.district || '').trim();
+    const resolvedState = useVendorProvidedLocation
+      ? String(raw.state || addrMeta.state || '').trim()
+      : addrMeta.state || String(raw?.state || '').trim();
+    const resolvedPincode = useVendorProvidedLocation
+      ? String(raw.pincode || addrMeta.pincode || '').trim()
+      : addrMeta.pincode || String(raw?.pincode || '').trim();
+    const resolvedCountry = useVendorProvidedLocation
+      ? String(raw.country || addrMeta.country || 'India').trim()
+      : addrMeta.country || 'India';
+
+    const snapshot =
+      [resolvedAddress, resolvedCity, resolvedState, resolvedPincode].filter(Boolean).join(', ') ||
+      addrMeta.fullSnapshot;
+
+    const normalized: VendorWarehouse = {
+      ...(existing || {}),
+      ...raw,
+      id: resolvedId,
+      tenantId,
+      vendorId: vendor.id,
+      assignedVendorIds: undefined,
+      name: cleanName,
+      warehouseName: cleanName,
+      locationSource: useVendorProvidedLocation
+        ? 'vendorProvidedLocation'
+        : 'registeredBusinessAddress',
+      ownershipType: 'VENDOR_OWNED',
+      needsManualReview: false,
+      address: resolvedAddress,
+      addressSnapshot: snapshot,
+      city: resolvedCity,
+      district: resolvedDistrict || undefined,
+      state: resolvedState,
+      pincode: resolvedPincode,
+      country: resolvedCountry,
+      isPrimary: Boolean(raw?.isPrimary ?? existing?.isPrimary ?? i === 0),
+      isActive: activeFlag,
+      status: activeFlag ? 'ACTIVE' : 'INACTIVE',
+      createdAt:
+        existing?.createdAt ||
+        raw?.createdAt ||
+        vendor.submittedAt ||
+        vendor.createdAt ||
+        nowIso,
+      updatedAt: nowIso,
+    };
+    deduped.push(normalized);
+  }
+
+  // If vendor submitted with 0 custom warehouses, synthesize 1 clean default location
+  // backed by their Registered Business Address unless vendor already has warehouses in store.
+  if (deduped.length === 0 && options.createDefaultIfEmpty) {
+    const existingStoreMine = vendorWarehouses.filter((w: any) => w.vendorId === vendor.id);
+    if (existingStoreMine.length > 0) {
+      deduped.push(...existingStoreMine);
+    } else if (addrMeta.addressLine || addrMeta.city || addrMeta.pincode) {
+      const defaultName = `${String(
+        vendor.storeName || vendor.businessInfo?.businessName || vendor.name || 'Vendor'
+      ).trim()} - Primary Dispatch`;
+      deduped.push({
+        id: `vwh-default-${vendor.id}`,
+        tenantId,
+        vendorId: vendor.id,
+        name: defaultName,
+        warehouseName: defaultName,
+        locationSource: 'registeredBusinessAddress',
+        ownershipType: 'VENDOR_OWNED',
+        needsManualReview: false,
+        address: addrMeta.addressLine,
+        addressSnapshot: addrMeta.fullSnapshot,
+        city: addrMeta.city,
+        district: addrMeta.district || undefined,
+        state: addrMeta.state,
+        pincode: addrMeta.pincode,
+        country: addrMeta.country,
+        isPrimary: true,
+        isActive: true,
+        status: 'ACTIVE',
+        createdAt: vendor.submittedAt || vendor.createdAt || nowIso,
+        updatedAt: nowIso,
+      });
+    }
+  }
+
+  if (deduped.length > 0 && !deduped.some((w) => w.isPrimary)) {
+    deduped[0].isPrimary = true;
+  }
+
+  // Sync into global vendorWarehouses store idempotently
+  const keptIds = new Set(deduped.map((w) => w.id));
+  for (const wh of deduped) {
+    const idx = vendorWarehouses.findIndex((existing: any) => existing.id === wh.id);
+    if (idx >= 0) {
+      Object.assign(vendorWarehouses[idx], wh);
+    } else {
+      vendorWarehouses.push(wh);
+    }
+    if (options.persist !== false) {
+      await platformPersistenceService.upsert(PlatformWarehouseModel, idx >= 0 ? vendorWarehouses[idx] : wh);
+    }
+  }
+
+  if (options.pruneUnreferencedRemoved) {
+    const referencedIds = new Set<string>([
+      ...dbStore.shipments.map((s: any) => s.pickupWarehouseId).filter(Boolean),
+      ...vendorOrders.map((o: any) => o.pickupWarehouseId).filter(Boolean),
+      ...vendorStockMovements.map((m: any) => m.warehouseId).filter(Boolean),
+    ]);
+    const removedForVendor = vendorWarehouses.filter(
+      (w: any) => w.vendorId === vendor.id && !keptIds.has(w.id)
+    );
+    for (const rem of removedForVendor) {
+      if (referencedIds.has(rem.id)) {
+        rem.isActive = false;
+        rem.status = 'INACTIVE';
+        rem.updatedAt = nowIso;
+        if (options.persist !== false) {
+          await platformPersistenceService.upsert(PlatformWarehouseModel, rem);
+        }
+      } else {
+        vendorWarehouses = vendorWarehouses.filter((w) => w.id !== rem.id);
+        if (options.persist !== false) {
+          await platformPersistenceService.remove(PlatformWarehouseModel, rem.id);
+        }
+      }
+    }
+  }
+
+  vendor.warehouses = deduped;
+  if (deduped.length > 0) {
+    const primaryWh = deduped.find((w) => w.isPrimary) || deduped[0];
+    vendor.businessInfo = vendor.businessInfo || ({} as any);
+    vendor.businessInfo.warehouseAddress =
+      primaryWh.addressSnapshot ||
+      [primaryWh.address, primaryWh.city, primaryWh.state, primaryWh.pincode].filter(Boolean).join(', ');
+    vendor.businessInfo.pickupPincode = primaryWh.pincode || addrMeta.pincode || vendor.businessInfo.pickupPincode;
+  } else if (addrMeta.fullSnapshot) {
+    vendor.businessInfo = vendor.businessInfo || ({} as any);
+    vendor.businessInfo.warehouseAddress = addrMeta.fullSnapshot;
+    vendor.businessInfo.pickupPincode = addrMeta.pincode || vendor.businessInfo.pickupPincode;
+  }
+
+  return deduped;
+}
+
+export async function syncAllVendorWarehousesIdempotent(options: { persist?: boolean } = {}) {
+  for (const vendor of vendorRecords.values()) {
+    const hasRegWarehouses =
+      (Array.isArray(vendor.warehouses) && vendor.warehouses.length > 0) ||
+      (Array.isArray(vendor.registrationData?.warehouses) &&
+        vendor.registrationData!.warehouses.length > 0);
+    const isSubmittedOrLater = vendor.status && vendor.status !== 'DRAFT';
+    if (hasRegWarehouses || isSubmittedOrLater) {
+      await syncVendorWarehousesForVendor(vendor, {
+        createDefaultIfEmpty: Boolean(isSubmittedOrLater),
+        persist: options.persist,
+      });
+    }
+  }
+
+  // Classify remaining legacy/unlinked records without deleting existing data or forging vendor ownership
+  for (const wh of vendorWarehouses as any[]) {
+    if (wh.vendorId && vendorRecords.has(wh.vendorId)) {
+      wh.ownershipType = 'VENDOR_OWNED';
+      wh.needsManualReview = false;
+      wh.warehouseName = wh.warehouseName || wh.name;
+      wh.status = wh.isActive === false || wh.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+      wh.isActive = wh.status !== 'INACTIVE';
+      continue;
+    }
+
+    // Check if exactly ONE vendor in vendorRecords explicitly owns this warehouse by ID or (name + pincode)
+    const matchedVendors: BackendVendorRecord[] = [];
+    const normWhName = String(wh.warehouseName || wh.name || '').trim().toLowerCase();
+    for (const v of vendorRecords.values()) {
+      const regList = v.warehouses || v.registrationData?.warehouses || [];
+      const hit = regList.some(
+        (rw: any) =>
+          rw.id === wh.id ||
+          (normWhName &&
+            String(rw.warehouseName || rw.name || '').trim().toLowerCase() === normWhName &&
+            String(rw.pincode || '') === String(wh.pincode || ''))
+      );
+      if (hit) matchedVendors.push(v);
+    }
+
+    if (matchedVendors.length === 1) {
+      const owner = matchedVendors[0];
+      wh.vendorId = owner.id;
+      wh.tenantId = wh.tenantId || owner.tenantId || DEFAULT_TENANT_ID;
+      wh.ownershipType = 'VENDOR_OWNED';
+      wh.needsManualReview = false;
+      wh.warehouseName = wh.warehouseName || wh.name;
+      wh.locationSource = wh.locationSource || 'registeredBusinessAddress';
+      wh.status = wh.isActive === false || wh.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+      wh.isActive = wh.status !== 'INACTIVE';
+    } else {
+      wh.ownershipType = 'LEGACY_PLATFORM';
+      wh.needsManualReview = true;
+      wh.status = 'FLAGGED_UNMATCHED';
+    }
+  }
+}
 
 // Seed Return Requests
 export let vendorReturns: VendorReturnRequest[] = [
@@ -1897,6 +2227,8 @@ export class VendorController implements OnModuleInit {
     });
 
     taxonomyService.migrateLegacyCatalogRecords(vendorProducts);
+
+    await syncAllVendorWarehousesIdempotent({ persist: false });
 
     for (const vp of vendorProducts) {
       syncVendorProductToCustomerCatalog(vp);
@@ -2825,12 +3157,12 @@ export class VendorController implements OnModuleInit {
         vendor.categories = wizardData.productCategories;
       }
       if (wizardData.warehouses) {
-        vendor.warehouses = wizardData.warehouses;
-        const primaryWh = wizardData.warehouses.find((w: any) => w.isPrimary) || wizardData.warehouses[0];
-        if (primaryWh) {
-          vendor.businessInfo.warehouseAddress = `${primaryWh.address}, ${primaryWh.city}, ${primaryWh.state} ${primaryWh.pincode}`.replace(/^,\s*/, '');
-          vendor.businessInfo.pickupPincode = primaryWh.pincode || vendor.businessInfo.pickupPincode;
-        }
+        await syncVendorWarehousesForVendor(vendor, {
+          incomingWarehouses: wizardData.warehouses,
+          createDefaultIfEmpty: false,
+          pruneUnreferencedRemoved: true,
+          persist: true,
+        });
       }
       if (wizardData.documents) {
         const prevDocs: any[] = Array.isArray(vendor.kycDocuments) ? vendor.kycDocuments : [];
@@ -2842,27 +3174,27 @@ export class VendorController implements OnModuleInit {
             ...(Array.isArray(incoming.previousVersions) ? incoming.previousVersions : []),
             ...(existingSameType
               ? [
-                  ...(Array.isArray(existingSameType.previousVersions)
-                    ? existingSameType.previousVersions
-                    : []),
-                  {
-                    id: existingSameType.id,
-                    version: existingSameType.version,
-                    fileName: existingSameType.fileName,
-                    fileSize: existingSameType.fileSize,
-                    mimeType: existingSameType.mimeType,
-                    storageKey: existingSameType.storageKey,
-                    storageProvider: existingSameType.storageProvider,
-                    identificationNumber: existingSameType.identificationNumber,
-                    identificationNumberMasked: existingSameType.identificationNumberMasked,
-                    uploadedAt: existingSameType.uploadedAt,
-                    verificationStatus: existingSameType.verificationStatus || 'PENDING',
-                    rejectionReason: existingSameType.rejectionReason,
-                    reviewedAt: existingSameType.reviewedAt,
-                    reviewedBy: existingSameType.reviewedBy,
-                    replacedAt: new Date().toISOString(),
-                  },
-                ]
+                ...(Array.isArray(existingSameType.previousVersions)
+                  ? existingSameType.previousVersions
+                  : []),
+                {
+                  id: existingSameType.id,
+                  version: existingSameType.version,
+                  fileName: existingSameType.fileName,
+                  fileSize: existingSameType.fileSize,
+                  mimeType: existingSameType.mimeType,
+                  storageKey: existingSameType.storageKey,
+                  storageProvider: existingSameType.storageProvider,
+                  identificationNumber: existingSameType.identificationNumber,
+                  identificationNumberMasked: existingSameType.identificationNumberMasked,
+                  uploadedAt: existingSameType.uploadedAt,
+                  verificationStatus: existingSameType.verificationStatus || 'PENDING',
+                  rejectionReason: existingSameType.rejectionReason,
+                  reviewedAt: existingSameType.reviewedAt,
+                  reviewedBy: existingSameType.reviewedBy,
+                  replacedAt: new Date().toISOString(),
+                },
+              ]
               : []),
           ].filter((v, idx, arr) => arr.findIndex((x) => x.id === v.id) === idx);
 
@@ -3066,25 +3398,25 @@ export class VendorController implements OnModuleInit {
         ...(Array.isArray(incoming.previousVersions) ? incoming.previousVersions : []),
         ...(oldDoc
           ? [
-              ...(Array.isArray(oldDoc.previousVersions) ? oldDoc.previousVersions : []),
-              {
-                id: oldDoc.id,
-                version: oldDoc.version,
-                fileName: oldDoc.fileName,
-                fileSize: oldDoc.fileSize,
-                mimeType: oldDoc.mimeType,
-                storageKey: oldDoc.storageKey,
-                storageProvider: oldDoc.storageProvider,
-                identificationNumber: oldDoc.identificationNumber,
-                identificationNumberMasked: oldDoc.identificationNumberMasked,
-                uploadedAt: oldDoc.uploadedAt,
-                verificationStatus: oldDoc.verificationStatus || 'PENDING',
-                rejectionReason: oldDoc.rejectionReason,
-                reviewedAt: oldDoc.reviewedAt,
-                reviewedBy: oldDoc.reviewedBy,
-                replacedAt: new Date().toISOString(),
-              },
-            ]
+            ...(Array.isArray(oldDoc.previousVersions) ? oldDoc.previousVersions : []),
+            {
+              id: oldDoc.id,
+              version: oldDoc.version,
+              fileName: oldDoc.fileName,
+              fileSize: oldDoc.fileSize,
+              mimeType: oldDoc.mimeType,
+              storageKey: oldDoc.storageKey,
+              storageProvider: oldDoc.storageProvider,
+              identificationNumber: oldDoc.identificationNumber,
+              identificationNumberMasked: oldDoc.identificationNumberMasked,
+              uploadedAt: oldDoc.uploadedAt,
+              verificationStatus: oldDoc.verificationStatus || 'PENDING',
+              rejectionReason: oldDoc.rejectionReason,
+              reviewedAt: oldDoc.reviewedAt,
+              reviewedBy: oldDoc.reviewedBy,
+              replacedAt: new Date().toISOString(),
+            },
+          ]
           : []),
       ].filter((v, idx, arr) => arr.findIndex((x) => x.id === v.id) === idx);
       return {
@@ -3198,17 +3530,13 @@ export class VendorController implements OnModuleInit {
       }
     };
 
-    if (data.warehouses && data.warehouses.length > 0) {
-      vendor.warehouses = data.warehouses;
-      const primaryWh = data.warehouses.find((w) => w.isPrimary) || data.warehouses[0];
-      if (primaryWh) {
-        vendor.businessInfo.warehouseAddress = `${primaryWh.address}, ${primaryWh.city}, ${primaryWh.state} ${primaryWh.pincode}`.replace(/^,\s*/, '');
-        vendor.businessInfo.pickupPincode = primaryWh.pincode || data.pincode.trim();
-      }
-    } else if (!vendor.businessInfo.warehouseAddress) {
-      vendor.businessInfo.warehouseAddress = `${data.completeAddress.trim()}, ${data.city.trim()}, ${data.state.trim()} ${data.pincode.trim()}`;
-      vendor.businessInfo.pickupPincode = data.pincode.trim();
-    }
+    await syncVendorWarehousesForVendor(vendor, {
+      incomingWarehouses: Array.isArray(data.warehouses) ? data.warehouses : vendor.warehouses || [],
+      createDefaultIfEmpty: true,
+      pruneUnreferencedRemoved: true,
+      persist: true,
+    });
+    vendor.registrationData.warehouses = vendor.warehouses;
 
     // Record audit log
     if (!vendor.auditLogs) vendor.auditLogs = [];
@@ -3817,29 +4145,29 @@ export class VendorController implements OnModuleInit {
     const repIso = new Date().toISOString();
     const previousVersions = oldDoc
       ? [
-          ...(Array.isArray(oldDoc.previousVersions) ? oldDoc.previousVersions : []),
-          {
-            id: oldDoc.id,
-            version: oldDoc.version || (Array.isArray(oldDoc.previousVersions) ? oldDoc.previousVersions.length + 1 : 1),
-            fileName: oldDoc.fileName,
-            fileSize: oldDoc.fileSize,
-            mimeType: oldDoc.mimeType,
-            storageKey: oldDoc.storageKey,
-            storageProvider: oldDoc.storageProvider,
-            identificationNumber: oldDoc.identificationNumber,
-            identificationNumberMasked: oldDoc.identificationNumberMasked,
-            uploadedAt: oldDoc.uploadedAt,
-            uploadedBy: oldDoc.uploadedBy,
-            verificationStatus: oldDoc.verificationStatus || 'PENDING',
-            rejectionReason: oldDoc.rejectionReason,
-            additionalInstructions: oldDoc.additionalInstructions,
-            reviewedAt: oldDoc.reviewedAt,
-            reviewedBy: oldDoc.reviewedBy,
-            rejectedAt: oldDoc.rejectedAt,
-            rejectedBy: oldDoc.rejectedBy,
-            replacedAt: repIso,
-          },
-        ]
+        ...(Array.isArray(oldDoc.previousVersions) ? oldDoc.previousVersions : []),
+        {
+          id: oldDoc.id,
+          version: oldDoc.version || (Array.isArray(oldDoc.previousVersions) ? oldDoc.previousVersions.length + 1 : 1),
+          fileName: oldDoc.fileName,
+          fileSize: oldDoc.fileSize,
+          mimeType: oldDoc.mimeType,
+          storageKey: oldDoc.storageKey,
+          storageProvider: oldDoc.storageProvider,
+          identificationNumber: oldDoc.identificationNumber,
+          identificationNumberMasked: oldDoc.identificationNumberMasked,
+          uploadedAt: oldDoc.uploadedAt,
+          uploadedBy: oldDoc.uploadedBy,
+          verificationStatus: oldDoc.verificationStatus || 'PENDING',
+          rejectionReason: oldDoc.rejectionReason,
+          additionalInstructions: oldDoc.additionalInstructions,
+          reviewedAt: oldDoc.reviewedAt,
+          reviewedBy: oldDoc.reviewedBy,
+          rejectedAt: oldDoc.rejectedAt,
+          rejectedBy: oldDoc.rejectedBy,
+          replacedAt: repIso,
+        },
+      ]
       : [];
 
     const nextVersion = previousVersions.length + 1;
@@ -3874,16 +4202,16 @@ export class VendorController implements OnModuleInit {
       ...(oldDoc?.id ? { previousDocumentId: oldDoc.id } : {}),
       ...(targetRequest
         ? {
-            requestId: targetRequest.id,
-            isAdditionalDocument: true,
-            isMandatory: targetRequest.isMandatory !== false,
-          }
+          requestId: targetRequest.id,
+          isAdditionalDocument: true,
+          isMandatory: targetRequest.isMandatory !== false,
+        }
         : oldDoc?.requestId
           ? {
-              requestId: oldDoc.requestId,
-              isAdditionalDocument: Boolean(oldDoc.isAdditionalDocument),
-              isMandatory: oldDoc.isMandatory !== false,
-            }
+            requestId: oldDoc.requestId,
+            isAdditionalDocument: Boolean(oldDoc.isAdditionalDocument),
+            isMandatory: oldDoc.isMandatory !== false,
+          }
           : {}),
       ...(previousVersions.length > 0 ? { previousVersions } : {}),
       auditHistory: [newAuditEntry, ...priorHistory],
@@ -3899,14 +4227,14 @@ export class VendorController implements OnModuleInit {
           docType === 'AADHAAR_CARD' && rawIdInput
             ? rawIdInput.replace(/[\s-]+/g, '')
             : vendorSecurityService.decryptSensitive(
-                (vendor as any).aadhaarNumber || vendor.businessInfo?.aadhaarNumber || ''
-              ),
+              (vendor as any).aadhaarNumber || vendor.businessInfo?.aadhaarNumber || ''
+            ),
         panPlain:
           docType === 'PAN_CARD' && rawIdInput
             ? rawIdInput.toUpperCase()
             : vendorSecurityService.decryptSensitive(
-                vendor.businessInfo?.pan || vendor.registrationData?.pan || ''
-              ),
+              vendor.businessInfo?.pan || vendor.registrationData?.pan || ''
+            ),
         gstStatus: (vendor as any).gstStatus || vendor.businessInfo?.gstStatus,
         gstin: vendor.businessInfo?.gstin || vendor.registrationData?.gstin,
         gstApplicationNumber:
@@ -3919,8 +4247,8 @@ export class VendorController implements OnModuleInit {
           docType === 'CANCELLED_CHEQUE' && rawIdInput
             ? rawIdInput.replace(/\D/g, '')
             : vendorSecurityService.decryptSensitive(
-                vendor.businessInfo?.bankDetails?.accountNumber || ''
-              ),
+              vendor.businessInfo?.bankDetails?.accountNumber || ''
+            ),
       }
     );
     vendor.kycDocuments = updatedDocs;
@@ -4162,6 +4490,14 @@ export class VendorController implements OnModuleInit {
   @Get('uploads/logos/:filename')
   serveUploadedLogo(@Param('filename') filename: string, @Res() res: Response) {
     const { filePath, mimeType } = storageService.getLogoFilePath(filename);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.sendFile(filePath);
+  }
+
+  @Get('uploads/product-images/:filename')
+  serveUploadedProductImage(@Param('filename') filename: string, @Res() res: Response) {
+    const { filePath, mimeType } = storageService.getProductImageFilePath(filename);
     res.setHeader('Content-Type', mimeType);
     res.setHeader('Cache-Control', 'public, max-age=86400');
     return res.sendFile(filePath);
@@ -4900,6 +5236,223 @@ export class VendorController implements OnModuleInit {
     };
   }
 
+  private normalizeAndValidateRichFields(
+    body: Record<string, any>,
+    existing: Record<string, any> | null,
+    isDraft: boolean,
+    isCreate: boolean
+  ) {
+    // 1. Images (3..8 required when creating live or submitting explicit images; deduplicated cleanly)
+    const imagesProvided = body.imageItems !== undefined || body.images !== undefined;
+    let imageItems: ProductImageItem[] = [];
+    if (Array.isArray(body.imageItems)) {
+      const seenUrl = new Set<string>();
+      for (const raw of body.imageItems) {
+        const url = String(raw?.url || '').trim();
+        if (!url || seenUrl.has(url)) continue;
+        if (/via\.placeholder|placeholder\.com|data:image\/svg/i.test(url)) {
+          throw new BadRequestException('Placeholder image URLs are not permitted. Upload real product photos.');
+        }
+        seenUrl.add(url);
+        imageItems.push({
+          id: String(raw?.id || `pimg-${imageItems.length + 1}`),
+          url,
+          fileName: raw?.fileName ? String(raw.fileName) : undefined,
+          mimeType: raw?.mimeType ? String(raw.mimeType) : undefined,
+          fileSize: raw?.fileSize ? Number(raw.fileSize) : undefined,
+          width: raw?.width ? Number(raw.width) : undefined,
+          height: raw?.height ? Number(raw.height) : undefined,
+          storageProvider: raw?.storageProvider,
+          storageKey: raw?.storageKey,
+          uploadedAt: raw?.uploadedAt,
+          sortOrder: imageItems.length,
+        });
+      }
+    } else if (Array.isArray(body.images)) {
+      const existingByUrl = new Map<string, ProductImageItem>(
+        (Array.isArray(existing?.imageItems) ? existing!.imageItems : []).map((it: ProductImageItem) => [it.url, it])
+      );
+      const seenUrl = new Set<string>();
+      for (const rawUrl of body.images) {
+        const url = String(rawUrl || '').trim();
+        if (!url || seenUrl.has(url)) continue;
+        if (/via\.placeholder|placeholder\.com|data:image\/svg/i.test(url)) {
+          throw new BadRequestException('Placeholder image URLs are not permitted. Upload real product photos.');
+        }
+        seenUrl.add(url);
+        const match = existingByUrl.get(url);
+        imageItems.push(
+          match
+            ? { ...match, sortOrder: imageItems.length }
+            : { id: `pimg-${imageItems.length + 1}`, url, sortOrder: imageItems.length }
+        );
+      }
+    } else if (existing) {
+      const exItems = Array.isArray(existing.imageItems)
+        ? existing.imageItems
+        : (Array.isArray(existing.images) ? existing.images : []).map((u: string, i: number) => ({
+          id: `pimg-${i + 1}`,
+          url: u,
+          sortOrder: i,
+        }));
+      imageItems = exItems.map((it: ProductImageItem, i: number) => ({ ...it, sortOrder: i }));
+    }
+
+    if (imageItems.length > MAX_PRODUCT_IMAGES) {
+      throw new BadRequestException(`Maximum ${MAX_PRODUCT_IMAGES} product images are allowed.`);
+    }
+    if (!isDraft && (isCreate || imagesProvided)) {
+      if (imageItems.length < MIN_PRODUCT_IMAGES) {
+        throw new BadRequestException(
+          `Please upload at least ${MIN_PRODUCT_IMAGES} and up to ${MAX_PRODUCT_IMAGES} real product images.`
+        );
+      }
+    }
+
+    const reqPrimary = String(body.primaryImageId || existing?.primaryImageId || '').trim();
+    const matchedPrimary =
+      imageItems.find((i) => i.id === reqPrimary) ||
+      imageItems.find((i) => i.isPrimary) ||
+      imageItems[0];
+    const primaryImageId = matchedPrimary?.id;
+    imageItems = imageItems.map((item, idx) => ({
+      ...item,
+      isPrimary: item.id === primaryImageId,
+      sortOrder: idx,
+    }));
+    const orderedImages = matchedPrimary
+      ? [matchedPrimary.url, ...imageItems.filter((i) => i.id !== matchedPrimary.id).map((i) => i.url)]
+      : imageItems.map((i) => i.url);
+
+    // 2. Highlights
+    let highlights: string[] | undefined = existing?.highlights;
+    if (body.highlights !== undefined || isCreate) {
+      const rawList = Array.isArray(body.highlights) ? body.highlights : [];
+      const seenH = new Set<string>();
+      const cleanedHighlights: string[] = [];
+      for (const h of rawList) {
+        const text = String(h || '').trim();
+        if (!text) {
+          throw new BadRequestException('Highlight entries cannot be empty.');
+        }
+        if (text.length > MAX_HIGHLIGHT_LENGTH) {
+          throw new BadRequestException(`Each product highlight must not exceed ${MAX_HIGHLIGHT_LENGTH} characters.`);
+        }
+        if (!seenH.has(text.toLowerCase())) {
+          seenH.add(text.toLowerCase());
+          cleanedHighlights.push(text);
+        }
+      }
+      if (cleanedHighlights.length > MAX_PRODUCT_HIGHLIGHTS) {
+        throw new BadRequestException(`Maximum ${MAX_PRODUCT_HIGHLIGHTS} product highlights are allowed.`);
+      }
+      if (!isDraft && (isCreate || body.highlights !== undefined) && cleanedHighlights.length === 0) {
+        throw new BadRequestException('Please add at least 1 Product Highlight before submitting.');
+      }
+      highlights = cleanedHighlights;
+    }
+
+    // 3. Rich Text Product Description (XSS sanitized)
+    let descriptionHtml: string | undefined = existing?.descriptionHtml;
+    let descriptionText: string = String(existing?.description || '');
+    if (body.descriptionHtml !== undefined || body.description !== undefined || isCreate) {
+      const rawHtmlInput = body.descriptionHtml !== undefined ? String(body.descriptionHtml) : '';
+      const rawTextInput = body.description !== undefined ? String(body.description) : '';
+      if (/<script\b|javascript:|on[a-z]+\s*=/i.test(rawHtmlInput || rawTextInput)) {
+        const sanitizedCheck = sanitizeRichTextHtml(rawHtmlInput || rawTextInput);
+        if (!stripHtmlToText(sanitizedCheck)) {
+          throw new BadRequestException('Unsafe HTML or script tags detected in Product Description.');
+        }
+      }
+      const sanitized = sanitizeRichTextHtml(rawHtmlInput || rawTextInput);
+      const plain = rawTextInput && !rawHtmlInput ? stripHtmlToText(rawTextInput) : stripHtmlToText(sanitized);
+      if (plain.length > MAX_PRODUCT_DESCRIPTION_CHARS) {
+        throw new BadRequestException(
+          `Product description must not exceed ${MAX_PRODUCT_DESCRIPTION_CHARS} characters.`
+        );
+      }
+      if (!isDraft && (isCreate || body.descriptionHtml !== undefined || body.description !== undefined)) {
+        if (!plain) {
+          throw new BadRequestException('Product Description is required before submitting.');
+        }
+      }
+      descriptionHtml = sanitized || undefined;
+      descriptionText = plain;
+    }
+
+    // 4. Product FAQs (deduplicated & validated)
+    let faqs: ProductFaq[] | undefined = existing?.faqs;
+    if (body.faqs !== undefined || isCreate) {
+      const rawFaqs = Array.isArray(body.faqs) ? body.faqs : [];
+      if (rawFaqs.length > MAX_PRODUCT_FAQS) {
+        throw new BadRequestException(`Maximum ${MAX_PRODUCT_FAQS} FAQs are allowed per product.`);
+      }
+      const seenQ = new Set<string>();
+      const cleanedFaqs: ProductFaq[] = [];
+      for (let i = 0; i < rawFaqs.length; i++) {
+        const f = rawFaqs[i];
+        const q = String(f?.question || '').trim();
+        const a = String(f?.answer || '').trim();
+        if (!q || !a) {
+          throw new BadRequestException('Both Question and Answer are required for every FAQ entry.');
+        }
+        if (q.length > MAX_FAQ_QUESTION_LENGTH) {
+          throw new BadRequestException(`FAQ question must not exceed ${MAX_FAQ_QUESTION_LENGTH} characters.`);
+        }
+        if (a.length > MAX_FAQ_ANSWER_LENGTH) {
+          throw new BadRequestException(`FAQ answer must not exceed ${MAX_FAQ_ANSWER_LENGTH} characters.`);
+        }
+        const qKey = q.toLowerCase();
+        if (seenQ.has(qKey)) continue;
+        seenQ.add(qKey);
+        cleanedFaqs.push({
+          id: String(f?.id || `faq-${i + 1}`),
+          question: q,
+          answer: a,
+          sortOrder: cleanedFaqs.length,
+        });
+      }
+      faqs = cleanedFaqs;
+    }
+
+    // 5. Return & Exchange Policy + BUILDORA Platform Mandatory Floor Enforcement
+    let returnExchangePolicy = existing?.returnExchangePolicy;
+    let returnPolicyText: string | undefined = existing?.returnPolicy;
+    if (body.returnExchangePolicy !== undefined || (isCreate && !isDraft)) {
+      const policyCheck = validateAndEnforceReturnPolicy(body.returnExchangePolicy, {
+        requireComplete: !isDraft,
+      });
+      if (!policyCheck.isValid) {
+        throw new BadRequestException(policyCheck.error || 'Invalid Return & Exchange Policy.');
+      }
+      if (policyCheck.normalized) {
+        returnExchangePolicy = policyCheck.normalized;
+        const p = policyCheck.normalized;
+        if (p.policyType === 'NO_RETURN_NO_EXCHANGE') {
+          returnPolicyText = `No Return / No Exchange (${p.platformMandatoryNote})`;
+        } else if (p.policyType === 'RETURN_ONLY') {
+          returnPolicyText = `Return Only within ${p.returnWindowDays} days`;
+        } else if (p.policyType === 'EXCHANGE_ONLY') {
+          returnPolicyText = `Exchange Only within ${p.exchangeWindowDays} days`;
+        } else {
+          returnPolicyText = `Return (${p.returnWindowDays} days) & Exchange (${p.exchangeWindowDays} days) Available`;
+        }
+      }
+    }
+
+    return {
+      images: orderedImages,
+      imageItems,
+      primaryImageId,
+      highlights,
+      description: descriptionText,
+      descriptionHtml,
+      faqs,
+      returnExchangePolicy,
+      returnPolicy: returnPolicyText,
+    };
+  }
+
   @Post('products/upload-image')
   @UseInterceptors(
     FileInterceptor('image', {
@@ -4913,18 +5466,18 @@ export class VendorController implements OnModuleInit {
   ) {
     await resolveStrictAuthenticatedVendor(authHeader);
     if (!file) {
-      throw new BadRequestException('Please attach a valid image file (JPG, PNG, or WEBP).');
+      throw new BadRequestException('Please attach a valid image file (JPG, JPEG, PNG, or WEBP).');
     }
     const host = req?.get?.('host') || `localhost:${process.env.PORT || 3000}`;
     const protocol = req?.protocol || 'http';
     const baseUrl = `${protocol}://${host}`;
-    const meta = await storageService.uploadVendorLogo(
+    const meta = await storageService.uploadProductImage(
       file.buffer,
       file.originalname,
       file.mimetype,
       baseUrl
     );
-    return { success: true, data: { url: meta.url, fileName: file.originalname } };
+    return { success: true, data: meta };
   }
 
   @Get('products')
@@ -5115,6 +5668,8 @@ export class VendorController implements OnModuleInit {
       ? fieldValidation.validatedAttributes.packSize[0]
       : fieldValidation.validatedAttributes.packSize;
 
+    const richFields = this.normalizeAndValidateRichFields(body, null, isDraft, true);
+
     const id = `vp-prod-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const slugBase = body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const slug = `${slugBase}-${id.slice(-4)}`;
@@ -5147,12 +5702,16 @@ export class VendorController implements OnModuleInit {
       subcategory: hierarchy.productTypeName || defaultPoolType?.name || '',
       subcategorySlug: hierarchy.productTypeSlug || defaultPoolType?.slug || '',
       subcategoryId: hierarchy.productTypeId || defaultPoolType?.id || '',
-      description: body.description || '',
+      description: richFields.description,
+      descriptionHtml: richFields.descriptionHtml,
       shortDescription: body.shortDescription || '',
-      images:
-        body.images && body.images.length > 0
-          ? body.images
-          : ['https://images.unsplash.com/photo-1590069261209-f8e9b8642343?auto=format&fit=crop&w=400&q=80'],
+      highlights: richFields.highlights || [],
+      images: richFields.images,
+      imageItems: richFields.imageItems,
+      primaryImageId: richFields.primaryImageId,
+      faqs: richFields.faqs || [],
+      returnExchangePolicy: richFields.returnExchangePolicy,
+      returnPolicy: richFields.returnPolicy,
       price: Number(body.price),
       sellingPrice: Number(body.price),
       mrp: Number(body.mrp),
@@ -5257,6 +5816,20 @@ export class VendorController implements OnModuleInit {
       });
       realtimeBus.emitVendorAndAdmin(vendor.id, 'product.submitted', { product: newProd }, tenantId);
     }
+
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: vendor.id,
+      actorName: vendor.storeName || vendor.name,
+      actorRole: 'VENDOR',
+      action: isDraft ? 'PRODUCT_DRAFT_CREATED' : 'PRODUCT_CREATED',
+      module: 'Catalog',
+      entityType: 'Product',
+      entityId: newProd.id,
+      referenceId: newProd.sku,
+      details: `${vendor.storeName || vendor.name} ${isDraft ? 'saved draft for' : 'submitted'} product "${newProd.name}" (${newProd.sku}).`,
+      ipAddress: '127.0.0.1',
+    });
 
     return {
       success: true,
@@ -5364,9 +5937,15 @@ export class VendorController implements OnModuleInit {
     const catalogFieldsChanged = [
       'name',
       'description',
+      'descriptionHtml',
+      'highlights',
+      'faqs',
+      'returnExchangePolicy',
       'price',
       'mrp',
       'images',
+      'imageItems',
+      'primaryImageId',
       'categoryAttributes',
       'specifications',
       'variants',
@@ -5375,6 +5954,10 @@ export class VendorController implements OnModuleInit {
       'newLaunchCollectionId',
       'isNewLaunch',
     ].some((k) => body[k] !== undefined);
+
+    const richFields = catalogFieldsChanged || !body.isDraft
+      ? this.normalizeAndValidateRichFields(body, existing, Boolean(body.isDraft), false)
+      : null;
 
     const nextVersion = (Number(existing.version) || 1) + 1;
     if (!Array.isArray(existing.versionHistory)) existing.versionHistory = [];
@@ -5436,10 +6019,17 @@ export class VendorController implements OnModuleInit {
       for (const k of [
         'name',
         'description',
+        'descriptionHtml',
         'shortDescription',
+        'highlights',
+        'faqs',
+        'returnExchangePolicy',
+        'returnPolicy',
         'price',
         'mrp',
         'images',
+        'imageItems',
+        'primaryImageId',
         'categoryAttributes',
         'specifications',
         'variants',
@@ -5460,6 +6050,23 @@ export class VendorController implements OnModuleInit {
         'isNewLaunch',
       ]) {
         if (body[k] !== undefined) staged[k] = body[k];
+      }
+      if (richFields) {
+        if (body.imageItems !== undefined || body.images !== undefined || body.primaryImageId !== undefined) {
+          staged.images = richFields.images;
+          staged.imageItems = richFields.imageItems;
+          staged.primaryImageId = richFields.primaryImageId;
+        }
+        if (body.highlights !== undefined) staged.highlights = richFields.highlights;
+        if (body.descriptionHtml !== undefined || body.description !== undefined) {
+          staged.description = richFields.description;
+          staged.descriptionHtml = richFields.descriptionHtml;
+        }
+        if (body.faqs !== undefined) staged.faqs = richFields.faqs;
+        if (body.returnExchangePolicy !== undefined) {
+          staged.returnExchangePolicy = richFields.returnExchangePolicy;
+          staged.returnPolicy = richFields.returnPolicy;
+        }
       }
       if (body.newLaunchCollectionId !== undefined) {
         staged.newLaunchCollectionId = matchedEditNewLaunchCol?.id || undefined;
@@ -5533,6 +6140,23 @@ export class VendorController implements OnModuleInit {
       ...safeBody
     } = body;
     Object.assign(existing, safeBody);
+    if (richFields) {
+      if (body.imageItems !== undefined || body.images !== undefined || body.primaryImageId !== undefined) {
+        existing.images = richFields.images;
+        existing.imageItems = richFields.imageItems;
+        existing.primaryImageId = richFields.primaryImageId;
+      }
+      if (body.highlights !== undefined) existing.highlights = richFields.highlights;
+      if (body.descriptionHtml !== undefined || body.description !== undefined) {
+        existing.description = richFields.description;
+        existing.descriptionHtml = richFields.descriptionHtml;
+      }
+      if (body.faqs !== undefined) existing.faqs = richFields.faqs;
+      if (body.returnExchangePolicy !== undefined) {
+        existing.returnExchangePolicy = richFields.returnExchangePolicy;
+        existing.returnPolicy = richFields.returnPolicy;
+      }
+    }
     existing.isActive = existing.approvalStatus === 'APPROVED' ? existing.isActive !== false : false;
     const updatedHierarchy = taxonomyService.resolveAndValidateProductTaxonomy(
       {
@@ -6085,13 +6709,9 @@ export class VendorController implements OnModuleInit {
   async getWarehouses(@Headers('authorization') authHeader?: string) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
-    const mine = vendorWarehouses.filter(
-      (w: any) =>
-        (Array.isArray(w.assignedVendorIds) && w.assignedVendorIds.includes(vendor.id)) ||
-        (!Array.isArray(w.assignedVendorIds) && (!w.vendorId || w.vendorId === vendor.id))
-    );
+    const mine = vendorWarehouses.filter((w: any) => w.vendorId === vendor.id);
     const myProds = vendorProducts.filter((p) => p.vendorId === vendor.id) as any[];
-    const primaryWh = mine.find((w: any) => w.isPrimary) || mine[0];
+    const primaryWh = mine.find((w: any) => w.isPrimary && w.isActive !== false) || mine.find((w: any) => w.isActive !== false) || mine[0];
 
     const enriched = mine.map((wh: any) => {
       let skuCount = 0;
@@ -6106,6 +6726,8 @@ export class VendorController implements OnModuleInit {
       }
       return {
         ...wh,
+        warehouseName: wh.warehouseName || wh.name,
+        status: wh.isActive === false || wh.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
         skuCount,
         totalUnits,
       };
@@ -6125,30 +6747,67 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    if (!body.name || !body.address || !body.pincode) {
-      throw new BadRequestException('Warehouse name, address, and pincode are required.');
+    const cleanName = String(body.warehouseName || body.name || '').trim();
+    if (!cleanName || cleanName.length < 2) {
+      throw new BadRequestException('Warehouse name is required (min 2 characters).');
     }
+
+    const dup = vendorWarehouses.find(
+      (w: any) =>
+        w.vendorId === vendor.id &&
+        String(w.warehouseName || w.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (dup) {
+      throw new BadRequestException(`A warehouse named "${cleanName}" is already registered under your vendor account.`);
+    }
+
+    const addrMeta = extractVendorBusinessAddress(vendor);
+    const hasCustomAddr = Boolean(String(body.address || '').trim() && String(body.pincode || '').trim());
+    const resolvedAddress = hasCustomAddr ? String(body.address).trim() : addrMeta.addressLine;
+    const resolvedCity = (hasCustomAddr ? String(body.city || '').trim() : addrMeta.city) || addrMeta.city;
+    const resolvedState = (hasCustomAddr ? String(body.state || '').trim() : addrMeta.state) || addrMeta.state;
+    const resolvedPincode = (hasCustomAddr ? String(body.pincode || '').trim() : addrMeta.pincode) || addrMeta.pincode;
+    const resolvedCountry = (hasCustomAddr ? String(body.country || '').trim() : addrMeta.country) || 'India';
+    const nowIso = new Date().toISOString();
+
     const newWh: VendorWarehouse & Record<string, any> = {
-      id: `wh-${Date.now()}`,
+      id: `vwh-${vendor.id}-${Date.now()}`,
       vendorId: vendor.id,
       tenantId: vendor.tenantId || DEFAULT_TENANT_ID,
-      name: body.name,
-      address: body.address,
-      city: body.city || 'Bengaluru',
-      state: body.state || 'Karnataka',
-      pincode: body.pincode,
+      name: cleanName,
+      warehouseName: cleanName,
+      locationSource: hasCustomAddr ? 'vendorProvidedLocation' : 'registeredBusinessAddress',
+      ownershipType: 'VENDOR_OWNED',
+      needsManualReview: false,
+      address: resolvedAddress,
+      addressSnapshot: [resolvedAddress, resolvedCity, resolvedState, resolvedPincode].filter(Boolean).join(', '),
+      city: resolvedCity,
+      district: addrMeta.district || undefined,
+      state: resolvedState,
+      pincode: resolvedPincode,
+      country: resolvedCountry,
       contactPerson: body.contactPerson,
       phone: body.phone,
-      isPrimary: Boolean(body.isPrimary)
+      isPrimary: Boolean(body.isPrimary) || !vendorWarehouses.some((w: any) => w.vendorId === vendor.id),
+      isActive: true,
+      status: 'ACTIVE',
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
 
     if (newWh.isPrimary) {
       vendorWarehouses.forEach((w: any) => {
-        if (!w.vendorId || w.vendorId === vendor.id) w.isPrimary = false;
+        if (w.vendorId === vendor.id) w.isPrimary = false;
       });
     }
     vendorWarehouses.push(newWh);
     await platformPersistenceService.upsert(PlatformWarehouseModel, newWh);
+    await syncVendorWarehousesForVendor(vendor, {
+      incomingWarehouses: vendorWarehouses.filter((w: any) => w.vendorId === vendor.id),
+      createDefaultIfEmpty: false,
+      persist: false,
+    });
+    await vendorPersistenceService.saveVendorRecord(vendor);
 
     return {
       success: true,
@@ -6164,23 +6823,65 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const wh = vendorWarehouses.find(
-      (w: any) => w.id === id && (!w.vendorId || w.vendorId === vendor.id)
-    ) as any;
-    if (!wh) throw new NotFoundException('Warehouse not found');
+    const anyWh = vendorWarehouses.find((w: any) => w.id === id) as any;
+    if (!anyWh) throw new NotFoundException('Warehouse not found');
+    if (anyWh.vendorId !== vendor.id) {
+      throw new ForbiddenException('Ownership violation: Cannot modify another vendor warehouse.');
+    }
 
     if (body.isPrimary) {
       vendorWarehouses.forEach((w: any) => {
-        if (!w.vendorId || w.vendorId === vendor.id) w.isPrimary = false;
+        if (w.vendorId === vendor.id) w.isPrimary = false;
       });
     }
-    Object.assign(wh, body, { vendorId: vendor.id });
-    await platformPersistenceService.upsert(PlatformWarehouseModel, wh);
+
+    const safeUpdates: Record<string, any> = {};
+    for (const k of [
+      'name',
+      'warehouseName',
+      'address',
+      'city',
+      'district',
+      'state',
+      'pincode',
+      'country',
+      'contactPerson',
+      'phone',
+      'isPrimary',
+      'isActive',
+      'locationSource',
+    ]) {
+      if ((body as any)[k] !== undefined) safeUpdates[k] = (body as any)[k];
+    }
+    if (safeUpdates.name || safeUpdates.warehouseName) {
+      const nextName = String(safeUpdates.warehouseName || safeUpdates.name).trim();
+      if (nextName.length < 2) throw new BadRequestException('Warehouse name must be at least 2 characters.');
+      safeUpdates.name = nextName;
+      safeUpdates.warehouseName = nextName;
+    }
+    if (safeUpdates.isActive !== undefined) {
+      safeUpdates.status = safeUpdates.isActive ? 'ACTIVE' : 'INACTIVE';
+    }
+    Object.assign(anyWh, safeUpdates, {
+      vendorId: vendor.id,
+      tenantId: anyWh.tenantId || vendor.tenantId || DEFAULT_TENANT_ID,
+      ownershipType: 'VENDOR_OWNED',
+      updatedAt: new Date().toISOString(),
+    });
+    anyWh.addressSnapshot = [anyWh.address, anyWh.city, anyWh.state, anyWh.pincode].filter(Boolean).join(', ');
+
+    await platformPersistenceService.upsert(PlatformWarehouseModel, anyWh);
+    await syncVendorWarehousesForVendor(vendor, {
+      incomingWarehouses: vendorWarehouses.filter((w: any) => w.vendorId === vendor.id),
+      createDefaultIfEmpty: false,
+      persist: false,
+    });
+    await vendorPersistenceService.saveVendorRecord(vendor);
 
     return {
       success: true,
       message: 'Warehouse updated successfully.',
-      data: wh
+      data: anyWh
     };
   }
 
@@ -6192,11 +6893,40 @@ export class VendorController implements OnModuleInit {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     const target = vendorWarehouses.find((w: any) => w.id === id) as any;
     if (!target) throw new NotFoundException('Warehouse not found');
-    if (target.vendorId && target.vendorId !== vendor.id) {
+    if (target.vendorId !== vendor.id) {
       throw new ForbiddenException('Ownership violation: Cannot delete another vendor warehouse.');
     }
+
+    const isReferencedInOrders =
+      dbStore.shipments.some((s: any) => s.pickupWarehouseId === id) ||
+      vendorOrders.some((o: any) => (o as any).pickupWarehouseId === id);
+
+    if (isReferencedInOrders) {
+      target.isActive = false;
+      target.status = 'INACTIVE';
+      target.updatedAt = new Date().toISOString();
+      await platformPersistenceService.upsert(PlatformWarehouseModel, target);
+      await syncVendorWarehousesForVendor(vendor, {
+        incomingWarehouses: vendorWarehouses.filter((w: any) => w.vendorId === vendor.id),
+        createDefaultIfEmpty: false,
+        persist: false,
+      });
+      await vendorPersistenceService.saveVendorRecord(vendor);
+      return {
+        success: true,
+        deactivatedInstead: true,
+        message: 'Warehouse has historical shipments, so it was deactivated instead of deleted to preserve order records.',
+      };
+    }
+
     vendorWarehouses = vendorWarehouses.filter((w) => w.id !== id);
     await platformPersistenceService.remove(PlatformWarehouseModel, id);
+    await syncVendorWarehousesForVendor(vendor, {
+      incomingWarehouses: vendorWarehouses.filter((w: any) => w.vendorId === vendor.id),
+      createDefaultIfEmpty: false,
+      persist: false,
+    });
+    await vendorPersistenceService.saveVendorRecord(vendor);
     return { success: true, message: 'Warehouse removed successfully.' };
   }
 
@@ -6900,13 +7630,15 @@ export class VendorController implements OnModuleInit {
   @Post('orders/:id/ready-for-dispatch')
   async markOrderReadyForDispatch(
     @Param('id') id: string,
+    @Body() body?: { warehouseId?: string },
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     const resData = await fulfilmentLifecycleService.vendorMarkReadyForDispatch(
       vendor.id,
       id,
-      vendor.name || vendor.storeName
+      vendor.name || vendor.storeName,
+      body?.warehouseId
     );
     return {
       success: true,
@@ -7252,6 +7984,14 @@ export class VendorController implements OnModuleInit {
     };
 
     target.updatedAt = new Date().toISOString();
+    await syncVendorWarehousesForVendor(target, {
+      incomingWarehouses:
+        (target.warehouses && target.warehouses.length > 0)
+          ? target.warehouses
+          : vendorWarehouses.filter((w: any) => w.vendorId === target.id),
+      createDefaultIfEmpty: target.status !== 'DRAFT',
+      persist: true,
+    });
     await vendorPersistenceService.saveVendorRecord(target);
 
     const serialized = serializeVendorProfile(target);
@@ -7314,7 +8054,7 @@ export class VendorController implements OnModuleInit {
       verificationStatus: accountChanged
         ? ('PENDING' as const)
         : target.businessInfo?.bankDetails?.verificationStatus ||
-          (target.businessInfo?.bankDetails?.isVerified ? ('VERIFIED' as const) : ('PENDING' as const)),
+        (target.businessInfo?.bankDetails?.isVerified ? ('VERIFIED' as const) : ('PENDING' as const)),
       ...(accountChanged ? { rejectionReason: undefined } : {}),
     };
 
@@ -7567,13 +8307,13 @@ export class VendorController implements OnModuleInit {
     @Body()
     body: {
       status:
-        | 'INCOMING'
-        | 'VENDOR_ASSIGNED'
-        | 'QUOTES_RECEIVED'
-        | 'UNDER_NEGOTIATION'
-        | 'APPROVED'
-        | 'CONVERTED_TO_ORDER'
-        | 'REJECTED';
+      | 'INCOMING'
+      | 'VENDOR_ASSIGNED'
+      | 'QUOTES_RECEIVED'
+      | 'UNDER_NEGOTIATION'
+      | 'APPROVED'
+      | 'CONVERTED_TO_ORDER'
+      | 'REJECTED';
       notes?: string;
     },
     @Headers('authorization') authHeader?: string

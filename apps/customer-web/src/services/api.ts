@@ -253,6 +253,36 @@ export const api = {
     });
   },
 
+  /**
+   * Strict live taxonomy fetch for homepage Explore Categories (no static seed fallback).
+   * Throws on non-OK HTTP or network failure so the UI displays proper error/retry states.
+   */
+  async getTaxonomyLive(): Promise<{
+    mainCategories: any[];
+    allMainCategories?: any[];
+    childCategories: any[];
+    exploreCategories?: any[];
+    productTypes: any[];
+  }> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-tenant-id': DEFAULT_TENANT_ID,
+      'Cache-Control': 'no-cache',
+    };
+    const token = getStoredToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const res = await fetch(`${API_BASE_URL}/taxonomy`, {
+      cache: 'no-store',
+      headers,
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to load categories (HTTP ${res.status})`);
+    }
+    const json = await res.json();
+    return json.data !== undefined ? json.data : json;
+  },
+
   async getNewLaunches(params?: {
     collection?: string;
     child?: string;

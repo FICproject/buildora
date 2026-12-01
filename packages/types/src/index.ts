@@ -383,8 +383,45 @@ export interface ProductVariant {
 }
 
 export interface ProductFaq {
+  id?: string;
   question: string;
   answer: string;
+  sortOrder?: number;
+}
+
+export interface ProductImageItem {
+  id: string;
+  url: string;
+  fileName?: string;
+  mimeType?: string;
+  fileSize?: number;
+  width?: number;
+  height?: number;
+  storageProvider?: 'S3' | 'LOCAL_OBJECT_STORAGE';
+  storageKey?: string;
+  isPrimary?: boolean;
+  sortOrder?: number;
+  uploadedAt?: string;
+}
+
+export type ReturnExchangePolicyType =
+  | 'RETURN_AND_EXCHANGE'
+  | 'RETURN_ONLY'
+  | 'EXCHANGE_ONLY'
+  | 'NO_RETURN_NO_EXCHANGE';
+
+export interface ProductReturnExchangePolicy {
+  policyType: ReturnExchangePolicyType;
+  returnWindowDays?: number;
+  exchangeWindowDays?: number;
+  returnEligibilityConditions?: string;
+  exchangeEligibilityConditions?: string;
+  acceptedReasons?: string[];
+  productConditionRequirements?: string;
+  packagingRequirements?: string;
+  additionalInstructions?: string;
+  platformMandatoryNote?: string;
+  enforcedPlatformFloor?: boolean;
 }
 
 export interface Product {
@@ -411,8 +448,12 @@ export interface Product {
   subcategory: string;
   subcategorySlug: string;
   description: string;
+  descriptionHtml?: string;
   shortDescription?: string;
+  highlights?: string[];
   images: string[];
+  imageItems?: ProductImageItem[];
+  primaryImageId?: string;
   price: number;
   mrp: number;
   discount: number;
@@ -440,6 +481,7 @@ export interface Product {
   certifications?: string[];
   faqs?: ProductFaq[];
   returnPolicy?: string;
+  returnExchangePolicy?: ProductReturnExchangePolicy;
   deliverySpeedAvailable: DeliverySpeed[];
   isFeatured?: boolean;
   isBestSeller?: boolean;
@@ -1034,6 +1076,10 @@ export interface VendorBusinessInfo {
   }[];
 }
 
+export type WarehouseLocationSource = 'registeredBusinessAddress' | 'vendorProvidedLocation';
+export type VendorWarehouseOwnership = 'VENDOR_OWNED' | 'LEGACY_PLATFORM';
+export type VendorWarehouseStatus = 'ACTIVE' | 'INACTIVE' | 'FLAGGED_UNMATCHED';
+
 export interface VendorWarehouse {
   id: string;
   code?: string;
@@ -1041,17 +1087,25 @@ export interface VendorWarehouse {
   vendorId?: string;
   assignedVendorIds?: string[];
   name: string;
+  warehouseName?: string;
   address: string;
+  addressSnapshot?: string;
+  locationSource?: WarehouseLocationSource;
+  ownershipType?: VendorWarehouseOwnership;
+  needsManualReview?: boolean;
   country?: string;
   city: string;
   district?: string;
   state: string;
   pincode: string;
+  latitude?: number;
+  longitude?: number;
   contactPerson?: string;
   phone?: string;
   servicePincodes?: string[];
   isPrimary?: boolean;
   isActive?: boolean;
+  status?: VendorWarehouseStatus;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -1335,8 +1389,12 @@ export interface VendorProduct {
   subcategorySlug: string;
   subCategory?: string;
   description: string;
+  descriptionHtml?: string;
   shortDescription?: string;
+  highlights?: string[];
   images: string[];
+  imageItems?: ProductImageItem[];
+  primaryImageId?: string;
   price: number;
   mrp: number;
   discount: number;
@@ -1364,6 +1422,9 @@ export interface VendorProduct {
   specifications: Record<string, string>;
   categoryAttributes?: Record<string, any>;
   applications?: string[];
+  faqs?: ProductFaq[];
+  returnPolicy?: string;
+  returnExchangePolicy?: ProductReturnExchangePolicy;
   deliverySpeedAvailable: DeliverySpeed[];
   approvalStatus: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
   rejectionReason?: string;
@@ -1444,6 +1505,8 @@ export interface ShipmentRecord {
   vehicleType?: string;
   vehicleNumber?: string;
   dispatchHub?: string;
+  pickupWarehouseId?: string;
+  pickupWarehouseName?: string;
   pickupAddress?: string;
   siteAddress?: string;
   packageCount?: number;

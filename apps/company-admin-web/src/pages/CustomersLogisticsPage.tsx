@@ -288,7 +288,7 @@ export const DeliveryLogisticsPage: React.FC = () => {
     vehicleNumber: 'KA-05-BLD-6060',
     driverName: 'Ramesh Kumar',
     driverPhone: '+91 98450 88776',
-    dispatchHub: 'Bengaluru Primary Logistics Hub',
+    dispatchHub: '',
     reassignReason: '',
   });
   const [otpDeliverDispatch, setOtpDeliverDispatch] = useState<any>(null);
@@ -311,6 +311,18 @@ export const DeliveryLogisticsPage: React.FC = () => {
     expressAvailable: true,
     isActive: true,
   });
+
+  const openAssignModal = (order: any) => {
+    setAssignModal(order);
+    setAssignForm((prev) => ({
+      ...prev,
+      dispatchHub:
+        order?.dispatchHub ||
+        order?.pickupWarehouseName ||
+        order?.pickupAddress ||
+        '',
+    }));
+  };
 
   const loadData = async () => {
     const res = await adminApi.getDeliveryOverview();
@@ -367,8 +379,14 @@ export const DeliveryLogisticsPage: React.FC = () => {
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-[#315E9B]">{o.orderNumber || o.id}</p>
                     <p className="text-[#6F6E65] break-words">{o.customerName} • {o.deliveryAddress}</p>
+                    {(o.pickupWarehouseName || o.pickupAddress) && (
+                      <p className="text-[11px] text-[#25251F] mt-0.5 break-words">
+                        Pickup: <strong>{o.pickupWarehouseName || 'Vendor Pickup'}</strong>
+                        {o.pickupAddress ? ` — ${o.pickupAddress}` : ''}
+                      </p>
+                    )}
                   </div>
-                  <Button size="sm" variant="dark" onClick={() => setAssignModal(o)}>
+                  <Button size="sm" variant="dark" onClick={() => openAssignModal(o)}>
                     <Navigation className="w-3.5 h-3.5" /> Assign Fleet
                   </Button>
                 </div>
@@ -538,11 +556,19 @@ export const DeliveryLogisticsPage: React.FC = () => {
 
       <Modal open={Boolean(assignModal)} onClose={() => setAssignModal(null)} title="Assign Fleet & Vehicle Capacity">
         <form onSubmit={submitAssign} className="space-y-3 text-xs">
-          <div className="p-2.5 rounded-lg bg-[#F2F0E8] border border-[#E8E5D9] text-[#25251F]">
-            Order: <strong>{assignModal?.orderNumber || assignModal?.id}</strong>
-            {assignModal?.packingDetails?.totalWeightKg
-              ? ` • Verified Load Weight: ${assignModal.packingDetails.totalWeightKg} kg`
-              : ''}
+          <div className="p-2.5 rounded-lg bg-[#F2F0E8] border border-[#E8E5D9] text-[#25251F] space-y-1">
+            <div>
+              Order: <strong>{assignModal?.orderNumber || assignModal?.id}</strong>
+              {assignModal?.packingDetails?.totalWeightKg
+                ? ` • Verified Load Weight: ${assignModal.packingDetails.totalWeightKg} kg`
+                : ''}
+            </div>
+            {(assignModal?.pickupWarehouseName || assignModal?.pickupAddress) && (
+              <div className="text-[11px] text-[#6F6E65]">
+                Vendor Pickup: <strong className="text-[#25251F]">{assignModal.pickupWarehouseName || 'Registered Location'}</strong>
+                {assignModal.pickupAddress ? ` (${assignModal.pickupAddress})` : ''}
+              </div>
+            )}
           </div>
           <select
             required

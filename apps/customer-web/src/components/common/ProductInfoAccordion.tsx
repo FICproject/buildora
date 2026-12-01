@@ -6,214 +6,235 @@ import {
   RotateCcw,
   CheckCircle2,
   AlertCircle,
-  CreditCard,
-  PackageCheck
+  ShieldCheck,
+  PackageCheck,
+  Sparkles,
+  FileText,
+  Sliders,
+  HelpCircle,
 } from 'lucide-react';
 import { Product } from '@buildora/types';
+
+const ALLOWED_TAGS = new Set(['p', 'br', 'b', 'strong', 'i', 'em', 'u', 'h2', 'h3', 'h4', 'ul', 'ol', 'li']);
+const DEFAULT_MANDATORY_PROTECTION_NOTE =
+  'Mandatory BUILDORA Platform Protection: Transit-damaged, defective, expired, or incorrect items delivered are eligible for return/replacement within 48 hours of delivery regardless of seller preference.';
+
+function sanitizeRichTextClient(rawHtml: string): string {
+  const input = String(rawHtml || '').trim();
+  if (!input) return '';
+  let cleaned = input
+    .replace(/<(script|style|iframe|object|embed|svg|math|form|input|button|textarea|select|meta|link)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|style|iframe|object|embed|svg|math|form|input|button|textarea|select|meta|link)\b[^>]*\/?>/gi, '');
+  cleaned = cleaned.replace(/<\/?([a-zA-Z0-9]+)(?:\s+[^>]*)?>/g, (match, tagName) => {
+    const tag = String(tagName || '').toLowerCase();
+    if (!ALLOWED_TAGS.has(tag)) return '';
+    if (tag === 'br') return '<br />';
+    return match.startsWith('</') ? `</${tag}>` : `<${tag}>`;
+  });
+  return cleaned.replace(/javascript\s*:/gi, '').trim();
+}
 
 export interface ProductInfoAccordionProps {
   product: Product;
 }
 
-type AccordionSectionId = 'highlights' | 'description' | 'faqs' | 'returns';
-
-interface AccordionItemProps {
-  id: AccordionSectionId;
-  title: string;
-  isOpen: boolean;
-  onToggle: (id: AccordionSectionId) => void;
-  panelClassName?: string;
-  children: React.ReactNode;
-}
-
-const AccordionItem: React.FC<AccordionItemProps> = ({
-  id,
-  title,
-  isOpen,
-  onToggle,
-  panelClassName = '',
-  children,
-}) => (
-  <div>
-    <button
-      type="button"
-      id={`accordion-header-${id}`}
-      aria-expanded={isOpen}
-      aria-controls={`accordion-panel-${id}`}
-      onClick={() => onToggle(id)}
-      className="w-full py-4 px-4 sm:px-5 flex items-center justify-between text-left font-bold text-sm sm:text-[15px] text-slate-900 hover:text-brand-blue-900 transition-colors cursor-pointer select-none"
-    >
-      <span className="flex items-center gap-2">
-        <span>{title}</span>
-      </span>
-      <ChevronDown
-        className={`w-4 h-4 text-slate-400 transition-transform duration-300 ease-out flex-shrink-0 ${isOpen ? 'rotate-180 text-brand-blue-700' : ''
-          }`}
-        aria-hidden="true"
-      />
-    </button>
-
-    <AnimatePresence initial={false}>
-      {isOpen && (
-        <motion.div
-          key={`panel-${id}`}
-          id={`accordion-panel-${id}`}
-          role="region"
-          aria-labelledby={`accordion-header-${id}`}
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-          className="overflow-hidden"
-        >
-          <div
-            className={`px-4 sm:px-5 pb-5 pt-1 text-xs sm:text-sm text-slate-600 border-t border-slate-100 ${panelClassName}`}
-          >
-            {children}
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  </div>
-);
+const POLICY_LABELS: Record<string, string> = {
+  RETURN_AND_EXCHANGE: 'Return and Exchange Available',
+  RETURN_ONLY: 'Return Only',
+  EXCHANGE_ONLY: 'Exchange Only',
+  NO_RETURN_NO_EXCHANGE: 'No Return / No Exchange',
+};
 
 export const ProductInfoAccordion: React.FC<ProductInfoAccordionProps> = ({ product }) => {
-  // Single active accordion section ensures only one dropdown is open at any time
-  const [activeAccordion, setActiveAccordion] = useState<AccordionSectionId | null>(null);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
-  const toggleSection = (section: AccordionSectionId) => {
-    setActiveAccordion((prev) => (prev === section ? null : section));
-  };
+  // 1. Vendor Product Highlights (clean bullet list; zero auto-invented claims)
+  const bulletHighlights: string[] = Array.isArray(product.highlights)
+    ? product.highlights.map((h) => String(h || '').trim()).filter(Boolean)
+    : [];
 
-  // 1. Dynamic Product Highlights Assembly (only existing, non-empty attributes)
-  const highlights: { label: string; value: string }[] = [];
-
-  if (product.brand) {
-    highlights.push({ label: 'Brand', value: product.brand });
-  }
+  // 2. Technical Specifications (Category attributes, brand, SKU, specs)
+  const specs: { label: string; value: string }[] = [];
+  if (product.brand) specs.push({ label: 'Brand', value: product.brand });
   if (product.subcategory || product.category) {
-    highlights.push({
+    specs.push({
       label: 'Product Type',
-      value: product.subcategory ? `${product.category} • ${product.subcategory}` : product.category
+      value: product.subcategory ? `${product.category} • ${product.subcategory}` : product.category,
     });
   }
   if (product.packSize || product.unit) {
-    highlights.push({ label: 'Size / Pack Size', value: product.packSize || product.unit });
+    specs.push({ label: 'Size / Pack Size', value: product.packSize || product.unit });
   }
-  if (product.sku) {
-    highlights.push({ label: 'SKU / Item Code', value: product.sku });
-  }
-  if (product.warranty) {
-    highlights.push({ label: 'Warranty', value: product.warranty });
-  }
+  if (product.sku) specs.push({ label: 'SKU / Item Code', value: product.sku });
+  if (product.warranty) specs.push({ label: 'Warranty', value: product.warranty });
   if (product.certifications && product.certifications.length > 0) {
-    highlights.push({ label: 'Certifications & Standards', value: product.certifications.join(', ') });
-  }
-  if (product.applications && product.applications.length > 0) {
-    highlights.push({ label: 'Recommended Applications', value: product.applications.join(', ') });
+    specs.push({ label: 'Certifications & Standards', value: product.certifications.join(', ') });
   }
 
-  // Include technical specifications
   if (product.specifications && typeof product.specifications === 'object') {
     Object.entries(product.specifications).forEach(([key, val]) => {
       if (val !== undefined && val !== null && String(val).trim() !== '') {
         const strVal = String(val).trim();
-        const isDuplicate = highlights.some(
-          (h) => h.label.toLowerCase() === key.toLowerCase()
-        );
-        if (!isDuplicate) {
-          highlights.push({ label: key, value: strVal });
+        if (!specs.some((s) => s.label.toLowerCase() === key.toLowerCase())) {
+          specs.push({ label: key, value: strVal });
         }
       }
     });
   }
 
-  // Include category attributes (supports string, number, boolean, and multi-select arrays)
   if (product.categoryAttributes && typeof product.categoryAttributes === 'object') {
     Object.entries(product.categoryAttributes).forEach(([key, val]) => {
       if (val === undefined || val === null) return;
       let displayVal = '';
-      if (Array.isArray(val)) {
-        displayVal = val.filter(Boolean).join(', ');
-      } else if (typeof val === 'boolean') {
-        displayVal = val ? 'Yes' : '';
-      } else if (typeof val === 'number') {
-        displayVal = String(val);
-      } else if (typeof val === 'string') {
-        displayVal = val.trim();
-      }
+      if (Array.isArray(val)) displayVal = val.filter(Boolean).join(', ');
+      else if (typeof val === 'boolean') displayVal = val ? 'Yes' : '';
+      else displayVal = String(val).trim();
       if (!displayVal) return;
 
       const formattedKey = key
         .replace(/([A-Z])/g, ' $1')
         .replace(/^./, (str) => str.toUpperCase())
         .trim();
-      const isDuplicate = highlights.some(
-        (h) =>
-          h.label.toLowerCase() === formattedKey.toLowerCase() ||
-          h.label.toLowerCase().replace(/[^a-z0-9]/g, '') === key.toLowerCase().replace(/[^a-z0-9]/g, '')
+      const dup = specs.some(
+        (s) =>
+          s.label.toLowerCase() === formattedKey.toLowerCase() ||
+          s.label.toLowerCase().replace(/[^a-z0-9]/g, '') === key.toLowerCase().replace(/[^a-z0-9]/g, '')
       );
-      if (!isDuplicate) {
-        highlights.push({ label: formattedKey, value: displayVal });
-      }
+      if (!dup) specs.push({ label: formattedKey, value: displayVal });
     });
   }
 
-  // 2. Dynamic FAQs Assembly
-  const productFaqs =
-    product.faqs && product.faqs.length > 0
-      ? product.faqs
-      : [
-        ...(product.warranty
-          ? [
-            {
-              question: `What is the warranty coverage for this ${product.brand} product?`,
-              answer: product.warranty
-            }
-          ]
-          : []),
-        ...(product.installationTips && product.installationTips.length > 0
-          ? [
-            {
-              question: `How should ${product.name} be handled and stored on site?`,
-              answer: product.installationTips.join('. ')
-            }
-          ]
-          : []),
-        ...(product.variants && product.variants.length > 1
-          ? [
-            {
-              question: `What pack sizes or variants are available for ${product.name}?`,
-              answer: `Available in ${product.variants.map((v) => v.name).join(', ')}. Select your preferred pack size above.`
-            }
-          ]
-          : []),
-        {
-          question: `What is the delivery timeline for ${product.brand} materials to my site?`,
-          answer: `Orders placed in active serviceable zones are dispatched from the nearest Buildora dark store within 60 to 90 minutes using dedicated vehicles.`
-        },
-        {
-          question: 'Will I receive a GST Input Tax Credit (ITC) commercial invoice?',
-          answer: `Yes. Enter your company GSTIN during checkout or save it in your account profile. A valid B2B tax invoice with HSN code and ${product.gstRate}% GST break-up will be issued automatically.`
-        },
-        {
-          question: 'Can I return damaged or excess bags/units at the time of delivery?',
-          answer: 'Yes. Our delivery partner will conduct an on-site physical inspection before unloading. In the event of transit damage or wrong dispatch, you can request an instant return or replacement directly.'
-        }
-      ];
+  // 3. Rich Text Sanitized Product Description
+  const safeDescriptionHtml = product.descriptionHtml
+    ? sanitizeRichTextClient(product.descriptionHtml)
+    : '';
+
+  // 4. Genuine Vendor Product FAQs (never fabricate generic defaults)
+  const productFaqs = Array.isArray(product.faqs)
+    ? product.faqs.filter((f) => String(f?.question || '').trim() && String(f?.answer || '').trim())
+    : [];
+
+  // 5. Return & Exchange Policy
+  const policy = product.returnExchangePolicy;
 
   return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden divide-y divide-slate-100">
-      {/* ---------------- 1. PRODUCT HIGHLIGHTS ---------------- */}
-      <AccordionItem
-        id="highlights"
-        title="Product Highlights"
-        isOpen={activeAccordion === 'highlights'}
-        onToggle={toggleSection}
+    <div className="space-y-4">
+      {/* ---------------- PRODUCT HIGHLIGHTS ---------------- */}
+      <section
+        data-testid="pdp-highlights-section"
+        className="rounded-2xl border border-slate-200/90 bg-white shadow-xs p-4 sm:p-5 space-y-2.5"
       >
-        {highlights.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
-            {highlights.map((item, idx) => (
+        <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-brand-blue-700" />
+          <span>Product Highlights</span>
+        </h3>
+        {bulletHighlights.length > 0 ? (
+          <ul className="space-y-1.5 text-xs sm:text-sm text-slate-700 pl-1">
+            {bulletHighlights.map((item, idx) => (
+              <li key={idx} className="flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-slate-500">
+            Refer to Product Specifications below for key product details.
+          </p>
+        )}
+      </section>
+
+      {/* ---------------- PRODUCT DESCRIPTION ---------------- */}
+      <section
+        data-testid="pdp-description-section"
+        className="rounded-2xl border border-slate-200/90 bg-white shadow-xs p-4 sm:p-5 space-y-3"
+      >
+        <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 flex items-center gap-2">
+          <FileText className="w-4 h-4 text-brand-blue-700" />
+          <span>Product Description</span>
+        </h3>
+
+        {product.shortDescription && (
+          <p className="text-xs sm:text-sm font-semibold text-slate-800 leading-relaxed">
+            {product.shortDescription}
+          </p>
+        )}
+
+        {safeDescriptionHtml ? (
+          <div
+            data-testid="pdp-description-html"
+            className="text-xs sm:text-sm text-slate-600 leading-relaxed space-y-2 [&_h2]:text-sm [&_h2]:sm:text-base [&_h2]:font-bold [&_h2]:text-slate-900 [&_h2]:pt-1 [&_h3]:text-xs [&_h3]:sm:text-sm [&_h3]:font-bold [&_h3]:text-slate-900 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1"
+            dangerouslySetInnerHTML={{ __html: safeDescriptionHtml }}
+          />
+        ) : product.description ? (
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+            {product.description}
+          </p>
+        ) : (
+          <p className="text-xs text-slate-500">
+            No detailed description provided by the seller.
+          </p>
+        )}
+
+        {product.applications && product.applications.length > 0 && (
+          <div className="space-y-1.5 pt-2 border-t border-slate-100">
+            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              Applications &amp; Site Usage
+            </h4>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+              {product.applications.map((app, i) => (
+                <li key={i} className="flex items-center gap-1.5 text-slate-700">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                  <span>{app}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {product.installationTips && product.installationTips.length > 0 && (
+          <div className="space-y-1.5 pt-2 border-t border-slate-100">
+            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              Installation &amp; Handling Guidelines
+            </h4>
+            <ul className="space-y-1 text-xs text-slate-600">
+              {product.installationTips.map((tip, i) => (
+                <li key={i} className="flex items-start gap-1.5">
+                  <span className="text-brand-blue-700 font-bold">&bull;</span>
+                  <span>{tip}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {product.safetyInstructions && product.safetyInstructions.length > 0 && (
+          <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-1 text-xs text-amber-900">
+            <div className="font-bold flex items-center gap-1.5 text-amber-800">
+              <AlertCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+              <span>Important Product Notes &amp; Safety</span>
+            </div>
+            <ul className="space-y-0.5 text-amber-900/90 pl-5 list-disc">
+              {product.safetyInstructions.map((note, i) => (
+                <li key={i}>{note}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      {/* ---------------- PRODUCT SPECIFICATIONS ---------------- */}
+      <section
+        data-testid="pdp-specifications-section"
+        className="rounded-2xl border border-slate-200/90 bg-white shadow-xs p-4 sm:p-5 space-y-3"
+      >
+        <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 flex items-center gap-2">
+          <Sliders className="w-4 h-4 text-brand-blue-700" />
+          <span>Product Specifications</span>
+        </h3>
+        {specs.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {specs.map((item, idx) => (
               <div
                 key={idx}
                 className="flex flex-col p-2.5 rounded-xl bg-slate-50 border border-slate-100"
@@ -228,176 +249,176 @@ export const ProductInfoAccordion: React.FC<ProductInfoAccordionProps> = ({ prod
             ))}
           </div>
         ) : (
-          <p className="text-xs text-slate-500 italic py-2">
-            Detailed highlights will be updated shortly for this product.
-          </p>
+          <p className="text-xs text-slate-500">Specifications not provided.</p>
         )}
-      </AccordionItem>
+      </section>
 
-      {/* ---------------- 2. PRODUCT DESCRIPTION ---------------- */}
-      <AccordionItem
-        id="description"
-        title="Product Description"
-        isOpen={activeAccordion === 'description'}
-        onToggle={toggleSection}
-        panelClassName="space-y-4"
+      {/* ---------------- FREQUENTLY ASKED QUESTIONS (ACCORDION) ---------------- */}
+      <section
+        data-testid="pdp-faqs-section"
+        className="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden"
       >
-        {/* Overview / Short Description */}
-        {product.shortDescription && (
-          <div className="pt-2">
-            <p className="font-semibold text-slate-800 leading-relaxed">
-              {product.shortDescription}
-            </p>
-          </div>
-        )}
-
-        {/* Main Detailed Description */}
-        {product.description && (
-          <div className={product.shortDescription ? '' : 'pt-2'}>
-            <p className="leading-relaxed text-slate-600 whitespace-pre-line">
-              {product.description}
-            </p>
-          </div>
-        )}
-
-        {/* Applications & Usage */}
-        {product.applications && product.applications.length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              Applications &amp; Site Usage:
-            </h4>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
-              {product.applications.map((app, i) => (
-                <li key={i} className="flex items-center gap-1.5 text-slate-700">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                  <span>{app}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Installation & Storage Instructions */}
-        {product.installationTips && product.installationTips.length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              Installation &amp; Handling Guidelines:
-            </h4>
-            <ul className="space-y-1 text-xs text-slate-600">
-              {product.installationTips.map((tip, i) => (
-                <li key={i} className="flex items-start gap-1.5">
-                  <span className="text-brand-blue-700 font-bold">&bull;</span>
-                  <span>{tip}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Important Product Safety Notes */}
-        {product.safetyInstructions && product.safetyInstructions.length > 0 && (
-          <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-1 text-xs text-amber-900">
-            <div className="font-bold flex items-center gap-1.5 text-amber-800">
-              <AlertCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
-              <span>Important Product Notes &amp; Safety:</span>
-            </div>
-            <ul className="space-y-0.5 text-amber-900/90 pl-5 list-disc">
-              {product.safetyInstructions.map((note, i) => (
-                <li key={i}>{note}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </AccordionItem>
-
-      {/* ---------------- 3. FAQs ---------------- */}
-      <AccordionItem
-        id="faqs"
-        title="FAQs"
-        isOpen={activeAccordion === 'faqs'}
-        onToggle={toggleSection}
-        panelClassName="space-y-3"
-      >
+        <div className="p-4 sm:px-5 sm:pt-5 sm:pb-3 border-b border-slate-100">
+          <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 flex items-center gap-2">
+            <HelpCircle className="w-4 h-4 text-brand-blue-700" />
+            <span>Frequently Asked Questions</span>
+          </h3>
+        </div>
         {productFaqs.length > 0 ? (
-          <div className="space-y-2.5 pt-2">
-            {productFaqs.map((faq, idx) => (
-              <div
-                key={idx}
-                className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1"
-              >
-                <h5 className="text-xs font-bold text-slate-900">
-                  {faq.question}
-                </h5>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {faq.answer}
-                </p>
-              </div>
-            ))}
+          <div className="divide-y divide-slate-100">
+            {productFaqs.map((faq, idx) => {
+              const isOpen = openFaqIndex === idx;
+              return (
+                <div key={faq.id || idx}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                    className="w-full py-3.5 px-4 sm:px-5 flex items-center justify-between text-left text-xs sm:text-sm font-bold text-slate-900 hover:bg-slate-50/70 transition cursor-pointer"
+                  >
+                    <span className="pr-3">{faq.question}</span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-brand-blue-700' : ''
+                      }`}
+                    />
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="overflow-hidden"
+                      >
+                        <div className="px-4 sm:px-5 pb-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                          {faq.answer}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })}
           </div>
         ) : (
-          <p className="text-xs text-slate-500 italic py-2">
-            Frequently Asked Questions coming soon for this product.
-          </p>
+          <div className="p-4 sm:px-5 text-xs text-slate-500">
+            No product-specific FAQs added by the seller yet.
+          </div>
         )}
-      </AccordionItem>
+      </section>
 
-      {/* ---------------- 4. RETURNS & EXCHANGE POLICY ---------------- */}
-      <AccordionItem
-        id="returns"
-        title="Returns & Exchange Policy"
-        isOpen={activeAccordion === 'returns'}
-        onToggle={toggleSection}
-        panelClassName="space-y-3.5"
+      {/* ---------------- RETURN & EXCHANGE POLICY ---------------- */}
+      <section
+        data-testid="pdp-return-policy-section"
+        className="rounded-2xl border border-slate-200/90 bg-white shadow-xs p-4 sm:p-5 space-y-3"
       >
-        {/* Key Policy Summary Points */}
-        <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-2.5">
-            <RotateCcw className="w-4 h-4 text-brand-blue-700 flex-shrink-0 mt-0.5" />
-            <div>
-              <h5 className="text-xs font-bold text-slate-900">48-Hour Return Window</h5>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                Unused, factory-sealed materials in resalable condition can be returned within 48 hours of site delivery.
-              </p>
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-2.5">
-            <PackageCheck className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-            <div>
-              <h5 className="text-xs font-bold text-slate-900">Eligible Conditions</h5>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                Surplus unopened items, transit damage, moisture ingress, or wrong brand/specification delivered.
-              </p>
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-2.5">
-            <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-            <div>
-              <h5 className="text-xs font-bold text-slate-900">Non-Returnable Items</h5>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                Custom-cut electrical wires, open cement sacks, mixed paint shades, and unpacked chemicals cannot be returned once opened unless transit-damaged upon arrival.
-              </p>
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-2.5">
-            <CreditCard className="w-4 h-4 text-indigo-600 flex-shrink-0 mt-0.5" />
-            <div>
-              <h5 className="text-xs font-bold text-slate-900">Fast Refund &amp; Exchange</h5>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                Refunds are credited to the original payment source within 3–5 business days or credited instantly to your BUILDORA Wallet.
-              </p>
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 flex items-center gap-2">
+            <RotateCcw className="w-4 h-4 text-brand-blue-700" />
+            <span>Return &amp; Exchange Policy</span>
+          </h3>
+          {policy?.policyType && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
+              {POLICY_LABELS[policy.policyType] || policy.policyType}
+            </span>
+          )}
         </div>
 
-        {/* How to initiate support */}
+        {policy ? (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {(policy.policyType === 'RETURN_AND_EXCHANGE' || policy.policyType === 'RETURN_ONLY') && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                  <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                    <RotateCcw className="w-3.5 h-3.5 text-brand-blue-700" />
+                    <span>Return Window: {policy.returnWindowDays} Days</span>
+                  </div>
+                  {policy.returnEligibilityConditions && (
+                    <p className="text-slate-600 leading-relaxed">
+                      {policy.returnEligibilityConditions}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {(policy.policyType === 'RETURN_AND_EXCHANGE' || policy.policyType === 'EXCHANGE_ONLY') && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                  <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                    <PackageCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Exchange Window: {policy.exchangeWindowDays} Days</span>
+                  </div>
+                  {policy.exchangeEligibilityConditions && (
+                    <p className="text-slate-600 leading-relaxed">
+                      {policy.exchangeEligibilityConditions}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {Array.isArray(policy.acceptedReasons) && policy.acceptedReasons.length > 0 && (
+              <div>
+                <p className="font-bold text-slate-800 mb-1">Accepted Reasons</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {policy.acceptedReasons.map((reason, i) => (
+                    <span
+                      key={i}
+                      className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium"
+                    >
+                      {reason}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(policy.productConditionRequirements || policy.packagingRequirements) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {policy.productConditionRequirements && (
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[10px] font-bold uppercase text-slate-400">
+                      Product Condition
+                    </span>
+                    <p className="text-slate-700 font-medium mt-0.5">
+                      {policy.productConditionRequirements}
+                    </p>
+                  </div>
+                )}
+                {policy.packagingRequirements && (
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[10px] font-bold uppercase text-slate-400">
+                      Packaging Requirements
+                    </span>
+                    <p className="text-slate-700 font-medium mt-0.5">
+                      {policy.packagingRequirements}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {policy.additionalInstructions && (
+              <p className="text-slate-600">
+                <strong className="text-slate-800">Additional Notes:</strong>{' '}
+                {policy.additionalInstructions}
+              </p>
+            )}
+          </div>
+        ) : product.returnPolicy ? (
+          <p className="text-xs text-slate-600 leading-relaxed">{product.returnPolicy}</p>
+        ) : (
+          <p className="text-xs text-slate-600">
+            Standard BUILDORA platform return &amp; inspection policy applies at delivery.
+          </p>
+        )}
+
         <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-100 text-xs text-blue-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
-          <div>
-            <span className="font-bold">Need assistance with a return or exchange?</span>
-            <p className="text-[11px] text-blue-900/80 mt-0.5">
-              Submit a request from your My Orders page or connect with our construction material desk.
+          <div className="flex items-start gap-2">
+            <ShieldCheck className="w-4 h-4 text-brand-blue-700 shrink-0 mt-0.5" />
+            <p className="text-[11px] text-blue-900/90 leading-relaxed">
+              {policy?.platformMandatoryNote || DEFAULT_MANDATORY_PROTECTION_NOTE}
             </p>
           </div>
           <Link
@@ -407,7 +428,7 @@ export const ProductInfoAccordion: React.FC<ProductInfoAccordionProps> = ({ prod
             Go to My Orders &rarr;
           </Link>
         </div>
-      </AccordionItem>
+      </section>
     </div>
   );
 };

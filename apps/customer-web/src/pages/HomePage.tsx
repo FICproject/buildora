@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Zap,
@@ -24,10 +24,13 @@ import {
   Compass,
   FolderKanban,
   FileText,
-  Home
+  Home,
+  RefreshCw,
+  AlertCircle
 } from 'lucide-react';
 import { KnowledgeArticle, Category, Product } from '@buildora/types';
 import { api } from '../services/api';
+import { selectExploreCategoriesFromTaxonomy } from '../utils/exploreCategories';
 import { ProductCard } from '../components/common/ProductCard';
 import { CategoryCard } from '../components/common/CategoryCard';
 import { Button } from '../components/ui/Button';
@@ -38,32 +41,76 @@ export const HomePage: React.FC = () => {
 
   // Dynamic live backend state loaded cleanly from API
   const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [exploreCategories, setExploreCategories] = useState<Category[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState<boolean>(true);
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [articles, setArticles] = useState<KnowledgeArticle[]>([]);
+
+  const loadExploreCategories = useCallback(async (silent = false) => {
+    if (!silent) {
+      setCategoriesLoading(true);
+    }
+    setCategoriesError(null);
+    try {
+      const taxonomy = await api.getTaxonomyLive();
+      const selected = selectExploreCategoriesFromTaxonomy(taxonomy);
+      setExploreCategories(selected);
+    } catch (err: any) {
+      if (!silent) {
+        setExploreCategories([]);
+      }
+      setCategoriesError(err?.message || 'Unable to load categories right now.');
+    } finally {
+      if (!silent) {
+        setCategoriesLoading(false);
+      }
+    }
+  }, []);
 
   // Fetch real data from Backend API on mount & refresh on realtime updates
   useEffect(() => {
     let isMounted = true;
-    const loadHomeData = () => {
+    const loadNonCategoryHomeData = () => {
       api.getProducts().then((p) => {
         if (isMounted && Array.isArray(p)) setProducts(p);
-      });
-      api.getCategories().then((c) => {
-        if (isMounted && Array.isArray(c)) setCategories(c);
       });
       api.getArticles().then((a) => {
         if (isMounted && Array.isArray(a)) setArticles(a);
       });
     };
-    loadHomeData();
-    window.addEventListener('buildora:realtime:catalog', loadHomeData);
-    window.addEventListener('buildora:realtime:config', loadHomeData);
+    const refreshCategoriesSilent = () => {
+      if (isMounted) void loadExploreCategories(true);
+    };
+    const onVisibilityRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        refreshCategoriesSilent();
+      }
+    };
+
+    loadNonCategoryHomeData();
+    void loadExploreCategories(false);
+
+    const onRealtimeCatalog = () => {
+      loadNonCategoryHomeData();
+      refreshCategoriesSilent();
+    };
+    const onRealtimeConfig = () => {
+      loadNonCategoryHomeData();
+      refreshCategoriesSilent();
+    };
+
+    window.addEventListener('buildora:realtime:catalog', onRealtimeCatalog);
+    window.addEventListener('buildora:realtime:config', onRealtimeConfig);
+    window.addEventListener('focus', refreshCategoriesSilent);
+    document.addEventListener('visibilitychange', onVisibilityRefresh);
     return () => {
       isMounted = false;
-      window.removeEventListener('buildora:realtime:catalog', loadHomeData);
-      window.removeEventListener('buildora:realtime:config', loadHomeData);
+      window.removeEventListener('buildora:realtime:catalog', onRealtimeCatalog);
+      window.removeEventListener('buildora:realtime:config', onRealtimeConfig);
+      window.removeEventListener('focus', refreshCategoriesSilent);
+      document.removeEventListener('visibilitychange', onVisibilityRefresh);
     };
-  }, []);
+  }, [loadExploreCategories]);
 
   // Flash Deals Countdown Timer
   const [timeLeft, setTimeLeft] = useState({ hours: 8, minutes: 42, seconds: 19 });
@@ -208,27 +255,90 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 5. SHOP BY 28 MASTER CATEGORIES */}
-      <section className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-4 sm:space-y-6">
-        <div className="flex items-center justify-between">
+      {/* 5. EXPLORE CATEGORIES */}
+      <section
+        data-testid="explore-categories-section"
+        className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-4 sm:space-y-6"
+      >
+        <div className="flex items-center justify-between gap-4">
           <div>
             <h2 className="text-lg sm:text-2xl font-black text-slate-900">
-              Explore All 28 Master Categories
+              Explore Categories
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Structural civil supplies, finishing boards, electrical, plumbing, and architectural hardware.
             </p>
           </div>
-          <Link to="/products" className="text-xs font-bold text-brand-blue-800 hover:underline">
+          <Link to="/products" className="text-xs font-bold text-brand-blue-800 hover:underline shrink-0">
             View Catalogue
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-2.5 sm:gap-3">
-          {categories.map((cat) => (
-            <CategoryCard key={cat.id} category={cat} />
-          ))}
-        </div>
+        {categoriesLoading ? (
+          <div
+            data-testid="explore-categories-loading"
+            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4"
+          >
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl border border-slate-200 bg-white overflow-hidden animate-pulse"
+              >
+                <div className="aspect-[4/3] bg-slate-200" />
+                <div className="p-3">
+                  <div className="h-3.5 w-2/3 bg-slate-200 rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : categoriesError && exploreCategories.length === 0 ? (
+          <div
+            data-testid="explore-categories-error"
+            className="rounded-2xl border border-rose-200 bg-rose-50/60 p-6 text-center space-y-3"
+          >
+            <div className="inline-flex items-center gap-2 text-sm font-bold text-rose-700">
+              <AlertCircle className="w-4 h-4" />
+              <span>{categoriesError}</span>
+            </div>
+            <div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void loadExploreCategories(false)}
+                leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+              >
+                Retry
+              </Button>
+            </div>
+          </div>
+        ) : exploreCategories.length === 0 ? (
+          <div
+            data-testid="explore-categories-empty"
+            className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center space-y-2"
+          >
+            <p className="text-sm font-bold text-slate-700">No active categories available right now.</p>
+            <p className="text-xs text-slate-500">
+              Browse the full catalogue while active categories are being updated.
+            </p>
+            <div className="pt-1">
+              <Link
+                to="/products"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-blue-800 hover:underline"
+              >
+                Open Full Catalogue <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div
+            data-testid="explore-categories-grid"
+            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4"
+          >
+            {exploreCategories.slice(0, 24).map((cat) => (
+              <CategoryCard key={cat.id} category={cat} />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 6. NEWLY LAUNCHED SITE MATERIALS */}

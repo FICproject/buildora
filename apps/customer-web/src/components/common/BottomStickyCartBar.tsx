@@ -9,10 +9,15 @@ export const BottomStickyCartBar: React.FC = () => {
   const { items, getSummary } = useCartStore();
 
   // Hide when cart is empty, or when already on cart, checkout, or confirmation pages.
-  // Displays identically across Desktop, Laptop, Tablet, and Mobile (including Product Detail Pages).
+  // Also hide on product detail pages — they render their own unified sticky action bar.
+  // Displays identically across Desktop, Laptop, Tablet, and Mobile on all other pages.
   const hideOnRoutes = ['/cart', '/checkout', '/orders/confirmation'];
+  const isProductDetailPage =
+    location.pathname.startsWith('/products/') ||
+    location.pathname.startsWith('/product/');
   const shouldHide =
     items.length === 0 ||
+    isProductDetailPage ||
     hideOnRoutes.some((route) => location.pathname.startsWith(route));
 
   if (shouldHide) return null;

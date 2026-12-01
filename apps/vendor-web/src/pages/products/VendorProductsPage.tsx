@@ -31,7 +31,21 @@ import {
   EmptyState,
   TablePagination,
 } from '../../components/common';
-import { VendorProduct, AttributeSelectorType, CategoryFieldSchema } from '@buildora/types';
+import {
+  VendorProduct,
+  AttributeSelectorType,
+  CategoryFieldSchema,
+  ProductImageItem,
+  ProductFaq,
+  ProductReturnExchangePolicy,
+} from '@buildora/types';
+import {
+  MIN_PRODUCT_IMAGES,
+  MAX_PRODUCT_IMAGES,
+  MAX_PRODUCT_DESCRIPTION_CHARS,
+  validateAndEnforceReturnPolicy,
+  stripHtmlToText,
+} from '@buildora/validation';
 import {
   MASTER_CATEGORIES,
   MAIN_CATEGORIES_SEED,
@@ -44,6 +58,9 @@ import {
   resolveFullTaxonomy,
 } from '@buildora/constants';
 import { vendorApi } from '../../services/vendorApi';
+import { ProductImagesSection } from '../../components/products/ProductImagesSection';
+import { ProductRichContentSection } from '../../components/products/ProductRichContentSection';
+import { ProductReturnPolicySection } from '../../components/products/ProductReturnPolicySection';
 
 const SearchableMultiSelectInput: React.FC<{
   label: string;
@@ -248,7 +265,7 @@ export const VendorProductsPage: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
 
   // Form states
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [hasLoadedTaxonomy, setHasLoadedTaxonomy] = useState(false);
   const [taxonomyState, setTaxonomyState] = useState<{
     mainCategories: any[];
@@ -295,9 +312,24 @@ export const VendorProductsPage: React.FC = () => {
   const [bulkTier50Discount, setBulkTier50Discount] = useState('8');
   const [productStatus, setProductStatus] = useState<'ACTIVE' | 'DRAFT' | 'OUT_OF_STOCK'>('ACTIVE');
   const [inStock, setInStock] = useState(true);
-  const [imageUrlsText, setImageUrlsText] = useState('');
-  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageItems, setImageItems] = useState<ProductImageItem[]>([]);
+  const [primaryImageId, setPrimaryImageId] = useState('');
+  const [shortDescription, setShortDescription] = useState('');
+  const [highlights, setHighlights] = useState<string[]>([]);
   const [description, setDescription] = useState('');
+  const [descriptionHtml, setDescriptionHtml] = useState('');
+  const [faqs, setFaqs] = useState<ProductFaq[]>([]);
+  const [returnExchangePolicy, setReturnExchangePolicy] = useState<ProductReturnExchangePolicy>({
+    policyType: 'RETURN_AND_EXCHANGE',
+    returnWindowDays: 7,
+    exchangeWindowDays: 7,
+    returnEligibilityConditions: '',
+    exchangeEligibilityConditions: '',
+    acceptedReasons: [],
+    productConditionRequirements: '',
+    packagingRequirements: '',
+    additionalInstructions: '',
+  });
   const [productType, setProductType] = useState('');
   const [size, setSize] = useState('');
   const [isNewLaunch, setIsNewLaunch] = useState(false);
@@ -658,8 +690,24 @@ export const VendorProductsPage: React.FC = () => {
     setBulkTier50Discount('8');
     setProductStatus('ACTIVE');
     setInStock(true);
-    setImageUrlsText('');
+    setImageItems([]);
+    setPrimaryImageId('');
+    setShortDescription('');
+    setHighlights([]);
     setDescription('');
+    setDescriptionHtml('');
+    setFaqs([]);
+    setReturnExchangePolicy({
+      policyType: 'RETURN_AND_EXCHANGE',
+      returnWindowDays: 7,
+      exchangeWindowDays: 7,
+      returnEligibilityConditions: '',
+      exchangeEligibilityConditions: '',
+      acceptedReasons: [],
+      productConditionRequirements: '',
+      packagingRequirements: '',
+      additionalInstructions: '',
+    });
     setProductType('');
     setSize('');
     setNewLaunchCollectionId('');
@@ -720,8 +768,74 @@ export const VendorProductsPage: React.FC = () => {
     setBulkTier50Discount(String(p.bulkPricing?.[1]?.discountPercentage ?? 8));
     setProductStatus(p.status || (resolvedStock > 0 ? 'ACTIVE' : 'OUT_OF_STOCK'));
     setInStock(p.inStock !== false && resolvedStock > 0);
-    setImageUrlsText((p.images || []).join('\n'));
-    setDescription(p.description || '');
+    const pending = (p as any).pendingRevision || {};
+    const effectiveImages = Array.isArray(pending.images) ? pending.images : (p.images || []);
+    const effectiveImageItems: ProductImageItem[] = Array.isArray(pending.imageItems)
+      ? pending.imageItems
+      : Array.isArray(p.imageItems) && p.imageItems.length > 0
+        ? p.imageItems
+        : effectiveImages.map((url: string, idx: number) => ({
+            id: `pimg-${idx + 1}`,
+            url,
+            isPrimary: idx === 0,
+            sortOrder: idx,
+          }));
+    const dedupImageItems: ProductImageItem[] = [];
+    const seenUrls = new Set<string>();
+    for (const item of effectiveImageItems) {
+      if (item?.url && !seenUrls.has(item.url)) {
+        seenUrls.add(item.url);
+        dedupImageItems.push({ ...item, sortOrder: dedupImageItems.length });
+      }
+    }
+    const resolvedPrimaryId =
+      pending.primaryImageId ||
+      p.primaryImageId ||
+      dedupImageItems.find((i) => i.isPrimary)?.id ||
+      dedupImageItems[0]?.id ||
+      '';
+    setImageItems(dedupImageItems.map((i) => ({ ...i, isPrimary: i.id === resolvedPrimaryId })));
+    setPrimaryImageId(resolvedPrimaryId);
+    setShortDescription(pending.shortDescription ?? p.shortDescription ?? '');
+    setHighlights(
+      Array.isArray(pending.highlights)
+        ? pending.highlights
+        : Array.isArray(p.highlights)
+          ? p.highlights
+          : []
+    );
+    const effDescHtml = pending.descriptionHtml ?? p.descriptionHtml ?? '';
+    const effDescText = pending.description ?? p.description ?? '';
+    setDescriptionHtml(effDescHtml || (effDescText ? `<p>${effDescText}</p>` : ''));
+    setDescription(effDescText || stripHtmlToText(effDescHtml));
+    const rawFaqs = Array.isArray(pending.faqs) ? pending.faqs : (Array.isArray(p.faqs) ? p.faqs : []);
+    const seenFaqQ = new Set<string>();
+    const dedupFaqs: ProductFaq[] = [];
+    for (const f of rawFaqs) {
+      const q = String(f?.question || '').trim();
+      const qk = q.toLowerCase();
+      if (q && !seenFaqQ.has(qk)) {
+        seenFaqQ.add(qk);
+        dedupFaqs.push({ id: f.id || `faq-${dedupFaqs.length + 1}`, question: q, answer: String(f.answer || ''), sortOrder: dedupFaqs.length });
+      }
+    }
+    setFaqs(dedupFaqs);
+    const effPolicy = pending.returnExchangePolicy || p.returnExchangePolicy;
+    setReturnExchangePolicy(
+      effPolicy
+        ? { ...effPolicy }
+        : {
+            policyType: 'RETURN_AND_EXCHANGE',
+            returnWindowDays: 7,
+            exchangeWindowDays: 7,
+            returnEligibilityConditions: '',
+            exchangeEligibilityConditions: '',
+            acceptedReasons: [],
+            productConditionRequirements: '',
+            packagingRequirements: '',
+            additionalInstructions: '',
+          }
+    );
     setProductType(
       (p as any).productType || p.specifications?.['Product Type'] || p.specifications?.['Type'] || ''
     );
@@ -928,6 +1042,46 @@ export const VendorProductsPage: React.FC = () => {
     if (mrpNum <= 0 || Number.isNaN(mrpNum)) nextFieldErrors.mrp = 'MRP must be greater than 0.';
     if (priceNum > mrpNum) nextFieldErrors.price = 'Selling Price cannot exceed MRP.';
 
+    const cleanedHighlights = highlights.map((h) => h.trim());
+    const plainDescText = stripHtmlToText(descriptionHtml || description);
+    const trimmedFaqs = faqs.map((f) => ({
+      ...f,
+      question: f.question.trim(),
+      answer: f.answer.trim(),
+    }));
+    const policyValidation = validateAndEnforceReturnPolicy(returnExchangePolicy, {
+      requireComplete: !submitAsDraft,
+    });
+
+    if (!submitAsDraft) {
+      if (imageItems.length < MIN_PRODUCT_IMAGES || imageItems.length > MAX_PRODUCT_IMAGES) {
+        nextFieldErrors.images = `Please upload between ${MIN_PRODUCT_IMAGES} and ${MAX_PRODUCT_IMAGES} product images.`;
+      }
+      if (cleanedHighlights.length === 0) {
+        nextFieldErrors.highlights = 'Add at least 1 Product Highlight.';
+      } else if (cleanedHighlights.some((h) => !h)) {
+        nextFieldErrors.highlights = 'Highlight entries cannot be empty.';
+      }
+      if (!plainDescText) {
+        nextFieldErrors.description = 'Product Description is required.';
+      } else if (plainDescText.length > MAX_PRODUCT_DESCRIPTION_CHARS) {
+        nextFieldErrors.description = `Product Description must not exceed ${MAX_PRODUCT_DESCRIPTION_CHARS} characters.`;
+      }
+      if (trimmedFaqs.some((f) => !f.question || !f.answer)) {
+        nextFieldErrors.faqs = 'Both Question and Answer are required for every FAQ entry.';
+      }
+      if (!policyValidation.isValid) {
+        nextFieldErrors.returnPolicy = policyValidation.error || 'Complete Return & Exchange Policy fields.';
+      }
+    } else {
+      if (cleanedHighlights.some((h) => !h)) {
+        nextFieldErrors.highlights = 'Remove or fill blank highlight rows before saving.';
+      }
+      if (trimmedFaqs.some((f) => (f.question && !f.answer) || (!f.question && f.answer))) {
+        nextFieldErrors.faqs = 'Complete both Question and Answer for partially filled FAQs.';
+      }
+    }
+
     if (Object.keys(nextFieldErrors).length > 0) {
       setFieldErrors(nextFieldErrors);
       const firstMsg = Object.values(nextFieldErrors)[0];
@@ -936,6 +1090,8 @@ export const VendorProductsPage: React.FC = () => {
         setWizardStep(2);
       } else if (nextFieldErrors.sku || nextFieldErrors.price || nextFieldErrors.mrp) {
         setWizardStep(3);
+      } else if (nextFieldErrors.images || nextFieldErrors.highlights || nextFieldErrors.description || nextFieldErrors.faqs || nextFieldErrors.returnPolicy) {
+        setWizardStep(4);
       }
       return;
     }
@@ -945,10 +1101,19 @@ export const VendorProductsPage: React.FC = () => {
     setIsSaving(true);
 
     try {
-      const parsedImages = imageUrlsText
-        .split(/[\n,]/)
-        .map((u) => u.trim())
-        .filter(Boolean);
+      const effectivePrimaryId =
+        primaryImageId && imageItems.some((img) => img.id === primaryImageId)
+          ? primaryImageId
+          : imageItems[0]?.id || '';
+      const primaryItem = imageItems.find((i) => i.id === effectivePrimaryId);
+      const orderedImageItems = imageItems.map((img, i) => ({
+        ...img,
+        isPrimary: img.id === effectivePrimaryId,
+        sortOrder: i,
+      }));
+      const parsedImages = primaryItem
+        ? [primaryItem.url, ...orderedImageItems.filter((i) => i.id !== primaryItem.id).map((i) => i.url)]
+        : orderedImageItems.map((i) => i.url);
 
       const finalAttributes = hasVariants
         ? formAttributes
@@ -1071,8 +1236,15 @@ export const VendorProductsPage: React.FC = () => {
         stockCount: stockNum,
         inStock: inStock && stockNum > 0,
         lowStockThreshold: Number(lowStockThreshold) || 30,
-        images: parsedImages.length > 0 ? parsedImages : editingProduct?.images || [],
-        description: description.trim(),
+        images: parsedImages,
+        imageItems: orderedImageItems,
+        primaryImageId: effectivePrimaryId || undefined,
+        highlights: cleanedHighlights.filter(Boolean),
+        description: plainDescText,
+        descriptionHtml: descriptionHtml || undefined,
+        shortDescription: shortDescription.trim() || undefined,
+        faqs: trimmedFaqs.filter((f) => f.question && f.answer),
+        returnExchangePolicy: policyValidation.normalized || returnExchangePolicy,
         status: resolvedStatus,
         isDraft: submitAsDraft,
         submitForApproval: !submitAsDraft,
@@ -1449,22 +1621,23 @@ export const VendorProductsPage: React.FC = () => {
         />
       </Card>
 
-      {/* Add / Edit 4-Step Product Wizard Modal */}
+      {/* Add / Edit 5-Step Product Wizard Modal */}
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={editingProduct ? `Edit Product — ${editingProduct.name}` : 'Create New Product'}
-        subtitle="Select your category hierarchy, enter category-specific product details, set pricing & stock, and submit for Admin approval."
+        subtitle="Complete all 11 product sections including images, highlights, rich description, FAQs & return policy before submitting for Admin approval."
         maxWidth="2xl"
       >
         <form onSubmit={handleSaveProduct} className="space-y-5">
           {/* Stepper Header */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#F8F7F5] p-2 rounded-xl border border-[#E7E5E4]">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-[#F8F7F5] p-2 rounded-xl border border-[#E7E5E4]">
             {[
               { step: 1, label: 'Category' },
-              { step: 2, label: 'Product & Fields' },
+              { step: 2, label: 'Info & Specs' },
               { step: 3, label: 'Pricing & Stock' },
-              { step: 4, label: 'Review & Submit' },
+              { step: 4, label: 'Media & Policy' },
+              { step: 5, label: 'Preview & Submit' },
             ].map((item) => {
               const isCurrent = wizardStep === item.step;
               const isCompleted = wizardStep > item.step;
@@ -1472,7 +1645,7 @@ export const VendorProductsPage: React.FC = () => {
                 <button
                   key={item.step}
                   type="button"
-                  onClick={() => setWizardStep(item.step as 1 | 2 | 3 | 4)}
+                  onClick={() => setWizardStep(item.step as 1 | 2 | 3 | 4 | 5)}
                   className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-all text-left cursor-pointer ${
                     isCurrent
                       ? 'bg-[#943D24] text-white shadow-xs'
@@ -1517,9 +1690,12 @@ export const VendorProductsPage: React.FC = () => {
             </div>
           )}
 
-          {/* STEP 1: CATEGORY SELECTION */}
+          {/* STEP 1: 2. CATEGORY & PRODUCT TYPE */}
           {wizardStep === 1 && (
             <div className="space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#943D24]">
+                2. Category &amp; Product Type
+              </div>
               {isAssignedCategoryInactive && (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-1">
                   <p className="font-bold">Assigned Category is Currently Inactive</p>
@@ -1679,43 +1855,59 @@ export const VendorProductsPage: React.FC = () => {
             </div>
           )}
 
-          {/* STEP 2: PRODUCT INFORMATION + DYNAMIC CATEGORY FIELDS */}
+          {/* STEP 2: 1. BASIC PRODUCT INFORMATION + 3. BRAND & SPECIFICATIONS */}
           {wizardStep === 2 && (
             <div className="space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="portal-label">Product Name *</label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      setFieldErrors((p) => ({ ...p, name: '' }));
-                    }}
-                    placeholder="e.g. UltraTech Super Cement OPC 53 Grade (50 Kg Bag)"
-                    className="portal-input"
-                  />
-                  {fieldErrors.name && <p className="text-[11px] text-[#DC4545] mt-1">{fieldErrors.name}</p>}
-                </div>
-                <div>
-                  <label className="portal-label">Brand *</label>
-                  <input
-                    type="text"
-                    list="buildora-approved-brands"
-                    value={brand}
-                    onChange={(e) => {
-                      setBrand(e.target.value);
-                      setFieldErrors((p) => ({ ...p, brand: '' }));
-                    }}
-                    placeholder="e.g. UltraTech Cement, Asian Paints, Astral Pipes"
-                    className="portal-input"
-                  />
-                  <datalist id="buildora-approved-brands">
-                    {taxonomyState.brands.map((b) => (
-                      <option key={b.id} value={b.name} />
-                    ))}
-                  </datalist>
-                  {fieldErrors.brand && <p className="text-[11px] text-[#DC4545] mt-1">{fieldErrors.brand}</p>}
+              <div className="p-3.5 rounded-xl border border-[#E7E5E4] bg-[#F8F7F5]/60 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#943D24]">
+                  1. Basic Product Information &amp; 3. Brand Selection
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="portal-label">Product Name *</label>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setFieldErrors((p) => ({ ...p, name: '' }));
+                      }}
+                      placeholder="e.g. UltraTech Super Cement OPC 53 Grade (50 Kg Bag)"
+                      className="portal-input"
+                    />
+                    {fieldErrors.name && <p className="text-[11px] text-[#DC4545] mt-1">{fieldErrors.name}</p>}
+                  </div>
+                  <div>
+                    <label className="portal-label">Brand *</label>
+                    <input
+                      type="text"
+                      list="buildora-approved-brands"
+                      value={brand}
+                      onChange={(e) => {
+                        setBrand(e.target.value);
+                        setFieldErrors((p) => ({ ...p, brand: '' }));
+                      }}
+                      placeholder="e.g. UltraTech Cement, Asian Paints, Astral Pipes"
+                      className="portal-input"
+                    />
+                    <datalist id="buildora-approved-brands">
+                      {taxonomyState.brands.map((b) => (
+                        <option key={b.id} value={b.name} />
+                      ))}
+                    </datalist>
+                    {fieldErrors.brand && <p className="text-[11px] text-[#DC4545] mt-1">{fieldErrors.brand}</p>}
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="portal-label">Short Overview / Subtitle (Optional)</label>
+                    <input
+                      type="text"
+                      maxLength={220}
+                      value={shortDescription}
+                      onChange={(e) => setShortDescription(e.target.value)}
+                      placeholder="Concise one-line summary shown under Product Description..."
+                      className="portal-input"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1877,77 +2069,6 @@ export const VendorProductsPage: React.FC = () => {
                     </button>
                   </div>
                 ))}
-
-                <div>
-                  <label className="portal-label">Product Description</label>
-                  <textarea
-                    rows={3}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Key material highlights, site applications, and installation guidelines..."
-                    className="portal-input"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                    <label className="portal-label mb-0">Product Images (Upload or paste URLs)</label>
-                    <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#FBF3F0] border border-[#943D24]/30 text-[#943D24] text-xs font-semibold cursor-pointer">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{uploadingImage ? 'Uploading...' : 'Upload Image'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        className="hidden"
-                        onChange={async (e) => {
-                          const files = Array.from(e.target.files || []);
-                          if (files.length === 0) return;
-                          setUploadingImage(true);
-                          try {
-                            const uploadedUrls: string[] = [];
-                            for (const file of files) {
-                              const res = await vendorApi.uploadProductImage(file);
-                              if (res.url) uploadedUrls.push(res.url);
-                            }
-                            setImageUrlsText((prev) =>
-                              [prev.trim(), ...uploadedUrls].filter(Boolean).join('\n')
-                            );
-                            toast.success(`${uploadedUrls.length} image(s) uploaded.`);
-                          } catch (err: any) {
-                            toast.error(err?.message || 'Image upload failed');
-                          } finally {
-                            setUploadingImage(false);
-                          }
-                        }}
-                      />
-                    </label>
-                  </div>
-                  <textarea
-                    rows={2}
-                    value={imageUrlsText}
-                    onChange={(e) => setImageUrlsText(e.target.value)}
-                    placeholder="https://... (one URL per line)"
-                    className="portal-input"
-                  />
-                  {imageUrlsText.trim() && (
-                    <div className="flex flex-wrap gap-2 mt-2">
-                      {imageUrlsText
-                        .split(/[\n,]/)
-                        .map((u) => u.trim())
-                        .filter(Boolean)
-                        .slice(0, 6)
-                        .map((url, idx) => (
-                          <div
-                            key={idx}
-                            className="relative w-14 h-14 rounded-lg border border-[#E7E5E4] overflow-hidden bg-[#F8F7F5]"
-                          >
-                            <img src={url} alt={`Preview ${idx + 1}`} className="w-full h-full object-cover" />
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </div>
               </div>
 
               {/* Variants Section inside Step 2 */}
@@ -2166,9 +2287,12 @@ export const VendorProductsPage: React.FC = () => {
             </div>
           )}
 
-          {/* STEP 3: PRICING & INVENTORY */}
+          {/* STEP 3: 4. PRICING & TAX INFORMATION + 5. LIVE STOCK INFORMATION */}
           {wizardStep === 3 && (
             <div className="space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#943D24]">
+                4. Pricing &amp; Tax Information &amp; 5. Live Stock Information
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="portal-label">SKU / Product Code *</label>
@@ -2369,9 +2493,59 @@ export const VendorProductsPage: React.FC = () => {
             </div>
           )}
 
-          {/* STEP 4: REVIEW & SUBMIT */}
+          {/* STEP 4: 6. PRODUCT IMAGES + 7. HIGHLIGHTS + 8. DESCRIPTION + 9. FAQS + 10. RETURN POLICY */}
           {wizardStep === 4 && (
+            <div className="space-y-6">
+              <ProductImagesSection
+                images={imageItems}
+                primaryImageId={primaryImageId}
+                error={fieldErrors.images}
+                onChange={(nextImgs, nextPrimaryId) => {
+                  setImageItems(nextImgs);
+                  setPrimaryImageId(nextPrimaryId);
+                  setFieldErrors((p) => ({ ...p, images: '' }));
+                }}
+              />
+
+              <ProductRichContentSection
+                highlights={highlights}
+                onHighlightsChange={(next) => {
+                  setHighlights(next);
+                  setFieldErrors((p) => ({ ...p, highlights: '' }));
+                }}
+                highlightsError={fieldErrors.highlights}
+                descriptionHtml={descriptionHtml}
+                onDescriptionChange={(nextHtml, nextText) => {
+                  setDescriptionHtml(nextHtml);
+                  setDescription(nextText);
+                  setFieldErrors((p) => ({ ...p, description: '' }));
+                }}
+                descriptionError={fieldErrors.description}
+                faqs={faqs}
+                onFaqsChange={(next) => {
+                  setFaqs(next);
+                  setFieldErrors((p) => ({ ...p, faqs: '' }));
+                }}
+                faqsError={fieldErrors.faqs}
+              />
+
+              <ProductReturnPolicySection
+                policy={returnExchangePolicy}
+                error={fieldErrors.returnPolicy}
+                onChange={(nextPolicy) => {
+                  setReturnExchangePolicy(nextPolicy);
+                  setFieldErrors((p) => ({ ...p, returnPolicy: '' }));
+                }}
+              />
+            </div>
+          )}
+
+          {/* STEP 5: 11. PREVIEW & SUBMIT */}
+          {wizardStep === 5 && (
             <div className="space-y-4 text-xs">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#943D24]">
+                11. Preview &amp; Submit
+              </div>
               {editingProduct && (
                 <div className="p-3 rounded-xl bg-[#F8F7F5] border border-[#E7E5E4] flex items-center justify-between">
                   <span className="font-semibold text-[#292524]">Current Submission Status</span>
@@ -2391,7 +2565,7 @@ export const VendorProductsPage: React.FC = () => {
 
               <div className="p-4 rounded-xl border border-[#E7E5E4] bg-white space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">1. Category Selection</h4>
+                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">1–2. Category &amp; Product Type</h4>
                   <button type="button" onClick={() => setWizardStep(1)} className="text-[#943D24] font-semibold hover:underline">
                     Edit
                   </button>
@@ -2404,7 +2578,7 @@ export const VendorProductsPage: React.FC = () => {
 
               <div className="p-4 rounded-xl border border-[#E7E5E4] bg-white space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">2. Product Information & Specs</h4>
+                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">3. Product Information &amp; Specifications</h4>
                   <button type="button" onClick={() => setWizardStep(2)} className="text-[#943D24] font-semibold hover:underline">
                     Edit
                   </button>
@@ -2435,7 +2609,7 @@ export const VendorProductsPage: React.FC = () => {
 
               <div className="p-4 rounded-xl border border-[#E7E5E4] bg-white space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">3. Pricing & Inventory</h4>
+                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">4–5. Pricing, Tax &amp; Live Stock</h4>
                   <button type="button" onClick={() => setWizardStep(3)} className="text-[#943D24] font-semibold hover:underline">
                     Edit
                   </button>
@@ -2449,6 +2623,37 @@ export const VendorProductsPage: React.FC = () => {
                   <div>Stock: <strong>{stock} units</strong></div>
                 </div>
               </div>
+
+              <div className="p-4 rounded-xl border border-[#E7E5E4] bg-white space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">
+                    6–10. Media, Highlights, Description, FAQs &amp; Policy
+                  </h4>
+                  <button type="button" onClick={() => setWizardStep(4)} className="text-[#943D24] font-semibold hover:underline">
+                    Edit
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[#292524]">
+                  <div>Images: <strong>{imageItems.length} uploaded</strong></div>
+                  <div>Highlights: <strong>{highlights.filter((h) => h.trim()).length} items</strong></div>
+                  <div>FAQs: <strong>{faqs.filter((f) => f.question.trim() && f.answer.trim()).length} Q&amp;As</strong></div>
+                  <div>Policy: <strong>{returnExchangePolicy.policyType.replace(/_/g, ' ')}</strong></div>
+                </div>
+                {imageItems.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {imageItems.map((img, i) => (
+                      <div key={img.id} className={`w-12 h-12 rounded-lg overflow-hidden border ${img.id === primaryImageId ? 'border-[#943D24] ring-1 ring-[#943D24]' : 'border-[#E7E5E4]'}`}>
+                        <img src={img.url} alt={`Preview ${i + 1}`} className="w-full h-full object-cover" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {description && (
+                  <p className="text-[11px] text-[#57534E] line-clamp-2 pt-1 border-t border-[#E7E5E4]">
+                    {description}
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
@@ -2460,7 +2665,7 @@ export const VendorProductsPage: React.FC = () => {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setWizardStep((s) => Math.max(1, s - 1) as 1 | 2 | 3 | 4)}
+                  onClick={() => setWizardStep((s) => Math.max(1, s - 1) as 1 | 2 | 3 | 4 | 5)}
                   leftIcon={<ChevronLeft className="w-4 h-4" />}
                 >
                   Back
@@ -2477,11 +2682,12 @@ export const VendorProductsPage: React.FC = () => {
               >
                 Cancel
               </Button>
-              {wizardStep < 4 ? (
+              {wizardStep < 5 ? (
                 <Button
                   type="button"
                   variant="primary"
                   size="sm"
+                  data-testid="wizard-next-step-btn"
                   onClick={() => {
                     if (wizardStep === 2) {
                       const errs = validateDynamicFieldsClient();
@@ -2509,7 +2715,41 @@ export const VendorProductsPage: React.FC = () => {
                       setFieldErrors({});
                       setFormError(null);
                     }
-                    setWizardStep((s) => Math.min(4, s + 1) as 1 | 2 | 3 | 4);
+                    if (wizardStep === 4) {
+                      const errs: Record<string, string> = {};
+                      if (imageItems.length < MIN_PRODUCT_IMAGES || imageItems.length > MAX_PRODUCT_IMAGES) {
+                        errs.images = `Please upload ${MIN_PRODUCT_IMAGES}–${MAX_PRODUCT_IMAGES} product images.`;
+                      }
+                      const cleanH = highlights.map((h) => h.trim());
+                      if (cleanH.length === 0) {
+                        errs.highlights = 'Please add at least 1 Product Highlight.';
+                      } else if (cleanH.some((h) => !h)) {
+                        errs.highlights = 'Highlight entries cannot be empty.';
+                      }
+                      const plainD = stripHtmlToText(descriptionHtml || description);
+                      if (!plainD) {
+                        errs.description = 'Product Description is required.';
+                      } else if (plainD.length > MAX_PRODUCT_DESCRIPTION_CHARS) {
+                        errs.description = `Product Description must not exceed ${MAX_PRODUCT_DESCRIPTION_CHARS} chars.`;
+                      }
+                      if (faqs.some((f) => !f.question.trim() || !f.answer.trim())) {
+                        errs.faqs = 'Both Question and Answer are required for every FAQ entry.';
+                      }
+                      const polCheck = validateAndEnforceReturnPolicy(returnExchangePolicy, {
+                        requireComplete: true,
+                      });
+                      if (!polCheck.isValid) {
+                        errs.returnPolicy = polCheck.error || 'Complete Return & Exchange Policy.';
+                      }
+                      if (Object.keys(errs).length > 0) {
+                        setFieldErrors(errs);
+                        setFormError(Object.values(errs)[0]);
+                        return;
+                      }
+                      setFieldErrors({});
+                      setFormError(null);
+                    }
+                    setWizardStep((s) => Math.min(5, s + 1) as 1 | 2 | 3 | 4 | 5);
                   }}
                   rightIcon={<ChevronRight className="w-4 h-4" />}
                 >
@@ -2521,6 +2761,7 @@ export const VendorProductsPage: React.FC = () => {
                     type="button"
                     variant="secondary"
                     size="sm"
+                    data-testid="wizard-save-draft-btn"
                     isLoading={isSaving || isLoading}
                     onClick={() => submitWizardProduct(true)}
                   >
@@ -2530,6 +2771,7 @@ export const VendorProductsPage: React.FC = () => {
                     type="button"
                     variant="primary"
                     size="sm"
+                    data-testid="wizard-submit-approval-btn"
                     isLoading={isSaving || isLoading}
                     leftIcon={<CheckCircle2 className="w-4 h-4" />}
                     onClick={() => submitWizardProduct(false)}

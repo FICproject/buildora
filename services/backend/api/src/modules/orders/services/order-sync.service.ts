@@ -28,14 +28,27 @@ import {
 
 function resolveProductWarehouseMeta(product: any, vendorId: string) {
   const whId = product?.warehouseId || '';
+  const vendor = vendorRecords.get(vendorId);
+  const ownedActive = vendorWarehouses.filter(
+    (w: any) =>
+      w.vendorId === vendorId &&
+      w.isActive !== false &&
+      w.status !== 'INACTIVE' &&
+      w.ownershipType !== 'LEGACY_PLATFORM'
+  );
   const wh =
-    vendorWarehouses.find((w: any) => w.id === whId) ||
-    vendorWarehouses.find((w: any) => w.vendorId === vendorId && w.isPrimary) ||
-    vendorWarehouses.find((w: any) => w.vendorId === vendorId) ||
-    vendorWarehouses[0];
+    ownedActive.find((w: any) => w.id === whId) ||
+    ownedActive.find((w: any) => w.isPrimary) ||
+    ownedActive[0];
   return {
-    warehouseId: wh?.id || whId || 'wh-default',
-    warehouseName: wh?.name || product?.warehouseLocation || 'Primary Fulfillment Hub',
+    warehouseId: wh?.id || (vendor ? `vwh-addr-${vendor.id}` : whId || 'vendor-registered-address'),
+    warehouseName:
+      wh?.warehouseName ||
+      wh?.name ||
+      vendor?.storeName ||
+      vendor?.businessInfo?.businessName ||
+      product?.warehouseLocation ||
+      'Vendor Registered Address',
   };
 }
 

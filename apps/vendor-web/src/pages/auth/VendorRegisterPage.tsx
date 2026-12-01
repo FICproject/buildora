@@ -756,7 +756,30 @@ export const VendorRegisterPage: React.FC = () => {
       pincode: pincode.trim(),
       completeAddress: completeAddress.trim(),
       dispatchAddress: sameDispatchAddress ? completeAddress.trim() : dispatchAddress.trim(),
-      warehouses,
+      warehouses: warehouses
+        .map((w, idx) => {
+          const cleanName = String(w.warehouseName || w.name || '').trim();
+          const addrLine = completeAddress.trim();
+          return {
+            ...w,
+            name: cleanName,
+            warehouseName: cleanName,
+            locationSource: 'registeredBusinessAddress' as const,
+            address: addrLine,
+            addressSnapshot: [addrLine, area.trim(), city.trim(), state.trim(), pincode.trim()]
+              .filter(Boolean)
+              .join(', '),
+            city: city.trim(),
+            district: district.trim(),
+            state: state.trim(),
+            pincode: pincode.trim(),
+            country: country || 'India',
+            isPrimary: idx === 0 || Boolean(w.isPrimary),
+            isActive: true,
+            status: 'ACTIVE' as const,
+          };
+        })
+        .filter((w) => w.name.length > 0),
       aadhaarNumber: aadhaarNumber.replace(/[\s-]+/g, '').trim(),
       gstStatus,
       gstin: gstStatus === 'REGISTERED' ? gstin.trim().toUpperCase() : undefined,
@@ -983,9 +1006,26 @@ export const VendorRegisterPage: React.FC = () => {
         addrCheck.error || 'Please enter your complete registered business address (min 5 chars).';
     }
 
+    if (warehouses.length > 0) {
+      const seenNames = new Set<string>();
+      for (let i = 0; i < warehouses.length; i++) {
+        const rawName = String(warehouses[i].warehouseName || warehouses[i].name || '').trim();
+        if (!rawName || rawName.length < 2) {
+          errors.warehouses = `Please enter a valid Warehouse Name for location #${i + 1} (or remove the empty row).`;
+          break;
+        }
+        const key = rawName.toLowerCase();
+        if (seenNames.has(key)) {
+          errors.warehouses = `Duplicate warehouse name "${rawName}". Each dispatch warehouse must have a unique name.`;
+          break;
+        }
+        seenNames.add(key);
+      }
+    }
+
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
-      setError('Please provide valid address details.');
+      setError(errors.warehouses || 'Please provide valid address details.');
       return;
     }
 
@@ -1081,25 +1121,59 @@ export const VendorRegisterPage: React.FC = () => {
     }
   };
 
-  // Add Warehouse row
+  // Add Warehouse row (collects only Warehouse Name; location defaults to Registered Business Address)
   const handleAddWarehouse = () => {
-    const newIdx = warehouses.length + 1;
     setWarehouses([
       ...warehouses,
       {
-        id: `wh-${Date.now()}`,
-        name: `Warehouse Hub #${newIdx}`,
-        address: city ? `${city} Distribution Hub` : 'Main Dispatch Warehouse',
-        city: city || 'Bengaluru',
-        state: state || 'Karnataka',
-        pincode: validatePincode(pincode).isValid ? pincode : '560001',
-        isPrimary: warehouses.length === 0
+        id: `wh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: '',
+        warehouseName: '',
+        locationSource: 'registeredBusinessAddress',
+        address: completeAddress.trim(),
+        city: city.trim(),
+        district: district.trim(),
+        state: state.trim(),
+        pincode: pincode.trim(),
+        country: country || 'India',
+        isPrimary: warehouses.length === 0,
+        isActive: true,
+        status: 'ACTIVE'
       }
     ]);
+    if (fieldErrors.warehouses) {
+      setFieldErrors((prev) => ({ ...prev, warehouses: '' }));
+    }
+  };
+
+  const handleWarehouseNameChange = (id: string, value: string) => {
+    setWarehouses((prev) =>
+      prev.map((w) =>
+        w.id === id
+          ? {
+              ...w,
+              name: value,
+              warehouseName: value,
+            }
+          : w
+      )
+    );
+    if (fieldErrors.warehouses) {
+      setFieldErrors((prev) => ({ ...prev, warehouses: '' }));
+    }
   };
 
   const handleRemoveWarehouse = (id: string) => {
-    setWarehouses(warehouses.filter((w) => w.id !== id));
+    setWarehouses((prev) => {
+      const next = prev.filter((w) => w.id !== id);
+      if (next.length > 0 && !next.some((w) => w.isPrimary)) {
+        next[0] = { ...next[0], isPrimary: true };
+      }
+      return next;
+    });
+    if (fieldErrors.warehouses) {
+      setFieldErrors((prev) => ({ ...prev, warehouses: '' }));
+    }
   };
 
   const getLinkedIdentificationForDocType = (type: VendorKycDocument['type']): string | undefined => {
@@ -2296,7 +2370,7 @@ export const VendorRegisterPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Dispatch Hubs / Warehouses */}
+          {/* Dispatch Warehouses / Pickup Locations */}
           <div className="p-4 bg-[#FBF3F0] rounded-2xl border border-[#E7E5E4] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -2304,7 +2378,7 @@ export const VendorRegisterPage: React.FC = () => {
                   Dispatch Warehouses &amp; Dark Store Hubs
                 </h4>
                 <p className="text-[11px] text-[#78716C]">
-                  Locations from where BUILDORA 60 mini-trucks pick up orders for 60-min delivery.
+                  Add warehouse names if you operate multiple dispatch locations. Your registered business address above will automatically be used as the pickup location.
                 </p>
               </div>
               <button
@@ -2316,35 +2390,46 @@ export const VendorRegisterPage: React.FC = () => {
               </button>
             </div>
 
+            {fieldErrors.warehouses && (
+              <p className="text-xs text-rose-600 font-medium">{fieldErrors.warehouses}</p>
+            )}
+
             {warehouses.length > 0 ? (
-              <div className="space-y-2">
-                {warehouses.map((wh) => (
+              <div className="space-y-2.5">
+                {warehouses.map((wh, index) => (
                   <div
                     key={wh.id}
-                    className="p-3 bg-white rounded-xl border border-[#E7E5E4] flex items-center justify-between gap-3 text-xs"
+                    className="p-3 bg-white rounded-xl border border-[#E7E5E4] flex items-center gap-3 text-xs"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Building2 className="w-4 h-4 text-[#943D24]" />
-                      <div>
-                        <span className="font-bold text-[#292524]">{wh.name}</span>
-                        <p className="text-[11px] text-[#78716C]">
-                          {wh.address}, Pincode: {wh.pincode}
-                        </p>
-                      </div>
+                    <Building2 className="w-4 h-4 text-[#943D24] shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                        Warehouse Name {index === 0 ? '(Primary Pickup Location)' : `#${index + 1}`} <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={wh.warehouseName ?? wh.name ?? ''}
+                        onChange={(e) => handleWarehouseNameChange(wh.id, e.target.value)}
+                        placeholder="e.g. Peenya Distribution Hub"
+                        className="w-full px-3 py-2 rounded-lg border border-[#E7E5E4] text-xs font-medium text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#943D24]/20 focus:border-[#943D24]"
+                      />
                     </div>
                     <button
                       type="button"
                       onClick={() => handleRemoveWarehouse(wh.id)}
-                      className="text-[#78716C] hover:text-rose-600 p-1 cursor-pointer"
+                      className="text-[#78716C] hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 cursor-pointer shrink-0 flex items-center gap-1 text-[11px] font-medium"
+                      title="Remove Warehouse"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Remove</span>
                     </button>
                   </div>
                 ))}
               </div>
             ) : (
               <div className="p-3 bg-white rounded-xl border border-dashed border-[#E7E5E4] text-center text-xs text-[#78716C]">
-                Primary business address will be used as default dispatch hub. Click &quot;+ Add Warehouse&quot; to add additional depots.
+                No extra warehouses added yet. Your registered business address ({[city, state, pincode].filter(Boolean).join(', ') || 'entered above'}) will be used as your default pickup location.
               </div>
             )}
           </div>

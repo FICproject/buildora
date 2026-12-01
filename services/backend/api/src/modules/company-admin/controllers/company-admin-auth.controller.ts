@@ -50,6 +50,25 @@ export class CompanyAdminAuthController {
 
     if (!user || !companyAdminSecurityService.verifyPassword(password, user.passwordHash)) {
       const lockStatus = companyAdminSecurityService.recordFailedLogin(email);
+      const logTenant = user?.tenantId || body?.tenantId || headerTenantId;
+      if (logTenant && companyAdminDataService.tenants.has(logTenant)) {
+        companyAdminDataService.recordAuditLog({
+          tenantId: logTenant,
+          actorId: user?.id || 'anonymous',
+          actorName: user?.name || email,
+          actorRole: user?.role || 'UNKNOWN',
+          action: lockStatus.isLocked ? 'ADMIN_ACCOUNT_LOCKED' : 'ADMIN_LOGIN_FAILED',
+          module: 'Security',
+          entityType: 'CompanyAdminUser',
+          entityId: user?.id || email,
+          severity: lockStatus.isLocked ? 'FAILED' : 'WARNING',
+          details: lockStatus.isLocked
+            ? `Account ${email} locked for 15 minutes after repeated failed attempts.`
+            : `Failed login attempt for ${email}.`,
+          ipAddress: clientIp,
+          userAgent: req?.headers?.['user-agent'] || undefined,
+        });
+      }
       throw new UnauthorizedException(
         lockStatus.isLocked
           ? 'Too many failed login attempts. Account locked for 15 minutes.'
@@ -86,6 +105,7 @@ export class CompanyAdminAuthController {
       entityId: user.id,
       details: `${user.email} signed in (${user.role}).`,
       ipAddress: clientIp,
+      userAgent: req?.headers?.['user-agent'] || undefined,
     });
 
     return {

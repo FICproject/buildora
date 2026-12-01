@@ -570,7 +570,11 @@ export class CompanyAdminController {
   getGlobalActivityLogs(
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
+    @Query('module') mod?: string,
     @Query('category') category?: string,
+    @Query('activityType') activityType?: string,
+    @Query('severity') severity?: string,
+    @Query('status') status?: string,
     @Query('warehouseId') warehouseId?: string,
     @Query('vendorId') vendorId?: string,
     @Query('productSearch') productSearch?: string,
@@ -578,12 +582,17 @@ export class CompanyAdminController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('search') search?: string,
+    @Query('sortDir') sortDir?: string,
     @Query('page') pageStr?: string,
     @Query('limit') limitStr?: string
   ) {
     const { tenantId } = this.requireAdmin(authHeader, 'dashboard:read', headerTenantId);
     const data = companyAdminDataService.getGlobalLogs(tenantId, {
+      module: mod,
       category,
+      activityType,
+      severity,
+      status,
       warehouseId,
       vendorId,
       productSearch,
@@ -591,6 +600,7 @@ export class CompanyAdminController {
       from,
       to,
       search,
+      sortDir: sortDir === 'asc' ? 'asc' : 'desc',
       page: pageStr ? Number(pageStr) : 1,
       limit: limitStr ? Number(limitStr) : 25,
     });
@@ -4307,7 +4317,9 @@ export class CompanyAdminController {
     @Query('search') search?: string,
     @Query('vendorId') vendorId?: string,
     @Query('city') city?: string,
+    @Query('state') state?: string,
     @Query('status') status?: string,
+    @Query('includeLegacy') includeLegacy?: string,
     @Query('includeMeta') includeMeta?: string
   ) {
     const { tenantId } = this.requireAdmin(authHeader, 'warehouses:read', headerTenantId);
@@ -4315,7 +4327,9 @@ export class CompanyAdminController {
       search,
       vendorId,
       city,
+      state,
       status,
+      includeLegacy: includeLegacy === '1',
     });
     if (includeMeta === '1') {
       return { success: true, data: result };
@@ -4368,6 +4382,11 @@ export class CompanyAdminController {
     @Req() req?: any
   ) {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'warehouses:manage', headerTenantId);
+    if (!body?.vendorId) {
+      throw new BadRequestException(
+        'BUILDORA 60 operates a Vendor Warehouse Directory. Warehouses must be registered by an authenticated vendor during onboarding or from their Vendor Portal.'
+      );
+    }
     if (!body?.name?.trim() || !body?.pincode?.trim()) {
       throw new BadRequestException('Warehouse name and pincode are required.');
     }
@@ -4439,6 +4458,17 @@ export class CompanyAdminController {
     return { success: true, data: wh };
   }
 
+  @Patch('warehouses/:id/status')
+  async updateVendorWarehouseStatus(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Body() body?: { isActive?: boolean; status?: 'ACTIVE' | 'INACTIVE' },
+    @Req() req?: any
+  ) {
+    return this.updateWarehouse(id, authHeader, headerTenantId, body, req);
+  }
+
   @Patch('warehouses/:id')
   async updateWarehouse(
     @Param('id') id: string,
@@ -4454,6 +4484,71 @@ export class CompanyAdminController {
         (w.tenantId || DEFAULT_TENANT_ID) === tenantId
     ) as any;
     if (!wh) throw new NotFoundException('Warehouse not found in this company.');
+
+    const isVendorOwned = wh.ownershipType === 'VENDOR_OWNED' || Boolean(wh.vendorId && vendorRecords.has(wh.vendorId));
+    if (isVendorOwned) {
+      const requestedStatusActive =
+        typeof body?.isActive === 'boolean'
+          ? body.isActive
+          : body?.status === 'ACTIVE'
+            ? true
+            : body?.status === 'INACTIVE'
+              ? false
+              : undefined;
+
+      if (body?.vendorId !== undefined || Array.isArray(body?.assignedVendorIds)) {
+        throw new BadRequestException(
+          'Vendor warehouse ownership cannot be reassigned by Company Admin.'
+        );
+      }
+
+      if (requestedStatusActive === undefined) {
+        throw new BadRequestException(
+          'Company Admin can only activate or deactivate vendor-registered warehouses.'
+        );
+      }
+
+      const prevActive = wh.isActive !== false && wh.status !== 'INACTIVE';
+      wh.isActive = requestedStatusActive;
+      wh.status = requestedStatusActive ? 'ACTIVE' : 'INACTIVE';
+      wh.updatedAt = new Date().toISOString();
+      await platformPersistenceService.upsert(PlatformWarehouseModel, wh);
+
+      const ownerVendor = wh.vendorId ? vendorRecords.get(wh.vendorId) : undefined;
+      if (ownerVendor && Array.isArray(ownerVendor.warehouses)) {
+        const vw = ownerVendor.warehouses.find((item: any) => item.id === wh.id);
+        if (vw) {
+          vw.isActive = wh.isActive;
+          vw.status = wh.status;
+          vw.updatedAt = wh.updatedAt;
+          await vendorPersistenceService.saveVendorRecord(ownerVendor);
+        }
+      }
+
+      companyAdminDataService.recordAuditLog({
+        tenantId,
+        actorId: admin.sub,
+        actorName: admin.name,
+        actorRole: admin.role,
+        action: prevActive !== requestedStatusActive
+          ? requestedStatusActive
+            ? 'VENDOR_WAREHOUSE_ACTIVATED'
+            : 'VENDOR_WAREHOUSE_DEACTIVATED'
+          : 'VENDOR_WAREHOUSE_STATUS_CHECKED',
+        module: 'Warehouses',
+        entityType: 'VendorWarehouse',
+        entityId: wh.id,
+        details: `${requestedStatusActive ? 'Activated' : 'Deactivated'} vendor warehouse ${wh.warehouseName || wh.name} (Vendor ${wh.vendorId}). Historical shipments and stock logs preserved.`,
+        ipAddress: req?.ip || '127.0.0.1',
+      });
+
+      realtimeBus.emitPublic('serviceability.updated', { warehouseId: wh.id }, tenantId);
+      realtimeBus.emitToAdmin('inventory.updated', { warehouseId: wh.id }, tenantId);
+      if (wh.vendorId) {
+        realtimeBus.emitToVendor(wh.vendorId, 'inventory.updated', { warehouseId: wh.id, isActive: wh.isActive }, tenantId);
+      }
+      return { success: true, data: wh };
+    }
 
     if (body?.code !== undefined) {
       const nextCode = String(body.code).trim().toUpperCase();
@@ -5997,21 +6092,42 @@ export class CompanyAdminController {
     const dispatches = Array.from(companyAdminDataService.dispatchAssignments.values()).filter(
       (d) => d.tenantId === tenantId
     );
+    const readyForDispatchOrders = orders
+      .filter((o) =>
+        [
+          'CONFIRMED',
+          'ACCEPTED',
+          'PROCESSING',
+          'READY_FOR_DISPATCH',
+          'ORDER_PLACED',
+        ].includes(String(o.status).toUpperCase())
+      )
+      .map((o: any) => {
+        const orderKey = o.orderNumber || o.id;
+        const shp = (dbStore.shipments || []).find((s: any) => s.orderNumber === orderKey) as any;
+        const vo = vendorOrders.find((v: any) => v.orderNumber === orderKey || v.id === o.vendorOrderId) as any;
+        const resolvedPickup =
+          vo?.vendorId
+            ? fulfilmentLifecycleService.resolveVendorPickupWarehouse(
+                vo.vendorId,
+                vo.pickupWarehouseId
+              )
+            : null;
+        return {
+          ...o,
+          pickupWarehouseId: shp?.pickupWarehouseId || vo?.pickupWarehouseId || resolvedPickup?.pickupWarehouseId,
+          pickupWarehouseName: shp?.pickupWarehouseName || vo?.pickupWarehouseName || resolvedPickup?.pickupWarehouseName,
+          pickupAddress: shp?.pickupAddress || vo?.pickupAddressSnapshot || resolvedPickup?.pickupAddress,
+          dispatchHub: shp?.dispatchHub || shp?.pickupWarehouseName || vo?.pickupWarehouseName || resolvedPickup?.pickupWarehouseName,
+        };
+      });
 
     return {
       success: true,
       data: {
         partners,
         dispatches,
-        readyForDispatchOrders: orders.filter((o) =>
-          [
-            'CONFIRMED',
-            'ACCEPTED',
-            'PROCESSING',
-            'READY_FOR_DISPATCH',
-            'ORDER_PLACED',
-          ].includes(String(o.status).toUpperCase())
-        ),
+        readyForDispatchOrders,
         pincodes:
           tenantId === DEFAULT_TENANT_ID
             ? Array.isArray(dbStore.pincodes)

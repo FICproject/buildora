@@ -5,26 +5,31 @@ import * as crypto from 'crypto';
 import {
   MAX_LOGO_SIZE_BYTES,
   MAX_KYC_DOC_SIZE_BYTES,
+  MAX_PRODUCT_IMAGE_SIZE_BYTES,
+  MIN_PRODUCT_IMAGE_DIMENSION,
+  MAX_PRODUCT_IMAGE_DIMENSION,
   ALLOWED_KYC_DOCUMENT_TYPES,
   validateLogoFileMetadata,
   validateKycDocumentMetadata,
   detectImageSignature,
-  detectKycDocumentSignature
+  detectKycDocumentSignature,
+  extractImageDimensionsFromBuffer
 } from '@buildora/validation';
-import { VendorLogoMetadata, VendorKycDocument } from '@buildora/types';
+import { VendorLogoMetadata, VendorKycDocument, ProductImageItem } from '@buildora/types';
 
 @Injectable()
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
   private readonly localLogoDir = path.resolve(process.cwd(), 'uploads', 'vendor-logos');
   private readonly localDocDir = path.resolve(process.cwd(), 'uploads', 'vendor-docs');
+  private readonly localProductImagesDir = path.resolve(process.cwd(), 'uploads', 'product-images');
 
   constructor() {
     this.ensureLocalDirs();
   }
 
   private ensureLocalDirs() {
-    for (const dir of [this.localLogoDir, this.localDocDir]) {
+    for (const dir of [this.localLogoDir, this.localDocDir, this.localProductImagesDir]) {
       try {
         if (!fs.existsSync(dir)) {
           fs.mkdirSync(dir, { recursive: true });
@@ -170,6 +175,110 @@ export class StorageService {
       uploadedAt,
       verificationStatus: 'PENDING'
     };
+  }
+
+  /**
+   * Validates and stores an uploaded product image (JPG, JPEG, PNG, WEBP <= 5 MB).
+   * Verifies magic bytes and image pixel dimensions (200px..6000px). Never stores binaries in MongoDB.
+   */
+  async uploadProductImage(
+    buffer: Buffer,
+    originalName: string,
+    reportedMimeType: string,
+    baseUrl?: string
+  ): Promise<ProductImageItem> {
+    if (!buffer || buffer.length === 0) {
+      throw new BadRequestException('Uploaded product image file is empty.');
+    }
+    if (buffer.length > MAX_PRODUCT_IMAGE_SIZE_BYTES) {
+      throw new BadRequestException('Product image file size must not exceed 5 MB.');
+    }
+
+    const metaCheck = validateLogoFileMetadata(reportedMimeType, buffer.length, originalName);
+    if (!metaCheck.isValid) {
+      throw new BadRequestException(
+        (metaCheck.error || '').replace(/for business logos/i, 'for product images').replace(/Business logo/i, 'Product image')
+      );
+    }
+
+    const detected = this.detectImageTypeFromBuffer(buffer);
+    if (!detected) {
+      throw new BadRequestException(
+        'Invalid image file content. File signature does not match genuine JPG, JPEG, PNG, or WEBP.'
+      );
+    }
+
+    const dims = extractImageDimensionsFromBuffer(buffer);
+    if (!dims) {
+      throw new BadRequestException(
+        'Unable to read valid image dimensions. Please upload an uncorrupted JPG, PNG, or WEBP image.'
+      );
+    }
+    if (dims.width < MIN_PRODUCT_IMAGE_DIMENSION || dims.height < MIN_PRODUCT_IMAGE_DIMENSION) {
+      throw new BadRequestException(
+        `Product image dimensions (${dims.width}×${dims.height}px) are too small. Minimum required is ${MIN_PRODUCT_IMAGE_DIMENSION}×${MIN_PRODUCT_IMAGE_DIMENSION}px.`
+      );
+    }
+    if (dims.width > MAX_PRODUCT_IMAGE_DIMENSION || dims.height > MAX_PRODUCT_IMAGE_DIMENSION) {
+      throw new BadRequestException(
+        `Product image dimensions (${dims.width}×${dims.height}px) exceed ${MAX_PRODUCT_IMAGE_DIMENSION}×${MAX_PRODUCT_IMAGE_DIMENSION}px limit.`
+      );
+    }
+
+    const imgId = `pimg-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const safeFileName = `prod-img-${crypto.randomUUID()}.${detected.ext}`;
+    const uploadedAt = new Date().toISOString();
+
+    const s3Bucket = process.env.AWS_S3_BUCKET;
+    if (s3Bucket && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {
+      const region = process.env.AWS_REGION || 'ap-south-1';
+      const url = `https://${s3Bucket}.s3.${region}.amazonaws.com/product-images/${safeFileName}`;
+      return {
+        id: imgId,
+        url,
+        fileName: originalName,
+        mimeType: detected.mimeType,
+        fileSize: buffer.length,
+        width: dims.width,
+        height: dims.height,
+        storageProvider: 'S3',
+        storageKey: safeFileName,
+        uploadedAt,
+      };
+    }
+
+    this.ensureLocalDirs();
+    const targetPath = path.join(this.localProductImagesDir, safeFileName);
+    await fs.promises.writeFile(targetPath, buffer);
+
+    const origin = baseUrl || `http://localhost:${process.env.PORT || 3000}`;
+    return {
+      id: imgId,
+      url: `${origin}/api/v1/vendor/uploads/product-images/${safeFileName}`,
+      fileName: originalName,
+      mimeType: detected.mimeType,
+      fileSize: buffer.length,
+      width: dims.width,
+      height: dims.height,
+      storageProvider: 'LOCAL_OBJECT_STORAGE',
+      storageKey: safeFileName,
+      uploadedAt,
+    };
+  }
+
+  getProductImageFilePath(filename: string): { filePath: string; mimeType: string } {
+    const cleanName = path.basename(String(filename || '').split('?')[0]);
+    if (!cleanName || !/^prod-img-[a-f0-9-]+\.(jpg|jpeg|png|webp)$/i.test(cleanName)) {
+      throw new NotFoundException('Requested product image not found.');
+    }
+    const filePath = path.join(this.localProductImagesDir, cleanName);
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('Product image file does not exist in storage.');
+    }
+    const ext = path.extname(cleanName).toLowerCase();
+    const mimeType =
+      ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    return { filePath, mimeType };
   }
 
   /**

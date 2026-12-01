@@ -17,7 +17,7 @@ interface VendorOrderStore {
     }
   ) => Promise<void>;
   confirmPacking: (id: string, payload: any) => Promise<void>;
-  markReadyForDispatch: (id: string) => Promise<void>;
+  markReadyForDispatch: (id: string, warehouseId?: string) => Promise<void>;
   handoverToDriver: (
     id: string,
     payload: { vehicleNumber?: string; driverName?: string; driverPhone?: string; handoverRef?: string; notes?: string }
@@ -62,8 +62,8 @@ export const useVendorOrderStore = create<VendorOrderStore>((set, get) => ({
     await get().fetchOrders();
   },
 
-  markReadyForDispatch: async (id) => {
-    await vendorApi.markReadyForDispatch(id);
+  markReadyForDispatch: async (id, warehouseId) => {
+    await vendorApi.markReadyForDispatch(id, warehouseId);
     await get().fetchOrders();
   },
 

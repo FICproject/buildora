@@ -1027,20 +1027,54 @@ export const vendorApi = {
     );
   },
 
-  async uploadProductImage(file: File): Promise<{ url: string; fileName?: string }> {
+  async uploadProductImage(
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<{
+    id: string;
+    url: string;
+    fileName?: string;
+    mimeType?: string;
+    fileSize?: number;
+    width?: number;
+    height?: number;
+    storageProvider?: 'S3' | 'LOCAL_OBJECT_STORAGE';
+    storageKey?: string;
+    uploadedAt?: string;
+  }> {
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem('buildora_vendor_token') : null;
     const formData = new FormData();
     formData.append('image', file);
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await fetch(`${API_BASE_URL}/vendor/products/upload-image`, {
-      method: 'POST',
-      headers,
-      body: formData,
+
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE_URL}/vendor/products/upload-image`);
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && onProgress) {
+          onProgress(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
+        }
+      };
+
+      xhr.onload = () => {
+        if (onProgress) onProgress(100);
+        let json: any = {};
+        try {
+          json = JSON.parse(xhr.responseText || '{}');
+        } catch {
+          json = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(json.data || json);
+        } else {
+          reject(new Error(json?.message || `Image upload failed (HTTP ${xhr.status})`));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('Network error while uploading product image.'));
+      xhr.send(formData);
     });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json?.message || 'Failed to upload product image');
-    return json.data || json;
   },
 
   // Products
@@ -1305,9 +1339,10 @@ export const vendorApi = {
     });
   },
 
-  async markReadyForDispatch(id: string) {
+  async markReadyForDispatch(id: string, warehouseId?: string) {
     return apiRequest(`/vendor/orders/${encodeURIComponent(id)}/ready-for-dispatch`, {
       method: 'POST',
+      ...(warehouseId ? { body: { warehouseId } } : {}),
       fallbackErrorMessage: 'Failed to mark order ready for dispatch.',
     });
   },
