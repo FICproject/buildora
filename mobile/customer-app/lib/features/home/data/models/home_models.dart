@@ -14,7 +14,10 @@ class HomeBannerModel extends HomeBanner {
   static HomeBannerModel? tryFromJson(Map<String, dynamic> json) {
     final status = (json['status'] ?? 'PUBLISHED').toString().toUpperCase();
     final isActive = json['isActive'] as bool? ?? true;
-    if (!isActive || status == 'DRAFT' || status == 'INACTIVE' || status == 'ARCHIVED') {
+    if (!isActive ||
+        status == 'DRAFT' ||
+        status == 'INACTIVE' ||
+        status == 'ARCHIVED') {
       return null;
     }
 
@@ -25,9 +28,8 @@ class HomeBannerModel extends HomeBanner {
     final publishedPayload = json['publishedPayload'];
     final payloadMap =
         publishedPayload is Map<String, dynamic> ? publishedPayload : null;
-    final image = (json['imageUrl'] ?? payloadMap?['imageUrl'] ?? '')
-        .toString()
-        .trim();
+    final image =
+        (json['imageUrl'] ?? payloadMap?['imageUrl'] ?? '').toString().trim();
 
     return HomeBannerModel(
       id: (json['id'] ?? title).toString(),
@@ -132,9 +134,8 @@ class HomeProductModel extends HomeProduct {
 
     // Only show discount when backend or MRP > selling price yields valid discount
     final backendDiscount = (json['discount'] as num?)?.toInt() ?? 0;
-    final computedDiscount = (mrp > price && mrp > 0)
-        ? (((mrp - price) / mrp) * 100).round()
-        : 0;
+    final computedDiscount =
+        (mrp > price && mrp > 0) ? (((mrp - price) / mrp) * 100).round() : 0;
     final effectiveDiscount =
         backendDiscount > 0 ? backendDiscount : computedDiscount;
 
@@ -152,7 +153,8 @@ class HomeProductModel extends HomeProduct {
     final availStock = (json['availableStock'] ?? json['stockCount']) as num?;
     final stockCount = availStock?.toInt() ?? 0;
     final inStock = (json['inStock'] as bool?) ?? (stockCount > 0);
-    final rawVariants = json['variants'] is List ? (json['variants'] as List) : const [];
+    final rawVariants =
+        json['variants'] is List ? (json['variants'] as List) : const [];
     final hasMultiVariants = rawVariants.length > 1;
     final firstVariantId = rawVariants.length == 1 && rawVariants.first is Map
         ? (rawVariants.first['id'] ?? '').toString().trim()
@@ -178,15 +180,19 @@ class HomeProductModel extends HomeProduct {
       isBestSeller: json['isBestSeller'] as bool? ?? false,
       isDealOfTheDay: json['isDealOfTheDay'] as bool? ?? false,
       isNewLaunch: json['isNewLaunch'] as bool? ?? false,
-      categoryName:
-          (json['childCategoryName'] ?? json['category'] ?? '').toString().trim(),
-      categorySlug:
-          (json['childCategorySlug'] ?? json['categorySlug'] ?? '').toString().trim(),
+      categoryName: (json['childCategoryName'] ?? json['category'] ?? '')
+          .toString()
+          .trim(),
+      categorySlug: (json['childCategorySlug'] ?? json['categorySlug'] ?? '')
+          .toString()
+          .trim(),
       moq: rawMoq < 1 ? 1 : rawMoq,
-      maxOrderQuantity: rawMaxOrder != null && rawMaxOrder > 0 ? rawMaxOrder : null,
+      maxOrderQuantity:
+          rawMaxOrder != null && rawMaxOrder > 0 ? rawMaxOrder : null,
       hasMultipleVariants: hasMultiVariants,
-      defaultVariantId:
-          firstVariantId != null && firstVariantId.isNotEmpty ? firstVariantId : null,
+      defaultVariantId: firstVariantId != null && firstVariantId.isNotEmpty
+          ? firstVariantId
+          : null,
       vendorId: (json['vendorId'] ?? '').toString().trim(),
       vendorName: (json['vendorName'] ?? '').toString().trim(),
     );
@@ -209,7 +215,8 @@ class HomeNewLaunchCollectionModel extends HomeNewLaunchCollection {
     List<HomeProduct> resolvedProducts = const [],
   }) {
     if (json['isActive'] == false) return null;
-    final pubStatus = (json['publishStatus'] ?? 'PUBLISHED').toString().toUpperCase();
+    final pubStatus =
+        (json['publishStatus'] ?? 'PUBLISHED').toString().toUpperCase();
     if (pubStatus == 'DRAFT') return null;
 
     final id = (json['id'] ?? '').toString().trim();
@@ -225,8 +232,10 @@ class HomeNewLaunchCollectionModel extends HomeNewLaunchCollection {
       id: id,
       title: title,
       slug: slug,
-      imageUrl: (json['imageUrl'] ?? json['bannerImage'] ?? '').toString().trim(),
-      productCount: (json['productCount'] as num?)?.toInt() ?? resolvedProducts.length,
+      imageUrl:
+          (json['imageUrl'] ?? json['bannerImage'] ?? '').toString().trim(),
+      productCount:
+          (json['productCount'] as num?)?.toInt() ?? resolvedProducts.length,
       displayOrder: (json['displayOrder'] as num?)?.toInt() ?? 9999,
       products: resolvedProducts
           .where((p) => curatedIds.isEmpty || curatedIds.contains(p.id))

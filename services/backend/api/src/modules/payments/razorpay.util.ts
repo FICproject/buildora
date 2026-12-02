@@ -242,3 +242,51 @@ export async function createUpstreamRazorpayOrder(params: {
     status: string;
   };
 }
+
+export async function createUpstreamRazorpayRefund(params: {
+  keyId: string;
+  keySecret: string;
+  paymentId: string;
+  amountInPaise?: number;
+  notes?: Record<string, string>;
+}): Promise<{ ok: boolean; refund?: any; statusCode?: number; error?: string }> {
+  const authHeader = 'Basic ' + Buffer.from(`${params.keyId}:${params.keySecret}`).toString('base64');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const body: Record<string, any> = {
+      notes: params.notes || {},
+    };
+    if (typeof params.amountInPaise === 'number' && params.amountInPaise > 0) {
+      body.amount = params.amountInPaise;
+    }
+    const res = await fetch(
+      `${getRazorpayApiBaseUrl()}/v1/payments/${encodeURIComponent(params.paymentId)}/refund`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: authHeader,
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) {
+      let errMsg = `Razorpay refund returned HTTP ${res.status}`;
+      try {
+        const j = (await res.json()) as any;
+        if (j?.error?.description) errMsg = j.error.description;
+      } catch {
+        // ignore parse errors
+      }
+      return { ok: false, statusCode: res.status, error: errMsg };
+    }
+    const refund = await res.json();
+    return { ok: true, refund, statusCode: res.status };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Razorpay refund API unreachable' };
+  } finally {
+    clearTimeout(timer);
+  }
+}

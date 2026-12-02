@@ -44,7 +44,8 @@ class FilterConfigurationModel {
         if (rawDim is! Map<String, dynamic>) continue;
 
         final id = (rawDim['id'] ?? '').toString().trim();
-        final name = (rawDim['name'] ?? rawDim['label'] ?? id).toString().trim();
+        final name =
+            (rawDim['name'] ?? rawDim['label'] ?? id).toString().trim();
         if (id.isEmpty || name.isEmpty) continue;
         if (!seenDimIds.add(id.toLowerCase())) continue;
 
@@ -59,7 +60,8 @@ class FilterConfigurationModel {
             ? FilterSelectionMode.single
             : (rawMode == 'MULTI'
                 ? FilterSelectionMode.multi
-                : (configModeMap[id.toLowerCase()] ?? FilterSelectionMode.multi));
+                : (configModeMap[id.toLowerCase()] ??
+                    FilterSelectionMode.multi));
 
         final options = <FilterOptionItem>[];
         final seenOptionVals = <String>{};
@@ -113,8 +115,7 @@ class FilterConfigurationModel {
     return FilterConfigurationResult(
       dimensions: parsedDimensions,
       hasFilterConfiguration: json['hasFilterConfiguration'] as bool? ?? false,
-      filterConfigVersion:
-          (json['filterConfigVersion'] as num?)?.toInt() ?? 0,
+      filterConfigVersion: (json['filterConfigVersion'] as num?)?.toInt() ?? 0,
       totalMatchingProducts:
           (json['totalMatchingProducts'] as num?)?.toInt() ?? 0,
       fetchedAt: fetchedAt ?? DateTime.now(),

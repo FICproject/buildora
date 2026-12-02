@@ -295,7 +295,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 subtitle: const Text('Category'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () async {
-                  await ref.read(recentSearchProvider.notifier).addTerm(cat.name);
+                  await ref
+                      .read(recentSearchProvider.notifier)
+                      .addTerm(cat.name);
                   if (!mounted) return;
                   context.push(
                     Uri(
@@ -329,7 +331,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     : const Text('Product Type'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () async {
-                  await ref.read(recentSearchProvider.notifier).addTerm(pt.name);
+                  await ref
+                      .read(recentSearchProvider.notifier)
+                      .addTerm(pt.name);
                   if (!mounted) return;
                   context.push(
                     Uri(

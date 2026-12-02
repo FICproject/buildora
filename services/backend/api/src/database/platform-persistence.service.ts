@@ -40,6 +40,16 @@ const PlatformNotificationPrefSchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true } },
   { collection: 'platform_notification_prefs', strict: false }
 );
+const PlatformDeviceTokenSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    token: { type: String, required: true, index: true },
+    recipientRole: { type: String, index: true },
+    recipientId: { type: String, index: true },
+    tenantId: { type: String, index: true },
+  },
+  { collection: 'platform_device_tokens', strict: false }
+);
 const PlatformSupportTicketSchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true } },
   { collection: 'platform_support_tickets', strict: false }
@@ -214,6 +224,9 @@ export const PlatformNotificationModel: Model<any> =
 export const PlatformNotificationPrefModel: Model<any> =
   mongoose.models.PlatformNotificationPref ||
   mongoose.model('PlatformNotificationPref', PlatformNotificationPrefSchema);
+export const PlatformDeviceTokenModel: Model<any> =
+  mongoose.models.PlatformDeviceToken ||
+  mongoose.model('PlatformDeviceToken', PlatformDeviceTokenSchema);
 export const PlatformSupportTicketModel: Model<any> =
   mongoose.models.PlatformSupportTicket ||
   mongoose.model('PlatformSupportTicket', PlatformSupportTicketSchema);
@@ -269,6 +282,43 @@ export const VendorInvoiceModel: Model<any> =
   mongoose.models.VendorInvoice || mongoose.model('VendorInvoice', VendorInvoiceSchema);
 export const PlatformCustomerCartModel: Model<any> =
   mongoose.models.PlatformCustomerCart || mongoose.model('PlatformCustomerCart', PlatformCustomerCartSchema);
+const MembershipPlanSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    code: { type: String, required: true, index: true },
+    tenantId: { type: String, index: true },
+  },
+  { collection: 'membership_plans', strict: false }
+);
+const CustomerMembershipSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    customerId: { type: String, required: true, index: true },
+    tenantId: { type: String, index: true },
+    planCode: { type: String, index: true },
+    status: { type: String, index: true },
+  },
+  { collection: 'customer_memberships', strict: false }
+);
+const MembershipTransactionSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    customerId: { type: String, required: true, index: true },
+    tenantId: { type: String, index: true },
+    razorpayOrderId: { type: String, index: true },
+    razorpayPaymentId: { type: String, index: true },
+  },
+  { collection: 'membership_transactions', strict: false }
+);
+
+export const MembershipPlanModel: Model<any> =
+  mongoose.models.MembershipPlan || mongoose.model('MembershipPlan', MembershipPlanSchema);
+export const CustomerMembershipModel: Model<any> =
+  mongoose.models.CustomerMembership ||
+  mongoose.model('CustomerMembership', CustomerMembershipSchema);
+export const MembershipTransactionModel: Model<any> =
+  mongoose.models.MembershipTransaction ||
+  mongoose.model('MembershipTransaction', MembershipTransactionSchema);
 export const PlatformCustomerWishlistModel: Model<any> =
   mongoose.models.PlatformCustomerWishlist || mongoose.model('PlatformCustomerWishlist', PlatformCustomerWishlistSchema);
 export const PlatformCustomerAddressModel: Model<any> =

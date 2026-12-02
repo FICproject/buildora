@@ -30,7 +30,8 @@ class _BuildoraTapFeedbackState extends State<BuildoraTapFeedback> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final inner = AnimatedScale(
       scale: (_pressed && !reduceMotion) ? widget.pressedScale : 1.0,
-      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 100),
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 100),
       curve: BuildoraMotion.defaultCurve,
       child: widget.onTap == null
           ? widget.child
@@ -80,7 +81,8 @@ class BuildoraHeartAnimation extends StatelessWidget {
       onPressed: onTap,
       tooltip: isLiked ? 'Remove from wishlist' : 'Add to wishlist',
       icon: AnimatedSwitcher(
-        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
         transitionBuilder: (child, anim) => ScaleTransition(
           scale: CurvedAnimation(parent: anim, curve: Curves.easeOutBack),
           child: child,
@@ -112,7 +114,8 @@ class BuildoraAddToCartFoundation extends StatelessWidget {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return AnimatedScale(
       scale: (added && !reduceMotion) ? 1.03 : 1.0,
-      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
       curve: BuildoraMotion.defaultCurve,
       child: child,
     );
@@ -134,7 +137,8 @@ class BuildoraAnimatedCounter extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return AnimatedSwitcher(
-      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
       transitionBuilder: (child, anim) => FadeTransition(
         opacity: anim,
         child: SlideTransition(
@@ -178,7 +182,8 @@ class BuildoraAnimatedIcon extends StatelessWidget {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return AnimatedSwitcher(
       duration: reduceMotion ? Duration.zero : BuildoraMotion.fast,
-      transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
+      transitionBuilder: (child, anim) =>
+          ScaleTransition(scale: anim, child: child),
       child: Icon(
         isActive ? activeIcon : inactiveIcon,
         key: ValueKey<bool>(isActive),
@@ -223,7 +228,8 @@ class BuildoraAnimatedTabStrip extends StatelessWidget {
               child: AnimatedContainer(
                 duration: reduceMotion ? Duration.zero : BuildoraMotion.fast,
                 curve: BuildoraMotion.defaultCurve,
-                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
                 decoration: BoxDecoration(
                   color: selected ? AppColors.brandBlue900 : Colors.transparent,
                   borderRadius: AppRadius.smAll,

@@ -116,12 +116,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.cloud_off_rounded, color: AppColors.error),
+                          const Icon(Icons.cloud_off_rounded,
+                              color: AppColors.error),
                           const SizedBox(width: AppSpacing.md),
                           Expanded(
                             child: Text(
                               homeState.globalNetworkError!,
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
                                     color: AppColors.error,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -153,7 +157,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
                     // 2. Quick Category Navigation Strip
                     ResponsiveContainer(
-                      child: QuickCategoryStrip(slice: homeState.quickCategories),
+                      child:
+                          QuickCategoryStrip(slice: homeState.quickCategories),
                     ),
                     if (homeState.quickCategories.data.isNotEmpty ||
                         homeState.quickCategories.isLoading)
@@ -184,8 +189,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ResponsiveContainer(
                       child: HomeProductSection(
                         title: 'Featured Products',
-                        subtitle: 'Certified building materials for active jobsites',
-                        onViewAll: () => context.push(RouteNames.productListing),
+                        subtitle:
+                            'Certified building materials for active jobsites',
+                        onViewAll: () =>
+                            context.push(RouteNames.productListing),
                         slice: homeState.featuredProducts,
                         onRetry: notifier.retryProducts,
                         onProductTap: context.openProductDetail,
@@ -199,7 +206,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       child: HomeProductSection(
                         title: 'Popular Products',
                         subtitle: 'Most ordered by contractors and builders',
-                        onViewAll: () => context.push(RouteNames.productListing),
+                        onViewAll: () =>
+                            context.push(RouteNames.productListing),
                         slice: homeState.popularProducts,
                         onRetry: notifier.retryProducts,
                         onProductTap: context.openProductDetail,
@@ -248,7 +256,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           children: [
                             Text(
                               'BUILDORA 60 • Build Smart. Deliver Fast.',
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
                                     color: AppColors.brandBlue900,
                                     fontWeight: FontWeight.w800,
                                   ),

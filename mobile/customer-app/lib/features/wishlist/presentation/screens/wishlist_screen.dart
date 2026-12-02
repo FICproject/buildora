@@ -255,8 +255,8 @@ class _WishlistScreenState extends ConsumerState<WishlistScreen> {
                 child: _WishlistProductCard(
                   item: item,
                   isPending: isPending,
-                  onTap: () =>
-                      context.push('/products/${Uri.encodeComponent(item.slug)}'),
+                  onTap: () => context
+                      .push('/products/${Uri.encodeComponent(item.slug)}'),
                   onRemove: () => _handleRemove(item),
                   onMoveToCart: () => _handleMoveToCart(item),
                 ),

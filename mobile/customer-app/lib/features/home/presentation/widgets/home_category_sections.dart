@@ -58,7 +58,8 @@ class QuickCategoryStrip extends StatelessWidget {
             child: InkWell(
               key: Key('quick_cat_${category.slug}'),
               borderRadius: AppRadius.mdAll,
-              onTap: () => ctx.push('/categories/${Uri.encodeComponent(category.slug)}'),
+              onTap: () =>
+                  ctx.push('/categories/${Uri.encodeComponent(category.slug)}'),
               child: SizedBox(
                 width: 82,
                 child: Column(
@@ -75,7 +76,8 @@ class QuickCategoryStrip extends StatelessWidget {
                         ),
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: BuildoraNetworkImage.isValidRemoteUrl(category.imageUrl)
+                      child: BuildoraNetworkImage.isValidRemoteUrl(
+                              category.imageUrl)
                           ? BuildoraNetworkImage(
                               imageUrl: category.imageUrl,
                               fit: BoxFit.cover,

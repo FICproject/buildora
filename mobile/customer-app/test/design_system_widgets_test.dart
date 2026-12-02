@@ -25,24 +25,41 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _IdleHomeRepo implements HomeRepository {
   @override
-  Future<({List<HomeBanner> banners, String? storeCity})> loadBanners({CancelToken? cancelToken}) async =>
+  Future<({List<HomeBanner> banners, String? storeCity})> loadBanners(
+          {CancelToken? cancelToken}) async =>
       (banners: const <HomeBanner>[], storeCity: null);
   @override
-  Future<({List<HomeCategory> exploreCategories, List<HomeCategory> quickCategories})> loadCategories({CancelToken? cancelToken}) async =>
-      (quickCategories: const <HomeCategory>[], exploreCategories: const <HomeCategory>[]);
+  Future<({List<HomeCategory> exploreCategories, List<HomeCategory> quickCategories})>
+      loadCategories({CancelToken? cancelToken}) async => (
+            quickCategories: const <HomeCategory>[],
+            exploreCategories: const <HomeCategory>[]
+          );
   @override
-  Future<({List<HomeProduct> dealProducts, List<HomeDealOffer> offers})> loadDeals({CancelToken? cancelToken}) async =>
-      (offers: const <HomeDealOffer>[], dealProducts: const <HomeProduct>[]);
+  Future<({List<HomeProduct> dealProducts, List<HomeDealOffer> offers})>
+      loadDeals({CancelToken? cancelToken}) async => (
+            offers: const <HomeDealOffer>[],
+            dealProducts: const <HomeProduct>[]
+          );
   @override
-  Future<HomeDeliveryLocation?> loadDefaultAddressLocation({CancelToken? cancelToken}) async => null;
+  Future<HomeDeliveryLocation?> loadDefaultAddressLocation(
+          {CancelToken? cancelToken}) async =>
+      null;
   @override
-  Future<({List<HomeNewLaunchCollection> collections, List<HomeProduct> newLaunchProducts})> loadNewLaunches({CancelToken? cancelToken}) async =>
-      (collections: const <HomeNewLaunchCollection>[], newLaunchProducts: const <HomeProduct>[]);
+  Future<({List<HomeNewLaunchCollection> collections, List<HomeProduct> newLaunchProducts})>
+      loadNewLaunches({CancelToken? cancelToken}) async => (
+            collections: const <HomeNewLaunchCollection>[],
+            newLaunchProducts: const <HomeProduct>[]
+          );
   @override
-  Future<List<HomeProduct>> loadProducts({int page = 1, int limit = 24, String? sortBy, CancelToken? cancelToken}) async =>
+  Future<List<HomeProduct>> loadProducts(
+          {int page = 1,
+          int limit = 24,
+          String? sortBy,
+          CancelToken? cancelToken}) async =>
       const <HomeProduct>[];
   @override
-  Future<int> loadUnreadNotificationCount({CancelToken? cancelToken}) async => 0;
+  Future<int> loadUnreadNotificationCount({CancelToken? cancelToken}) async =>
+      0;
 }
 
 void main() {
@@ -50,7 +67,8 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-  testWidgets('Design system buttons, inputs, badges, headers & states render', (tester) async {
+  testWidgets('Design system buttons, inputs, badges, headers & states render',
+      (tester) async {
     var tapped = false;
     var retried = false;
     var cleared = false;
@@ -68,8 +86,10 @@ void main() {
                   label: 'Proceed',
                   onPressed: () => tapped = true,
                 ),
-                const BuildoraSecondaryButton(label: 'Secondary', onPressed: null),
-                const BuildoraOutlinedButton(label: 'Outlined', onPressed: null),
+                const BuildoraSecondaryButton(
+                    label: 'Secondary', onPressed: null),
+                const BuildoraOutlinedButton(
+                    label: 'Outlined', onPressed: null),
                 const BuildoraTextButton(label: 'Text Action', onPressed: null),
                 const BuildoraTextField(label: 'Pincode', hint: '560072'),
                 BuildoraSearchField(
@@ -115,7 +135,9 @@ void main() {
     expect(retried, isTrue);
   });
 
-  testWidgets('BuildoraProductCard computes discount & toggles Add to Cart / Stepper', (tester) async {
+  testWidgets(
+      'BuildoraProductCard computes discount & toggles Add to Cart / Stepper',
+      (tester) async {
     var added = false;
     var wished = false;
 
@@ -171,7 +193,9 @@ void main() {
     expect(find.text('60m'), findsOneWidget);
   });
 
-  testWidgets('BuildoraCustomerApp boots responsively on small phone (320px) & tablet (800px)', (tester) async {
+  testWidgets(
+      'BuildoraCustomerApp boots responsively on small phone (320px) & tablet (800px)',
+      (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
 
@@ -196,7 +220,7 @@ void main() {
 
     await tester.tap(find.text('Orders').last);
     await tester.pumpAndSettle();
-    expect(find.text('Phase 12'), findsOneWidget);
+    expect(find.text('My Orders'), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
 }

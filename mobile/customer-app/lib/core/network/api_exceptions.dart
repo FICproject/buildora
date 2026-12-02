@@ -20,7 +20,8 @@ class NetworkException extends ApiException {
 
 class TimeoutException extends ApiException {
   const TimeoutException([
-    super.message = 'Request timed out. Please check your connection and retry.',
+    super.message =
+        'Request timed out. Please check your connection and retry.',
   ]) : super(statusCode: 408);
 }
 

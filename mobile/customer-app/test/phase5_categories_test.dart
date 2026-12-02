@@ -95,8 +95,10 @@ class _StubHomeRepo implements HomeRepository {
 
   @override
   Future<({List<HomeProduct> dealProducts, List<HomeDealOffer> offers})>
-      loadDeals({CancelToken? cancelToken}) async =>
-          (offers: const <HomeDealOffer>[], dealProducts: const <HomeProduct>[]);
+      loadDeals({CancelToken? cancelToken}) async => (
+            offers: const <HomeDealOffer>[],
+            dealProducts: const <HomeProduct>[]
+          );
 
   @override
   Future<HomeDeliveryLocation?> loadDefaultAddressLocation({
@@ -331,7 +333,9 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-  test('TaxonomyParser filters inactive hierarchies, sorts deterministically & attaches product types', () {
+  test(
+      'TaxonomyParser filters inactive hierarchies, sorts deterministically & attaches product types',
+      () {
     final snapshot = TaxonomyParser.fromJson(_sampleTaxonomyPayload());
 
     // Only active showInNavigation Main Categories ordered by sortOrder (mc-1 then mc-2)
@@ -344,7 +348,8 @@ void main() {
     );
 
     final civilMain = snapshot.mainCategories.first;
-    expect(civilMain.childCategories.map((c) => c.id).toList(), ['cat-1', 'cat-2']);
+    expect(civilMain.childCategories.map((c) => c.id).toList(),
+        ['cat-1', 'cat-2']);
 
     final cementChild = civilMain.childCategories.first;
     expect(cementChild.productCount, 4);
@@ -365,7 +370,9 @@ void main() {
     );
   });
 
-  test('CategoriesRepositoryImpl caches taxonomy & deduplicates concurrent requests', () async {
+  test(
+      'CategoriesRepositoryImpl caches taxonomy & deduplicates concurrent requests',
+      () async {
     final config = AppConfig.fromEnvironment();
     final apiClient = BuildoraApiClient(
       config: config,
@@ -459,7 +466,9 @@ void main() {
     );
   });
 
-  testWidgets('CategoriesScreen renders Main Categories, switches Child Categories & searches all levels', (tester) async {
+  testWidgets(
+      'CategoriesScreen renders Main Categories, switches Child Categories & searches all levels',
+      (tester) async {
     final repo = _FakeCategoriesRepo();
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -512,7 +521,9 @@ void main() {
     expect(find.text('Electrical Wires'), findsOneWidget);
   });
 
-  testWidgets('Guest & Auth flow: Home -> Categories -> Child Detail -> Product Type -> /products -> Back & Unavailable state', (tester) async {
+  testWidgets(
+      'Guest & Auth flow: Home -> Categories -> Child Detail -> Product Type -> /products -> Back & Unavailable state',
+      (tester) async {
     final repo = _FakeCategoriesRepo();
     SharedPreferences.setMockInitialValues({'onboarding_completed': true});
     final prefs = await SharedPreferences.getInstance();
@@ -537,12 +548,14 @@ void main() {
     expect(find.byKey(const Key('categories_screen_root')), findsOneWidget);
 
     // Switch Main Category to Civil & Interiors and open Cement detail screen
-    await tester.tap(find.byKey(const Key('main_cat_rail_civil-and-interiors')));
+    await tester
+        .tap(find.byKey(const Key('main_cat_rail_civil-and-interiors')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('child_cat_card_cement')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('category_detail_screen_cement')), findsOneWidget);
+    expect(
+        find.byKey(const Key('category_detail_screen_cement')), findsOneWidget);
     expect(find.text('OPC 53, PPC & waterproof grey cements.'), findsOneWidget);
     expect(find.text('OPC 53 Grade Cement'), findsOneWidget);
 
@@ -556,7 +569,8 @@ void main() {
     // Pop back to Cement detail, then back to Categories tab (state preserved)
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('category_detail_screen_cement')), findsOneWidget);
+    expect(
+        find.byKey(const Key('category_detail_screen_cement')), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -566,7 +580,9 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byKey(const Key('categories_screen_root'))),
     );
-    await container.read(authFoundationProvider.notifier).saveAuthenticatedSession(
+    await container
+        .read(authFoundationProvider.notifier)
+        .saveAuthenticatedSession(
           accessToken: 'jwt-access',
           refreshToken: 'jwt-refresh',
         );
@@ -574,7 +590,9 @@ void main() {
     expect(find.byKey(const Key('categories_screen_root')), findsOneWidget);
   });
 
-  testWidgets('CategoryDetailScreen shows friendly recovery on inactive/404 category and renders cleanly at 320px & 800px', (tester) async {
+  testWidgets(
+      'CategoryDetailScreen shows friendly recovery on inactive/404 category and renders cleanly at 320px & 800px',
+      (tester) async {
     final repo = _FakeCategoriesRepo();
     SharedPreferences.setMockInitialValues({'onboarding_completed': true});
     final prefs = await SharedPreferences.getInstance();
@@ -607,7 +625,8 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(prefs),
           homeRepositoryProvider.overrideWithValue(_StubHomeRepo()),
           categoriesRepositoryProvider.overrideWithValue(repo),
-          initialLocationProvider.overrideWithValue('/categories/inactive-category'),
+          initialLocationProvider
+              .overrideWithValue('/categories/inactive-category'),
         ],
         child: const BuildoraCustomerApp(),
       ),

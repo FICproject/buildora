@@ -74,8 +74,7 @@ class WishlistRemoteDataSource {
           if (quantity != null) 'quantity': quantity,
         },
       );
-      final map =
-          raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+      final map = raw is Map<String, dynamic> ? raw : <String, dynamic>{};
       final wishlist = WishlistProductModel.parseList(map['wishlist']);
       final cartMap = map['cart'] is Map<String, dynamic>
           ? map['cart'] as Map<String, dynamic>

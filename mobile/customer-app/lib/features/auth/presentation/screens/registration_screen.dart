@@ -78,10 +78,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
         children: [
           const AuthBrandHeader(
             title: 'Create Your Account',
-            subtitle: 'Register with your mobile number to start ordering materials.',
+            subtitle:
+                'Register with your mobile number to start ordering materials.',
           ),
           const SizedBox(height: AppSpacing.xl),
-
           BuildoraSlideIn(
             beginOffset: const Offset(0, 14),
             child: Container(
@@ -104,7 +104,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     controller: _nameController,
                     keyboardType: TextInputType.name,
                     onChanged: notifier.updateFullName,
-                    prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
+                    prefixIcon:
+                        const Icon(Icons.person_outline_rounded, size: 20),
                   ),
                   if (regState.fullNameError != null) ...[
                     const SizedBox(height: 6),
@@ -132,7 +133,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   const SizedBox(height: AppSpacing.lg),
 
                   // Email Address (Optional per backend schema)
-                  const _FieldLabelRow(label: 'Email Address', isRequired: false),
+                  const _FieldLabelRow(
+                      label: 'Email Address', isRequired: false),
                   const SizedBox(height: 6),
                   BuildoraTextField(
                     key: const Key('register_email_input'),
@@ -140,7 +142,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
                     onChanged: notifier.updateEmail,
-                    prefixIcon: const Icon(Icons.mail_outline_rounded, size: 20),
+                    prefixIcon:
+                        const Icon(Icons.mail_outline_rounded, size: 20),
                   ),
                   if (regState.emailError != null) ...[
                     const SizedBox(height: 6),
@@ -152,7 +155,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     AuthErrorBanner(
                       message: regState.serverError!,
                       shakeKey: regState.shakeKey,
-                      onRetry: regState.isLoading ? null : _handleRegisterSubmit,
+                      onRetry:
+                          regState.isLoading ? null : _handleRegisterSubmit,
                     ),
                   ],
 
@@ -163,14 +167,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                       label: 'Send Verification OTP',
                       leadingIcon: Icons.sms_outlined,
                       isLoading: regState.isLoading,
-                      onPressed: regState.isLoading ? null : _handleRegisterSubmit,
+                      onPressed:
+                          regState.isLoading ? null : _handleRegisterSubmit,
                     ),
                   ),
                 ],
               ),
             ),
           ),
-
           const SizedBox(height: AppSpacing.xl),
           Center(
             child: Wrap(
@@ -256,7 +260,8 @@ class _InlineFieldError extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Icon(Icons.error_outline_rounded, size: 14, color: AppColors.error),
+        const Icon(Icons.error_outline_rounded,
+            size: 14, color: AppColors.error),
         const SizedBox(width: 4),
         Expanded(
           child: Text(

@@ -1,7 +1,8 @@
-import { Controller, Get, Query, Headers, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Param, Query, Headers, BadRequestException } from '@nestjs/common';
 import { BENGALURU_WAREHOUSES } from '@buildora/constants';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { DEFAULT_TENANT_ID } from '../../vendors/controllers/vendor.controller';
+import { postalLookupService } from '../../vendors/services/postal-lookup.service';
 
 @Controller('api/v1/serviceability')
 export class ServiceabilityController {
@@ -26,6 +27,43 @@ export class ServiceabilityController {
       success: result.isServiceable,
       data: result,
       ...result,
+    };
+  }
+
+  @Get('pincode/:pincode')
+  async lookupAndCheckPincode(
+    @Param('pincode') pincode: string,
+    @Headers('x-tenant-id') tenantId?: string
+  ) {
+    const cleaned = (pincode || '').trim();
+    if (!/^[1-9][0-9]{5}$/.test(cleaned)) {
+      throw new BadRequestException('Please provide a valid 6-digit Indian PIN code.');
+    }
+
+    const cleanTenant = tenantId || DEFAULT_TENANT_ID;
+    const postal = await postalLookupService.lookup(cleaned);
+    const svc = companyAdminDataService.checkTenantPincodeServiceability(cleanTenant, cleaned);
+
+    const payload = {
+      pincode: cleaned,
+      country: postal.country || 'India',
+      state: svc.isServiceable && svc.state ? svc.state : postal.state,
+      city: svc.isServiceable && svc.city ? svc.city : postal.city,
+      district: postal.district,
+      localities: postal.localities || [],
+      isServiceable: svc.isServiceable,
+      etaMinutes: svc.etaMinutes,
+      etaText: svc.etaText,
+      expressAvailable: svc.expressAvailable,
+      deliveryCharge: svc.deliveryCharge,
+      freeDeliveryThreshold: svc.freeDeliveryThreshold,
+      message: svc.message,
+      source: postal.source,
+    };
+
+    return {
+      success: true,
+      data: payload,
     };
   }
 

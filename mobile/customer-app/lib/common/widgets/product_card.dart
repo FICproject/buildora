@@ -105,7 +105,8 @@ class BuildoraProductCard extends StatelessWidget {
                                 child: SizedBox(
                                   width: 20,
                                   height: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
                                 ),
                               ),
                               errorWidget: (_, __, ___) => const Icon(
@@ -250,9 +251,10 @@ class BuildoraProductCard extends StatelessWidget {
                           AppConstants.formatInr(sellingPrice),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
                         ),
                       ),
                       if (mrp > sellingPrice) ...[
@@ -262,10 +264,11 @@ class BuildoraProductCard extends StatelessWidget {
                             AppConstants.formatInr(mrp),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  decoration: TextDecoration.lineThrough,
-                                  color: AppColors.textMuted,
-                                ),
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      decoration: TextDecoration.lineThrough,
+                                      color: AppColors.textMuted,
+                                    ),
                           ),
                         ),
                       ],
@@ -313,11 +316,13 @@ class BuildoraProductCard extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: isCartLoading ? null : onAddToCart,
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.actionGreen, width: 1.3),
+                    side: const BorderSide(
+                        color: AppColors.actionGreen, width: 1.3),
                     foregroundColor: AppColors.actionGreen,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     minimumSize: const Size(0, 36),
-                    shape: RoundedRectangleBorder(borderRadius: AppRadius.smAll),
+                    shape:
+                        RoundedRectangleBorder(borderRadius: AppRadius.smAll),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -328,13 +333,15 @@ class BuildoraProductCard extends StatelessWidget {
                           'SELECT OPTION',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                              fontSize: 11.5, fontWeight: FontWeight.w800),
                         ),
                       ),
                       if (cartQuantity > 0) ...[
                         const SizedBox(width: 5),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 5, vertical: 1),
                           decoration: BoxDecoration(
                             color: AppColors.actionGreen,
                             borderRadius: BorderRadius.circular(10),

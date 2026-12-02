@@ -56,8 +56,7 @@ class CartRepositoryImpl implements CartRepository {
       );
 
   @override
-  Future<CartSnapshot> clearServerCart() =>
-      _remoteDataSource.clearServerCart();
+  Future<CartSnapshot> clearServerCart() => _remoteDataSource.clearServerCart();
 
   @override
   Future<CartSnapshot> mergeGuestCart({
@@ -99,7 +98,8 @@ class CartRepositoryImpl implements CartRepository {
             isAvailable: false,
             inStock: false,
             maxStock: 0,
-            issueCode: issue?.code ?? CartValidationIssueCode.productUnavailable,
+            issueCode:
+                issue?.code ?? CartValidationIssueCode.productUnavailable,
             issueMessage:
                 issue?.message ?? '${guestLine.name} is currently unavailable.',
           ),
@@ -111,7 +111,8 @@ class CartRepositoryImpl implements CartRepository {
       }
 
       final priceChanged =
-          (verified.effectiveUnitPrice - guestLine.effectiveUnitPrice).abs() >= 1;
+          (verified.effectiveUnitPrice - guestLine.effectiveUnitPrice).abs() >=
+              1;
       if (priceChanged && issue == null) {
         adjustments.add(
           '${verified.name} price updated from ₹${guestLine.effectiveUnitPrice.round()} to ₹${verified.effectiveUnitPrice.round()}.',
@@ -124,8 +125,7 @@ class CartRepositoryImpl implements CartRepository {
         verified.copyWith(
           quantity: guestLine.quantity,
           totalPrice: verified.effectiveUnitPrice * guestLine.quantity,
-          previousUnitPrice:
-              priceChanged ? guestLine.effectiveUnitPrice : null,
+          previousUnitPrice: priceChanged ? guestLine.effectiveUnitPrice : null,
           issueCode: issue?.code ??
               (priceChanged ? CartValidationIssueCode.priceChanged : null),
           issueMessage: issue?.message ??

@@ -15,9 +15,18 @@ class BuildoraFeedback {
     BuildoraFeedbackTone tone = BuildoraFeedbackTone.info,
   }) {
     final (Color bg, IconData icon) = switch (tone) {
-      BuildoraFeedbackTone.success => (AppColors.actionGreen, Icons.check_circle_rounded),
-      BuildoraFeedbackTone.error => (AppColors.error, Icons.error_outline_rounded),
-      BuildoraFeedbackTone.info => (AppColors.textPrimary, Icons.info_outline_rounded),
+      BuildoraFeedbackTone.success => (
+          AppColors.actionGreen,
+          Icons.check_circle_rounded
+        ),
+      BuildoraFeedbackTone.error => (
+          AppColors.error,
+          Icons.error_outline_rounded
+        ),
+      BuildoraFeedbackTone.info => (
+          AppColors.textPrimary,
+          Icons.info_outline_rounded
+        ),
     };
 
     ScaffoldMessenger.of(context)

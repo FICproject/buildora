@@ -60,8 +60,7 @@ class ProductVariantItem {
 
   bool get isCombinable => isAvailable && status.toUpperCase() != 'INACTIVE';
 
-  bool get hasStock =>
-      isCombinable && inStock && (stock == null || stock! > 0);
+  bool get hasStock => isCombinable && inStock && (stock == null || stock! > 0);
 
   int get discountPercent {
     if (mrp <= price || mrp <= 0) return 0;
@@ -251,7 +250,8 @@ class ProductDetail {
     required this.fetchedAt,
   });
 
-  bool get isStale => DateTime.now().difference(fetchedAt) >= const Duration(minutes: 2);
+  bool get isStale =>
+      DateTime.now().difference(fetchedAt) >= const Duration(minutes: 2);
 
   bool get isAsap60 => deliverySpeedAvailable.contains('ASAP_60');
 

@@ -21,6 +21,7 @@ import {
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { storageService } from '../../vendors/services/storage.service';
+import { deliveryDispatchOfferService } from '../../delivery/services/delivery-dispatch-offer.service';
 import { dbStore } from '../../../database/store';
 import { taxonomyService } from '../../catalogue/services/taxonomy.service';
 import {
@@ -5105,6 +5106,12 @@ export class CompanyAdminController {
           orderNumber: vo.orderNumber,
           status: nextStatus,
         }, tenantId);
+        if (nextStatus === 'CANCELLED' || nextStatus === 'REJECTED') {
+          await deliveryDispatchOfferService.handleOrderCancelled(
+            vo,
+            body.note || `Order marked ${nextStatus} by Admin`
+          );
+        }
       }
     }
     for (const to of companyAdminDataService.tenantOrders) {

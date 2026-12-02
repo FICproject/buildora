@@ -30,7 +30,8 @@ class CartQuantitySelector extends StatelessWidget {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final height = compact ? 36.0 : 38.0;
     final btnWidth = compact ? 32.0 : 36.0;
-    final canIncrement = !isLoading && (maxQuantity <= 0 || quantity < maxQuantity);
+    final canIncrement =
+        !isLoading && (maxQuantity <= 0 || quantity < maxQuantity);
     final canDecrement = !isLoading && quantity > 0;
     final atRemoveFloor = quantity <= minQuantity;
 
@@ -63,7 +64,9 @@ class CartQuantitySelector extends StatelessWidget {
                 width: btnWidth,
                 height: height,
                 child: Icon(
-                  atRemoveFloor ? Icons.delete_outline_rounded : Icons.remove_rounded,
+                  atRemoveFloor
+                      ? Icons.delete_outline_rounded
+                      : Icons.remove_rounded,
                   size: compact ? 16 : 17,
                   color: canDecrement
                       ? Colors.white
@@ -86,7 +89,8 @@ class CartQuantitySelector extends StatelessWidget {
                     ),
                   )
                 : AnimatedSwitcher(
-                    duration: reduceMotion ? Duration.zero : BuildoraMotion.fast,
+                    duration:
+                        reduceMotion ? Duration.zero : BuildoraMotion.fast,
                     transitionBuilder: (child, anim) => ScaleTransition(
                       scale: anim,
                       child: FadeTransition(opacity: anim, child: child),

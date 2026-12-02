@@ -28,24 +28,41 @@ class MockSecureStorage extends Mock implements SecureStorageService {}
 
 class _IdleHomeRepo implements HomeRepository {
   @override
-  Future<({List<HomeBanner> banners, String? storeCity})> loadBanners({CancelToken? cancelToken}) async =>
+  Future<({List<HomeBanner> banners, String? storeCity})> loadBanners(
+          {CancelToken? cancelToken}) async =>
       (banners: const <HomeBanner>[], storeCity: null);
   @override
-  Future<({List<HomeCategory> exploreCategories, List<HomeCategory> quickCategories})> loadCategories({CancelToken? cancelToken}) async =>
-      (quickCategories: const <HomeCategory>[], exploreCategories: const <HomeCategory>[]);
+  Future<({List<HomeCategory> exploreCategories, List<HomeCategory> quickCategories})>
+      loadCategories({CancelToken? cancelToken}) async => (
+            quickCategories: const <HomeCategory>[],
+            exploreCategories: const <HomeCategory>[]
+          );
   @override
-  Future<({List<HomeProduct> dealProducts, List<HomeDealOffer> offers})> loadDeals({CancelToken? cancelToken}) async =>
-      (offers: const <HomeDealOffer>[], dealProducts: const <HomeProduct>[]);
+  Future<({List<HomeProduct> dealProducts, List<HomeDealOffer> offers})>
+      loadDeals({CancelToken? cancelToken}) async => (
+            offers: const <HomeDealOffer>[],
+            dealProducts: const <HomeProduct>[]
+          );
   @override
-  Future<HomeDeliveryLocation?> loadDefaultAddressLocation({CancelToken? cancelToken}) async => null;
+  Future<HomeDeliveryLocation?> loadDefaultAddressLocation(
+          {CancelToken? cancelToken}) async =>
+      null;
   @override
-  Future<({List<HomeNewLaunchCollection> collections, List<HomeProduct> newLaunchProducts})> loadNewLaunches({CancelToken? cancelToken}) async =>
-      (collections: const <HomeNewLaunchCollection>[], newLaunchProducts: const <HomeProduct>[]);
+  Future<({List<HomeNewLaunchCollection> collections, List<HomeProduct> newLaunchProducts})>
+      loadNewLaunches({CancelToken? cancelToken}) async => (
+            collections: const <HomeNewLaunchCollection>[],
+            newLaunchProducts: const <HomeProduct>[]
+          );
   @override
-  Future<List<HomeProduct>> loadProducts({int page = 1, int limit = 24, String? sortBy, CancelToken? cancelToken}) async =>
+  Future<List<HomeProduct>> loadProducts(
+          {int page = 1,
+          int limit = 24,
+          String? sortBy,
+          CancelToken? cancelToken}) async =>
       const <HomeProduct>[];
   @override
-  Future<int> loadUnreadNotificationCount({CancelToken? cancelToken}) async => 0;
+  Future<int> loadUnreadNotificationCount({CancelToken? cancelToken}) async =>
+      0;
 }
 
 void main() {
@@ -88,7 +105,8 @@ void main() {
       );
     });
 
-    testWidgets('First-time logged-out user: Splash -> Onboarding', (tester) async {
+    testWidgets('First-time logged-out user: Splash -> Onboarding',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       when(() => mockStorage.getAccessToken()).thenAnswer((_) async => null);
@@ -99,7 +117,8 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             secureStorageProvider.overrideWithValue(mockStorage),
             apiClientProvider.overrideWithValue(apiClient),
-            splashMinimumDurationProvider.overrideWithValue(const Duration(milliseconds: 50)),
+            splashMinimumDurationProvider
+                .overrideWithValue(const Duration(milliseconds: 50)),
           ],
           child: const BuildoraCustomerApp(),
         ),
@@ -118,8 +137,10 @@ void main() {
       expect(find.text('Everything You Need to Build'), findsOneWidget);
     });
 
-    testWidgets('Returning logged-out user bypasses Onboarding -> Home', (tester) async {
-      SharedPreferences.setMockInitialValues({'buildora_onboarding_completed': true});
+    testWidgets('Returning logged-out user bypasses Onboarding -> Home',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(
+          {'buildora_onboarding_completed': true});
       final prefs = await SharedPreferences.getInstance();
       when(() => mockStorage.getAccessToken()).thenAnswer((_) async => null);
 
@@ -129,7 +150,8 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             secureStorageProvider.overrideWithValue(mockStorage),
             apiClientProvider.overrideWithValue(apiClient),
-            splashMinimumDurationProvider.overrideWithValue(const Duration(milliseconds: 20)),
+            splashMinimumDurationProvider
+                .overrideWithValue(const Duration(milliseconds: 20)),
           ],
           child: const BuildoraCustomerApp(),
         ),
@@ -143,10 +165,13 @@ void main() {
       expect(find.text('Everything You Need to Build'), findsNothing);
     });
 
-    testWidgets('Returning authenticated user restores session -> Home', (tester) async {
-      SharedPreferences.setMockInitialValues({'buildora_onboarding_completed': true});
+    testWidgets('Returning authenticated user restores session -> Home',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(
+          {'buildora_onboarding_completed': true});
       final prefs = await SharedPreferences.getInstance();
-      when(() => mockStorage.getAccessToken()).thenAnswer((_) async => 'jwt-valid');
+      when(() => mockStorage.getAccessToken())
+          .thenAnswer((_) async => 'jwt-valid');
       mainAdapter.onGet(
         '/auth/session',
         (server) => server.reply(200, {
@@ -160,7 +185,8 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(prefs),
           secureStorageProvider.overrideWithValue(mockStorage),
           apiClientProvider.overrideWithValue(apiClient),
-          splashMinimumDurationProvider.overrideWithValue(const Duration(milliseconds: 20)),
+          splashMinimumDurationProvider
+              .overrideWithValue(const Duration(milliseconds: 20)),
         ],
       );
       addTearDown(container.dispose);
@@ -175,14 +201,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pumpAndSettle();
 
-      expect(container.read(authFoundationProvider).status, AuthStatus.authenticated);
+      expect(container.read(authFoundationProvider).status,
+          AuthStatus.authenticated);
       expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
     });
 
-    testWidgets('Expired session & offline network recover gracefully to Home', (tester) async {
-      SharedPreferences.setMockInitialValues({'buildora_onboarding_completed': true});
+    testWidgets('Expired session & offline network recover gracefully to Home',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(
+          {'buildora_onboarding_completed': true});
       final prefs = await SharedPreferences.getInstance();
-      when(() => mockStorage.getAccessToken()).thenAnswer((_) async => 'jwt-expired');
+      when(() => mockStorage.getAccessToken())
+          .thenAnswer((_) async => 'jwt-expired');
       when(() => mockStorage.getRefreshToken()).thenAnswer((_) async => null);
 
       mainAdapter.onGet(
@@ -195,7 +225,8 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(prefs),
           secureStorageProvider.overrideWithValue(mockStorage),
           apiClientProvider.overrideWithValue(apiClient),
-          splashMinimumDurationProvider.overrideWithValue(const Duration(milliseconds: 20)),
+          splashMinimumDurationProvider
+              .overrideWithValue(const Duration(milliseconds: 20)),
         ],
       );
       addTearDown(container.dispose);
@@ -210,12 +241,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pumpAndSettle();
 
-      expect(container.read(authFoundationProvider).status, AuthStatus.unauthenticated);
+      expect(container.read(authFoundationProvider).status,
+          AuthStatus.unauthenticated);
       expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
     });
 
-    testWidgets('Initialization failure shows friendly Retry UI and recovers on Retry', (tester) async {
-      SharedPreferences.setMockInitialValues({'buildora_onboarding_completed': true});
+    testWidgets(
+        'Initialization failure shows friendly Retry UI and recovers on Retry',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(
+          {'buildora_onboarding_completed': true});
       final prefs = await SharedPreferences.getInstance();
       when(() => mockStorage.getAccessToken()).thenAnswer((_) async => null);
 
@@ -226,7 +261,8 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             secureStorageProvider.overrideWithValue(mockStorage),
             apiClientProvider.overrideWithValue(apiClient),
-            splashMinimumDurationProvider.overrideWithValue(const Duration(milliseconds: 20)),
+            splashMinimumDurationProvider
+                .overrideWithValue(const Duration(milliseconds: 20)),
             startupBootstrapCheckProvider.overrideWithValue((_) async {
               if (shouldFail) throw StateError('Storage bootstrap error');
             }),
@@ -253,7 +289,8 @@ void main() {
   });
 
   group('Phase 2 - 3-Screen Onboarding & Persistence', () {
-    testWidgets('Navigates Next, Back, Skip, Get Started & persists completion', (tester) async {
+    testWidgets('Navigates Next, Back, Skip, Get Started & persists completion',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
 
@@ -304,7 +341,9 @@ void main() {
       expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
     });
 
-    testWidgets('Skip persists onboarding completion & responsive small phone layout holds', (tester) async {
+    testWidgets(
+        'Skip persists onboarding completion & responsive small phone layout holds',
+        (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       SharedPreferences.setMockInitialValues({});
@@ -331,7 +370,8 @@ void main() {
       await tester.binding.setSurfaceSize(null);
     });
 
-    testWidgets('Android hardware back button steps back within Onboarding', (tester) async {
+    testWidgets('Android hardware back button steps back within Onboarding',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
 
@@ -360,7 +400,9 @@ void main() {
   });
 
   group('Phase 2 - Reusable Animation Library & Reduced Motion', () {
-    testWidgets('All basic, interactive & feedback animations build and dispose without leaks', (tester) async {
+    testWidgets(
+        'All basic, interactive & feedback animations build and dispose without leaks',
+        (tester) async {
       var counterVal = 1;
       var shakeKey = 0;
       var tabIdx = 0;
@@ -375,12 +417,16 @@ void main() {
                 child: Column(
                   children: [
                     const BuildoraFadeIn(child: Text('FadeIn')),
-                    const BuildoraFadeOut(visible: true, child: Text('FadeOut')),
+                    const BuildoraFadeOut(
+                        visible: true, child: Text('FadeOut')),
                     const BuildoraSlideIn(child: Text('SlideIn')),
-                    const BuildoraSlideOut(dismissed: false, child: Text('SlideOut')),
+                    const BuildoraSlideOut(
+                        dismissed: false, child: Text('SlideOut')),
                     const BuildoraScaleIn(child: Text('ScaleIn')),
-                    const BuildoraScaleOut(collapsed: false, child: Text('ScaleOut')),
-                    const BuildoraRotation(turns: 0.25, child: Icon(Icons.refresh)),
+                    const BuildoraScaleOut(
+                        collapsed: false, child: Text('ScaleOut')),
+                    const BuildoraRotation(
+                        turns: 0.25, child: Icon(Icons.refresh)),
                     BuildoraHeartAnimation(
                       isLiked: liked,
                       onTap: () => setState(() => liked = !liked),
@@ -422,7 +468,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Respects MediaQuery disableAnimations (reduced motion)', (tester) async {
+    testWidgets('Respects MediaQuery disableAnimations (reduced motion)',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
 
@@ -432,7 +479,8 @@ void main() {
           child: ProviderScope(
             overrides: [
               sharedPreferencesProvider.overrideWithValue(prefs),
-              splashMinimumDurationProvider.overrideWithValue(const Duration(milliseconds: 50)),
+              splashMinimumDurationProvider
+                  .overrideWithValue(const Duration(milliseconds: 50)),
             ],
             child: MaterialApp(
               theme: AppTheme.lightTheme,

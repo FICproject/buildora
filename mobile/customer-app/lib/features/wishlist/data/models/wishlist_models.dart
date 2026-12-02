@@ -40,7 +40,8 @@ class WishlistProductModel {
         final first = list.first;
         if (first is String) imageUrl = first.trim();
         if (first is Map) {
-          imageUrl = (first['url'] ?? first['imageUrl'] ?? '').toString().trim();
+          imageUrl =
+              (first['url'] ?? first['imageUrl'] ?? '').toString().trim();
         }
       }
     }
@@ -84,11 +85,13 @@ class WishlistProductModel {
       moq: rawMoq < 1 ? 1 : rawMoq,
       maxOrderQuantity: rawMaxOrder > 0 ? rawMaxOrder : null,
       hasMultipleVariants: hasMultipleVariants,
-      defaultVariantId:
-          firstVariantId != null && firstVariantId.isNotEmpty ? firstVariantId : null,
+      defaultVariantId: firstVariantId != null && firstVariantId.isNotEmpty
+          ? firstVariantId
+          : null,
       vendorId: (json['vendorId'] ?? 'vnd-apex-01').toString().trim(),
-      vendorName:
-          (json['vendorName'] ?? 'Buildora Verified Supplier').toString().trim(),
+      vendorName: (json['vendorName'] ?? 'Buildora Verified Supplier')
+          .toString()
+          .trim(),
       rating: rawRating > 0 ? rawRating : null,
     );
   }

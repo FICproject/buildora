@@ -45,10 +45,9 @@ class CatalogScopeKey {
       mainCategorySlug: mainCategorySlug,
       categorySlug: categorySlug,
       productTypeSlug: productTypeSlug,
-      selectedBrands:
-          (initialBrand != null && initialBrand!.trim().isNotEmpty)
-              ? [initialBrand!.trim()]
-              : const [],
+      selectedBrands: (initialBrand != null && initialBrand!.trim().isNotEmpty)
+          ? [initialBrand!.trim()]
+          : const [],
       searchQuery: searchQuery,
       newLaunchOnly: newLaunchOnly,
     );
@@ -239,7 +238,8 @@ class CatalogListingController extends Notifier<CatalogListingState> {
         next = current.copyWith(asapOnly: false);
         break;
       case ActiveChipKind.specification:
-        final nextSpecs = Map<String, List<String>>.from(current.specifications);
+        final nextSpecs =
+            Map<String, List<String>>.from(current.specifications);
         final list = List<String>.from(nextSpecs[chip.key] ?? const [])
           ..remove(chip.value);
         if (list.isEmpty) {
@@ -443,7 +443,12 @@ final selectedFiltersProvider =
 
 /// Active `(minPrice, maxPrice)` selection + backend boundary range for [scope].
 final priceRangeProvider = Provider.autoDispose.family<
-    ({double? minPrice, double? maxPrice, double? boundaryMin, double? boundaryMax}),
+    ({
+      double? minPrice,
+      double? maxPrice,
+      double? boundaryMin,
+      double? boundaryMax
+    }),
     CatalogScopeKey>(
   (ref, scope) {
     final s = ref.watch(catalogListingProvider(scope));

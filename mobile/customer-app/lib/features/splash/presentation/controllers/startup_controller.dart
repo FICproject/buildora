@@ -40,7 +40,8 @@ class StartupController extends Notifier<StartupState> {
   @override
   StartupState build() => const StartupState();
 
-  Future<void> initialize({bool reduceMotion = false, bool forceRetry = false}) async {
+  Future<void> initialize(
+      {bool reduceMotion = false, bool forceRetry = false}) async {
     if (_started && !forceRetry) return;
     _started = true;
     state = const StartupState(destination: StartupDestination.initializing);

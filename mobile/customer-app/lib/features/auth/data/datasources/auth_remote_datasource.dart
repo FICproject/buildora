@@ -30,7 +30,8 @@ class AuthRemoteDataSource {
       unwrap: false,
     );
     if (raw is! Map<String, dynamic>) {
-      throw const UnknownApiException('Unexpected server response during OTP request.');
+      throw const UnknownApiException(
+          'Unexpected server response during OTP request.');
     }
     return OtpRequestResult.fromJson(
       raw,
@@ -59,7 +60,8 @@ class AuthRemoteDataSource {
       unwrap: false,
     );
     if (raw is! Map<String, dynamic>) {
-      throw const UnknownApiException('Unexpected server response during OTP verification.');
+      throw const UnknownApiException(
+          'Unexpected server response during OTP verification.');
     }
     final result = AuthSessionResult.fromJson(raw);
     if (!result.success || result.accessToken.isEmpty) {
@@ -75,7 +77,8 @@ class AuthRemoteDataSource {
       unwrap: false,
     );
     if (raw is Map<String, dynamic>) {
-      final token = (raw['token'] ?? (raw['data'] as Map?)?['token'])?.toString();
+      final token =
+          (raw['token'] ?? (raw['data'] as Map?)?['token'])?.toString();
       if (token != null && token.isNotEmpty) {
         return token;
       }

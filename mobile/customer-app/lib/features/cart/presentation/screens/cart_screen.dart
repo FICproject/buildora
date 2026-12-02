@@ -206,15 +206,11 @@ class _CartScreenState extends ConsumerState<CartScreen>
   void _handleCheckoutHook(CartUiState state) {
     final isAuth = ref.read(authFoundationProvider).isAuthenticated;
     if (!isAuth) {
-      final encoded = Uri.encodeComponent(RouteNames.cart);
+      final encoded = Uri.encodeComponent(RouteNames.checkout);
       context.push('${RouteNames.login}?from=$encoded');
       return;
     }
-    BuildoraFeedback.showSnackbar(
-      context,
-      message: 'Cart validated cleanly! Address & Checkout launch in Phase 9.',
-      tone: BuildoraFeedbackTone.info,
-    );
+    context.push(RouteNames.checkout);
   }
 
   @override

@@ -172,5 +172,6 @@ class AuthCountry extends Equatable {
   }
 
   @override
-  List<Object?> get props => [isoCode, name, dialCode, minLength, maxLength, isSupported];
+  List<Object?> get props =>
+      [isoCode, name, dialCode, minLength, maxLength, isSupported];
 }

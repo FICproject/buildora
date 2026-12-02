@@ -78,7 +78,8 @@ class BuildoraSearchField extends StatelessWidget {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadius.mdAll,
-          borderSide: const BorderSide(color: AppColors.brandBlue600, width: 1.5),
+          borderSide:
+              const BorderSide(color: AppColors.brandBlue600, width: 1.5),
         ),
       ),
     );

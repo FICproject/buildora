@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../constants/app_constants.dart';
 
@@ -7,12 +8,34 @@ class LocalCacheService {
   static const String _onboardingCompletedKey = 'buildora_onboarding_completed';
   static const String _pincodeKey = 'buildora_selected_pincode';
   static const String _cityKey = 'buildora_selected_city';
+  static const String _selectedAddressIdKey = 'buildora_selected_address_id';
   static const String _searchHistoryKey = 'buildora_search_history';
   static const String _guestCartKey = 'buildora_guest_cart_json';
+  static const String _themeModeKey = 'buildora_theme_mode';
 
   final SharedPreferences _prefs;
 
   LocalCacheService(this._prefs);
+
+  ThemeMode getThemeMode() {
+    switch (_prefs.getString(_themeModeKey)) {
+      case 'dark':
+        return ThemeMode.dark;
+      case 'system':
+        return ThemeMode.system;
+      default:
+        return ThemeMode.light;
+    }
+  }
+
+  Future<void> saveThemeMode(ThemeMode mode) {
+    final encoded = switch (mode) {
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+      ThemeMode.light => 'light',
+    };
+    return _prefs.setString(_themeModeKey, encoded);
+  }
 
   bool get hasCompletedOnboarding =>
       _prefs.getBool(_onboardingCompletedKey) ?? false;
@@ -29,13 +52,23 @@ class LocalCacheService {
   String get selectedCity =>
       _prefs.getString(_cityKey) ?? AppConstants.defaultCity;
 
+  String? get selectedAddressId => _prefs.getString(_selectedAddressIdKey);
+
   Future<void> saveLocation({
     required String pincode,
     required String city,
+    String? addressId,
   }) async {
     await _prefs.setString(_pincodeKey, pincode);
     await _prefs.setString(_cityKey, city);
+    if (addressId != null && addressId.isNotEmpty) {
+      await _prefs.setString(_selectedAddressIdKey, addressId);
+    } else if (addressId != null && addressId.isEmpty) {
+      await _prefs.remove(_selectedAddressIdKey);
+    }
   }
+
+  Future<void> clearSelectedAddressId() => _prefs.remove(_selectedAddressIdKey);
 
   List<String> getSearchHistory() =>
       _prefs.getStringList(_searchHistoryKey) ?? const [];

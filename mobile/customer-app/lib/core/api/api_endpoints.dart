@@ -17,9 +17,12 @@ class ApiEndpoints {
 
   // Customer Profile, Addresses, Wishlist & Phone Change
   static const String customerProfile = '/customer/profile';
+  static const String customerProfileAvatar = '/customer/profile/avatar';
   static const String customerAddresses = '/customer/addresses';
   static String customerAddressById(String id) =>
       '/customer/addresses/${Uri.encodeComponent(id)}';
+  static String customerAddressDefault(String id) =>
+      '/customer/addresses/${Uri.encodeComponent(id)}/default';
   static const String wishlist = '/customer/wishlist';
   static const String wishlistMerge = '/customer/wishlist/merge';
   static const String wishlistToggle = '/customer/wishlist/toggle';
@@ -28,11 +31,15 @@ class ApiEndpoints {
       '/customer/wishlist/items/${Uri.encodeComponent(productId)}';
   static const String wishlistMoveToCart = '/customer/wishlist/move-to-cart';
   static const String phoneChangeInitiate = '/customer/phone-change/initiate';
-  static const String phoneChangeVerifyOld = '/customer/phone-change/verify-old';
-  static const String phoneChangeVerifyNew = '/customer/phone-change/verify-new';
+  static const String phoneChangeVerifyOld =
+      '/customer/phone-change/verify-old';
+  static const String phoneChangeVerifyNew =
+      '/customer/phone-change/verify-new';
   static const String phoneChangeResend = '/customer/phone-change/resend';
   static const String phoneChangeConfirm = '/customer/phone-change/confirm';
   static const String phoneChangeCancel = '/customer/phone-change/cancel';
+  static const String phoneChangeAuditLogs =
+      '/customer/phone-change/audit-logs';
 
   // Catalogue, Search, Deals & New Launches
   static const String taxonomy = '/taxonomy';
@@ -42,6 +49,9 @@ class ApiEndpoints {
       '/categories/${Uri.encodeComponent(slug)}';
   static const String brands = '/brands';
   static const String deals = '/deals';
+  static String dealOrOfferById(String idOrCode) =>
+      '/deals/${Uri.encodeComponent(idOrCode)}';
+  static const String validateOffer = '/offers/validate';
   static const String filters = '/filters';
   static const String newLaunches = '/new-launches';
   static String newLaunchBySlug(String slug) =>
@@ -62,6 +72,8 @@ class ApiEndpoints {
   static const String coupons = '/coupons';
   static const String validateCoupon = '/coupons/validate';
   static const String serviceabilityCheck = '/serviceability/check';
+  static String serviceabilityPincodeLookup(String pincode) =>
+      '/serviceability/pincode/${Uri.encodeComponent(pincode)}';
   static const String bengaluruZones = '/serviceability/bengaluru-zones';
   static const String validateCheckout = '/checkout/validate';
 
@@ -72,10 +84,17 @@ class ApiEndpoints {
   static const String razorpayFail = '/payments/razorpay/fail';
   static String razorpayReconcile(String orderId) =>
       '/payments/razorpay/reconcile/${Uri.encodeComponent(orderId)}';
+  static String orderPaymentHistory(String orderId) =>
+      '/payments/order/${Uri.encodeComponent(orderId)}';
+  static String razorpayRefund(String orderId) =>
+      '/payments/razorpay/refund/${Uri.encodeComponent(orderId)}';
 
   // Wallet
   static const String wallet = '/wallet';
   static const String walletTransactions = '/wallet/transactions';
+  static String walletTransactionById(String id) =>
+      '/wallet/transactions/${Uri.encodeComponent(id)}';
+  static const String walletEligibility = '/wallet/eligibility';
   static const String walletTopupCreateOrder = '/wallet/topup/create-order';
   static const String walletTopupVerify = '/wallet/topup/verify';
   static const String walletTopupFail = '/wallet/topup/fail';
@@ -98,10 +117,30 @@ class ApiEndpoints {
       '/orders/${Uri.encodeComponent(idOrNumber)}/summary/pdf';
   static String orderCancel(String id) =>
       '/orders/${Uri.encodeComponent(id)}/cancel';
+  static String orderCancelEligibility(String idOrNumber) =>
+      '/orders/${Uri.encodeComponent(idOrNumber)}/cancel-eligibility';
+  static String orderRefunds(String idOrNumber) =>
+      '/orders/${Uri.encodeComponent(idOrNumber)}/refunds';
+  static String orderReturns(String idOrNumber) =>
+      '/orders/${Uri.encodeComponent(idOrNumber)}/returns';
   static String orderReturn(String id) =>
       '/orders/${Uri.encodeComponent(id)}/return';
   static String orderReportIssue(String idOrNumber) =>
       '/orders/${Uri.encodeComponent(idOrNumber)}/report-issue';
+
+  // Membership & Subscriptions
+  static const String membershipPlans = '/membership/plans';
+  static const String membershipBenefits = '/membership/benefits';
+  static const String membershipStatus = '/membership/status';
+  static const String membershipHistory = '/membership/history';
+  static String membershipTransactionById(String id) =>
+      '/membership/history/${Uri.encodeComponent(id)}';
+  static const String membershipCreateOrder =
+      '/membership/purchase/create-order';
+  static const String membershipVerify = '/membership/purchase/verify';
+  static const String membershipFail = '/membership/purchase/fail';
+  static String membershipReconcile(String txnId) =>
+      '/membership/purchase/reconcile/${Uri.encodeComponent(txnId)}';
 
   // Notifications, Support & Content
   static const String notifications = '/notifications';
@@ -109,11 +148,24 @@ class ApiEndpoints {
   static String notificationRead(String id) =>
       '/notifications/${Uri.encodeComponent(id)}/read';
   static const String notificationsMarkAllRead = '/notifications/mark-all-read';
+  static String notificationDelete(String id) =>
+      '/notifications/${Uri.encodeComponent(id)}';
+  static const String notificationsClearRead = '/notifications/clear-read';
+  static const String notificationsClearAll = '/notifications/clear-all';
   static const String notificationsPreferences = '/notifications/preferences';
+  static const String notificationsDeviceToken = '/notifications/device-token';
+  static const String supportCategories = '/support/categories';
   static const String supportTickets = '/support/tickets';
+  static String supportTicketById(String id) =>
+      '/support/tickets/${Uri.encodeComponent(id)}';
   static String supportTicketMessages(String id) =>
       '/support/tickets/${Uri.encodeComponent(id)}/messages';
+  static const String supportAttachments = '/support/attachments';
+  static String supportAttachmentByKey(String storageKey) =>
+      '/support/attachments/${Uri.encodeComponent(storageKey)}';
   static const String faqs = '/faqs';
   static const String knowledgeHub = '/knowledge-hub';
+  static String knowledgeHubArticle(String slug) =>
+      '/knowledge-hub/${Uri.encodeComponent(slug)}';
   static const String contact = '/contact';
 }

@@ -87,7 +87,8 @@ class AnimatedWishlistButton extends StatelessWidget {
                     ),
                   )
                 : AnimatedSwitcher(
-                    duration: reduceMotion ? Duration.zero : BuildoraMotion.fast,
+                    duration:
+                        reduceMotion ? Duration.zero : BuildoraMotion.fast,
                     transitionBuilder: (child, anim) => ScaleTransition(
                       scale: Tween<double>(begin: 0.72, end: 1.0).animate(anim),
                       child: FadeTransition(opacity: anim, child: child),

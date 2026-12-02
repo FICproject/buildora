@@ -161,7 +161,7 @@ class SearchSuggestionsNotifier extends Notifier<SearchSuggestionsState> {
   }
 }
 
-final searchSuggestionsProvider =
-    NotifierProvider.autoDispose<SearchSuggestionsNotifier, SearchSuggestionsState>(
+final searchSuggestionsProvider = NotifierProvider.autoDispose<
+    SearchSuggestionsNotifier, SearchSuggestionsState>(
   SearchSuggestionsNotifier.new,
 );

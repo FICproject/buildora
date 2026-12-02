@@ -14,7 +14,8 @@ import {
 } from '@nestjs/common';
 import { calculateBulkDiscount, calculateCartSummary } from '@buildora/utils';
 import { dbStore } from '../../../database/store';
-import { requireCustomer } from '../../../common/customer-auth.util';
+import { requireCustomer, verifyCustomerToken } from '../../../common/customer-auth.util';
+import { membershipService } from '../../subscriptions/membership.service';
 import {
   PlatformCustomerCartModel,
   platformPersistenceService,
@@ -373,9 +374,11 @@ export class CartController {
   @Post('coupons/validate')
   validateCoupon(
     @Body() body: { code: string; cartSubtotal?: number },
-    @Headers('x-tenant-id') tenantId?: string
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('authorization') authHeader?: string
   ) {
     const cleanTenant = tenantId || DEFAULT_TENANT_ID;
+    const cust = verifyCustomerToken(authHeader);
     const code = (body.code || '').trim().toUpperCase();
     const coupon = dbStore.coupons.find(
       (c: any) => c.code.toUpperCase() === code && (!c.tenantId || c.tenantId === cleanTenant)
@@ -392,6 +395,21 @@ export class CartController {
         success: false,
         message: `Coupon code '${coupon.code}' has expired.`,
       };
+    }
+
+    if (coupon.minMembershipTier) {
+      const memCheck = membershipService.isCustomerEligibleForTier(
+        cust?.sub,
+        coupon.minMembershipTier
+      );
+      if (!memCheck.eligible) {
+        return {
+          success: false,
+          message:
+            memCheck.reason ||
+            `Coupon '${coupon.code}' requires Buildora ${coupon.minMembershipTier} membership.`,
+        };
+      }
     }
 
     const subtotal = body.cartSubtotal || 0;

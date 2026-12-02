@@ -4,6 +4,7 @@ import {
   Post,
   Param,
   Body,
+  Query,
   Headers,
   NotFoundException,
   BadRequestException,
@@ -12,28 +13,106 @@ import {
 import { Res as NestRes } from '@nestjs/common';
 import type { Response as ExpressResponse } from 'express';
 import { dbStore } from '../../../database/store';
-import { Order, VendorReturnRequest } from '@buildora/types';
+import { VendorReturnRequest } from '@buildora/types';
 import { gstInvoiceService } from '../services/gst-invoice.service';
 import { fulfilmentLifecycleService } from '../services/fulfilment-lifecycle.service';
-import { vendorRecords } from '../../vendors/controllers/vendor.controller';
-import { requireCustomer } from '../../../common/customer-auth.util';
-import {
-  PlatformOrderModel,
-  PlatformReturnModel,
-  PlatformWalletTxnModel,
-  platformPersistenceService,
-} from '../../../database/platform-persistence.service';
-import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
-import { platformNotificationService } from '../../notifications/platform-notification.service';
-import { realtimeBus } from '../../realtime/realtime-bus';
+import { deliveryDispatchOfferService } from '../../delivery/services/delivery-dispatch-offer.service';
 import {
   DEFAULT_TENANT_ID,
   DEFAULT_VENDOR_ID,
   vendorOrders,
+  vendorRecords,
   vendorReturns,
+  vendorWarehouses,
 } from '../../vendors/controllers/vendor.controller';
+import { requireCustomer } from '../../../common/customer-auth.util';
+import {
+  PlatformOrderModel,
+  PlatformReturnModel,
+  PlatformShipmentModel,
+  platformPersistenceService,
+} from '../../../database/platform-persistence.service';
+import { platformNotificationService } from '../../notifications/platform-notification.service';
+import { realtimeBus } from '../../realtime/realtime-bus';
 import { orderSyncService } from '../services/order-sync.service';
-import { createAuthoritativeOrder } from '../../payments/payment-ledger.service';
+import {
+  createAuthoritativeOrder,
+  creditCustomerWalletRefund,
+  findOrderPaymentAttempts,
+  savePaymentRecord,
+} from '../../payments/payment-ledger.service';
+import {
+  createUpstreamRazorpayRefund,
+  getRazorpayCredentials,
+} from '../../payments/razorpay.util';
+
+const POST_PICKUP_BLOCKED_STATUSES = [
+  'PICKED_UP',
+  'DISPATCHED',
+  'IN_TRANSIT',
+  'OUT_FOR_DELIVERY',
+  'PARTIALLY_DISPATCHED',
+  'PARTIALLY_DELIVERED',
+  'DELIVERED',
+  'COMPLETED',
+  'CANCELLED',
+  'REJECTED',
+  'RETURN_REQUESTED',
+  'RETURNED',
+];
+
+const CANCELLATION_REASONS = [
+  { code: 'CHANGED_MIND', label: 'Changed my mind / No longer needed' },
+  { code: 'ORDERED_BY_MISTAKE', label: 'Ordered wrong material or quantity' },
+  { code: 'DELIVERY_TIME_TOO_LONG', label: 'Delivery timeline does not match site schedule' },
+  { code: 'FOUND_BETTER_PRICE', label: 'Found better pricing / local supplier' },
+  { code: 'SITE_REQUIREMENTS_CHANGED', label: 'Site specifications or contractor plan changed' },
+  { code: 'OTHER', label: 'Other reason' },
+];
+
+const ACTIVE_TAB_EXCLUDED = new Set([
+  'DELIVERED',
+  'COMPLETED',
+  'CANCELLED',
+  'REJECTED',
+  'RETURNED',
+  'REFUNDED',
+  'FAILED',
+]);
+
+const DELIVERED_TAB_SET = new Set(['DELIVERED', 'COMPLETED', 'PARTIALLY_DELIVERED']);
+const CANCELLED_TAB_SET = new Set(['CANCELLED', 'REJECTED', 'RETURNED', 'REFUNDED', 'FAILED']);
+const LIVE_LOCATION_TTL_MS = 15 * 60 * 1000;
+
+function maskPhoneNumber(raw?: string): string | undefined {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length < 4) return undefined;
+  return `+91 ******${digits.slice(-4)}`;
+}
+
+function isOutForDeliveryStage(status?: string): boolean {
+  return String(status || '').trim().toUpperCase() === 'OUT_FOR_DELIVERY';
+}
+
+function isTerminalDeliveryStage(status?: string): boolean {
+  return [
+    'DELIVERED',
+    'COMPLETED',
+    'CANCELLED',
+    'REJECTED',
+    'RETURNED',
+    'REFUNDED',
+  ].includes(String(status || '').trim().toUpperCase());
+}
+
+function extractValidCoordinates(obj: any): { latitude: number; longitude: number } | null {
+  const lat = Number(obj?.latitude ?? obj?.lat);
+  const lng = Number(obj?.longitude ?? obj?.lng);
+  if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+    return { latitude: lat, longitude: lng };
+  }
+  return null;
+}
 
 @Controller('api/v1/orders')
 export class OrdersController {
@@ -51,35 +130,425 @@ export class OrdersController {
     }
   }
 
+  private findAuthorizedOrder(idOrNumber: string, customerId: string): any {
+    const needle = String(idOrNumber || '').trim().toLowerCase();
+    const order = dbStore.orders.find(
+      (o) => o.id.toLowerCase() === needle || o.orderNumber.toLowerCase() === needle
+    ) as any;
+    if (!order) {
+      throw new NotFoundException(`Order ${idOrNumber} not found`);
+    }
+    this.assertOrderAccess(order, customerId);
+    return order;
+  }
+
+  private sanitizeShipment(
+    shipment: any,
+    orderStatus: string,
+    splitStatus: string | undefined,
+    includeOtpWhenEligible: boolean
+  ) {
+    const shipmentStatus = String(shipment?.status || '').trim().toUpperCase();
+    const showOtp =
+      includeOtpWhenEligible &&
+      !isTerminalDeliveryStage(orderStatus) &&
+      !isTerminalDeliveryStage(splitStatus) &&
+      (isOutForDeliveryStage(shipmentStatus) ||
+        isOutForDeliveryStage(splitStatus) ||
+        isOutForDeliveryStage(orderStatus));
+
+    const driverFirstName = shipment?.driverName
+      ? String(shipment.driverName).trim().split(/\s+/)[0]
+      : undefined;
+    const maskedDriverPhone = maskPhoneNumber(shipment?.driverPhone);
+
+    const lastUpdatedIso = shipment?.lastLocationUpdatedAt;
+    const lastUpdatedMs = lastUpdatedIso ? new Date(lastUpdatedIso).getTime() : NaN;
+    const isLiveLocationStale =
+      !Number.isFinite(lastUpdatedMs) || Date.now() - lastUpdatedMs > LIVE_LOCATION_TTL_MS;
+
+    const liveCoordinates = !isTerminalDeliveryStage(shipmentStatus)
+      ? extractValidCoordinates(shipment?.lastKnownCoordinates)
+      : null;
+
+    const pickupCoordinates = this.lookupWarehouseCoords(
+      shipment?.vendorId,
+      shipment?.pickupWarehouseId
+    );
+
+    const sanitized: Record<string, any> = {
+      ...shipment,
+      driverName: driverFirstName,
+      driverFirstName,
+      driverPhone: undefined,
+      maskedDriverPhone,
+      recipientPhone: maskPhoneNumber(shipment?.recipientPhone),
+      pickupCoordinates,
+      liveCoordinates: isLiveLocationStale ? null : liveCoordinates,
+      isLiveLocationStale,
+    };
+
+    if (showOtp && shipment?.deliveryOtp) {
+      sanitized.deliveryOtp = shipment.deliveryOtp;
+      sanitized.otpAvailable = true;
+    } else {
+      delete sanitized.deliveryOtp;
+      sanitized.otpAvailable = false;
+    }
+    return sanitized;
+  }
+
+  private lookupWarehouseCoords(vendorId?: string, warehouseId?: string) {
+    const wh = vendorWarehouses.find(
+      (w: any) =>
+        (warehouseId && w.id === warehouseId) || (vendorId && w.vendorId === vendorId)
+    ) as any;
+    return extractValidCoordinates(wh);
+  }
+
+  private sanitizeDeliveryPartner(order: any, primaryShipment: any) {
+    const rawPartner = order?.deliveryPartner;
+    const rawName =
+      primaryShipment?.driverName ||
+      rawPartner?.name ||
+      primaryShipment?.partnerName ||
+      order?.driverName;
+    const firstName = rawName ? String(rawName).trim().split(/\s+/)[0] : undefined;
+    const vehicleType = primaryShipment?.vehicleType || order?.vehicleType;
+    const vehicleNumber =
+      primaryShipment?.vehicleNumber || rawPartner?.vehicleNumber;
+    const maskedPhone = maskPhoneNumber(
+      primaryShipment?.driverPhone || rawPartner?.phone
+    );
+    const partnerName = primaryShipment?.partnerName || rawPartner?.name;
+
+    if (!firstName && !partnerName && !vehicleNumber) {
+      return null;
+    }
+
+    return {
+      name: firstName || partnerName || 'Assigned Partner',
+      firstName: firstName || partnerName || 'Partner',
+      partnerName: partnerName || undefined,
+      vehicleType: vehicleType || undefined,
+      vehicleNumber: vehicleNumber || undefined,
+      dispatchHub: primaryShipment?.dispatchHub || undefined,
+      maskedPhone,
+      contactAvailable: Boolean(maskedPhone),
+      status: primaryShipment?.status || order?.status,
+    };
+  }
+
+  private buildRefundSummary(order: any) {
+    const attempts = findOrderPaymentAttempts(order.id);
+    const rzpRefundAttempt = attempts.find(
+      (a) => a.razorpayRefundId || ['REFUND_PENDING', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(a.status)
+    );
+    const walletRefundTxns = dbStore.walletTransactions.filter(
+      (t: any) =>
+        t.orderId === order.orderNumber &&
+        t.category === 'REFUND' &&
+        (!t.customerId || t.customerId === order.customerId)
+    );
+    const walletRefundedAmount = walletRefundTxns.reduce(
+      (sum: number, tx: any) => sum + Number(tx.amount || 0),
+      0
+    );
+    const gatewayRefundAmount = Number(
+      order.gatewayRefundAmount ?? rzpRefundAttempt?.refundAmount ?? 0
+    );
+
+    const status =
+      order.refundStatus ||
+      (order.paymentStatus === 'REFUNDED'
+        ? 'REFUNDED'
+        : rzpRefundAttempt?.status === 'REFUND_PENDING'
+          ? 'REFUND_INITIATED'
+          : undefined);
+
+    const destination =
+      order.refundDestination ||
+      (walletRefundedAmount > 0 && gatewayRefundAmount > 0
+        ? 'MIXED'
+        : gatewayRefundAmount > 0
+          ? 'RAZORPAY'
+          : walletRefundedAmount > 0
+            ? 'WALLET'
+            : undefined);
+
+    return {
+      hasRefund: Boolean(status || walletRefundedAmount > 0 || gatewayRefundAmount > 0),
+      refundStatus: status || null,
+      refundReason: order.refundReason || order.cancellationReason || null,
+      refundDestination: destination || null,
+      walletRefundAmount: Math.round(walletRefundedAmount * 100) / 100,
+      gatewayRefundAmount: Math.round(gatewayRefundAmount * 100) / 100,
+      razorpayRefundId: order.razorpayRefundId || rzpRefundAttempt?.razorpayRefundId || null,
+      refundUpdatedAt: order.refundUpdatedAt || rzpRefundAttempt?.updatedAt || order.updatedAt,
+    };
+  }
+
+  private evaluateCancellationEligibility(order: any) {
+    const siblingVOs = vendorOrders.filter((vo) => vo.orderNumber === order.orderNumber);
+    const shipments = fulfilmentLifecycleService.getOrderShipments(order.orderNumber);
+    const orderStatus = String(order.status || '').toUpperCase();
+
+    const blockedSplit = siblingVOs.find((vo) =>
+      POST_PICKUP_BLOCKED_STATUSES.includes(String(vo.status || '').toUpperCase())
+    );
+    const blockedShipment = shipments.find((s) =>
+      ['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'RETURNED'].includes(
+        String(s.status || '').toUpperCase()
+      )
+    );
+
+    const alreadyTerminal = ['CANCELLED', 'REJECTED', 'DELIVERED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURNED', 'REFUNDED'].includes(
+      orderStatus
+    );
+
+    const canCancel =
+      !alreadyTerminal &&
+      fulfilmentLifecycleService.isPreDispatchStatus(order.status) &&
+      !blockedSplit &&
+      !blockedShipment;
+
+    let blockingReason: string | null = null;
+    if (orderStatus === 'CANCELLED') {
+      blockingReason = 'This order has already been cancelled.';
+    } else if (['DELIVERED', 'COMPLETED'].includes(orderStatus)) {
+      blockingReason = 'Delivered orders cannot be cancelled. Please submit a Return request instead.';
+    } else if (['RETURN_REQUESTED', 'RETURNED'].includes(orderStatus)) {
+      blockingReason = 'Return workflow is already active for this order.';
+    } else if (!canCancel) {
+      blockingReason =
+        'Cancellation is permitted only before pickup/dispatch. One or more supplier shipments are already picked up or in transit.';
+    }
+
+    const walletUsed = !order.walletReversed && !order.refundedOnCancel
+      ? Number(order.walletUsed || 0)
+      : 0;
+    const isOnlinePaid =
+      order.paymentStatus === 'PAID' &&
+      String(order.paymentMethod || '').toUpperCase() !== 'COD' &&
+      String(order.paymentMethod || '').toUpperCase() !== 'WALLET';
+    const gatewayPaid = isOnlinePaid && !order.refundedOnCancel
+      ? Math.max(
+          0,
+          Number(
+            order.payableAmount ??
+              Math.max(0, Number(order.grandTotal || 0) - Number(order.walletUsed || 0))
+          )
+        )
+      : 0;
+
+    const totalRefund = Math.round((walletUsed + gatewayPaid) * 100) / 100;
+    const refundDestination =
+      walletUsed > 0 && gatewayPaid > 0
+        ? 'MIXED'
+        : gatewayPaid > 0
+          ? 'RAZORPAY'
+          : walletUsed > 0
+            ? 'WALLET'
+            : 'NONE';
+
+    return {
+      canCancel,
+      blockingReason,
+      allowedReasons: canCancel ? CANCELLATION_REASONS : [],
+      refundPreview: {
+        willRefund: totalRefund > 0,
+        totalRefund,
+        walletRefund: Math.round(walletUsed * 100) / 100,
+        gatewayRefund: Math.round(gatewayPaid * 100) / 100,
+        refundDestination,
+      },
+    };
+  }
+
+  private enrichOrderPayload(
+    order: any,
+    options: { includeOtp: boolean }
+  ) {
+    const rawShipments = fulfilmentLifecycleService.getOrderShipments(order.orderNumber);
+    const matchingSplits = vendorOrders.filter((vo) => vo.orderNumber === order.orderNumber);
+    const invoices = gstInvoiceService.getOrderInvoices(order.orderNumber, order.id);
+
+    const sanitizedShipments = rawShipments.map((s: any) => {
+      const vo = matchingSplits.find((v) => v.id === s.vendorOrderId);
+      return this.sanitizeShipment(s, order.status, vo?.status, options.includeOtp);
+    });
+
+    const primaryShipment = sanitizedShipments[0] || null;
+    const vendorSplits = matchingSplits.map((vo: any) => {
+      const rec = vendorRecords.get(vo.vendorId);
+      const shipment =
+        sanitizedShipments.find((s: any) => s.vendorOrderId === vo.id) || null;
+      const pickupCoords = this.lookupWarehouseCoords(
+        vo.vendorId,
+        vo.pickupWarehouseId || shipment?.pickupWarehouseId
+      );
+      const inv =
+        invoices.find((i) => i.vendorOrderId === vo.id || i.vendorId === vo.vendorId) ||
+        null;
+
+      return {
+        vendorOrderId: vo.id,
+        vendorId: vo.vendorId,
+        vendorName:
+          rec?.storeName || rec?.businessInfo?.businessName || 'Verified Supplier',
+        legalName: rec?.businessInfo?.businessName,
+        vendorCity:
+          vo.pickupAddressSnapshot?.city || rec?.businessInfo?.address?.city || 'Bengaluru',
+        pickupWarehouseId: vo.pickupWarehouseId,
+        pickupWarehouseName: vo.pickupWarehouseName,
+        pickupAddressSnapshot: vo.pickupAddressSnapshot,
+        pickupCoordinates: pickupCoords,
+        status: vo.status,
+        items: vo.items || [],
+        packingDetails: vo.packingDetails,
+        hasShortage: vo.hasShortage,
+        shortageReport: vo.shortageReport || [],
+        timeline: vo.timeline || [],
+        statusHistory: vo.statusHistory || [],
+        acceptedAt: vo.acceptedAt,
+        pickedAt: vo.pickedAt,
+        packedAt: vo.packedAt,
+        readyForDispatchAt: vo.readyForDispatchAt,
+        dispatchedAt: vo.dispatchedAt,
+        deliveredAt: vo.deliveredAt,
+        updatedAt: vo.updatedAt,
+        shipment,
+        driver: shipment?.driverFirstName
+          ? {
+              name: shipment.driverFirstName,
+              firstName: shipment.driverFirstName,
+              maskedPhone: shipment.maskedDriverPhone,
+              vehicleNumber: shipment.vehicleNumber,
+              vehicleType: shipment.vehicleType,
+            }
+          : null,
+        invoice: inv,
+      };
+    });
+
+    const elig = this.evaluateCancellationEligibility(order);
+    const returns = vendorReturns.filter(
+      (r: any) =>
+        r.orderNumber === order.orderNumber || r.orderId === order.id
+    );
+
+    return {
+      ...order,
+      deliveryPartner: this.sanitizeDeliveryPartner(order, rawShipments[0]),
+      destinationCoordinates: extractValidCoordinates(order.deliveryAddress),
+      shipments: sanitizedShipments,
+      invoices,
+      vendorSplits,
+      canCancel: elig.canCancel,
+      refundSummary: this.buildRefundSummary(order),
+      returns,
+    };
+  }
+
   @Get()
-  getOrders(@Headers('authorization') authHeader?: string) {
+  getOrders(
+    @Headers('authorization') authHeader?: string,
+    @Query('tab') tab?: string,
+    @Query('status') status?: string,
+    @Query('paymentStatus') paymentStatus?: string,
+    @Query('search') search?: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string
+  ) {
     const cust = requireCustomer(authHeader);
     const isSeedDemo = cust.sub === 'cust-9876543210' || cust.sub === 'cust-demo-1';
-    const rawOrders = dbStore.orders.filter((o: any) =>
-      o.customerId ? o.customerId === cust.sub : isSeedDemo
+
+    let list = dbStore.orders
+      .filter((o: any) => (o.customerId ? o.customerId === cust.sub : isSeedDemo))
+      .sort(
+        (a: any, b: any) =>
+          new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      );
+
+    const upperTab = String(tab || '').trim().toUpperCase();
+    if (upperTab === 'ACTIVE') {
+      list = list.filter((o: any) => !ACTIVE_TAB_EXCLUDED.has(String(o.status || '').toUpperCase()));
+    } else if (upperTab === 'DELIVERED') {
+      list = list.filter((o: any) => DELIVERED_TAB_SET.has(String(o.status || '').toUpperCase()));
+    } else if (upperTab === 'CANCELLED') {
+      list = list.filter((o: any) => CANCELLED_TAB_SET.has(String(o.status || '').toUpperCase()));
+    }
+
+    if (status && status.toUpperCase() !== 'ALL') {
+      const targetStatuses = status
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean);
+      if (targetStatuses.length > 0) {
+        list = list.filter((o: any) =>
+          targetStatuses.includes(String(o.status || '').toUpperCase())
+        );
+      }
+    }
+
+    if (paymentStatus && paymentStatus.toUpperCase() !== 'ALL') {
+      const targetPay = paymentStatus.trim().toUpperCase();
+      list = list.filter(
+        (o: any) => String(o.paymentStatus || '').toUpperCase() === targetPay
+      );
+    }
+
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = list.filter(
+        (o: any) =>
+          String(o.orderNumber || '').toLowerCase().includes(q) ||
+          String(o.id || '').toLowerCase().includes(q) ||
+          (Array.isArray(o.items) &&
+            o.items.some((it: any) =>
+              String(it.name || '').toLowerCase().includes(q)
+            ))
+      );
+    }
+
+    if (fromDate) {
+      const fromMs = new Date(fromDate).getTime();
+      if (Number.isFinite(fromMs)) {
+        list = list.filter((o: any) => new Date(o.createdAt || 0).getTime() >= fromMs);
+      }
+    }
+
+    if (toDate) {
+      const toMs = new Date(toDate).getTime();
+      if (Number.isFinite(toMs)) {
+        list = list.filter((o: any) => new Date(o.createdAt || 0).getTime() <= toMs);
+      }
+    }
+
+    const total = list.length;
+    const hasPagination = pageParam !== undefined || limitParam !== undefined;
+    const page = Math.max(1, Number(pageParam) || 1);
+    const limit = Math.min(100, Math.max(1, Number(limitParam) || (hasPagination ? 20 : 100)));
+    const start = (page - 1) * limit;
+    const slice = list.slice(start, start + limit);
+
+    // Strip deliveryOtp completely from list summaries (OTP is stage-gated on tracking/detail only)
+    const enriched = slice.map((o: any) =>
+      this.enrichOrderPayload(o, { includeOtp: false })
     );
-    const orders = rawOrders.map((o: any) => ({
-      ...o,
-      shipments: fulfilmentLifecycleService.getOrderShipments(o.orderNumber),
-      invoices: gstInvoiceService.getOrderInvoices(o.orderNumber, o.id),
-      vendorSplits: vendorOrders
-        .filter((vo) => vo.orderNumber === o.orderNumber)
-        .map((vo: any) => {
-          const rec = vendorRecords.get(vo.vendorId);
-          return {
-            vendorOrderId: vo.id,
-            vendorId: vo.vendorId,
-            vendorName: rec?.storeName || rec?.businessInfo?.businessName || 'Verified Supplier',
-            status: vo.status,
-            items: vo.items || [],
-            timeline: vo.timeline || [],
-            updatedAt: vo.updatedAt,
-          };
-        }),
-    }));
+
     return {
       success: true,
-      data: orders,
+      data: enriched,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+        hasMore: start + slice.length < total,
+      },
     };
   }
 
@@ -89,51 +558,10 @@ export class OrdersController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const needle = idOrNumber.trim().toLowerCase();
-    const order = dbStore.orders.find(
-      (o) => o.id.toLowerCase() === needle || o.orderNumber.toLowerCase() === needle
-    ) as any;
-    if (!order) {
-      throw new NotFoundException(`Order ${idOrNumber} not found`);
-    }
-    this.assertOrderAccess(order, cust.sub);
-    const shipments = fulfilmentLifecycleService.getOrderShipments(order.orderNumber);
-    const invoices = gstInvoiceService.getOrderInvoices(order.orderNumber, order.id);
-    const splits = vendorOrders
-      .filter((vo) => vo.orderNumber === order.orderNumber)
-      .map((vo: any) => {
-        const rec = vendorRecords.get(vo.vendorId);
-        const shipment = shipments.find((s) => s.vendorOrderId === vo.id) || null;
-        return {
-          vendorOrderId: vo.id,
-          vendorId: vo.vendorId,
-          vendorName: rec?.storeName || rec?.businessInfo?.businessName || 'Verified Supplier',
-          status: vo.status,
-          items: vo.items || [],
-          timeline: vo.timeline || [],
-          updatedAt: vo.updatedAt,
-          packingDetails: vo.packingDetails,
-          hasShortage: vo.hasShortage,
-          shortageReport: vo.shortageReport || [],
-          shipment,
-          driver: (vo as any).driver || (shipment?.driverName ? { name: shipment.driverName, phone: shipment.driverPhone, vehicleNumber: shipment.vehicleNumber, vehicleType: shipment.vehicleType } : null),
-          invoice: invoices.find((inv) => inv.vendorOrderId === vo.id || inv.vendorId === vo.vendorId) || null,
-        };
-      });
+    const order = this.findAuthorizedOrder(idOrNumber, cust.sub);
     return {
       success: true,
-      data: {
-        ...order,
-        shipments,
-        invoices,
-        vendorSplits: splits,
-        canCancel: fulfilmentLifecycleService.isPreDispatchStatus(order.status) &&
-          !splits.some((s: any) =>
-            ['DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED'].includes(
-              String(s.status || '').toUpperCase()
-            )
-          ),
-      },
+      data: this.enrichOrderPayload(order, { includeOtp: true }),
     };
   }
 
@@ -143,42 +571,28 @@ export class OrdersController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const needle = idOrNumber.trim().toLowerCase();
-    const order = dbStore.orders.find(
-      (o) => o.id.toLowerCase() === needle || o.orderNumber.toLowerCase() === needle
-    ) as any;
-    if (!order) {
-      throw new NotFoundException(`Order ${idOrNumber} not found`);
-    }
-    this.assertOrderAccess(order, cust.sub);
-    const vendorSplits = vendorOrders
-      .filter((vo) => vo.orderNumber === order.orderNumber)
-      .map((vo) => ({
-        vendorOrderId: vo.id,
-        vendorId: vo.vendorId,
-        status: vo.status,
-        timeline: vo.timeline,
-      }));
+    const order = this.findAuthorizedOrder(idOrNumber, cust.sub);
+    const enriched = this.enrichOrderPayload(order, { includeOtp: true });
+
     return {
       success: true,
       data: {
+        orderId: order.id,
         orderNumber: order.orderNumber,
         status: order.status,
         paymentStatus: order.paymentStatus || 'PAID',
         estimatedDeliveryTime: order.estimatedDeliveryTime,
-        timeline: order.timeline,
+        deliveredAt: order.deliveredAt,
+        timeline: order.timeline || [],
         statusHistory: order.statusHistory || [],
-        deliveryPartner: order.deliveryPartner,
+        deliveryPartner: enriched.deliveryPartner,
         destination: order.deliveryAddress,
-        shipments: fulfilmentLifecycleService.getOrderShipments(order.orderNumber),
-        invoices: gstInvoiceService.getOrderInvoices(order.orderNumber, order.id),
-        vendorSplits: vendorSplits.map((vs: any) => {
-          const rec = vendorRecords.get(vs.vendorId);
-          return {
-            ...vs,
-            vendorName: rec?.storeName || rec?.businessInfo?.businessName || vs.vendorName || 'Verified Supplier',
-          };
-        }),
+        destinationCoordinates: enriched.destinationCoordinates,
+        shipments: enriched.shipments,
+        invoices: enriched.invoices,
+        vendorSplits: enriched.vendorSplits,
+        refundSummary: enriched.refundSummary,
+        canCancel: enriched.canCancel,
       },
     };
   }
@@ -189,65 +603,79 @@ export class OrdersController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const order = dbStore.orders.find(
-      (o) => o.id === idOrNumber || o.orderNumber === idOrNumber
-    ) as any;
-    if (!order) {
-      throw new NotFoundException(`Order ${idOrNumber} not found`);
-    }
-    this.assertOrderAccess(order, cust.sub);
+    const order = this.findAuthorizedOrder(idOrNumber, cust.sub);
+    return {
+      success: true,
+      data: this.enrichOrderPayload(order, { includeOtp: true }),
+    };
+  }
 
-    const splits = vendorOrders
-      .filter((vo) => vo.orderNumber === order.orderNumber)
-      .map((vo: any) => {
-        const rec = vendorRecords.get(vo.vendorId);
-        const shipments = fulfilmentLifecycleService.getOrderShipments(order.orderNumber, vo.id);
-        const invoices = gstInvoiceService.getOrderInvoices(order.orderNumber, order.id).filter(
-          (inv) => inv.vendorOrderId === vo.id || inv.vendorId === vo.vendorId
-        );
-        return {
-          vendorOrderId: vo.id,
-          vendorId: vo.vendorId,
-          vendorName: rec?.storeName || rec?.businessInfo?.businessName || 'Verified Supplier',
-          legalName: rec?.businessInfo?.businessName,
-          vendorCity: rec?.businessInfo?.address?.city || 'Bengaluru',
-          status: vo.status,
-          items: vo.items || [],
-          packingDetails: vo.packingDetails,
-          hasShortage: vo.hasShortage,
-          shortageReport: vo.shortageReport || [],
-          timeline: vo.timeline || [],
-          statusHistory: vo.statusHistory || [],
-          acceptedAt: vo.acceptedAt,
-          pickedAt: vo.pickedAt,
-          packedAt: vo.packedAt,
-          readyForDispatchAt: vo.readyForDispatchAt,
-          dispatchedAt: vo.dispatchedAt,
-          deliveredAt: vo.deliveredAt,
-          updatedAt: vo.updatedAt,
-          shipment: shipments[0] || null,
-          driver: (vo as any).driver || (shipments[0]?.driverName ? { name: shipments[0].driverName, phone: shipments[0].driverPhone, vehicleNumber: shipments[0].vehicleNumber, vehicleType: shipments[0].vehicleType } : null),
-          invoice: invoices[0] || null,
-        };
-      });
-
-    const shipments = fulfilmentLifecycleService.getOrderShipments(order.orderNumber);
-    const invoices = gstInvoiceService.getOrderInvoices(order.orderNumber, order.id);
-
+  @Get(':idOrNumber/cancel-eligibility')
+  getCancelEligibility(
+    @Param('idOrNumber') idOrNumber: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const cust = requireCustomer(authHeader);
+    const order = this.findAuthorizedOrder(idOrNumber, cust.sub);
     return {
       success: true,
       data: {
-        ...order,
-        shipments,
-        invoices,
-        vendorSplits: splits,
-        canCancel: fulfilmentLifecycleService.isPreDispatchStatus(order.status) &&
-          !splits.some((s: any) =>
-            ['DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED'].includes(
-              String(s.status || '').toUpperCase()
-            )
-          ),
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        ...this.evaluateCancellationEligibility(order),
       },
+    };
+  }
+
+  @Get(':idOrNumber/refunds')
+  getOrderRefunds(
+    @Param('idOrNumber') idOrNumber: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const cust = requireCustomer(authHeader);
+    const order = this.findAuthorizedOrder(idOrNumber, cust.sub);
+    const attempts = findOrderPaymentAttempts(order.id).map((a) => ({
+      paymentId: a.id,
+      status: a.status,
+      amount: a.amount,
+      refundAmount: a.refundAmount,
+      razorpayRefundId: a.razorpayRefundId,
+      razorpayPaymentId: a.razorpayPaymentId,
+      updatedAt: a.updatedAt,
+    }));
+    const returns = vendorReturns.filter(
+      (r: any) => r.orderNumber === order.orderNumber || r.orderId === order.id
+    );
+    return {
+      success: true,
+      data: {
+        ...this.buildRefundSummary(order),
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus,
+        grandTotal: order.grandTotal,
+        walletUsed: order.walletUsed || 0,
+        attempts,
+        returns,
+      },
+    };
+  }
+
+  @Get(':idOrNumber/returns')
+  getOrderReturns(
+    @Param('idOrNumber') idOrNumber: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const cust = requireCustomer(authHeader);
+    const order = this.findAuthorizedOrder(idOrNumber, cust.sub);
+    const returns = vendorReturns.filter(
+      (r: any) => r.orderNumber === order.orderNumber || r.orderId === order.id
+    );
+    return {
+      success: true,
+      data: returns,
     };
   }
 
@@ -257,13 +685,7 @@ export class OrdersController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const order = dbStore.orders.find(
-      (o) => o.id === idOrNumber || o.orderNumber === idOrNumber
-    ) as any;
-    if (!order) {
-      throw new NotFoundException(`Order ${idOrNumber} not found`);
-    }
-    this.assertOrderAccess(order, cust.sub);
+    const order = this.findAuthorizedOrder(idOrNumber, cust.sub);
     const invoices = gstInvoiceService.getOrderInvoices(order.orderNumber, order.id);
     return {
       success: true,
@@ -279,17 +701,10 @@ export class OrdersController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const order = dbStore.orders.find(
-      (o) => o.id === idOrNumber || o.orderNumber === idOrNumber
-    ) as any;
-    if (!order) {
-      throw new NotFoundException(`Order ${idOrNumber} not found`);
-    }
-    this.assertOrderAccess(order, cust.sub);
+    const order = this.findAuthorizedOrder(idOrNumber, cust.sub);
 
     let invoices = gstInvoiceService.getOrderInvoices(order.orderNumber, order.id);
     if (invoices.length === 0) {
-      // Auto-build tax invoice on demand only for dispatched/delivered splits, otherwise generate preview-safe split
       const splits = vendorOrders.filter((vo) => vo.orderNumber === order.orderNumber);
       for (const vo of splits) {
         await gstInvoiceService.buildVendorGstInvoice(vo as any, order);
@@ -320,23 +735,19 @@ export class OrdersController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const order = dbStore.orders.find(
-      (o) => o.id === idOrNumber || o.orderNumber === idOrNumber
-    ) as any;
-    if (!order) {
-      throw new NotFoundException(`Order ${idOrNumber} not found`);
-    }
-    this.assertOrderAccess(order, cust.sub);
+    const order = this.findAuthorizedOrder(idOrNumber, cust.sub);
 
-    const splits = vendorOrders.filter((vo) => vo.orderNumber === order.orderNumber).map((vo: any) => {
-      const rec = vendorRecords.get(vo.vendorId);
-      return {
-        vendorOrderId: vo.id,
-        vendorId: vo.vendorId,
-        vendorName: rec?.storeName || rec?.businessInfo?.businessName || vo.vendorId,
-        status: vo.status,
-      };
-    });
+    const splits = vendorOrders
+      .filter((vo) => vo.orderNumber === order.orderNumber)
+      .map((vo: any) => {
+        const rec = vendorRecords.get(vo.vendorId);
+        return {
+          vendorOrderId: vo.id,
+          vendorId: vo.vendorId,
+          vendorName: rec?.storeName || rec?.businessInfo?.businessName || vo.vendorId,
+          status: vo.status,
+        };
+      });
     const invoices = gstInvoiceService.getOrderInvoices(order.orderNumber, order.id);
     const pdfBuf = await gstInvoiceService.renderOrderSummaryPdfBuffer(order, splits, invoices);
     res.set({
@@ -350,19 +761,20 @@ export class OrdersController {
   @Post(':idOrNumber/report-issue')
   async reportOrderIssue(
     @Param('idOrNumber') idOrNumber: string,
-    @Body() body: { type: 'DAMAGED' | 'MISSING_ITEM' | 'WRONG_MATERIAL' | 'OTHER'; description: string; affectedSku?: string },
+    @Body()
+    body: {
+      type: 'DAMAGED' | 'MISSING_ITEM' | 'WRONG_MATERIAL' | 'OTHER';
+      description: string;
+      affectedSku?: string;
+    },
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const order = dbStore.orders.find(
-      (o) => o.id === idOrNumber || o.orderNumber === idOrNumber
-    ) as any;
-    if (!order) {
-      throw new NotFoundException(`Order ${idOrNumber} not found`);
-    }
-    this.assertOrderAccess(order, cust.sub);
+    const order = this.findAuthorizedOrder(idOrNumber, cust.sub);
     if (!body?.description || body.description.trim().length < 5) {
-      throw new BadRequestException('Please describe the damaged or missing material issue (min 5 chars).');
+      throw new BadRequestException(
+        'Please describe the damaged or missing material issue (min 5 chars).'
+      );
     }
     const nowIso = new Date().toISOString();
     order.issueReported = {
@@ -448,60 +860,63 @@ export class OrdersController {
   @Post(':id/cancel')
   async cancelOrder(
     @Param('id') id: string,
-    @Body() body?: { reason?: string },
+    @Body() body?: { reason?: string; reasonCode?: string; comments?: string },
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const order = dbStore.orders.find((o) => o.id === id || o.orderNumber === id) as any;
-    if (!order) {
-      throw new NotFoundException(`Order ${id} not found`);
-    }
-    this.assertOrderAccess(order, cust.sub);
+    const order = this.findAuthorizedOrder(id, cust.sub);
+    const elig = this.evaluateCancellationEligibility(order);
 
-    const siblingVOs = vendorOrders.filter((vo) => vo.orderNumber === order.orderNumber);
-    const anyDispatched = siblingVOs.some((vo) =>
-      ['DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED'].includes(
-        String(vo.status || '').toUpperCase()
-      )
-    );
-    if (!fulfilmentLifecycleService.isPreDispatchStatus(order.status) || anyDispatched) {
-      return {
-        success: false,
-        message:
-          'Direct cancellation is allowed only before dispatch. This order is already dispatched or delivered—please submit a Return request upon delivery.',
-      };
+    if (!elig.canCancel) {
+      throw new BadRequestException(
+        elig.blockingReason ||
+          'Direct cancellation is allowed only before dispatch.'
+      );
     }
+
+    const cleanReason =
+      String(body?.reason || '').trim() ||
+      CANCELLATION_REASONS.find((r) => r.code === body?.reasonCode)?.label ||
+      'Customer requested pre-dispatch cancellation';
 
     // Issue Credit Notes for any finalized GST invoices linked to cancelled order
     const existingInvoices = gstInvoiceService.getOrderInvoices(order.orderNumber, order.id);
     for (const inv of existingInvoices) {
-      await gstInvoiceService.issueCreditNote(inv, body?.reason || 'Customer Pre-Dispatch Cancellation');
+      await gstInvoiceService.issueCreditNote(inv, cleanReason);
     }
 
     const nowIso = new Date().toISOString();
     order.status = 'CANCELLED';
+    order.cancellationReason = cleanReason;
+    order.cancellationComments = body?.comments ? String(body.comments).trim() : undefined;
+    order.cancelledAt = nowIso;
+    order.cancelledBy = 'CUSTOMER';
     order.updatedAt = nowIso;
+    order.timeline = Array.isArray(order.timeline) ? order.timeline : [];
     order.timeline.push({
       status: 'CANCELLED',
       title: 'Order Cancelled',
-      description: body?.reason || 'Order cancelled by customer before dispatch. Inventory released.',
+      description: `${cleanReason}. Inventory released.`,
       timestamp: nowIso,
       completed: true,
     });
 
     // Release inventory across customer & vendor catalogs
-    await orderSyncService.releaseOrderStock(order, `Customer cancelled order #${order.orderNumber}`);
+    await orderSyncService.releaseOrderStock(
+      order,
+      `Customer cancelled order #${order.orderNumber} (${cleanReason})`
+    );
 
-    // Update vendor split orders to CANCELLED and notify each vendor
     const tenantId = order.tenantId || DEFAULT_TENANT_ID;
     for (const vo of vendorOrders) {
       const anyVo = vo as any;
       if (vo.orderNumber === order.orderNumber || anyVo.parentOrderId === order.id) {
         vo.status = 'CANCELLED';
+        vo.timeline = Array.isArray(vo.timeline) ? vo.timeline : [];
         vo.timeline.push({
           status: 'CANCELLED',
           title: 'Cancelled by Customer',
-          description: body?.reason || 'Customer cancelled order before dispatch.',
+          description: cleanReason,
           timestamp: nowIso,
         });
         await platformPersistenceService.upsert(PlatformOrderModel, vo);
@@ -511,53 +926,126 @@ export class OrdersController {
           recipientId: vo.vendorId,
           type: 'ORDER',
           title: `Order Cancelled #${order.orderNumber}`,
-          message: `Customer cancelled order #${order.orderNumber}. Reserved/allocated inventory released.`,
+          message: `Customer cancelled order #${order.orderNumber} (${cleanReason}). Reserved inventory released.`,
           severity: 'WARNING',
           actionUrl: '/orders',
           metadata: { orderId: vo.id, orderNumber: order.orderNumber },
         });
-        realtimeBus.emitToVendor(vo.vendorId, 'order.status.updated', { orderId: vo.id, orderNumber: order.orderNumber, status: 'CANCELLED' }, tenantId);
+        realtimeBus.emitToVendor(
+          vo.vendorId,
+          'order.status.updated',
+          { orderId: vo.id, orderNumber: order.orderNumber, status: 'CANCELLED' },
+          tenantId
+        );
+        await deliveryDispatchOfferService.handleOrderCancelled(vo, cleanReason);
       }
     }
 
-    // Refund wallet or paid amount
-    const refundAmount =
-      order.paymentStatus === 'PAID'
-        ? Number(order.grandTotal ?? order.payableAmount ?? order.totalAmount ?? 0)
-        : Number(order.walletUsed || 0);
-    if (refundAmount > 0 && !order.refundedOnCancel) {
+    // Mark open shipments cancelled
+    for (const s of dbStore.shipments) {
+      if (s.orderNumber === order.orderNumber && !isTerminalDeliveryStage(s.status)) {
+        (s as any).status = 'CANCELLED';
+        s.updatedAt = nowIso;
+        await platformPersistenceService.upsert(PlatformShipmentModel, s);
+      }
+    }
+
+    // Authoritative Refund Workflow (Wallet portion vs Razorpay Gateway portion)
+    if (!order.refundedOnCancel && (elig.refundPreview.walletRefund > 0 || elig.refundPreview.gatewayRefund > 0)) {
       order.refundedOnCancel = true;
-      order.paymentStatus = 'REFUNDED';
-      const custRec = order.customerId ? companyAdminDataService.customers.get(order.customerId) : undefined;
-      if (custRec) custRec.walletBalance = Number(custRec.walletBalance || 0) + refundAmount;
-      dbStore.walletBalance += refundAmount;
-      const refundTx: any = {
-        id: 'tx-ref-' + Date.now(),
-        customerId: order.customerId,
-        referenceNumber: 'WTX-REF-' + Date.now().toString().slice(-6),
-        type: 'CREDIT',
-        amount: refundAmount,
-        category: 'REFUND',
-        status: 'COMPLETED',
-        description: `Refund for Cancelled Order #${order.orderNumber}`,
-        orderId: order.orderNumber,
-        createdAt: nowIso,
-        balanceAfter: custRec ? custRec.walletBalance : dbStore.walletBalance,
-      };
-      dbStore.walletTransactions.unshift(refundTx);
-      await platformPersistenceService.upsert(PlatformWalletTxnModel, refundTx);
+      order.refundReason = cleanReason;
+      order.refundUpdatedAt = nowIso;
+      order.refundDestination = elig.refundPreview.refundDestination;
+
+      if (elig.refundPreview.walletRefund > 0 && order.customerId) {
+        await creditCustomerWalletRefund({
+          customerId: order.customerId,
+          tenantId,
+          amount: elig.refundPreview.walletRefund,
+          orderNumber: order.orderNumber,
+          description: `Wallet credit refund for Cancelled Order #${order.orderNumber}`,
+        });
+        if (elig.refundPreview.gatewayRefund <= 0) {
+          order.paymentStatus = 'REFUNDED';
+          order.refundStatus = 'REFUNDED';
+        }
+      }
+
+      if (elig.refundPreview.gatewayRefund > 0) {
+        const attempts = findOrderPaymentAttempts(order.id);
+        const paidAttempt = attempts.find((a) => a.status === 'SUCCESS') || attempts[0];
+        const rzpPayId = paidAttempt?.razorpayPaymentId || order.razorpayPaymentId;
+        const creds = getRazorpayCredentials();
+
+        if (creds.configured && rzpPayId) {
+          const upstream = await createUpstreamRazorpayRefund({
+            keyId: creds.keyId,
+            keySecret: creds.keySecret,
+            paymentId: rzpPayId,
+            amountInPaise: Math.round(elig.refundPreview.gatewayRefund * 100),
+            notes: {
+              buildoraOrderId: order.id,
+              orderNumber: order.orderNumber,
+              reason: cleanReason.slice(0, 100),
+            },
+          });
+
+          if (upstream.ok && upstream.refund?.id) {
+            order.refundStatus = 'REFUND_INITIATED';
+            order.gatewayRefundAmount = elig.refundPreview.gatewayRefund;
+            order.razorpayRefundId = upstream.refund.id;
+            if (paidAttempt) {
+              paidAttempt.status = 'REFUND_PENDING';
+              paidAttempt.razorpayRefundId = upstream.refund.id;
+              paidAttempt.refundAmount = elig.refundPreview.gatewayRefund;
+              paidAttempt.updatedAt = nowIso;
+              await savePaymentRecord(paidAttempt);
+            }
+          } else {
+            order.refundStatus = 'REFUND_FAILED';
+            order.gatewayRefundAmount = elig.refundPreview.gatewayRefund;
+          }
+        } else {
+          order.refundStatus = 'REFUND_INITIATED';
+          order.gatewayRefundAmount = elig.refundPreview.gatewayRefund;
+        }
+      }
     }
 
     await platformPersistenceService.upsert(PlatformOrderModel, order);
+    const enriched = this.enrichOrderPayload(order, { includeOtp: false });
+
     if (order.customerId) {
-      realtimeBus.emitToCustomer(order.customerId, 'order.status.updated', { orderNumber: order.orderNumber, status: 'CANCELLED', order }, tenantId);
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'CUSTOMER',
+        recipientId: order.customerId,
+        type: 'ORDER',
+        title: `Order Cancelled #${order.orderNumber}`,
+        message: elig.refundPreview.willRefund
+          ? `Order #${order.orderNumber} was cancelled. Refund status: ${order.refundStatus || 'REFUND_INITIATED'}.`
+          : `Order #${order.orderNumber} was cancelled before dispatch.`,
+        severity: 'INFO',
+        actionUrl: `/orders/${order.orderNumber}`,
+        metadata: { orderNumber: order.orderNumber, status: 'CANCELLED' },
+      });
+      realtimeBus.emitToCustomer(
+        order.customerId,
+        'order.status.updated',
+        { orderNumber: order.orderNumber, status: 'CANCELLED', order: enriched },
+        tenantId
+      );
     }
-    realtimeBus.emitToAdmin('order.status.updated', { orderNumber: order.orderNumber, status: 'CANCELLED', order }, tenantId);
+    realtimeBus.emitToAdmin(
+      'order.status.updated',
+      { orderNumber: order.orderNumber, status: 'CANCELLED', order: enriched },
+      tenantId
+    );
 
     return {
       success: true,
-      message: 'Order cancelled successfully. Stock released and refund initiated.',
-      data: order,
+      message: 'Order cancelled successfully. Stock released and refund status updated.',
+      data: enriched,
     };
   }
 
@@ -568,15 +1056,21 @@ export class OrdersController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const order = dbStore.orders.find((o) => o.id === id || o.orderNumber === id) as any;
-    if (!order) {
-      throw new NotFoundException(`Order ${id} not found`);
+    const order = this.findAuthorizedOrder(id, cust.sub);
+    const upperStatus = String(order.status || '').toUpperCase();
+    if (!['DELIVERED', 'COMPLETED', 'PARTIALLY_DELIVERED'].includes(upperStatus)) {
+      throw new BadRequestException(
+        'Returns can only be requested after order delivery.'
+      );
     }
-    this.assertOrderAccess(order, cust.sub);
+    if (!body?.reason || body.reason.trim().length < 3) {
+      throw new BadRequestException('Please provide a valid return reason.');
+    }
 
     const nowIso = new Date().toISOString();
     order.status = 'RETURN_REQUESTED';
     order.updatedAt = nowIso;
+    order.timeline = Array.isArray(order.timeline) ? order.timeline : [];
     order.timeline.push({
       status: 'RETURN_REQUESTED',
       title: 'Return / Replacement Requested',
@@ -592,9 +1086,21 @@ export class OrdersController {
         ? matchingVendorOrders
         : [{ vendorId: DEFAULT_VENDOR_ID, items: order.items || [] }];
 
+    const selectedIds = Array.isArray(body.items) && body.items.length > 0
+      ? new Set(body.items.map((x) => String(x)))
+      : null;
+
     const createdReturns: VendorReturnRequest[] = [];
     for (const vo of targetVendors) {
-      const items = (vo.items || []).map((it: any) => ({
+      const filteredItems = selectedIds
+        ? (vo.items || []).filter(
+            (it: any) =>
+              selectedIds.has(String(it.productId)) || selectedIds.has(String(it.sku))
+          )
+        : vo.items || [];
+      if (filteredItems.length === 0) continue;
+
+      const items = filteredItems.map((it: any) => ({
         productId: it.productId,
         sku: it.sku || '',
         name: it.name,
@@ -602,8 +1108,9 @@ export class OrdersController {
         reason: body.reason || 'Site Surplus / Defect',
         condition: 'SEALED' as const,
       }));
-      const refundAmount = (vo.items || []).reduce(
-        (s: number, it: any) => s + Number(it.totalPrice ?? (it.unitPrice || it.price || 0) * (it.quantity || 1)),
+      const refundAmount = filteredItems.reduce(
+        (s: number, it: any) =>
+          s + Number(it.totalPrice ?? (it.unitPrice || it.price || 0) * (it.quantity || 1)),
         0
       );
 
@@ -641,16 +1148,25 @@ export class OrdersController {
         actionUrl: '/returns',
         metadata: { returnId: retReq.id, orderNumber: order.orderNumber },
       });
-      realtimeBus.emitToVendor(vo.vendorId, 'order.status.updated', { orderNumber: order.orderNumber, status: 'RETURN_REQUESTED', returnRequest: retReq }, tenantId);
+      realtimeBus.emitToVendor(
+        vo.vendorId,
+        'order.status.updated',
+        { orderNumber: order.orderNumber, status: 'RETURN_REQUESTED', returnRequest: retReq },
+        tenantId
+      );
     }
 
     await platformPersistenceService.upsert(PlatformOrderModel, order);
-    realtimeBus.emitToAdmin('order.status.updated', { orderNumber: order.orderNumber, status: 'RETURN_REQUESTED', returns: createdReturns }, tenantId);
+    realtimeBus.emitToAdmin(
+      'order.status.updated',
+      { orderNumber: order.orderNumber, status: 'RETURN_REQUESTED', returns: createdReturns },
+      tenantId
+    );
 
     return {
       success: true,
       message: 'Return request submitted to supplier & compliance desk.',
-      data: order,
+      data: this.enrichOrderPayload(order, { includeOtp: false }),
       returns: createdReturns,
     };
   }

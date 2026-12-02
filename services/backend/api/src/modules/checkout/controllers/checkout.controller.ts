@@ -1,4 +1,5 @@
 import { Controller, Post, Body, Headers } from '@nestjs/common';
+import { verifyCustomerToken } from '../../../common/customer-auth.util';
 import { DEFAULT_TENANT_ID } from '../../vendors/controllers/vendor.controller';
 import { CheckoutPricingInput, validateAndPriceCheckout } from '../checkout-pricing.util';
 
@@ -9,9 +10,14 @@ export class CheckoutController {
   @Post('validate')
   validateCheckout(
     @Body() body: CheckoutValidatePayload,
-    @Headers('x-tenant-id') tenantId?: string
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('authorization') authHeader?: string
   ) {
-    const res = validateAndPriceCheckout(body, tenantId || DEFAULT_TENANT_ID);
+    const cust = verifyCustomerToken(authHeader);
+    const res = validateAndPriceCheckout(
+      { ...body, customerId: cust?.sub || body.customerId },
+      tenantId || cust?.tenantId || DEFAULT_TENANT_ID
+    );
     if (!res.success) {
       return {
         success: false,
@@ -24,6 +30,10 @@ export class CheckoutController {
       data: {
         summary: res.summary,
         validatedItems: res.validatedItems,
+        vendorGroups: res.vendorGroups,
+        serviceability: res.serviceability,
+        codConfig: res.codConfig,
+        walletConfig: res.walletConfig,
         coupon: res.coupon,
         deliverySpeed: body.deliverySpeed || 'ASAP_60',
         payableAmount: res.payableAmount,

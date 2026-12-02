@@ -5,7 +5,8 @@ class AppConstants {
   AppConstants._();
 
   static const String brandName = 'BUILDORA 60';
-  static const String brandTagline = '60-Minute Construction Materials Delivery';
+  static const String brandTagline =
+      '60-Minute Construction Materials Delivery';
   static const String supportPhone = '18006028453';
   static const String defaultPincode = '560072';
   static const String defaultCity = 'Bengaluru';
@@ -44,7 +45,8 @@ class AppConstants {
   /// Extracts last 10 digits if valid Indian mobile, else null.
   static String? normalizeIndianMobile(String raw) {
     final digits = raw.replaceAll(RegExp(r'\D'), '');
-    final ten = digits.length > 10 ? digits.substring(digits.length - 10) : digits;
+    final ten =
+        digits.length > 10 ? digits.substring(digits.length - 10) : digits;
     return indianMobileRegex.hasMatch(ten) ? ten : null;
   }
 

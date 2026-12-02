@@ -30,7 +30,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
   @override
   void initState() {
     super.initState();
-    _digitControllers = List.generate(_otpLength, (_) => TextEditingController());
+    _digitControllers =
+        List.generate(_otpLength, (_) => TextEditingController());
     _digitFocusNodes = List.generate(_otpLength, (idx) {
       final node = FocusNode();
       node.addListener(() {
@@ -71,11 +72,13 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
   void _applyFullOtp(String rawDigits) {
     final clean = rawDigits.replaceAll(RegExp(r'\D'), '');
     if (clean.isEmpty) return;
-    final clipped = clean.length > _otpLength ? clean.substring(0, _otpLength) : clean;
+    final clipped =
+        clean.length > _otpLength ? clean.substring(0, _otpLength) : clean;
     for (var i = 0; i < _otpLength; i++) {
       _digitControllers[i].text = i < clipped.length ? clipped[i] : '';
     }
-    final nextFocus = clipped.length >= _otpLength ? _otpLength - 1 : clipped.length;
+    final nextFocus =
+        clipped.length >= _otpLength ? _otpLength - 1 : clipped.length;
     _digitFocusNodes[nextFocus].requestFocus();
     _syncProviderOtpFromBoxes();
   }
@@ -176,7 +179,6 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
             subtitle: 'Enter the 4-digit OTP sent to ${draft.maskedMobile}',
           ),
           const SizedBox(height: AppSpacing.xl),
-
           BuildoraSlideIn(
             beginOffset: const Offset(0, 14),
             child: Container(
@@ -226,7 +228,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                               color: AppColors.successBg,
                               borderRadius: AppRadius.mdAll,
                               border: Border.all(
-                                color: AppColors.actionGreen.withValues(alpha: 0.35),
+                                color: AppColors.actionGreen
+                                    .withValues(alpha: 0.35),
                               ),
                             ),
                             child: Row(
@@ -270,9 +273,11 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                             children: List.generate(_otpLength, (idx) {
                               final isFocused =
                                   _focusedIndex == idx && !otpState.isVerifying;
-                              final hasDigit = _digitControllers[idx].text.isNotEmpty;
+                              final hasDigit =
+                                  _digitControllers[idx].text.isNotEmpty;
                               return AnimatedScale(
-                                scale: (isFocused && !reduceMotion) ? 1.04 : 1.0,
+                                scale:
+                                    (isFocused && !reduceMotion) ? 1.04 : 1.0,
                                 duration: reduceMotion
                                     ? Duration.zero
                                     : BuildoraMotion.fast,
@@ -284,7 +289,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                                   height: 62,
                                   decoration: BoxDecoration(
                                     color: hasDigit
-                                        ? AppColors.brandBlue50.withValues(alpha: 0.45)
+                                        ? AppColors.brandBlue50
+                                            .withValues(alpha: 0.45)
                                         : AppColors.surfaceWhite,
                                     borderRadius: AppRadius.mdAll,
                                     border: Border.all(

@@ -306,8 +306,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                       return BuildoraProductCard(
                         key: Key('catalog_product_card_${product.id}'),
                         name: product.name,
-                        brand:
-                            product.brand.isNotEmpty ? product.brand : null,
+                        brand: product.brand.isNotEmpty ? product.brand : null,
                         imageUrl: product.imageUrl,
                         sellingPrice: product.price,
                         mrp: product.mrp,
@@ -349,9 +348,8 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                             slug: product.slug,
                             brand: product.brand,
                             imageUrl: product.imageUrl,
-                            unit: product.unit.isNotEmpty
-                                ? product.unit
-                                : 'unit',
+                            unit:
+                                product.unit.isNotEmpty ? product.unit : 'unit',
                             price: product.price,
                             mrp: product.mrp,
                             moq: product.moq,

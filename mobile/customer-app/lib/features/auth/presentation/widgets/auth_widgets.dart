@@ -229,7 +229,8 @@ class _AuthPhoneInputFieldState extends State<AuthPhoneInputField> {
                     ),
               ),
               trailing: widget.selectedCountry.isoCode == country.isoCode
-                  ? const Icon(Icons.check_circle_rounded, color: AppColors.brandBlue800)
+                  ? const Icon(Icons.check_circle_rounded,
+                      color: AppColors.brandBlue800)
                   : null,
               onTap: () => Navigator.of(context).pop(country),
             ),
@@ -298,7 +299,8 @@ class _AuthPhoneInputFieldState extends State<AuthPhoneInputField> {
             children: [
               Semantics(
                 button: true,
-                label: 'Select country code, current ${widget.selectedCountry.name} ${widget.selectedCountry.dialCode}',
+                label:
+                    'Select country code, current ${widget.selectedCountry.name} ${widget.selectedCountry.dialCode}',
                 child: InkWell(
                   onTap: _openCountryPicker,
                   borderRadius: const BorderRadius.horizontal(
@@ -355,7 +357,8 @@ class _AuthPhoneInputFieldState extends State<AuthPhoneInputField> {
                   textInputAction: TextInputAction.done,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(widget.selectedCountry.maxLength),
+                    LengthLimitingTextInputFormatter(
+                        widget.selectedCountry.maxLength),
                   ],
                   onChanged: widget.onChanged,
                   onSubmitted: (_) => widget.onSubmitted?.call(),
@@ -386,7 +389,8 @@ class _AuthPhoneInputFieldState extends State<AuthPhoneInputField> {
           const SizedBox(height: 6),
           Row(
             children: [
-              const Icon(Icons.error_outline_rounded, size: 14, color: AppColors.error),
+              const Icon(Icons.error_outline_rounded,
+                  size: 14, color: AppColors.error),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
@@ -433,7 +437,8 @@ class AuthErrorBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 18),
+            const Icon(Icons.error_outline_rounded,
+                color: AppColors.error, size: 18),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
@@ -450,7 +455,8 @@ class AuthErrorBanner extends StatelessWidget {
               TextButton(
                 onPressed: onRetry,
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
@@ -477,7 +483,8 @@ class TermsAndPrivacyFooter extends StatelessWidget {
   void _showPolicySheet(BuildContext context, {required bool isPrivacy}) {
     BuildoraFeedback.showBottomSheet<void>(
       context: context,
-      title: isPrivacy ? 'Privacy & Data Protection Policy' : 'Terms of Service',
+      title:
+          isPrivacy ? 'Privacy & Data Protection Policy' : 'Terms of Service',
       child: SingleChildScrollView(
         child: Text(
           isPrivacy
@@ -554,11 +561,13 @@ class DevOtpBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.brandBlue50,
         borderRadius: AppRadius.mdAll,
-        border: Border.all(color: AppColors.brandBlue500.withValues(alpha: 0.35)),
+        border:
+            Border.all(color: AppColors.brandBlue500.withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.terminal_rounded, color: AppColors.brandBlue800, size: 20),
+          const Icon(Icons.terminal_rounded,
+              color: AppColors.brandBlue800, size: 20),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(

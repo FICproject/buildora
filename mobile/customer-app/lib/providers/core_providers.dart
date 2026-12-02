@@ -18,11 +18,34 @@ final environmentProvider = Provider<AppEnvironment>((ref) {
   return ref.watch(appConfigProvider).env;
 });
 
-final themeModeProvider = Provider<ThemeMode>((ref) => ThemeMode.light);
+class ThemeModeNotifier extends Notifier<ThemeMode> {
+  @override
+  ThemeMode build() {
+    try {
+      return ref.watch(localCacheProvider).getThemeMode();
+    } catch (_) {
+      return ThemeMode.light;
+    }
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    state = mode;
+    try {
+      await ref.read(localCacheProvider).saveThemeMode(mode);
+    } catch (_) {
+      // Safe fallback when prefs is mocked without setter persistence
+    }
+  }
+}
+
+final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
+  ThemeModeNotifier.new,
+);
 
 /// Must be overridden inside `ProviderScope` at startup after awaiting `SharedPreferences.getInstance()`.
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
-  throw UnimplementedError('sharedPreferencesProvider must be overridden in main()');
+  throw UnimplementedError(
+      'sharedPreferencesProvider must be overridden in main()');
 });
 
 final secureStorageProvider = Provider<SecureStorageService>((ref) {
@@ -96,8 +119,11 @@ class AppShellNotifier extends Notifier<AppShellState> {
     state = state.copyWith(onboardingCompleted: true);
   }
 
-  Future<void> updateLocation({required String pincode, required String city}) async {
-    await ref.read(localCacheProvider).saveLocation(pincode: pincode, city: city);
+  Future<void> updateLocation(
+      {required String pincode, required String city}) async {
+    await ref
+        .read(localCacheProvider)
+        .saveLocation(pincode: pincode, city: city);
     state = state.copyWith(pincode: pincode, city: city);
   }
 

@@ -44,7 +44,8 @@ void main() {
       expect(sanitized['otp'], '***REDACTED***');
       expect(sanitized['accessToken'], '***REDACTED***');
       expect(sanitized['refreshToken'], '***REDACTED***');
-      expect((sanitized['nested'] as Map)['razorpaySignature'], '***REDACTED***');
+      expect(
+          (sanitized['nested'] as Map)['razorpaySignature'], '***REDACTED***');
       expect((sanitized['nested'] as Map)['amount'], 500);
     });
   });
@@ -57,7 +58,8 @@ void main() {
     });
 
     test('validates Indian mobile, pincode, and GSTIN accurately', () {
-      expect(AppConstants.normalizeIndianMobile('+91 99887 76655'), '9988776655');
+      expect(
+          AppConstants.normalizeIndianMobile('+91 99887 76655'), '9988776655');
       expect(AppConstants.normalizeIndianMobile('1234567890'), isNull);
 
       expect(AppConstants.isValidPincode('560072'), isTrue);
@@ -80,7 +82,9 @@ void main() {
   });
 
   group('LocalCacheService', () {
-    test('persists location, search history (max 5 deduplicated), and guest cart', () async {
+    test(
+        'persists location, search history (max 5 deduplicated), and guest cart',
+        () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final cache = LocalCacheService(prefs);
@@ -89,7 +93,15 @@ void main() {
       await cache.saveLocation(pincode: '560066', city: 'Bengaluru');
       expect(cache.selectedPincode, '560066');
 
-      for (final term in ['cement', 'tmt', 'bricks', 'sand', 'paint', 'tiles', 'Cement']) {
+      for (final term in [
+        'cement',
+        'tmt',
+        'bricks',
+        'sand',
+        'paint',
+        'tiles',
+        'Cement'
+      ]) {
         await cache.addSearchTerm(term);
       }
       final history = cache.getSearchHistory();

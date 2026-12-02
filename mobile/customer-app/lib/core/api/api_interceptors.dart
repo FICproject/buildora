@@ -104,7 +104,8 @@ class BuildoraAuthRefreshInterceptor extends QueuedInterceptorsWrapper {
       final response = await refreshDio.post<Map<String, dynamic>>(
         ApiEndpoints.refreshToken,
         data: <String, dynamic>{'refreshToken': refreshToken},
-        options: Options(headers: <String, dynamic>{'x-tenant-id': config.tenantId}),
+        options:
+            Options(headers: <String, dynamic>{'x-tenant-id': config.tenantId}),
       );
       final body = response.data;
       final token =

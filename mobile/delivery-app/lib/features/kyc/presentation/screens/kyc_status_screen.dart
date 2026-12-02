@@ -1,0 +1,482 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../app/router/route_paths.dart';
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_spacing.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_error_view.dart';
+import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../shared/providers/core_providers.dart';
+import '../../../../shared/widgets/buildora_delivery_logo.dart';
+import '../../domain/entities/kyc_entities.dart';
+import '../providers/kyc_providers.dart';
+
+/// Dedicated KYC Status Tracking, Admin Feedback & Permitted Resubmission screen.
+class KycStatusScreen extends ConsumerStatefulWidget {
+  final bool embedMode;
+
+  const KycStatusScreen({super.key, this.embedMode = false});
+
+  @override
+  ConsumerState<KycStatusScreen> createState() => _KycStatusScreenState();
+}
+
+class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(kycWorkflowControllerProvider.notifier).loadKyc();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kycState = ref.watch(kycWorkflowControllerProvider);
+    final controller = ref.read(kycWorkflowControllerProvider.notifier);
+    final auth = ref.watch(authSessionProvider);
+    final snap = kycState.snapshot;
+
+    final bodyContent = Builder(
+      builder: (context) {
+        if (kycState.isLoading && snap == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snap == null) {
+          return AppErrorView(
+            title: 'Status Unavailable',
+            message: kycState.errorMessage ??
+                'Unable to fetch KYC verification status right now.',
+            retryLabel: 'Retry',
+            onRetry: () => controller.loadKyc(),
+          );
+        }
+
+        final meta = _statusMeta(snap);
+        final textTheme = Theme.of(context).textTheme;
+
+        return SingleChildScrollView(
+          child: ResponsivePadding(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: meta.bgColor,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(meta.icon, size: 32, color: meta.fgColor),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Center(
+                        child: AppStatusBadge(
+                          label: meta.badgeLabel,
+                          tone: meta.tone,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        meta.title,
+                        textAlign: TextAlign.center,
+                        style: textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        meta.subtitle,
+                        textAlign: TextAlign.center,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textSecondary,
+                          height: 1.45,
+                        ),
+                      ),
+                      if (snap.submittedAt != null ||
+                          snap.reviewedAt != null ||
+                          snap.updatedAt != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        const Divider(color: AppColors.borderLight),
+                        const SizedBox(height: AppSpacing.xs),
+                        if (snap.submissionVersion > 0)
+                          _DateMetaRow(
+                            label: 'Submission Version',
+                            value: 'v${snap.submissionVersion}',
+                          ),
+                        if (snap.submittedAt != null)
+                          _DateMetaRow(
+                            label: 'Submitted',
+                            value: snap.submittedAt!,
+                          ),
+                        if (snap.reviewedAt != null)
+                          _DateMetaRow(
+                            label: 'Reviewed',
+                            value: snap.reviewedAt!,
+                          ),
+                        if (snap.updatedAt != null)
+                          _DateMetaRow(
+                            label: 'Last Updated',
+                            value: snap.updatedAt!,
+                          ),
+                      ],
+                      if (snap.rejectionReason != null &&
+                          snap.rejectionReason!.trim().isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Container(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: AppColors.errorBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            'Reason: ${snap.rejectionReason}',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.error,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (snap.adminRemarks != null &&
+                          snap.adminRemarks!.trim().isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Container(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            'Reviewer Remarks: ${snap.adminRemarks}',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      AppButton(
+                        key: const Key('kyc_status_refresh_btn'),
+                        label: 'Refresh Status',
+                        isLoading: kycState.isLoading,
+                        leadingIcon: Icons.refresh_rounded,
+                        onPressed: kycState.isLoading
+                            ? null
+                            : () => controller.loadKyc(),
+                      ),
+                      if (snap.canEdit) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        AppButton(
+                          key: const Key('kyc_status_resubmit_btn'),
+                          label: snap.canResubmit
+                              ? 'Correct & Resubmit KYC'
+                              : 'Resume KYC Verification',
+                          variant: AppButtonVariant.outlined,
+                          leadingIcon: Icons.edit_document,
+                          onPressed: () {
+                            controller.startVerificationFromIntro();
+                            context.go(RoutePaths.kyc);
+                          },
+                        ),
+                      ],
+                      if (snap.kycStatus == 'APPROVED' ||
+                          snap.kycStatus == 'VERIFIED') ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        AppButton(
+                          label: 'Continue to Dashboard',
+                          leadingIcon: Icons.dashboard_outlined,
+                          onPressed: () => context.go(RoutePaths.dashboard),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (snap.additionalRequests.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SectionHeader(
+                          title: 'Additional Verification Requests',
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        ...snap.additionalRequests.map(
+                          (req) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        req.documentName,
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    AppStatusBadge(
+                                      label: req.status,
+                                      tone: req.status == 'REJECTED'
+                                          ? AppStatusTone.error
+                                          : req.status == 'APPROVED'
+                                              ? AppStatusTone.success
+                                              : AppStatusTone.warning,
+                                    ),
+                                  ],
+                                ),
+                                if (req.instructions != null &&
+                                    req.instructions!.trim().isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 3),
+                                    child: Text(
+                                      req.instructions!,
+                                      style: textTheme.bodySmall,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (snap.documents.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SectionHeader(
+                          title: 'Document Verification Breakdown',
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        ...snap.documents.map(
+                          (doc) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${doc.title} (v${doc.version})',
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    AppStatusBadge(
+                                      label: doc.verificationStatus,
+                                      tone: doc.isRejected
+                                          ? AppStatusTone.error
+                                          : doc.isApproved
+                                              ? AppStatusTone.success
+                                              : AppStatusTone.info,
+                                    ),
+                                  ],
+                                ),
+                                if (doc.rejectionReason != null &&
+                                    doc.rejectionReason!.trim().isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Action: ${doc.rejectionReason}',
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: AppColors.error,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
+                  key: const Key('kyc_status_logout_btn'),
+                  label: 'Sign Out',
+                  variant: AppButtonVariant.text,
+                  onPressed: auth.isBusy
+                      ? null
+                      : () => ref.read(authSessionProvider.notifier).logout(),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (widget.embedMode) return bodyContent;
+
+    return AppScaffold(
+      appBar: AppBar(
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: BuildoraDeliveryLogo(markSize: 28, showPartnerBadge: true),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Logout',
+            onPressed: auth.isBusy
+                ? null
+                : () => ref.read(authSessionProvider.notifier).logout(),
+            icon: const Icon(Icons.logout_rounded),
+          ),
+        ],
+      ),
+      body: bodyContent,
+    );
+  }
+
+  _StatusVisual _statusMeta(KycStatusSnapshot s) {
+    switch (s.kycStatus.toUpperCase()) {
+      case 'APPROVED':
+      case 'VERIFIED':
+        return const _StatusVisual(
+          badgeLabel: 'APPROVED',
+          tone: AppStatusTone.success,
+          title: 'KYC Approved',
+          subtitle:
+              'Your identity, driving licence, vehicle capacity, and payout bank details are verified.',
+          icon: Icons.verified_rounded,
+          bgColor: AppColors.safetyGreenBg,
+          fgColor: AppColors.safetyGreen,
+        );
+      case 'REJECTED':
+        return const _StatusVisual(
+          badgeLabel: 'REJECTED',
+          tone: AppStatusTone.error,
+          title: 'Verification Rejected',
+          subtitle:
+              'Please review the Admin rejection reason below and resubmit corrected documents.',
+          icon: Icons.cancel_outlined,
+          bgColor: AppColors.errorBg,
+          fgColor: AppColors.error,
+        );
+      case 'RESUBMISSION_REQUIRED':
+        return const _StatusVisual(
+          badgeLabel: 'RESUBMISSION REQUIRED',
+          tone: AppStatusTone.warning,
+          title: 'Corrections Required',
+          subtitle:
+              'Admin requested updated or additional KYC documents before approval.',
+          icon: Icons.edit_document,
+          bgColor: AppColors.brandOrange50,
+          fgColor: AppColors.brandOrange600,
+        );
+      case 'UNDER_REVIEW':
+        return const _StatusVisual(
+          badgeLabel: 'UNDER REVIEW',
+          tone: AppStatusTone.info,
+          title: 'Verification Under Review',
+          subtitle:
+              'The BUILDORA 60 verification team is reviewing your documents.',
+          icon: Icons.manage_search_rounded,
+          bgColor: AppColors.brandBlue50,
+          fgColor: AppColors.brandBlue900,
+        );
+      case 'SUBMITTED':
+        return const _StatusVisual(
+          badgeLabel: 'SUBMITTED',
+          tone: AppStatusTone.info,
+          title: 'KYC Submitted',
+          subtitle:
+              'Your KYC package has been received and queued for Admin review.',
+          icon: Icons.hourglass_top_rounded,
+          bgColor: AppColors.brandOrange50,
+          fgColor: AppColors.brandOrange500,
+        );
+      case 'DRAFT':
+        return const _StatusVisual(
+          badgeLabel: 'DRAFT SAVED',
+          tone: AppStatusTone.warning,
+          title: 'KYC Draft Incomplete',
+          subtitle:
+              'Resume your saved verification draft to upload remaining documents and submit.',
+          icon: Icons.pending_actions_rounded,
+          bgColor: AppColors.warningBg,
+          fgColor: AppColors.warning,
+        );
+      default:
+        return const _StatusVisual(
+          badgeLabel: 'NOT STARTED',
+          tone: AppStatusTone.neutral,
+          title: 'Verification Not Started',
+          subtitle:
+              'Start KYC verification to submit your identity, licence, vehicle, and bank details.',
+          icon: Icons.assignment_outlined,
+          bgColor: AppColors.surfaceSubtle,
+          fgColor: AppColors.textSecondary,
+        );
+    }
+  }
+}
+
+class _DateMetaRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _DateMetaRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = value.length >= 19 ? value.substring(0, 10) : value;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            compact,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusVisual {
+  final String badgeLabel;
+  final AppStatusTone tone;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color bgColor;
+  final Color fgColor;
+
+  const _StatusVisual({
+    required this.badgeLabel,
+    required this.tone,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.bgColor,
+    required this.fgColor,
+  });
+}

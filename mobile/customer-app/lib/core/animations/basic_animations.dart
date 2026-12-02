@@ -293,7 +293,8 @@ class BuildoraPageTransitions {
       child: child,
       transitionDuration: BuildoraMotion.normal,
       reverseTransitionDuration: BuildoraMotion.fast,
-      transitionsBuilder: (context, animation, secondaryAnimation, childWidget) {
+      transitionsBuilder:
+          (context, animation, secondaryAnimation, childWidget) {
         if (MediaQuery.disableAnimationsOf(context)) return childWidget;
         final curved = CurvedAnimation(
           parent: animation,
@@ -323,7 +324,8 @@ class BuildoraPageTransitions {
       child: child,
       transitionDuration: duration,
       reverseTransitionDuration: BuildoraMotion.fast,
-      transitionsBuilder: (context, animation, secondaryAnimation, childWidget) {
+      transitionsBuilder:
+          (context, animation, secondaryAnimation, childWidget) {
         if (MediaQuery.disableAnimationsOf(context)) return childWidget;
         return FadeTransition(
           opacity: CurvedAnimation(

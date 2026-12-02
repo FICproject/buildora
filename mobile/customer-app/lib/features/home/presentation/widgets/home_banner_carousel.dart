@@ -53,7 +53,8 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
     if (reduceMotion || banners.length <= 1) return;
 
     _autoPlayTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted || !_pageController.hasClients || banners.length <= 1) return;
+      if (!mounted || !_pageController.hasClients || banners.length <= 1)
+        return;
       final next = (_activeIndex + 1) % banners.length;
       _pageController.animateToPage(
         next,
@@ -193,7 +194,9 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
                 height: 6,
                 width: active ? 20 : 6,
                 decoration: BoxDecoration(
-                  color: active ? AppColors.brandOrange500 : AppColors.borderStrong,
+                  color: active
+                      ? AppColors.brandOrange500
+                      : AppColors.borderStrong,
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
               );
@@ -246,8 +249,10 @@ class _BannerSlideCard extends StatelessWidget {
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   colors: [
-                    AppColors.brandBlue950.withValues(alpha: hasImage ? 0.90 : 0.3),
-                    AppColors.brandBlue900.withValues(alpha: hasImage ? 0.55 : 0.1),
+                    AppColors.brandBlue950
+                        .withValues(alpha: hasImage ? 0.90 : 0.3),
+                    AppColors.brandBlue900
+                        .withValues(alpha: hasImage ? 0.55 : 0.1),
                   ],
                 ),
               ),
@@ -299,9 +304,10 @@ class _BannerSlideCard extends StatelessWidget {
                           banner.subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Colors.white.withValues(alpha: 0.86),
-                              ),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.86),
+                                  ),
                         ),
                       ],
                     ],

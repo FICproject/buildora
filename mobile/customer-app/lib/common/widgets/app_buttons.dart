@@ -2,7 +2,13 @@ import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 
-enum BuildoraButtonVariant { brandOrange, actionGreen, navy, secondary, outline }
+enum BuildoraButtonVariant {
+  brandOrange,
+  actionGreen,
+  navy,
+  secondary,
+  outline
+}
 
 /// Primary BUILDORA action button supporting brand accents, loading state, and subtle press feedback.
 class BuildoraButton extends StatefulWidget {
@@ -67,7 +73,8 @@ class _BuildoraButtonState extends State<BuildoraButton> {
 
     final child = AnimatedScale(
       scale: (_pressed && !isDisabled && !reduceMotion) ? 0.98 : 1.0,
-      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 100),
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 100),
       child: Material(
         color: isDisabled &&
                 widget.variant != BuildoraButtonVariant.outline &&
@@ -132,7 +139,9 @@ class _BuildoraButtonState extends State<BuildoraButton> {
       ),
     );
 
-    return widget.fullWidth ? SizedBox(width: double.infinity, child: child) : child;
+    return widget.fullWidth
+        ? SizedBox(width: double.infinity, child: child)
+        : child;
   }
 }
 

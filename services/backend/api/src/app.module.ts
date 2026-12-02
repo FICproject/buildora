@@ -21,10 +21,12 @@ import { DeliveryController } from './modules/delivery/controllers/delivery.cont
 import { ConstructionCalculatorController } from './modules/construction-calculator/controllers/construction-calculator.controller';
 import { ConstructionCalculatorService } from './modules/construction-calculator/services/construction-calculator.service';
 import { CompanyAdminModule } from './modules/company-admin/company-admin.module';
+import { DeliveryPartnersModule } from './modules/delivery-partners/delivery-partners.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
+import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 
 @Module({
-  imports: [CompanyAdminModule, RealtimeModule],
+  imports: [CompanyAdminModule, DeliveryPartnersModule, RealtimeModule, SubscriptionsModule],
   controllers: [
     AppController,
     AuthController,
@@ -52,4 +54,4 @@ import { RealtimeModule } from './modules/realtime/realtime.module';
   ],
   exports: [DatabaseService, TaxonomyService, ConstructionCalculatorService],
 })
-export class AppModule {}
+export class AppModule { }

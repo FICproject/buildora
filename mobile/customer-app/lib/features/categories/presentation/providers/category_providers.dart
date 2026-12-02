@@ -111,10 +111,11 @@ class CategoriesController extends Notifier<CategoriesState> {
     );
 
     try {
-      final snapshot = await ref.read(categoriesRepositoryProvider).loadTaxonomy(
-            forceRefresh: forceRefresh,
-            cancelToken: cancelToken,
-          );
+      final snapshot =
+          await ref.read(categoriesRepositoryProvider).loadTaxonomy(
+                forceRefresh: forceRefresh,
+                cancelToken: cancelToken,
+              );
       if (cancelToken.isCancelled) return;
 
       String? nextSelectedId = state.selectedMainCategoryId;

@@ -29,9 +29,18 @@ export type RealtimeEventName =
   | 'order.status.updated'
   | 'order.ready_for_pickup'
   | 'delivery.partner.assigned'
+  | 'delivery.request.created'
+  | 'delivery.request.claimed'
+  | 'delivery.request.rejected'
+  | 'delivery.request.expired'
+  | 'delivery.request.cancelled'
+  | 'delivery.assignment.updated'
   | 'payment.status.updated'
   | 'wallet.balance.updated'
+  | 'membership.updated'
   | 'settlement.status.updated'
+  | 'delivery_partner.kyc.updated'
+  | 'delivery_partner.availability.updated'
   | 'notification.created'
   | 'customer.registered'
   | 'customer.updated'
@@ -82,6 +91,12 @@ class RealtimeBus {
   emitVendorAndAdmin(vendorId: string, event: RealtimeEventName, data: Record<string, any>, tenantId = this.defaultTenant) {
     this.emitToVendor(vendorId, event, data, tenantId);
     this.emitToAdmin(event, data, tenantId);
+  }
+
+  emitToDeliveryPartner(partnerId: string, event: RealtimeEventName, data: Record<string, any>, tenantId = this.defaultTenant) {
+    if (!this.server || !partnerId) return;
+    const payload = this.wrapPayload(event, { tenantId, partnerId, ...data });
+    this.server.to(`partner:${partnerId}`).to(`tenant:${tenantId}:partner:${partnerId}`).emit(event, payload);
   }
 }
 

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -14,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { verifyCustomerToken } from '../../common/customer-auth.util';
 import { companyAdminSecurityService } from '../company-admin/services/company-admin-security.service';
+import { verifyDeliveryPartnerAccessToken } from '../delivery-partners/delivery-partner-auth.util';
 import { vendorSecurityService } from '../vendors/services/vendor-security.service';
 import {
   NotificationRecipientRole,
@@ -52,6 +54,20 @@ export class NotificationsController {
       }
     }
 
+    if (portalHint === 'DELIVERY_PARTNER' || !portalHint) {
+      const rawToken = authHeader.slice(7).trim();
+      const partner = verifyDeliveryPartnerAccessToken(rawToken);
+      if (partner?.partnerId) {
+        return {
+          tenantId: partner.tenantId || tenantId,
+          role: 'DELIVERY_PARTNER',
+          recipientId: partner.partnerId,
+        };
+      } else if (portalHint === 'DELIVERY_PARTNER') {
+        throw new UnauthorizedException('Invalid Delivery Partner token.');
+      }
+    }
+
     const customer = verifyCustomerToken(authHeader);
     if (customer?.sub) {
       return {
@@ -69,14 +85,24 @@ export class NotificationsController {
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-portal') portalHint?: string,
-    @Query('unreadOnly') unreadOnly?: string
+    @Query('unreadOnly') unreadOnly?: string,
+    @Query('readStatus') readStatus?: string,
+    @Query('type') type?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string
   ) {
     const caller = this.resolveCaller(authHeader, tenantId, portalHint);
     const data = platformNotificationService.listForRecipient(
       caller.tenantId,
       caller.role,
       caller.recipientId,
-      unreadOnly === 'true'
+      {
+        unreadOnly: unreadOnly === 'true',
+        readStatus,
+        type,
+        page: page ? Number(page) : undefined,
+        limit: limit ? Number(limit) : undefined,
+      }
     );
     return { success: true, data };
   }
@@ -95,6 +121,68 @@ export class NotificationsController {
       true
     );
     return { success: true, data: { unreadCount: data.unreadCount } };
+  }
+
+  @Post('device-token')
+  async registerDeviceToken(
+    @Body()
+    body: {
+      token?: string;
+      platform?: string;
+      deviceId?: string;
+      appVersion?: string;
+    },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-portal') portalHint?: string
+  ) {
+    const caller = this.resolveCaller(authHeader, tenantId, portalHint);
+    const token = String(body?.token || '').trim();
+    if (token.length < 10) {
+      throw new BadRequestException('A valid FCM device token is required.');
+    }
+    const { record, fcmServerConfigured } =
+      await platformNotificationService.registerDeviceToken({
+        tenantId: caller.tenantId,
+        recipientRole: caller.role,
+        recipientId: caller.recipientId,
+        token,
+        platform: body?.platform,
+        deviceId: body?.deviceId,
+        appVersion: body?.appVersion,
+      });
+    return {
+      success: true,
+      data: {
+        registered: true,
+        id: record.id,
+        platform: record.platform,
+        fcmServerConfigured,
+        updatedAt: record.updatedAt,
+      },
+    };
+  }
+
+  @Delete('device-token')
+  async deregisterDeviceToken(
+    @Body() body?: { token?: string },
+    @Query('token') queryToken?: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-portal') portalHint?: string
+  ) {
+    const caller = this.resolveCaller(authHeader, tenantId, portalHint);
+    const deactivatedCount =
+      await platformNotificationService.deregisterDeviceToken({
+        tenantId: caller.tenantId,
+        recipientRole: caller.role,
+        recipientId: caller.recipientId,
+        token: body?.token || queryToken,
+      });
+    return {
+      success: true,
+      data: { deregistered: true, deactivatedCount },
+    };
   }
 
   @Patch(':id/read')

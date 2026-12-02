@@ -176,7 +176,8 @@ class _CartLineTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unavailable = !item.isAvailable || !item.inStock || item.effectiveMaxCap <= 0;
+    final unavailable =
+        !item.isAvailable || !item.inStock || item.effectiveMaxCap <= 0;
 
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 180),

@@ -72,7 +72,9 @@ void main() {
       );
     });
 
-    test('Production environment suppresses devOtp display even if payload contains one', () async {
+    test(
+        'Production environment suppresses devOtp display even if payload contains one',
+        () async {
       const prodConfig = AppConfig(
         env: AppEnvironment.production,
         apiBaseUrl: 'https://buildora-vl8k.onrender.com/api/v1',
@@ -115,18 +117,25 @@ void main() {
       expect(result.otpMode, isNull);
     });
 
-    test('Session restore refreshes expired JWT via /auth/refresh when refreshToken exists', () async {
+    test(
+        'Session restore refreshes expired JWT via /auth/refresh when refreshToken exists',
+        () async {
       var activeAccessToken = 'expired-access-jwt';
-      when(() => mockStorage.getAccessToken()).thenAnswer((_) async => activeAccessToken);
-      when(() => mockStorage.getRefreshToken()).thenAnswer((_) async => 'valid-refresh-jwt');
-      when(() => mockStorage.saveAccessToken('fresh-access-jwt')).thenAnswer((_) async {
+      when(() => mockStorage.getAccessToken())
+          .thenAnswer((_) async => activeAccessToken);
+      when(() => mockStorage.getRefreshToken())
+          .thenAnswer((_) async => 'valid-refresh-jwt');
+      when(() => mockStorage.saveAccessToken('fresh-access-jwt'))
+          .thenAnswer((_) async {
         activeAccessToken = 'fresh-access-jwt';
       });
 
       mainAdapter.onGet(
         '/auth/session',
         (server) => server.reply(200, {'authenticated': false, 'user': null}),
-        headers: <String, dynamic>{'Authorization': 'Bearer expired-access-jwt'},
+        headers: <String, dynamic>{
+          'Authorization': 'Bearer expired-access-jwt'
+        },
       );
       mainAdapter.onGet(
         '/auth/session',
@@ -138,7 +147,8 @@ void main() {
       );
       mainAdapter.onPost(
         '/auth/refresh',
-        (server) => server.reply(200, {'success': true, 'token': 'fresh-access-jwt'}),
+        (server) =>
+            server.reply(200, {'success': true, 'token': 'fresh-access-jwt'}),
         data: {'refreshToken': 'valid-refresh-jwt'},
       );
 
@@ -158,8 +168,11 @@ void main() {
       verify(() => mockStorage.saveAccessToken('fresh-access-jwt')).called(1);
     });
 
-    test('Logout clears tokens & guest cart while preserving onboarding & pincode', () async {
-      when(() => mockStorage.getRefreshToken()).thenAnswer((_) async => 'refresh-123');
+    test(
+        'Logout clears tokens & guest cart while preserving onboarding & pincode',
+        () async {
+      when(() => mockStorage.getRefreshToken())
+          .thenAnswer((_) async => 'refresh-123');
       mainAdapter.onPost(
         '/auth/logout',
         (server) => server.reply(200, {'success': true}),
@@ -177,14 +190,17 @@ void main() {
 
       await container.read(authFoundationProvider.notifier).logout();
 
-      expect(container.read(authFoundationProvider).status, AuthStatus.unauthenticated);
+      expect(container.read(authFoundationProvider).status,
+          AuthStatus.unauthenticated);
       verify(() => mockStorage.clearSession()).called(1);
       expect(container.read(localCacheProvider).hasCompletedOnboarding, isTrue);
       expect(container.read(localCacheProvider).selectedPincode, '560072');
       expect(container.read(localCacheProvider).getGuestCartItems(), isEmpty);
     });
 
-    test('Login -> 429 cooldown error & suspended 403 error are handled gracefully', () async {
+    test(
+        'Login -> 429 cooldown error & suspended 403 error are handled gracefully',
+        () async {
       mainAdapter.onPost(
         '/auth/request-otp',
         (server) => server.reply(429, {
@@ -230,7 +246,8 @@ void main() {
       expect(secondOk, isTrue);
 
       container.read(otpVerificationProvider.notifier).updateOtp('1234');
-      final verifyOk = await container.read(otpVerificationProvider.notifier).verifyOtp();
+      final verifyOk =
+          await container.read(otpVerificationProvider.notifier).verifyOtp();
       expect(verifyOk, isFalse);
       expect(
         container.read(otpVerificationProvider).errorMessage,
@@ -248,7 +265,8 @@ void main() {
     late SharedPreferences prefs;
 
     setUp(() async {
-      SharedPreferences.setMockInitialValues({'buildora_onboarding_completed': true});
+      SharedPreferences.setMockInitialValues(
+          {'buildora_onboarding_completed': true});
       prefs = await SharedPreferences.getInstance();
       mockStorage = MockSecureStorage();
 
@@ -282,7 +300,9 @@ void main() {
       );
     });
 
-    testWidgets('Full protected-route redirect -> Login -> Paste OTP -> Redirects back & Account Logout', (tester) async {
+    testWidgets(
+        'Full protected-route redirect -> Login -> Paste OTP -> Redirects back & Account Logout',
+        (tester) async {
       mainAdapter.onPost(
         '/auth/request-otp',
         (server) => server.reply(200, {
@@ -341,13 +361,16 @@ void main() {
       expect(find.text('Welcome Back!'), findsOneWidget);
 
       // Invalid phone inline validation check
-      await tester.enterText(find.byKey(const Key('auth_phone_input')), '12345');
+      await tester.enterText(
+          find.byKey(const Key('auth_phone_input')), '12345');
       await tester.tap(find.text('Continue'));
       await tester.pump();
-      expect(find.text('Enter a valid 10-digit Indian mobile number.'), findsOneWidget);
+      expect(find.text('Enter a valid 10-digit Indian mobile number.'),
+          findsOneWidget);
 
       // Valid Indian mobile -> navigates to OTP Verification screen
-      await tester.enterText(find.byKey(const Key('auth_phone_input')), '9876543210');
+      await tester.enterText(
+          find.byKey(const Key('auth_phone_input')), '9876543210');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -371,7 +394,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(container.read(authFoundationProvider).isAuthenticated, isTrue);
-      expect(find.text('Customer order history & Vendor Direct Fulfilment.'), findsOneWidget);
+      expect(find.text('My Orders'), findsOneWidget);
 
       // Navigate to Account tab -> Sign Out -> Confirm dialog
       await tester.tap(find.text('Account').last);
@@ -380,7 +403,8 @@ void main() {
 
       await tester.tap(find.text('Sign Out'));
       await tester.pumpAndSettle();
-      expect(find.text('Are you sure you want to sign out of BUILDORA 60?'), findsOneWidget);
+      expect(find.text('Are you sure you want to sign out of BUILDORA 60?'),
+          findsOneWidget);
       await tester.tap(find.text('Sign Out').last);
       await tester.pumpAndSettle();
 
@@ -388,7 +412,9 @@ void main() {
       expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
     });
 
-    testWidgets('Registration flow validates fields, preserves inputs on Change Number & verifies on small screen', (tester) async {
+    testWidgets(
+        'Registration flow validates fields, preserves inputs on Change Number & verifies on small screen',
+        (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -445,7 +471,8 @@ void main() {
       expect(find.text('Create Your Account'), findsOneWidget);
 
       // Missing Full Name + invalid Email check
-      await tester.enterText(find.byKey(const Key('register_email_input')), 'bad-email');
+      await tester.enterText(
+          find.byKey(const Key('register_email_input')), 'bad-email');
       await tester.ensureVisible(find.text('Send Verification OTP'));
       await tester.tap(find.text('Send Verification OTP'));
       await tester.pump();
@@ -453,9 +480,12 @@ void main() {
       expect(find.text('Please enter a valid email address.'), findsOneWidget);
 
       // Enter valid Registration details
-      await tester.enterText(find.byKey(const Key('register_name_input')), 'Ramesh Builder');
-      await tester.enterText(find.byKey(const Key('auth_phone_input')), '9123456789');
-      await tester.enterText(find.byKey(const Key('register_email_input')), 'ramesh@infra.in');
+      await tester.enterText(
+          find.byKey(const Key('register_name_input')), 'Ramesh Builder');
+      await tester.enterText(
+          find.byKey(const Key('auth_phone_input')), '9123456789');
+      await tester.enterText(
+          find.byKey(const Key('register_email_input')), 'ramesh@infra.in');
       await tester.ensureVisible(find.text('Send Verification OTP'));
       await tester.tap(find.text('Send Verification OTP'));
       await tester.pumpAndSettle();
@@ -488,11 +518,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(container.read(authFoundationProvider).isAuthenticated, isTrue);
-      expect(container.read(authFoundationProvider).displayName, 'Ramesh Builder');
+      expect(
+          container.read(authFoundationProvider).displayName, 'Ramesh Builder');
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Country code selector blocks non-India international number with clear message', (tester) async {
+    testWidgets(
+        'Country code selector blocks non-India international number with clear message',
+        (tester) async {
       final container = ProviderContainer(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
@@ -516,7 +549,8 @@ void main() {
       await tester.tap(find.textContaining('United Arab Emirates'));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byKey(const Key('auth_phone_input')), '501234567');
+      await tester.enterText(
+          find.byKey(const Key('auth_phone_input')), '501234567');
       await tester.tap(find.text('Continue'));
       await tester.pump();
 
@@ -526,7 +560,8 @@ void main() {
       );
     });
 
-    testWidgets('Guest Continue as Guest option navigates to Home cleanly', (tester) async {
+    testWidgets('Guest Continue as Guest option navigates to Home cleanly',
+        (tester) async {
       final container = ProviderContainer(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),

@@ -21,6 +21,7 @@ import {
 } from '../../../database/platform-persistence.service';
 import { requireCustomer } from '../../../common/customer-auth.util';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
+import { CheckoutPricingInput, validateAndPriceCheckout } from '../../checkout/checkout-pricing.util';
 import { DEFAULT_TENANT_ID } from '../../vendors/controllers/vendor.controller';
 import { orderSyncService } from '../../orders/services/order-sync.service';
 import {
@@ -113,7 +114,12 @@ export class WalletController implements OnModuleInit {
   getTransactions(
     @Headers('authorization') authHeader?: string,
     @Query('type') type?: 'CREDIT' | 'DEBIT',
-    @Query('category') category?: string
+    @Query('category') category?: string,
+    @Query('status') status?: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('page') rawPage?: string,
+    @Query('limit') rawLimit?: string
   ) {
     const cust = requireCustomer(authHeader);
     const isSeedDemo = isWalletSeedDemoCustomer(cust.sub);
@@ -128,17 +134,109 @@ export class WalletController implements OnModuleInit {
       result = result.filter((tx) => tx.type === type);
     }
     if (category && category !== 'ALL') {
-      result = result.filter((tx) => tx.category === category);
+      result = result.filter((tx) => String(tx.category || '').toUpperCase() === String(category).toUpperCase());
+    }
+    if (status && status !== 'ALL') {
+      const upperStatus = String(status).toUpperCase();
+      if (upperStatus === 'COMPLETED' || upperStatus === 'SUCCESS') {
+        result = result.filter((tx) => ['COMPLETED', 'SUCCESS'].includes(String(tx.status || '').toUpperCase()));
+      } else if (upperStatus === 'PENDING') {
+        result = result.filter((tx) => ['PENDING', 'CREATED'].includes(String(tx.status || '').toUpperCase()));
+      } else {
+        result = result.filter((tx) => String(tx.status || '').toUpperCase() === upperStatus);
+      }
+    }
+    if (fromDate) {
+      const fromMs = Date.parse(fromDate);
+      if (Number.isFinite(fromMs)) {
+        result = result.filter((tx) => Date.parse(tx.createdAt || '') >= fromMs);
+      }
+    }
+    if (toDate) {
+      const toMs = Date.parse(toDate);
+      if (Number.isFinite(toMs)) {
+        result = result.filter((tx) => Date.parse(tx.createdAt || '') <= toMs);
+      }
     }
 
-    const balance = getAuthoritativeWalletBalance(cust.sub);
+    const total = result.length;
+    const pageNum = rawPage ? Math.max(1, Math.floor(Number(rawPage) || 1)) : 1;
+    const limitNum = rawLimit ? Math.max(1, Math.min(100, Math.floor(Number(rawLimit) || 20))) : 0;
+    const paged = limitNum > 0 ? result.slice((pageNum - 1) * limitNum, pageNum * limitNum) : result;
+    const totalPages = limitNum > 0 ? Math.max(1, Math.ceil(total / limitNum)) : 1;
+    const hasMore = limitNum > 0 ? pageNum * limitNum < total : false;
+
+    const balance = Math.max(0, getAuthoritativeWalletBalance(cust.sub));
 
     return {
       success: true,
-      data: result,
+      data: paged,
       meta: {
-        total: result.length,
+        total,
+        page: pageNum,
+        limit: limitNum > 0 ? limitNum : total,
+        totalPages,
+        hasMore,
         currentBalance: balance,
+      },
+    };
+  }
+
+  @Get('transactions/:id')
+  getTransactionDetail(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const cust = requireCustomer(authHeader);
+    const needle = String(id || '').trim();
+    const tx = findWalletTransaction({
+      transactionId: needle,
+      referenceNumber: needle,
+    });
+    if (!tx) {
+      throw new NotFoundException(`Wallet transaction ${id} not found.`);
+    }
+    const isSeedDemo = isWalletSeedDemoCustomer(cust.sub);
+    if (tx.customerId ? tx.customerId !== cust.sub : !isSeedDemo) {
+      throw new ForbiddenException('You do not have permission to view another customer’s wallet transaction.');
+    }
+    return {
+      success: true,
+      data: tx,
+    };
+  }
+
+  @Post('eligibility')
+  checkWalletEligibility(
+    @Body() body: CheckoutPricingInput,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
+  ) {
+    const cust = requireCustomer(authHeader);
+    const tenantId = headerTenantId || cust.tenantId || DEFAULT_TENANT_ID;
+    const availableBalance = Math.max(0, getAuthoritativeWalletBalance(cust.sub));
+    const res = validateAndPriceCheckout(
+      { ...body, applyWallet: true, customerId: cust.sub },
+      tenantId
+    );
+    if (!res.success) {
+      throw new BadRequestException(res.errors.join(' '));
+    }
+
+    return {
+      success: true,
+      data: {
+        eligible: availableBalance > 0 && Number(res.walletConfig?.eligibleAmount || 0) > 0,
+        availableBalance,
+        eligibleAmount: Number(res.walletConfig?.eligibleAmount || 0),
+        grandTotal: Number(res.summary.grandTotal || 0),
+        remainingPayable: Number(res.payableAmount || 0),
+        fullWalletCovered: Boolean(res.walletConfig?.fullWalletCovered),
+        currency: 'INR',
+        terms: [
+          'Buildora Cash can be redeemed up to 100% of verified material & delivery totals.',
+          'Wallet top-ups are non-transferable and verified via Razorpay before credit.',
+        ],
       },
     };
   }

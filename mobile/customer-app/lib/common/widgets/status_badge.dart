@@ -20,13 +20,35 @@ class StatusBadge extends StatelessWidget {
   factory StatusBadge.fromStatus(String status) {
     final s = status.trim().toUpperCase();
     final tone = switch (s) {
-      'DELIVERED' || 'COMPLETED' || 'PAID' || 'SUCCESS' || 'APPROVED' || 'ACTIVE' || 'VERIFIED' =>
+      'DELIVERED' ||
+      'COMPLETED' ||
+      'PAID' ||
+      'SUCCESS' ||
+      'APPROVED' ||
+      'ACTIVE' ||
+      'VERIFIED' =>
         StatusBadgeTone.success,
-      'IN_TRANSIT' || 'OUT_FOR_DELIVERY' || 'DISPATCHED' || 'PICKED_UP' || 'ASSIGNED' || 'ASAP_60' =>
+      'IN_TRANSIT' ||
+      'OUT_FOR_DELIVERY' ||
+      'DISPATCHED' ||
+      'PICKED_UP' ||
+      'ASSIGNED' ||
+      'ASAP_60' =>
         StatusBadgeTone.info,
-      'PENDING' || 'CREATED' || 'ORDER_PLACED' || 'VENDOR_ACCEPTED' || 'PREPARING' || 'PICKING_IN_PROGRESS' || 'PACKING_IN_PROGRESS' || 'READY_FOR_PICKUP' || 'READY_FOR_DISPATCH' =>
+      'PENDING' ||
+      'CREATED' ||
+      'ORDER_PLACED' ||
+      'VENDOR_ACCEPTED' ||
+      'PREPARING' ||
+      'PICKING_IN_PROGRESS' ||
+      'PACKING_IN_PROGRESS' ||
+      'READY_FOR_PICKUP' ||
+      'READY_FOR_DISPATCH' =>
         StatusBadgeTone.warning,
-      'CANCELLED' || 'FAILED' || 'REJECTED' || 'OUT_OF_STOCK' =>
+      'CANCELLED' ||
+      'FAILED' ||
+      'REJECTED' ||
+      'OUT_OF_STOCK' =>
         StatusBadgeTone.error,
       _ => StatusBadgeTone.neutral,
     };
@@ -40,11 +62,20 @@ class StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final (Color bg, Color fg) = switch (tone) {
       StatusBadgeTone.success => (AppColors.successBg, AppColors.success),
-      StatusBadgeTone.warning => (AppColors.warningBg, AppColors.brandOrange700),
+      StatusBadgeTone.warning => (
+          AppColors.warningBg,
+          AppColors.brandOrange700
+        ),
       StatusBadgeTone.error => (AppColors.errorBg, AppColors.error),
       StatusBadgeTone.info => (AppColors.infoBg, AppColors.brandBlue700),
-      StatusBadgeTone.orange => (AppColors.brandOrange50, AppColors.brandOrange600),
-      StatusBadgeTone.neutral => (AppColors.surfaceSubtle, AppColors.textSecondary),
+      StatusBadgeTone.orange => (
+          AppColors.brandOrange50,
+          AppColors.brandOrange600
+        ),
+      StatusBadgeTone.neutral => (
+          AppColors.surfaceSubtle,
+          AppColors.textSecondary
+        ),
     };
 
     return Container(

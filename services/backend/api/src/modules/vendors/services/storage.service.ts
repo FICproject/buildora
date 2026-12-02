@@ -22,6 +22,7 @@ export class StorageService {
   private readonly logger = new Logger(StorageService.name);
   private readonly localLogoDir = path.resolve(process.cwd(), 'uploads', 'vendor-logos');
   private readonly localDocDir = path.resolve(process.cwd(), 'uploads', 'vendor-docs');
+  private readonly localPartnerDocDir = path.resolve(process.cwd(), 'uploads', 'delivery-partner-docs');
   private readonly localProductImagesDir = path.resolve(process.cwd(), 'uploads', 'product-images');
 
   constructor() {
@@ -29,7 +30,7 @@ export class StorageService {
   }
 
   private ensureLocalDirs() {
-    for (const dir of [this.localLogoDir, this.localDocDir, this.localProductImagesDir]) {
+    for (const dir of [this.localLogoDir, this.localDocDir, this.localPartnerDocDir, this.localProductImagesDir]) {
       try {
         if (!fs.existsSync(dir)) {
           fs.mkdirSync(dir, { recursive: true });
@@ -364,6 +365,105 @@ export class StorageService {
       fileSize,
       originalFileName: String(doc?.fileName || path.basename(rawKey)),
     };
+  }
+
+  /**
+   * Validates magic bytes & stores a private Delivery Partner KYC document (never exposed via public URL).
+   */
+  async uploadPartnerKycDocument(
+    buffer: Buffer,
+    originalName: string,
+    reportedMimeType: string
+  ): Promise<{
+    fileName: string;
+    fileSize: number;
+    mimeType: string;
+    storageKey: string;
+    storageProvider: 'S3' | 'LOCAL_OBJECT_STORAGE';
+    uploadedAt: string;
+  }> {
+    if (!buffer || buffer.length === 0) {
+      throw new BadRequestException('Uploaded document file is empty.');
+    }
+    if (buffer.length > MAX_KYC_DOC_SIZE_BYTES) {
+      throw new BadRequestException('KYC document file size must not exceed 5 MB.');
+    }
+
+    const metaCheck = validateKycDocumentMetadata(reportedMimeType, buffer.length, originalName);
+    if (!metaCheck.isValid) {
+      throw new BadRequestException(metaCheck.error);
+    }
+
+    const detected = detectKycDocumentSignature(buffer);
+    if (!detected) {
+      throw new BadRequestException(
+        'Corrupted or unsupported document file. File signature must be genuine PDF, JPG, JPEG, PNG, or WEBP.'
+      );
+    }
+
+    const safeFileName = `dp-doc-${crypto.randomUUID()}.${detected.ext}`;
+    const uploadedAt = new Date().toISOString();
+
+    const s3Bucket = process.env.AWS_S3_BUCKET;
+    if (s3Bucket && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {
+      // Private object key reference only (presigned or authenticated proxy access)
+      return {
+        fileName: originalName,
+        fileSize: buffer.length,
+        mimeType: detected.mimeType,
+        storageKey: `delivery-partner-docs/${safeFileName}`,
+        storageProvider: 'S3',
+        uploadedAt,
+      };
+    }
+
+    this.ensureLocalDirs();
+    const targetPath = path.join(this.localPartnerDocDir, safeFileName);
+    await fs.promises.writeFile(targetPath, buffer);
+
+    return {
+      fileName: originalName,
+      fileSize: buffer.length,
+      mimeType: detected.mimeType,
+      storageKey: safeFileName,
+      storageProvider: 'LOCAL_OBJECT_STORAGE',
+      uploadedAt,
+    };
+  }
+
+  getPartnerDocumentFilePath(storageKey: string): { filePath: string; mimeType: string; fileSize: number } {
+    const cleanName = path.basename(String(storageKey || '').split('?')[0]);
+    if (!cleanName || !/^dp-doc-[a-f0-9-]+\.(pdf|jpg|jpeg|png|webp)$/i.test(cleanName)) {
+      throw new NotFoundException('Requested partner document file not found.');
+    }
+
+    const filePath = path.join(this.localPartnerDocDir, cleanName);
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('Partner document file does not exist in private storage.');
+    }
+
+    const stat = fs.statSync(filePath);
+    const ext = path.extname(cleanName).toLowerCase();
+    const mimeType =
+      ext === '.pdf'
+        ? 'application/pdf'
+        : ext === '.png'
+          ? 'image/png'
+          : ext === '.webp'
+            ? 'image/webp'
+            : 'image/jpeg';
+
+    return { filePath, mimeType, fileSize: stat.size };
+  }
+
+  async deletePartnerDocumentFile(storageKey?: string): Promise<void> {
+    if (!storageKey) return;
+    const cleanName = path.basename(String(storageKey).split('?')[0]);
+    if (!/^dp-doc-[a-f0-9-]+\.(pdf|jpg|jpeg|png|webp)$/i.test(cleanName)) return;
+    const filePath = path.join(this.localPartnerDocDir, cleanName);
+    if (fs.existsSync(filePath)) {
+      await fs.promises.unlink(filePath).catch(() => undefined);
+    }
   }
 }
 

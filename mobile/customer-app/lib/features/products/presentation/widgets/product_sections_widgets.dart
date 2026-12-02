@@ -44,13 +44,22 @@ class ProductHeaderAndPricingSection extends StatelessWidget {
     final status = state.availabilityStatus;
 
     final (String availLabel, StatusBadgeTone availTone) = switch (status) {
-      ProductAvailabilityStatus.inStock => ('In Stock', StatusBadgeTone.success),
-      ProductAvailabilityStatus.lowStock =>
-        ('Low Stock (${state.effectiveAvailableStock} left)', StatusBadgeTone.warning),
-      ProductAvailabilityStatus.outOfStock =>
-        ('Out of Stock', StatusBadgeTone.error),
-      ProductAvailabilityStatus.unavailable =>
-        ('Selected Option Unavailable', StatusBadgeTone.error),
+      ProductAvailabilityStatus.inStock => (
+          'In Stock',
+          StatusBadgeTone.success
+        ),
+      ProductAvailabilityStatus.lowStock => (
+          'Low Stock (${state.effectiveAvailableStock} left)',
+          StatusBadgeTone.warning
+        ),
+      ProductAvailabilityStatus.outOfStock => (
+          'Out of Stock',
+          StatusBadgeTone.error
+        ),
+      ProductAvailabilityStatus.unavailable => (
+          'Selected Option Unavailable',
+          StatusBadgeTone.error
+        ),
     };
 
     return Column(
@@ -65,7 +74,8 @@ class ProductHeaderAndPricingSection extends StatelessWidget {
               InkWell(
                 onTap: () => context.push(
                   Uri(
-                    path: '/categories/${Uri.encodeComponent(prod.childCategorySlug)}',
+                    path:
+                        '/categories/${Uri.encodeComponent(prod.childCategorySlug)}',
                   ).toString(),
                 ),
                 child: Text(
@@ -396,7 +406,8 @@ class ProductDescriptionSection extends StatelessWidget {
             for (final tip in product.installationTips)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Text('•  $tip', style: Theme.of(context).textTheme.bodySmall),
+                child: Text('•  $tip',
+                    style: Theme.of(context).textTheme.bodySmall),
               ),
           ],
           if (product.safetyInstructions.isNotEmpty) ...[
@@ -420,7 +431,8 @@ class ProductDescriptionSection extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   for (final note in product.safetyInstructions)
-                    Text('•  $note', style: Theme.of(context).textTheme.bodySmall),
+                    Text('•  $note',
+                        style: Theme.of(context).textTheme.bodySmall),
                 ],
               ),
             ),
@@ -844,9 +856,8 @@ class ProductStickyBottomBar extends ConsumerWidget {
     final wishlistState = ref.watch(wishlistProvider);
 
     final activeVariantId = variant?.id;
-    final cartQty = prod == null
-        ? 0
-        : cartState.quantityFor(prod.id, activeVariantId);
+    final cartQty =
+        prod == null ? 0 : cartState.quantityFor(prod.id, activeVariantId);
     final isCartBusy =
         prod != null && cartState.isLineBusy(prod.id, activeVariantId);
     final isWishlisted = prod != null && wishlistState.contains(prod.id);

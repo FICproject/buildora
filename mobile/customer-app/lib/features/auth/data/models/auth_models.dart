@@ -67,8 +67,7 @@ class OtpRequestResult {
     required bool allowDevOtpDisplay,
   }) {
     final otpMode = json['otpMode']?.toString();
-    final isDevPayload =
-        allowDevOtpDisplay && otpMode == 'development';
+    final isDevPayload = allowDevOtpDisplay && otpMode == 'development';
     final rawDevOtp = isDevPayload
         ? (json['devOtp'] ?? json['devOtpHint'])?.toString()
         : null;

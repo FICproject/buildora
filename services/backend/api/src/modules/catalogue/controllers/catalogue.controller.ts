@@ -1,15 +1,17 @@
-import { BadRequestException, Controller, Get, Header, Headers, NotFoundException, Param, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Headers, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import {
   applyCategoryFilters,
   filterConfigsToDimensions,
   getAvailableFiltersForCatalog,
   LEGACY_CATEGORY_SLUG_ALIASES,
 } from '@buildora/constants';
+import { verifyCustomerToken } from '../../../common/customer-auth.util';
 import { dbStore } from '../../../database/store';
 import { isProductCustomerVisible, matchesProductSearch } from '../../products/controllers/products.controller';
 import { taxonomyService } from '../services/taxonomy.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { vendorPromotions } from '../../vendors/controllers/vendor.controller';
+import { membershipService } from '../../subscriptions/membership.service';
 
 function sortTaxonomyNodes<T extends { sortOrder?: number; name?: string }>(items: T[]): T[] {
   return [...items].sort((a, b) => {
@@ -401,7 +403,9 @@ export class CatalogueController {
     @Query('minPrice') minPrice?: string,
     @Query('maxPrice') maxPrice?: string,
     @Query('specs') specsRaw?: string,
-    @Query('sort') sort?: string
+    @Query('sort') sort?: string,
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string
   ) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
     const resolvedProducts = resolveCustomerProductsWithTaxonomy(cleanTenant);
@@ -464,6 +468,14 @@ export class CatalogueController {
       finalProducts = [...finalProducts].sort((a, b) => b.price - a.price);
     }
 
+    const total = finalProducts.length;
+    const hasPagination = pageParam !== undefined || limitParam !== undefined;
+    const page = Math.max(1, Number(pageParam) || 1);
+    const limit = Math.min(100, Math.max(1, Number(limitParam) || 20));
+    const pagedProducts = hasPagination
+      ? finalProducts.slice((page - 1) * limit, page * limit)
+      : finalProducts;
+
     return {
       success: true,
       data: {
@@ -473,8 +485,19 @@ export class CatalogueController {
         activeShortcut: res.data.activeShortcut,
         filterConfigs,
         availableFilters,
-        products: finalProducts,
+        products: pagedProducts,
         allCollectionProductsCount: baseProducts.length,
+        ...(hasPagination
+          ? {
+              meta: {
+                total,
+                page,
+                limit,
+                totalPages: Math.max(1, Math.ceil(total / limit)),
+                hasMore: page * limit < total,
+              },
+            }
+          : {}),
       },
     };
   }
@@ -790,11 +813,80 @@ export class CatalogueController {
     };
   }
 
+  private resolveOptionalCustomerId(authHeader?: string): string | undefined {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) return undefined;
+    const token = authHeader.slice(7).trim();
+    if (!token) return undefined;
+    return verifyCustomerToken(token)?.sub;
+  }
+
+  private normalizePromotionForCustomer(p: any, customerId?: string) {
+    const discountType = String(
+      p.discountType || (p.discountPercent !== undefined ? 'PERCENTAGE' : 'FLAT')
+    ).toUpperCase();
+    const discountValue = Number(p.discountValue ?? p.discountPercent ?? 0);
+    const tierCheck = membershipService.isCustomerEligibleForTier(
+      customerId,
+      p.minMembershipTier
+    );
+    const now = Date.now();
+    const startMs = p.startDate ? new Date(p.startDate).getTime() : NaN;
+    const endMs = p.endDate ? new Date(p.endDate).getTime() : NaN;
+    const isExpired =
+      p.status !== 'ACTIVE' ||
+      (!Number.isNaN(endMs) && endMs < now) ||
+      (!Number.isNaN(startMs) && startMs > now);
+
+    return {
+      ...p,
+      discountType,
+      discountValue,
+      minMembershipTier: p.minMembershipTier || null,
+      isExpired,
+      isEligible: !isExpired && tierCheck.eligible,
+      eligibilityReason: isExpired
+        ? 'This promotion is expired or inactive.'
+        : tierCheck.reason || null,
+    };
+  }
+
+  private normalizeCouponForCustomer(c: any, customerId?: string) {
+    const tierCheck = membershipService.isCustomerEligibleForTier(
+      customerId,
+      c.minMembershipTier
+    );
+    const now = Date.now();
+    const expMs = c.expiryDate ? new Date(c.expiryDate).getTime() : NaN;
+    const isExpired = c.isActive === false || (!Number.isNaN(expMs) && expMs < now);
+
+    return {
+      ...c,
+      minMembershipTier: c.minMembershipTier || null,
+      isExpired,
+      isEligible: !isExpired && tierCheck.eligible,
+      eligibilityReason: isExpired
+        ? 'This coupon has expired or is inactive.'
+        : tierCheck.reason || null,
+    };
+  }
+
   @Get('deals')
-  getPublicDeals(@Headers('x-tenant-id') tenantId?: string) {
+  getPublicDeals(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('authorization') authHeader?: string
+  ) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
-    const coupons = companyAdminDataService.getActiveCoupons(cleanTenant);
-    const activePromos = vendorPromotions.filter((p: any) => p.status === 'ACTIVE');
+    const customerId = this.resolveOptionalCustomerId(authHeader);
+    const coupons = companyAdminDataService
+      .getActiveCoupons(cleanTenant)
+      .map((c: any) => this.normalizeCouponForCustomer(c, customerId));
+    const activePromos = vendorPromotions
+      .filter((p: any) => {
+        if (p.tenantId && p.tenantId !== cleanTenant) return false;
+        const normalized = this.normalizePromotionForCustomer(p, customerId);
+        return !normalized.isExpired;
+      })
+      .map((p: any) => this.normalizePromotionForCustomer(p, customerId));
     const visibleProducts = dbStore.products.filter((p) => isProductCustomerVisible(p, cleanTenant));
     const discountedProducts = visibleProducts.filter(
       (p) => Number(p.mrp || 0) > Number(p.price || 0)
@@ -807,5 +899,226 @@ export class CatalogueController {
         products: discountedProducts,
       },
     };
+  }
+
+  @Get('deals/:idOrCode')
+  getDealOrOfferById(
+    @Param('idOrCode') idOrCode: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const cleanTenant = tenantId || 'tenant-buildora-blr';
+    const customerId = this.resolveOptionalCustomerId(authHeader);
+    const needle = String(idOrCode || '').trim().toLowerCase();
+    const visibleProducts = dbStore.products.filter((p) =>
+      isProductCustomerVisible(p, cleanTenant)
+    );
+
+    const coupon = (dbStore.coupons || []).find(
+      (c: any) =>
+        (!c.tenantId || c.tenantId === cleanTenant) &&
+        (String(c.code || '').toLowerCase() === needle ||
+          String(c.id || '').toLowerCase() === needle)
+    );
+    if (coupon) {
+      return {
+        success: true,
+        data: {
+          offerType: 'COUPON',
+          offer: this.normalizeCouponForCustomer(coupon, customerId),
+          applicableProducts: [],
+        },
+      };
+    }
+
+    const promo = vendorPromotions.find(
+      (p: any) =>
+        (!p.tenantId || p.tenantId === cleanTenant) &&
+        String(p.id || '').toLowerCase() === needle
+    );
+    if (promo) {
+      const normalized = this.normalizePromotionForCustomer(promo, customerId);
+      const applicableIds = new Set<string>(promo.applicableProductIds || []);
+      const applicableProducts = applicableIds.size
+        ? visibleProducts.filter((p) => applicableIds.has(p.id))
+        : [];
+      return {
+        success: true,
+        data: {
+          offerType: 'PROMOTION',
+          offer: normalized,
+          applicableProducts,
+        },
+      };
+    }
+
+    throw new NotFoundException(`Offer '${idOrCode}' was not found.`);
+  }
+
+  @Post('offers/validate')
+  validateOfferForCustomer(
+    @Body() body: { code?: string; promotionId?: string; subtotal?: number },
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const cleanTenant = tenantId || 'tenant-buildora-blr';
+    const customerId = this.resolveOptionalCustomerId(authHeader);
+    const subtotal = Math.max(0, Number(body?.subtotal ?? 0));
+
+    if (body?.code) {
+      const cleanCode = String(body.code).trim().toUpperCase();
+      const coupon = (dbStore.coupons || []).find(
+        (c: any) =>
+          (!c.tenantId || c.tenantId === cleanTenant) &&
+          String(c.code || '').toUpperCase() === cleanCode
+      );
+      if (!coupon) {
+        return {
+          success: true,
+          data: {
+            valid: false,
+            offerType: 'COUPON',
+            code: cleanCode,
+            discountAmount: 0,
+            finalSubtotal: subtotal,
+            reason: 'Invalid coupon code.',
+          },
+        };
+      }
+
+      const norm = this.normalizeCouponForCustomer(coupon, customerId);
+      if (norm.isExpired) {
+        return {
+          success: true,
+          data: {
+            valid: false,
+            offerType: 'COUPON',
+            code: cleanCode,
+            discountAmount: 0,
+            finalSubtotal: subtotal,
+            reason: 'This coupon has expired or is no longer active.',
+          },
+        };
+      }
+      if (!norm.isEligible) {
+        return {
+          success: true,
+          data: {
+            valid: false,
+            offerType: 'COUPON',
+            code: cleanCode,
+            requiresMembershipTier: (coupon as any).minMembershipTier || null,
+            discountAmount: 0,
+            finalSubtotal: subtotal,
+            reason: norm.eligibilityReason || 'Membership eligibility required.',
+          },
+        };
+      }
+      const minOrder = Number(coupon.minOrderValue || 0);
+      if (subtotal > 0 && subtotal < minOrder) {
+        return {
+          success: true,
+          data: {
+            valid: false,
+            offerType: 'COUPON',
+            code: cleanCode,
+            discountAmount: 0,
+            finalSubtotal: subtotal,
+            reason: `Minimum order value of ₹${minOrder} is required for ${cleanCode}.`,
+          },
+        };
+      }
+
+      const basis = subtotal > 0 ? subtotal : Math.max(minOrder, 1000);
+      const rawDiscount =
+        coupon.discountType === 'PERCENTAGE'
+          ? Math.round((basis * Number(coupon.discountValue || 0)) / 100)
+          : Number(coupon.discountValue || 0);
+      const capped = coupon.maxDiscount
+        ? Math.min(rawDiscount, Number(coupon.maxDiscount))
+        : rawDiscount;
+      const discountAmount = Math.min(basis, Math.max(0, capped));
+
+      return {
+        success: true,
+        data: {
+          valid: true,
+          offerType: 'COUPON',
+          code: coupon.code,
+          discountAmount,
+          finalSubtotal: Math.max(0, basis - discountAmount),
+          message: `Coupon ${coupon.code} is valid and ready to apply.`,
+        },
+      };
+    }
+
+    if (body?.promotionId) {
+      const promo = vendorPromotions.find(
+        (p: any) =>
+          (!p.tenantId || p.tenantId === cleanTenant) && p.id === body.promotionId
+      );
+      if (!promo) {
+        return {
+          success: true,
+          data: {
+            valid: false,
+            offerType: 'PROMOTION',
+            promotionId: body.promotionId,
+            discountAmount: 0,
+            finalSubtotal: subtotal,
+            reason: 'Promotion not found.',
+          },
+        };
+      }
+
+      const norm = this.normalizePromotionForCustomer(promo, customerId);
+      if (norm.isExpired) {
+        return {
+          success: true,
+          data: {
+            valid: false,
+            offerType: 'PROMOTION',
+            promotionId: promo.id,
+            discountAmount: 0,
+            finalSubtotal: subtotal,
+            reason: 'This promotion has expired or is inactive.',
+          },
+        };
+      }
+      if (!norm.isEligible) {
+        return {
+          success: true,
+          data: {
+            valid: false,
+            offerType: 'PROMOTION',
+            promotionId: promo.id,
+            requiresMembershipTier: norm.minMembershipTier,
+            discountAmount: 0,
+            finalSubtotal: subtotal,
+            reason: norm.eligibilityReason || 'Membership eligibility required.',
+          },
+        };
+      }
+
+      const basis = subtotal > 0 ? subtotal : 1000;
+      const discountAmount =
+        norm.discountType === 'PERCENTAGE'
+          ? Math.min(basis, Math.round((basis * norm.discountValue) / 100))
+          : Math.min(basis, norm.discountValue);
+
+      return {
+        success: true,
+        data: {
+          valid: true,
+          offerType: 'PROMOTION',
+          promotionId: promo.id,
+          discountAmount,
+          finalSubtotal: Math.max(0, basis - discountAmount),
+          message: `Promotion '${promo.title}' is active and eligible.`,
+        },
+      };
+    }
+
+    throw new BadRequestException('Provide coupon code or promotionId to validate.');
   }
 }

@@ -22,7 +22,11 @@ class RouteNames {
   static const String categoryProducts = '/categories/:slug';
   static const String productDetails = '/products/:slug';
   static const String deals = '/deals';
+  static String dealDetail(String idOrCode) =>
+      '/deals/${Uri.encodeComponent(idOrCode)}';
   static const String newLaunches = '/new-launches';
+  static String newLaunchBySlug(String slug) =>
+      '/new-launches/${Uri.encodeComponent(slug)}';
   static const String wishlist = '/wishlist';
 
   // Checkout, Payments & Wallet
@@ -37,8 +41,30 @@ class RouteNames {
 
   // Account, Support & Settings
   static const String membership = '/membership';
+  static const String membershipPlans = '/membership/plans';
+  static const String membershipBenefits = '/membership/benefits';
+  static const String membershipHistory = '/membership/history';
+  static String membershipTransactionDetail(String id) =>
+      '/membership/history/${Uri.encodeComponent(id)}';
   static const String notifications = '/notifications';
+  static const String notificationPreferences = '/notifications/preferences';
   static const String profile = '/profile';
+  static const String editProfile = '/profile/edit';
+  static const String changePhone = '/profile/change-phone';
   static const String support = '/support';
+  static const String supportTickets = '/support/tickets';
+  static const String supportNewTicket = '/support/new';
+  static const String supportTicketDetails = '/support/tickets/:ticketId';
+  static String supportTicketDetail(String id) =>
+      '/support/tickets/${Uri.encodeComponent(id)}';
+  static const String helpCentre = '/support/help';
+  static const String faqs = '/support/faqs';
+  static const String knowledgeHub = '/support/guides';
+  static const String knowledgeArticle = '/support/guides/:slug';
+  static String knowledgeArticleBySlug(String slug) =>
+      '/support/guides/${Uri.encodeComponent(slug)}';
   static const String settings = '/settings';
+  static const String legalPolicy = '/legal/:type';
+  static String legalPolicyPage(String type) =>
+      '/legal/${Uri.encodeComponent(type.toLowerCase())}';
 }

@@ -269,9 +269,8 @@ class CartNotifier extends Notifier<CartUiState> {
       await repo.clearLocalGuestCart();
       _pendingMergeIdempotencyKey = null;
 
-      final notice = merged.adjustments.isNotEmpty
-          ? merged.adjustments.join(' • ')
-          : null;
+      final notice =
+          merged.adjustments.isNotEmpty ? merged.adjustments.join(' • ') : null;
       state = state.copyWith(
         snapshot: merged,
         isLoading: false,
@@ -422,7 +421,9 @@ class CartNotifier extends Notifier<CartUiState> {
       final targetAfter = validated.allDisplayItems
           .where((i) => i.lineKey == lineKey)
           .firstOrNull;
-      if (targetAfter == null || !targetAfter.isAvailable || !targetAfter.inStock) {
+      if (targetAfter == null ||
+          !targetAfter.isAvailable ||
+          !targetAfter.inStock) {
         state = state.copyWith(
           pendingLineKeys: {...state.pendingLineKeys}..remove(lineKey),
         );

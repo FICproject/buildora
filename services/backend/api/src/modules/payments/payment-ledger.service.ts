@@ -19,7 +19,18 @@ import { DEFAULT_TENANT_ID, vendorOrders } from '../vendors/controllers/vendor.c
 import { orderSyncService } from '../orders/services/order-sync.service';
 import { validateAndPriceCheckout, CheckoutPricingInput } from '../checkout/checkout-pricing.util';
 
-export type LedgerPaymentStatus = 'CREATED' | 'PENDING' | 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'REFUNDED';
+export type LedgerPaymentStatus =
+  | 'INITIATED'
+  | 'CREATED'
+  | 'PENDING'
+  | 'AUTHORIZED'
+  | 'CAPTURED'
+  | 'SUCCESS'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'REFUND_PENDING'
+  | 'REFUNDED'
+  | 'PARTIALLY_REFUNDED';
 export type LedgerPaymentMethod = 'COD' | 'UPI' | 'CARD' | 'NETBANKING' | 'WALLET' | 'PAY_LATER' | 'RAZORPAY';
 
 export function normalizeRazorpayPaymentMethod(rawMethod?: string): LedgerPaymentMethod {
@@ -40,6 +51,7 @@ export interface PaymentRecord {
   purpose?: 'ORDER' | 'WALLET_TOPUP';
   orderId: string;
   orderNumber: string;
+  attemptNumber?: number;
   walletTransactionId?: string;
   walletCreditRef?: string;
   paymentMethod: LedgerPaymentMethod;
@@ -52,10 +64,19 @@ export interface PaymentRecord {
   receipt?: string;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
+  razorpayRefundId?: string;
+  refundAmount?: number;
   razorpaySignatureVerified?: boolean;
   failureReason?: string;
   processedWebhookEventIds: string[];
+  webhookAuditLog?: Array<{
+    eventId: string;
+    event: string;
+    outcome: string;
+    timestamp: string;
+  }>;
   createdAt: string;
+  authorizedAt?: string;
   paidAt?: string;
   verifiedAt?: string;
   updatedAt: string;
@@ -64,6 +85,135 @@ export interface PaymentRecord {
 export const idempotencyOrderCache = new Map<string, any>();
 export const idempotencyWalletTopupCache = new Map<string, any>();
 const activeWalletCreditLocks = new Set<string>();
+const activeCustomerWalletDebitLocks = new Set<string>();
+
+export async function reverseWalletDebitForOrder(params: {
+  order: any;
+  reason?: string;
+}) {
+  const order = params.order;
+  const walletUsed = Number(order?.walletUsed || 0);
+  if (!order || walletUsed <= 0 || order.walletReversed || order.refundedOnCancel) {
+    return { reversed: false, amount: 0 };
+  }
+  order.walletReversed = true;
+  const customerId = order.customerId || 'cust-guest';
+  const tenantId = order.tenantId || DEFAULT_TENANT_ID;
+  const nowIso = new Date().toISOString();
+  const custRec = companyAdminDataService.customers.get(customerId);
+  const currentBal = getAuthoritativeWalletBalance(customerId);
+  const nextBal = Math.round((currentBal + walletUsed) * 100) / 100;
+
+  if (custRec) {
+    custRec.walletBalance = nextBal;
+    await companyAdminPersistenceService.upsert(CompanyCustomerModel, custRec);
+  }
+  if (isWalletSeedDemoCustomer(customerId)) {
+    dbStore.walletBalance = nextBal;
+  }
+
+  const revTx: WalletTransaction = {
+    id: `wtx_rev_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+    customerId,
+    tenantId,
+    referenceNumber: `WREV-${Date.now().toString().slice(-6)}`,
+    type: 'CREDIT',
+    amount: walletUsed,
+    currency: 'INR',
+    category: 'REVERSAL' as any,
+    status: 'COMPLETED',
+    description:
+      params.reason || `Wallet reversal for incomplete checkout #${order.orderNumber}`,
+    orderId: order.orderNumber,
+    createdAt: nowIso,
+    balanceAfter: nextBal,
+  };
+  await saveWalletTransaction(revTx);
+
+  if (customerId !== 'cust-guest') {
+    await platformNotificationService.dispatch({
+      tenantId,
+      recipientRole: 'CUSTOMER',
+      recipientId: customerId,
+      type: 'PAYMENT',
+      title: `Buildora Cash Restored (+₹${walletUsed.toLocaleString('en-IN')})`,
+      message: `₹${walletUsed.toLocaleString('en-IN')} from cancelled checkout #${order.orderNumber} was returned to your Buildora Cash Wallet.`,
+      severity: 'INFO',
+      actionUrl: '/account/wallet',
+      metadata: { orderNumber: order.orderNumber, amount: walletUsed, transactionId: revTx.id },
+    });
+  }
+  return { reversed: true, amount: walletUsed, balanceAfter: nextBal, transaction: revTx };
+}
+
+export async function creditCustomerWalletRefund(params: {
+  customerId: string;
+  tenantId?: string;
+  amount: number;
+  orderNumber: string;
+  description?: string;
+}) {
+  const cleanAmount = Math.round(Number(params.amount || 0) * 100) / 100;
+  if (!params.customerId || cleanAmount <= 0) {
+    return { credited: false, amount: 0 };
+  }
+  const tenantId = params.tenantId || DEFAULT_TENANT_ID;
+  const nowIso = new Date().toISOString();
+  const custRec = companyAdminDataService.customers.get(params.customerId);
+  const currentBal = getAuthoritativeWalletBalance(params.customerId);
+  const nextBal = Math.round((currentBal + cleanAmount) * 100) / 100;
+
+  if (custRec) {
+    custRec.walletBalance = nextBal;
+    await companyAdminPersistenceService.upsert(CompanyCustomerModel, custRec);
+  }
+  if (isWalletSeedDemoCustomer(params.customerId)) {
+    dbStore.walletBalance = nextBal;
+  }
+
+  const refundTx: WalletTransaction = {
+    id: `wtx_ref_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+    customerId: params.customerId,
+    tenantId,
+    referenceNumber: `WREF-${Date.now().toString().slice(-6)}`,
+    type: 'CREDIT',
+    amount: cleanAmount,
+    currency: 'INR',
+    category: 'REFUND',
+    status: 'COMPLETED',
+    description: params.description || `Refund for Order #${params.orderNumber}`,
+    orderId: params.orderNumber,
+    createdAt: nowIso,
+    balanceAfter: nextBal,
+  };
+  await saveWalletTransaction(refundTx);
+
+  if (params.customerId !== 'cust-guest') {
+    await platformNotificationService.dispatch({
+      tenantId,
+      recipientRole: 'CUSTOMER',
+      recipientId: params.customerId,
+      type: 'PAYMENT',
+      title: `Buildora Cash Refund (+₹${cleanAmount.toLocaleString('en-IN')})`,
+      message: `₹${cleanAmount.toLocaleString('en-IN')} from Order #${params.orderNumber} has been credited to your Buildora Cash Wallet.`,
+      severity: 'SUCCESS',
+      actionUrl: '/account/wallet',
+      metadata: { orderNumber: params.orderNumber, amount: cleanAmount, transactionId: refundTx.id },
+    });
+    realtimeBus.emitToCustomer(
+      params.customerId,
+      'wallet.balance.updated',
+      {
+        transactionId: refundTx.id,
+        newBalance: nextBal,
+        orderNumber: params.orderNumber,
+      },
+      tenantId
+    );
+  }
+
+  return { credited: true, amount: cleanAmount, balanceAfter: nextBal, transaction: refundTx };
+}
 
 export function mapMethodToLedger(method?: string): LedgerPaymentMethod {
   const upper = String(method || '').toUpperCase();
@@ -106,6 +256,49 @@ export function findPaymentRecord(query: {
     if (query.walletTransactionId && p.walletTransactionId === query.walletTransactionId) return true;
     return false;
   });
+}
+
+export function findOrderPaymentAttempts(orderIdOrNumber: string): PaymentRecord[] {
+  const clean = String(orderIdOrNumber || '').trim().toLowerCase();
+  if (!clean) return [];
+  return dbStore.payments
+    .filter(
+      (p: PaymentRecord) =>
+        p.purpose !== 'WALLET_TOPUP' &&
+        (String(p.orderId || '').toLowerCase() === clean ||
+          String(p.orderNumber || '').toLowerCase() === clean)
+    )
+    .sort((a: PaymentRecord, b: PaymentRecord) =>
+      String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    );
+}
+
+export function sanitizePaymentForCustomer(p: PaymentRecord) {
+  return {
+    id: p.id,
+    orderId: p.orderId,
+    orderNumber: p.orderNumber,
+    attemptNumber: p.attemptNumber ?? 1,
+    paymentMethod: p.paymentMethod,
+    verifiedGatewayMethod: p.verifiedGatewayMethod,
+    paymentChannelDetails: p.paymentChannelDetails,
+    status: p.status,
+    amount: p.amount,
+    amountInPaise: p.amountInPaise,
+    currency: p.currency,
+    receipt: p.receipt,
+    razorpayOrderId: p.razorpayOrderId,
+    razorpayPaymentId: p.razorpayPaymentId,
+    razorpayRefundId: p.razorpayRefundId,
+    refundAmount: p.refundAmount,
+    razorpaySignatureVerified: Boolean(p.razorpaySignatureVerified),
+    failureReason: p.failureReason,
+    createdAt: p.createdAt,
+    authorizedAt: p.authorizedAt,
+    paidAt: p.paidAt,
+    verifiedAt: p.verifiedAt,
+    updatedAt: p.updatedAt,
+  };
 }
 
 /**
@@ -165,190 +358,272 @@ export async function createAuthoritativeOrder(params: {
     }
   }
 
-  const id = 'ord-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900);
-  const orderNumber = 'BLD-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
-  const createdAt = new Date().toISOString();
-  const reserveOnly = ledgerMethod === 'COD' ? false : Boolean(params.reserveOnly);
-
-  // 4. Atomic stock reservation/deduction
-  await orderSyncService.reserveOrDeductItems(priced.validatedItems, reserveOnly, orderNumber);
-
-  // 5. Deduct wallet if applicable
   const walletUsed = Number(priced.summary.walletUsed || 0);
+  if (walletUsed > 0 && activeCustomerWalletDebitLocks.has(customerId)) {
+    throw new BadRequestException(
+      'Another checkout using your Buildora Cash Wallet is currently in progress. Please wait a moment.'
+    );
+  }
   if (walletUsed > 0) {
-    const custRec = companyAdminDataService.customers.get(customerId);
-    const currentBal = custRec ? Number(custRec.walletBalance || 0) : Number(dbStore.walletBalance || 0);
-    if (walletUsed > currentBal) {
-      await orderSyncService.releaseOrderStock({ items: priced.validatedItems, orderNumber, stockReservedOnly: reserveOnly }, 'Wallet check failed');
-      throw new BadRequestException('Insufficient Buildora Wallet balance.');
-    }
-    if (custRec) {
-      custRec.walletBalance = Math.max(0, Number(custRec.walletBalance || 0) - walletUsed);
-      await companyAdminPersistenceService.upsert(CompanyCustomerModel, custRec);
-    }
-    dbStore.walletBalance = Math.max(0, Number(dbStore.walletBalance || 0) - walletUsed);
-    const tx: any = {
-      id: 'tx-' + Date.now(),
-      customerId,
-      referenceNumber: 'WTX-' + Date.now().toString().slice(-6),
-      type: 'DEBIT',
-      amount: walletUsed,
-      category: 'CHECKOUT',
-      status: 'COMPLETED',
-      description: `Applied to Order #${orderNumber}`,
-      orderId: orderNumber,
-      createdAt,
-      balanceAfter: custRec ? custRec.walletBalance : dbStore.walletBalance,
-    };
-    dbStore.walletTransactions.unshift(tx);
-    await platformPersistenceService.upsert(PlatformWalletTxnModel, tx);
+    activeCustomerWalletDebitLocks.add(customerId);
   }
 
-  const deliverySpeed = params.body.deliverySpeed || 'ASAP_60';
-  const estimatedDeliveryTime =
-    params.body.estimatedDeliveryTime ||
-    (deliverySpeed === 'ASAP_60' ? 'Within 60 minutes' : 'Tomorrow 8:00 AM - 11:00 AM');
+  let debitTx: WalletTransaction | undefined;
+  let preDebitCustBalance: number | undefined;
+  let newOrder: (Order & Record<string, any>) | undefined;
+  let paymentRecord: PaymentRecord | undefined;
 
-  const paymentStatus = ledgerMethod === 'COD' ? 'PENDING' : 'PENDING';
-  const newOrder: Order & Record<string, any> = {
-    id,
-    orderNumber,
-    tenantId,
-    customerId,
-    customerName: params.customerName || params.body.deliveryAddress?.recipientName || 'Buildora Customer',
-    customerPhone,
-    customerEmail: params.customerEmail,
-    createdAt,
-    updatedAt: createdAt,
-    items: priced.validatedItems,
-    deliveryAddress: params.body.deliveryAddress as any,
-    deliveryOption: deliverySpeed,
-    estimatedDeliveryTime,
-    paymentMethod: (ledgerMethod === 'COD' ? 'COD' : 'RAZORPAY') as any,
-    paymentStatus: paymentStatus as any,
-    stockReservedOnly: reserveOnly,
-    subtotal: priced.summary.subtotal,
-    itemDiscount: priced.summary.itemDiscount,
-    couponDiscount: priced.summary.couponDiscount,
-    couponCode: priced.coupon?.code || undefined,
-    gstTotal: priced.summary.gstTotal,
-    deliveryFee: priced.summary.deliveryFee,
-    handlingFee: priced.summary.handlingFee,
-    handlingBreakdown: priced.summary.handlingBreakdown,
-    unloadingFee: priced.summary.unloadingFee,
-    unloadingOptions: params.body.unloadingOptions,
-    walletUsed,
-    grandTotal: priced.summary.grandTotal,
-    payableAmount: finalPayable,
-    isBusinessOrder: Boolean(params.body.isBusinessOrder),
-    gstin: params.body.isBusinessOrder && params.body.gstin ? String(params.body.gstin).trim().toUpperCase() : undefined,
-    companyName: params.body.isBusinessOrder && params.body.companyName ? String(params.body.companyName).trim() : undefined,
-    status: 'ORDER_PLACED',
-    timeline: [
-      {
-        status: 'ORDER_PLACED',
-        title: 'Order Placed',
-        description:
-          ledgerMethod === 'COD'
-            ? 'Pay on Delivery (COD) order confirmed.'
-            : 'Order created and stock reserved. Awaiting Razorpay online payment verification.',
-        timestamp: createdAt,
-        completed: true,
-      },
-      {
-        status: 'CONFIRMED',
-        title: 'Vendor Dispatch Allocation',
-        description: 'Routed to supplying vendor depot(s).',
-        timestamp: createdAt,
-        completed: ledgerMethod === 'COD',
-      },
-    ],
-    deliveryPartner: (() => {
-      const pin = params.body.deliveryAddress?.pincode || '';
-      const partners = Array.from(companyAdminDataService.deliveryPartners.values()).filter(
-        (dp) => dp.tenantId === tenantId && dp.status === 'ACTIVE'
-      );
-      const matchedPartner =
-        partners.find((dp) => dp.servicePincodes?.includes(pin)) || partners[0];
-      return matchedPartner
-        ? {
-            name: matchedPartner.name,
-            phone: matchedPartner.phone,
-            vehicleNumber: matchedPartner.vehicleTypes?.[0] || 'Dispatch Fleet',
-          }
-        : undefined;
-    })(),
-  };
+  try {
+    const id = 'ord-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900);
+    const orderNumber = 'BLD-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
+    const createdAt = new Date().toISOString();
+    const isFullWalletOrder = walletUsed > 0 && finalPayable <= 0;
+    const resolvedLedgerMethod: LedgerPaymentMethod = isFullWalletOrder
+      ? 'WALLET'
+      : ledgerMethod;
+    const reserveOnly =
+      resolvedLedgerMethod === 'COD' || isFullWalletOrder
+        ? false
+        : Boolean(params.reserveOnly);
 
-  dbStore.orders.unshift(newOrder);
-  await orderSyncService.splitAndCreateVendorOrders(newOrder, tenantId);
-  await platformPersistenceService.upsert(PlatformOrderModel, newOrder);
-
-  // 6. Create Payment Ledger Record
-  const paymentRecord: PaymentRecord = {
-    id: 'pay_' + Date.now() + '_' + Math.floor(100 + Math.random() * 900),
-    tenantId,
-    customerId,
-    orderId: id,
-    orderNumber,
-    paymentMethod: ledgerMethod,
-    status: ledgerMethod === 'COD' ? 'PENDING' : 'CREATED',
-    amount: finalPayable,
-    amountInPaise: Math.round(finalPayable * 100),
-    currency: 'INR',
-    receipt: 'rcpt_' + orderNumber,
-    processedWebhookEventIds: [],
-    createdAt,
-    updatedAt: createdAt,
-  };
-  await savePaymentRecord(paymentRecord);
-
-  // 7. For COD orders, immediately update customer KPIs and notify Admin/Customer
-  if (ledgerMethod === 'COD') {
-    const existingCustomer = companyAdminDataService.customers.get(customerId);
-    if (existingCustomer) {
-      existingCustomer.totalOrders = (existingCustomer.totalOrders || 0) + 1;
-      existingCustomer.totalSpent = (existingCustomer.totalSpent || 0) + finalPayable;
-      (existingCustomer as any).lastOrderAt = createdAt;
+    // 4. Synchronously validate & reserve wallet balance BEFORE awaiting stock checks (prevents double-spend race)
+    if (walletUsed > 0) {
+      const currentBal = getAuthoritativeWalletBalance(customerId);
+      if (walletUsed > currentBal) {
+        throw new BadRequestException(
+          `Insufficient Buildora Cash balance (available ₹${currentBal}, requested ₹${walletUsed}).`
+        );
+      }
+      preDebitCustBalance = currentBal;
+      const nextBal = Math.max(0, Math.round((currentBal - walletUsed) * 100) / 100);
+      const custRec = companyAdminDataService.customers.get(customerId);
+      if (custRec) {
+        custRec.walletBalance = nextBal;
+        await companyAdminPersistenceService.upsert(CompanyCustomerModel, custRec);
+      }
+      if (isWalletSeedDemoCustomer(customerId)) {
+        dbStore.walletBalance = nextBal;
+      }
+      debitTx = {
+        id: `tx_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        customerId,
+        tenantId,
+        referenceNumber: 'WTX-' + Date.now().toString().slice(-6),
+        type: 'DEBIT',
+        amount: walletUsed,
+        currency: 'INR',
+        category: 'CHECKOUT',
+        status: 'COMPLETED',
+        description: `Applied to Order #${orderNumber}`,
+        orderId: orderNumber,
+        createdAt,
+        balanceAfter: nextBal,
+      };
     }
 
-    await platformNotificationService.dispatch({
+    // 5. Atomic stock reservation/deduction (rollback wallet balance cleanly if stock allocation fails)
+    try {
+      await orderSyncService.reserveOrDeductItems(priced.validatedItems, reserveOnly, orderNumber);
+    } catch (stockErr) {
+      if (walletUsed > 0 && preDebitCustBalance !== undefined) {
+        const custRec = companyAdminDataService.customers.get(customerId);
+        if (custRec) {
+          custRec.walletBalance = preDebitCustBalance;
+          await companyAdminPersistenceService.upsert(CompanyCustomerModel, custRec);
+        }
+        if (isWalletSeedDemoCustomer(customerId)) {
+          dbStore.walletBalance = preDebitCustBalance;
+        }
+      }
+      throw stockErr;
+    }
+
+    if (debitTx) {
+      await saveWalletTransaction(debitTx);
+      if (customerId !== 'cust-guest') {
+        await platformNotificationService.dispatch({
+          tenantId,
+          recipientRole: 'CUSTOMER',
+          recipientId: customerId,
+          type: 'PAYMENT',
+          title: `Buildora Cash Applied (-₹${walletUsed.toLocaleString('en-IN')})`,
+          message: `₹${walletUsed.toLocaleString('en-IN')} from Buildora Cash Wallet was applied to Order #${orderNumber}.`,
+          severity: 'INFO',
+          actionUrl: '/account/wallet',
+          metadata: { orderNumber, transactionId: debitTx.id, amount: walletUsed },
+        });
+      }
+    }
+
+    const deliverySpeed = params.body.deliverySpeed || 'ASAP_60';
+    const estimatedDeliveryTime =
+      params.body.estimatedDeliveryTime ||
+      (deliverySpeed === 'ASAP_60' ? 'Within 60 minutes' : 'Tomorrow 8:00 AM - 11:00 AM');
+
+    const paymentStatus = isFullWalletOrder ? 'PAID' : 'PENDING';
+    newOrder = {
+      id,
+      orderNumber,
       tenantId,
-      recipientRole: 'ADMIN',
-      recipientId: 'TENANT_ADMIN',
-      type: 'ORDER',
-      title: `New COD Order #${orderNumber}`,
-      message: `${newOrder.customerName} placed a Pay On Delivery order worth ₹${finalPayable.toLocaleString('en-IN')}.`,
-      severity: 'INFO',
-      actionUrl: '/orders',
-      metadata: { orderId: id, orderNumber },
-    });
-    if (customerId !== 'cust-guest') {
+      customerId,
+      customerName: params.customerName || params.body.deliveryAddress?.recipientName || 'Buildora Customer',
+      customerPhone,
+      customerEmail: params.customerEmail,
+      createdAt,
+      updatedAt: createdAt,
+      items: priced.validatedItems,
+      deliveryAddress: params.body.deliveryAddress as any,
+      deliveryOption: deliverySpeed,
+      estimatedDeliveryTime,
+      paymentMethod: (isFullWalletOrder
+        ? 'WALLET'
+        : resolvedLedgerMethod === 'COD'
+          ? 'COD'
+          : 'RAZORPAY') as any,
+      paymentStatus: paymentStatus as any,
+      paidAt: isFullWalletOrder ? createdAt : undefined,
+      stockReservedOnly: reserveOnly,
+      subtotal: priced.summary.subtotal,
+      itemDiscount: priced.summary.itemDiscount,
+      couponDiscount: priced.summary.couponDiscount,
+      couponCode: priced.coupon?.code || undefined,
+      gstTotal: priced.summary.gstTotal,
+      deliveryFee: priced.summary.deliveryFee,
+      handlingFee: priced.summary.handlingFee,
+      handlingBreakdown: priced.summary.handlingBreakdown,
+      unloadingFee: priced.summary.unloadingFee,
+      unloadingOptions: params.body.unloadingOptions,
+      walletUsed,
+      grandTotal: priced.summary.grandTotal,
+      payableAmount: finalPayable,
+      isBusinessOrder: Boolean(params.body.isBusinessOrder),
+      gstin: params.body.isBusinessOrder && params.body.gstin ? String(params.body.gstin).trim().toUpperCase() : undefined,
+      companyName: params.body.isBusinessOrder && params.body.companyName ? String(params.body.companyName).trim() : undefined,
+      status: 'ORDER_PLACED',
+      timeline: [
+        {
+          status: 'ORDER_PLACED',
+          title: 'Order Placed',
+          description: isFullWalletOrder
+            ? `Paid ₹${walletUsed.toLocaleString('en-IN')} using Buildora Cash Wallet.`
+            : resolvedLedgerMethod === 'COD'
+              ? 'Pay on Delivery (COD) order confirmed.'
+              : 'Order created and stock reserved. Awaiting Razorpay online payment verification.',
+          timestamp: createdAt,
+          completed: true,
+        },
+        {
+          status: 'CONFIRMED',
+          title: 'Vendor Dispatch Allocation',
+          description: 'Routed to supplying vendor depot(s).',
+          timestamp: createdAt,
+          completed: resolvedLedgerMethod === 'COD' || isFullWalletOrder,
+        },
+      ],
+      deliveryPartner: (() => {
+        const pin = params.body.deliveryAddress?.pincode || '';
+        const partners = Array.from(companyAdminDataService.deliveryPartners.values()).filter(
+          (dp) => dp.tenantId === tenantId && dp.status === 'ACTIVE'
+        );
+        const matchedPartner =
+          partners.find((dp) => dp.servicePincodes?.includes(pin)) || partners[0];
+        return matchedPartner
+          ? {
+              name: matchedPartner.name,
+              phone: matchedPartner.phone,
+              vehicleNumber: matchedPartner.vehicleTypes?.[0] || 'Dispatch Fleet',
+            }
+          : undefined;
+      })(),
+    };
+
+    dbStore.orders.unshift(newOrder);
+    await orderSyncService.splitAndCreateVendorOrders(newOrder, tenantId);
+    await platformPersistenceService.upsert(PlatformOrderModel, newOrder);
+
+    // 6. Create Payment Ledger Record
+    paymentRecord = {
+      id: 'pay_' + Date.now() + '_' + Math.floor(100 + Math.random() * 900),
+      tenantId,
+      customerId,
+      orderId: id,
+      orderNumber,
+      paymentMethod: resolvedLedgerMethod,
+      status: isFullWalletOrder
+        ? 'SUCCESS'
+        : resolvedLedgerMethod === 'COD'
+          ? 'PENDING'
+          : 'CREATED',
+      amount: isFullWalletOrder ? walletUsed : finalPayable,
+      amountInPaise: Math.round((isFullWalletOrder ? walletUsed : finalPayable) * 100),
+      currency: 'INR',
+      receipt: 'rcpt_' + orderNumber,
+      paidAt: isFullWalletOrder ? createdAt : undefined,
+      verifiedAt: isFullWalletOrder ? createdAt : undefined,
+      processedWebhookEventIds: [],
+      createdAt,
+      updatedAt: createdAt,
+    };
+    await savePaymentRecord(paymentRecord);
+
+    // 7. For COD or Full-Wallet orders, immediately update customer KPIs and notify Admin/Customer
+    if (resolvedLedgerMethod === 'COD' || isFullWalletOrder) {
+      const existingCustomer = companyAdminDataService.customers.get(customerId);
+      if (existingCustomer) {
+        existingCustomer.totalOrders = (existingCustomer.totalOrders || 0) + 1;
+        existingCustomer.totalSpent =
+          (existingCustomer.totalSpent || 0) + Number(priced.summary.grandTotal || finalPayable);
+        (existingCustomer as any).lastOrderAt = createdAt;
+      }
+
       await platformNotificationService.dispatch({
         tenantId,
-        recipientRole: 'CUSTOMER',
-        recipientId: customerId,
+        recipientRole: 'ADMIN',
+        recipientId: 'TENANT_ADMIN',
         type: 'ORDER',
-        title: `Order Placed #${orderNumber}`,
-        message: `Your Pay On Delivery order for ₹${finalPayable.toLocaleString('en-IN')} has been confirmed.`,
-        severity: 'SUCCESS',
-        actionUrl: `/orders/${orderNumber}`,
+        title: isFullWalletOrder
+          ? `New Wallet Order #${orderNumber}`
+          : `New COD Order #${orderNumber}`,
+        message: isFullWalletOrder
+          ? `${newOrder.customerName} paid ₹${walletUsed.toLocaleString('en-IN')} using Buildora Cash Wallet.`
+          : `${newOrder.customerName} placed a Pay On Delivery order worth ₹${finalPayable.toLocaleString('en-IN')}.`,
+        severity: 'INFO',
+        actionUrl: '/orders',
         metadata: { orderId: id, orderNumber },
       });
-      realtimeBus.emitToCustomer(customerId, 'order.created', { order: newOrder }, tenantId);
+      if (customerId !== 'cust-guest') {
+        await platformNotificationService.dispatch({
+          tenantId,
+          recipientRole: 'CUSTOMER',
+          recipientId: customerId,
+          type: 'ORDER',
+          title: `Order Confirmed #${orderNumber}`,
+          message: isFullWalletOrder
+            ? `Your order worth ₹${walletUsed.toLocaleString('en-IN')} has been confirmed with Buildora Cash Wallet.`
+            : `Your Pay On Delivery order for ₹${finalPayable.toLocaleString('en-IN')} has been confirmed.`,
+          severity: 'SUCCESS',
+          actionUrl: `/orders/${orderNumber}`,
+          metadata: { orderId: id, orderNumber },
+        });
+        realtimeBus.emitToCustomer(customerId, 'order.created', { order: newOrder }, tenantId);
+      }
+      realtimeBus.emitToAdmin('order.created', { order: newOrder }, tenantId);
     }
-    realtimeBus.emitToAdmin('order.created', { order: newOrder }, tenantId);
-  }
 
-  if (params.idempotencyKey) {
-    idempotencyOrderCache.set(params.idempotencyKey, newOrder);
-  }
+    if (params.idempotencyKey) {
+      idempotencyOrderCache.set(params.idempotencyKey, newOrder);
+    }
 
-  return {
-    duplicatePrevented: false,
-    order: newOrder,
-    payment: paymentRecord,
-  };
+    return {
+      duplicatePrevented: false,
+      order: newOrder,
+      payment: paymentRecord,
+    };
+  } finally {
+    if (walletUsed > 0) {
+      activeCustomerWalletDebitLocks.delete(customerId);
+    }
+  }
 }
 
 export async function finalizeSuccessfulOnlinePayment(params: {
@@ -368,6 +643,19 @@ export async function finalizeSuccessfulOnlinePayment(params: {
       ? params.payment.paymentMethod
       : 'RAZORPAY';
 
+  // Replay protection: ensure this razorpayPaymentId is not already settled on another order
+  const replayOther = dbStore.payments.find(
+    (p: PaymentRecord) =>
+      p.razorpayPaymentId === razorpayPaymentId &&
+      p.status === 'SUCCESS' &&
+      p.orderId !== order.id
+  );
+  if (replayOther) {
+    throw new BadRequestException(
+      `Razorpay payment ${razorpayPaymentId} has already been verified against order #${replayOther.orderNumber}.`
+    );
+  }
+
   // Check idempotency: already paid
   if (
     order.paymentStatus === 'PAID' &&
@@ -375,6 +663,11 @@ export async function finalizeSuccessfulOnlinePayment(params: {
     params.payment?.status === 'SUCCESS'
   ) {
     return { alreadyFinalized: true, order, payment: params.payment };
+  }
+  if (order.paymentStatus === 'PAID' && order.paymentId && order.paymentId !== razorpayPaymentId) {
+    throw new BadRequestException(
+      `Order #${order.orderNumber} is already paid under reference ${order.paymentId}. Duplicate capture blocked.`
+    );
   }
 
   // If stock had been temporarily released during a cancelled/failed attempt and now captured/retried

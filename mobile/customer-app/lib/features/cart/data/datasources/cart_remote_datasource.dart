@@ -139,8 +139,12 @@ class CartRemoteDataSource {
     }
   }
 
-  Future<({bool isValid, List<CartValidationIssue> issues, List<CartItemEntity> validatedItems})>
-      validateCartItems(List<CartItemEntity> items) async {
+  Future<
+      ({
+        bool isValid,
+        List<CartValidationIssue> issues,
+        List<CartItemEntity> validatedItems
+      })> validateCartItems(List<CartItemEntity> items) async {
     try {
       final raw = await _apiClient.post<dynamic>(
         ApiEndpoints.cartValidate,

@@ -9,7 +9,8 @@ import '../../data/repositories/product_repository_impl.dart';
 import '../../domain/entities/product_entities.dart';
 import '../../domain/repositories/product_repository.dart';
 
-final productRemoteDataSourceProvider = Provider<ProductRemoteDataSource>((ref) {
+final productRemoteDataSourceProvider =
+    Provider<ProductRemoteDataSource>((ref) {
   return ProductRemoteDataSource(apiClient: ref.watch(apiClientProvider));
 });
 
@@ -76,8 +77,7 @@ class ProductDetailsViewState {
     return prod.availableStock;
   }
 
-  int get effectiveMinOrderQty =>
-      selectedVariant?.moq ?? product?.moq ?? 1;
+  int get effectiveMinOrderQty => selectedVariant?.moq ?? product?.moq ?? 1;
 
   bool get isVariantCombinationUnavailable {
     final prod = product;
@@ -300,7 +300,8 @@ final productDetailsProvider = NotifierProvider.autoDispose
 
 final productVariantProvider =
     Provider.autoDispose.family<ProductVariantItem?, String>(
-  (ref, idOrSlug) => ref.watch(productDetailsProvider(idOrSlug)).selectedVariant,
+  (ref, idOrSlug) =>
+      ref.watch(productDetailsProvider(idOrSlug)).selectedVariant,
 );
 
 final productImageGalleryProvider = Provider.autoDispose
@@ -313,5 +314,6 @@ final productImageGalleryProvider = Provider.autoDispose
 
 final relatedProductsProvider =
     Provider.autoDispose.family<List<CatalogProductItem>, String>(
-  (ref, idOrSlug) => ref.watch(productDetailsProvider(idOrSlug)).relatedProducts,
+  (ref, idOrSlug) =>
+      ref.watch(productDetailsProvider(idOrSlug)).relatedProducts,
 );

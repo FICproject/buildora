@@ -288,11 +288,13 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                           ),
                           child: Text(
                             '${_draft.activeFilterCount}',
-                            style:
-                                Theme.of(context).textTheme.labelSmall?.copyWith(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w800,
-                                    ),
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                ),
                           ),
                         ),
                       ],
@@ -353,7 +355,8 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
     DynamicFilterDimension? priceDim,
   ) {
     if (widget.isLoadingFilters && widget.filterConfig == null) {
-      return const BuildoraLoadingIndicator(label: 'Loading category filters...');
+      return const BuildoraLoadingIndicator(
+          label: 'Loading category filters...');
     }
 
     if (widget.filtersError != null && widget.filterConfig == null) {
@@ -410,8 +413,8 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
             value: _draft.inStockOnly,
             activeColor: AppColors.brandBlue800,
             title: const Text('In-Stock Only'),
-            onChanged: (v) =>
-                setState(() => _draft = _draft.copyWith(inStockOnly: v ?? false)),
+            onChanged: (v) => setState(
+                () => _draft = _draft.copyWith(inStockOnly: v ?? false)),
           ),
           CheckboxListTile(
             key: const Key('filter_toggle_asap60'),

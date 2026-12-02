@@ -42,6 +42,5 @@ class WishlistProductItem {
     this.rating,
   });
 
-  bool get hasValidDiscount =>
-      discountPercent > 0 && mrp > price && price > 0;
+  bool get hasValidDiscount => discountPercent > 0 && mrp > price && price > 0;
 }

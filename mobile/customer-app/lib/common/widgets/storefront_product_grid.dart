@@ -1,0 +1,131 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../features/cart/domain/repositories/cart_repository.dart';
+import '../../features/cart/presentation/providers/cart_providers.dart';
+import '../../features/cart/presentation/providers/product_card_actions.dart';
+import '../../features/home/domain/entities/home_entities.dart';
+import '../../features/wishlist/presentation/providers/wishlist_providers.dart';
+import '../../routing/route_names.dart';
+import '../../theme/app_spacing.dart';
+import 'product_card.dart';
+
+/// Shared responsive product grid powered by [BuildoraProductCard] and
+/// [ProductCardCoordinator], reused across Deals, Offer Detail, and New Launches.
+class StorefrontProductGrid extends ConsumerWidget {
+  final List<HomeProduct> products;
+  final String fallbackRoute;
+
+  const StorefrontProductGrid({
+    super.key,
+    required this.products,
+    this.fallbackRoute = RouteNames.home,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cartState = ref.watch(cartProvider);
+    final wishlistState = ref.watch(wishlistProvider);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final cols = w < 350 ? 1 : (w < 680 ? 2 : 3);
+        final cardWidth = (w - (cols - 1) * AppSpacing.md) / cols;
+        final cardHeight = (cardWidth / 1.45) + 184.0;
+
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: products.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            crossAxisSpacing: AppSpacing.md,
+            mainAxisSpacing: AppSpacing.md,
+            mainAxisExtent: cardHeight,
+          ),
+          itemBuilder: (ctx, idx) {
+            final product = products[idx];
+            final effectiveStock =
+                product.inStock ? product.availableStock.clamp(1, 99999) : 0;
+            final variantId = product.defaultVariantId;
+            final cartQty = product.hasMultipleVariants
+                ? cartState.totalQuantityForProduct(product.id)
+                : cartState.quantityFor(product.id, variantId);
+            final isCartLoading = cartState.isLineBusy(product.id, variantId);
+
+            return BuildoraProductCard(
+              key: Key('grid_product_${product.id}'),
+              name: product.name,
+              brand: product.brand.isNotEmpty ? product.brand : null,
+              imageUrl: product.imageUrl,
+              sellingPrice: product.price,
+              mrp: product.hasValidDiscount ? product.mrp : product.price,
+              unit: product.unit,
+              availableStock: effectiveStock,
+              isAsap60: product.isAsap60,
+              isWishlisted: wishlistState.contains(product.id),
+              isWishlistLoading: wishlistState.isPending(product.id),
+              hasWishlistError: wishlistState.hasError(product.id),
+              cartQuantity: cartQty,
+              isCartLoading: isCartLoading,
+              minOrderQuantity: product.moq,
+              maxOrderQuantity: product.maxOrderQuantity,
+              hasMultipleVariants: product.hasMultipleVariants,
+              onTap: () => context.push('/products/${product.slug}'),
+              onToggleWishlist: () =>
+                  ProductCardCoordinator.handleWishlistToggle(
+                context: context,
+                ref: ref,
+                productId: product.id,
+                fallbackRoute: fallbackRoute,
+              ),
+              onAddToCart: () => ProductCardCoordinator.handleAddToCart(
+                context: context,
+                ref: ref,
+                hasMultipleVariants: product.hasMultipleVariants,
+                request: CartAddRequest(
+                  productId: product.id,
+                  variantId: variantId,
+                  quantity: product.moq,
+                  expectedUnitPrice: product.price,
+                  name: product.name,
+                  slug: product.slug,
+                  brand: product.brand,
+                  imageUrl: product.imageUrl,
+                  unit: product.unit,
+                  price: product.price,
+                  mrp: product.hasValidDiscount ? product.mrp : product.price,
+                  moq: product.moq,
+                  maxOrderQuantity: product.maxOrderQuantity,
+                  maxStock: effectiveStock,
+                  isAsap60: product.isAsap60,
+                  vendorId: product.vendorId.isNotEmpty
+                      ? product.vendorId
+                      : 'vnd-apex-01',
+                  vendorName: product.vendorName.isNotEmpty
+                      ? product.vendorName
+                      : 'Buildora Verified Supplier',
+                ),
+              ),
+              onIncrement: () => ProductCardCoordinator.handleStepQuantity(
+                context: context,
+                ref: ref,
+                productId: product.id,
+                variantId: variantId,
+                nextQuantity: cartQty + 1,
+              ),
+              onDecrement: () => ProductCardCoordinator.handleStepQuantity(
+                context: context,
+                ref: ref,
+                productId: product.id,
+                variantId: variantId,
+                nextQuantity: cartQty - 1,
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}

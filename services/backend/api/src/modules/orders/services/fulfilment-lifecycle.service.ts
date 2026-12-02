@@ -24,6 +24,8 @@ import {
 } from '../../../database/platform-persistence.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { companyAdminPersistenceService } from '../../company-admin/services/company-admin-persistence.service';
+import { deliveryDispatchOfferService } from '../../delivery/services/delivery-dispatch-offer.service';
+import { deliveryPartnerPersistenceService } from '../../delivery-partners/services/delivery-partner-persistence.service';
 import { platformNotificationService } from '../../notifications/platform-notification.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
 import { gstInvoiceService } from './gst-invoice.service';
@@ -99,9 +101,8 @@ export function estimateItemWeightKg(item: any, catalogProd?: any): number {
   if (explicitUnitKg > 0) {
     return explicitUnitKg * Math.max(1, Number(item.quantity || 1));
   }
-  const text = `${item?.name || ''} ${item?.unit || ''} ${
-    catalogProd?.unit || ''
-  }`.toLowerCase();
+  const text = `${item?.name || ''} ${item?.unit || ''} ${catalogProd?.unit || ''
+    }`.toLowerCase();
   const qty = Math.max(1, Number(item?.quantity || 1));
   if (text.includes('50 kg') || text.includes('50kg') || text.includes('cement')) {
     return 50 * qty;
@@ -127,8 +128,7 @@ export function validateVehicleCapacity(
     throw new BadRequestException(
       `Selected vehicle "${spec.label}" (max ${spec.maxWeightKg} kg) cannot safely carry this ${Math.round(
         totalWeightKg
-      )} kg construction load. Assign: ${
-        recommended.join(', ') || 'Heavy Goods Vehicle split load'
+      )} kg construction load. Assign: ${recommended.join(', ') || 'Heavy Goods Vehicle split load'
       }.`
     );
   }
@@ -244,24 +244,66 @@ class FulfilmentLifecycleService {
     deliveryPincode?: string,
     totalWeightKg = 50
   ) {
-    const partners = Array.from(companyAdminDataService.deliveryPartners.values()).filter(
-      (dp) => (!tenantId || dp.tenantId === tenantId) && dp.status === 'ACTIVE'
-    );
-    return partners
+    const seen = new Set<string>();
+    const results: Array<{
+      id: string;
+      name: string;
+      activeDeliveries: number;
+      isRegisteredOnlineRider?: boolean;
+    }> = [];
+
+    const onlineProfiles = deliveryPartnerPersistenceService
+      .listCachedByTenant(tenantId)
       .filter((dp) => {
-        const capMatch =
-          !Array.isArray(dp.vehicleTypes) ||
-          dp.vehicleTypes.length === 0 ||
-          dp.vehicleTypes.some((vt: string) => normalizeVehicleType(vt).maxWeightKg >= totalWeightKg);
-        const pinList = Array.isArray(dp.servicePincodes) ? dp.servicePincodes : [];
-        const pinMatch =
-          pinList.length === 0 ||
-          !deliveryPincode ||
-          pinList.includes(deliveryPincode) ||
-          (pickupPincode ? pinList.includes(pickupPincode) : false);
-        return capMatch && pinMatch;
-      })
-      .sort((a, b) => Number(a.activeDeliveries || 0) - Number(b.activeDeliveries || 0));
+        const statusOk = dp.status === 'APPROVED' || dp.status === 'ACTIVE';
+        const kycOk = dp.kycStatus === 'APPROVED' || dp.kycStatus === 'VERIFIED';
+        const availOk = dp.availabilityStatus === 'ONLINE';
+        const cap = Number(dp.vehicleDetails?.maxWeightKg || 0);
+        const capOk = cap <= 0 || cap >= totalWeightKg;
+        const activeShipments = (dbStore.shipments || []).filter(
+          (s) =>
+            s.partnerId === dp.id &&
+            ['ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(
+              String(s.status || '').toUpperCase()
+            )
+        ).length;
+        return statusOk && kycOk && availOk && capOk && activeShipments === 0;
+      });
+
+    for (const dp of onlineProfiles) {
+      seen.add(dp.id);
+      results.push({
+        id: dp.id,
+        name: dp.fullName,
+        activeDeliveries: 0,
+        isRegisteredOnlineRider: true,
+      });
+    }
+
+    const fleetPartners = Array.from(companyAdminDataService.deliveryPartners.values()).filter(
+      (dp) => (!tenantId || dp.tenantId === tenantId) && dp.status === 'ACTIVE' && !seen.has(dp.id)
+    );
+    for (const dp of fleetPartners) {
+      const capMatch =
+        !Array.isArray(dp.vehicleTypes) ||
+        dp.vehicleTypes.length === 0 ||
+        dp.vehicleTypes.some((vt: string) => normalizeVehicleType(vt).maxWeightKg >= totalWeightKg);
+      const pinList = Array.isArray(dp.servicePincodes) ? dp.servicePincodes : [];
+      const pinMatch =
+        pinList.length === 0 ||
+        !deliveryPincode ||
+        pinList.includes(deliveryPincode) ||
+        (pickupPincode ? pinList.includes(pickupPincode) : false);
+      if (capMatch && pinMatch) {
+        results.push({
+          id: dp.id,
+          name: dp.name,
+          activeDeliveries: Number(dp.activeDeliveries || 0),
+        });
+      }
+    }
+
+    return results.sort((a, b) => a.activeDeliveries - b.activeDeliveries);
   }
 
   public resolveVendorOrderPickupContext(
@@ -286,27 +328,27 @@ class FulfilmentLifecycleService {
     const candidateWhIds = activeVendorWhs.map((w: any) => w.id);
     const eligibleWarehouseIds = activeVendorWhs.length > 0
       ? activeVendorWhs
-          .filter((wh: any) => {
-            return (vendorOrder.items || []).every((it: any) => {
-              const vp = vProds.find(
-                (p: any) =>
-                  p.id === it.productId ||
-                  p.id === `vp-${it.productId}` ||
-                  p.id.replace(/^vp-/, '') === it.productId ||
-                  (it.sku && p.sku === it.sku)
-              );
-              const whStocks = vp?.warehouseStocks;
-              if (whStocks && typeof whStocks === 'object' && Object.keys(whStocks).length > 0) {
-                if (Object.keys(whStocks).length > 1) anyMultiMapped = true;
-                if (whStocks[wh.id] !== undefined) {
-                  return Number(whStocks[wh.id]) >= Number(it.quantity || 1);
-                }
-                return activeVendorWhs.length === 1;
+        .filter((wh: any) => {
+          return (vendorOrder.items || []).every((it: any) => {
+            const vp = vProds.find(
+              (p: any) =>
+                p.id === it.productId ||
+                p.id === `vp-${it.productId}` ||
+                p.id.replace(/^vp-/, '') === it.productId ||
+                (it.sku && p.sku === it.sku)
+            );
+            const whStocks = vp?.warehouseStocks;
+            if (whStocks && typeof whStocks === 'object' && Object.keys(whStocks).length > 0) {
+              if (Object.keys(whStocks).length > 1) anyMultiMapped = true;
+              if (whStocks[wh.id] !== undefined) {
+                return Number(whStocks[wh.id]) >= Number(it.quantity || 1);
               }
-              return activeVendorWhs.length <= 1 || wh.isPrimary || wh.id === vp?.warehouseId;
-            });
-          })
-          .map((w: any) => w.id)
+              return activeVendorWhs.length === 1;
+            }
+            return activeVendorWhs.length <= 1 || wh.isPrimary || wh.id === vp?.warehouseId;
+          });
+        })
+        .map((w: any) => w.id)
       : [];
 
     const chosenId =
@@ -421,25 +463,25 @@ class FulfilmentLifecycleService {
     const vendorAddr: any = vendor?.businessInfo?.address || {};
     const addrParts = selectedWh
       ? [
-          selectedWh.warehouseName || selectedWh.name,
-          selectedWh.addressSnapshot ||
-            [
-              selectedWh.address || vendorAddr.building,
-              selectedWh.city || vendorAddr.city,
-              selectedWh.state || vendorAddr.state,
-              selectedWh.pincode || vendorAddr.pincode,
-            ]
-              .filter(Boolean)
-              .join(', '),
+        selectedWh.warehouseName || selectedWh.name,
+        selectedWh.addressSnapshot ||
+        [
+          selectedWh.address || vendorAddr.building,
+          selectedWh.city || vendorAddr.city,
+          selectedWh.state || vendorAddr.state,
+          selectedWh.pincode || vendorAddr.pincode,
         ]
+          .filter(Boolean)
+          .join(', '),
+      ]
       : [
-          vendor?.storeName || vendor?.businessInfo?.businessName || 'Vendor Pickup Location',
-          vendorAddr.building || vendorAddr.street,
-          vendorAddr.area,
-          vendorAddr.city,
-          vendorAddr.state,
-          vendorAddr.pincode,
-        ];
+        vendor?.storeName || vendor?.businessInfo?.businessName || 'Vendor Pickup Location',
+        vendorAddr.building || vendorAddr.street,
+        vendorAddr.area,
+        vendorAddr.city,
+        vendorAddr.state,
+        vendorAddr.pincode,
+      ];
 
     const pickupAddress =
       addrParts.filter(Boolean).join(', ') || 'Vendor Registered Business Address';
@@ -500,9 +542,23 @@ class FulfilmentLifecycleService {
         .filter(Boolean)
         .join(', ');
 
-      vo.pickupWarehouseId = pickupInfo.pickupWarehouseId;
-      vo.pickupWarehouseName = pickupInfo.pickupWarehouseName;
-      vo.pickupAddressSnapshot = pickupInfo.pickupAddress;
+      const whId = pickupInfo.warehouse
+        ? pickupInfo.pickupWarehouseId
+        : vo.pickupWarehouseId || pickupInfo.pickupWarehouseId;
+      const whName = pickupInfo.warehouse
+        ? pickupInfo.pickupWarehouseName
+        : vo.pickupWarehouseName ||
+          vo.pickupLocation?.warehouseName ||
+          pickupInfo.pickupWarehouseName;
+      const whAddr = pickupInfo.warehouse
+        ? pickupInfo.pickupAddress
+        : vo.pickupAddressSnapshot ||
+          vo.pickupLocation?.address ||
+          pickupInfo.pickupAddress;
+
+      vo.pickupWarehouseId = whId;
+      vo.pickupWarehouseName = whName;
+      vo.pickupAddressSnapshot = whAddr;
 
       const otp = String(Math.floor(1000 + Math.random() * 9000));
       const nowIso = new Date().toISOString();
@@ -513,11 +569,11 @@ class FulfilmentLifecycleService {
         orderNumber: vo.orderNumber,
         vendorOrderId: vo.id,
         vendorId: vo.vendorId,
-        pickupWarehouseId: pickupInfo.pickupWarehouseId,
-        pickupWarehouseName: pickupInfo.pickupWarehouseName,
-        pickupAddress: pickupInfo.pickupAddress,
+        pickupWarehouseId: whId,
+        pickupWarehouseName: whName,
+        pickupAddress: whAddr,
         siteAddress: dropAddrStr || 'Customer Job Site',
-        dispatchHub: pickupInfo.pickupWarehouseName,
+        dispatchHub: whName,
         vehicleType: recommendedVehicle,
         packageCount: vo.packingDetails?.packageCount,
         totalWeightKg: Math.round(totalWeightKg * 10) / 10,
@@ -752,8 +808,8 @@ class FulfilmentLifecycleService {
     const tenantId = vo.tenantId || masterOrder?.tenantId || 'tenant-buildora-blr';
     const checkoutHandledStock = Boolean(
       masterOrder &&
-        !masterOrder.stockReleased &&
-        (masterOrder.stockReservedOnly || payMethod === 'COD' || payStatus === 'PAID')
+      !masterOrder.stockReleased &&
+      (masterOrder.stockReservedOnly || payMethod === 'COD' || payStatus === 'PAID')
     );
 
     const pendingReservations: Array<{ vendProd: any; custProd: any; qty: number }> = [];
@@ -1008,6 +1064,8 @@ class FulfilmentLifecycleService {
       order: vo,
     }, tenantId);
 
+    await deliveryDispatchOfferService.handleOrderCancelled(vo, cleanReason);
+
     return vo;
   }
 
@@ -1250,7 +1308,48 @@ class FulfilmentLifecycleService {
       order: vo,
     }, tenantId);
 
-    return { vendorOrder: vo, shipment, eligiblePartnersCount: eligiblePartners.length };
+    const onlinePartnerIds = eligiblePartners
+      .filter((p) => p.isRegisteredOnlineRider)
+      .map((p) => p.id);
+    const offer = await deliveryDispatchOfferService.ensureOfferOpen(
+      vo,
+      tenantId,
+      onlinePartnerIds
+    );
+    for (const pid of onlinePartnerIds) {
+      realtimeBus.emitToDeliveryPartner(
+        pid,
+        'delivery.request.created',
+        {
+          vendorOrderId: vo.id,
+          orderNumber: vo.orderNumber,
+          shipmentId: shipment.id,
+          pickupWarehouseName: pickupCtx.pickupWarehouseName,
+          pickupArea: pickupCtx.city,
+          pickupPincode: pickupCtx.pincode,
+          totalWeightKg: shipment.totalWeightKg ?? null,
+          expiresAt: offer.expiresAt || null,
+        },
+        tenantId
+      );
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'DELIVERY_PARTNER',
+        recipientId: pid,
+        type: 'ORDER',
+        title: `New Delivery Request #${vo.orderNumber}`,
+        message: `Pickup at ${pickupCtx.pickupWarehouseName} (${shipment.totalWeightKg || 0} kg). Respond before expiry.`,
+        severity: 'INFO',
+        actionUrl: `/delivery-requests`,
+        metadata: {
+          vendorOrderId: vo.id,
+          orderNumber: vo.orderNumber,
+          dedupKey: `dp-req-${vo.id}-${pid}`,
+        },
+      });
+    }
+
+    return { vendorOrder: vo, shipment, eligiblePartnersCount: eligiblePartners.length, offer };
   }
 
   async vendorConfirmPicking(
@@ -1326,8 +1425,8 @@ class FulfilmentLifecycleService {
     const noteMsg =
       shortages.length > 0
         ? `Picking recorded with ${shortages.length} shortage flag(s): ${shortages
-            .map((s) => `${s.name} (${s.picked}/${s.ordered}: ${s.reason})`)
-            .join('; ')}`
+          .map((s) => `${s.name} (${s.picked}/${s.ordered}: ${s.reason})`)
+          .join('; ')}`
         : payload?.notes || 'All ordered construction materials picked and batch-verified.';
 
     this.appendHistory(vo, {
@@ -1455,9 +1554,8 @@ class FulfilmentLifecycleService {
       .filter(Boolean)
       .join(', ');
 
-    const noteMsg = `Packed (${pkgParts || `${packageCount} packages`}) • Total Weight: ${cleanPacking.totalWeightKg} kg${
-      fragileHandling ? ' • FRAGILE' : ''
-    }.`;
+    const noteMsg = `Packed (${pkgParts || `${packageCount} packages`}) • Total Weight: ${cleanPacking.totalWeightKg} kg${fragileHandling ? ' • FRAGILE' : ''
+      }.`;
 
     this.appendHistory(vo, {
       previousStatus: prev,
@@ -1577,7 +1675,33 @@ class FulfilmentLifecycleService {
       { role: 'VENDOR', name: actorName },
       `Materials packed & ready for vehicle dispatch (${shipment.id}).`
     );
-    return { vendorOrder: vo, shipment };
+
+    const tenantId = vo.tenantId || masterOrder?.tenantId || 'tenant-buildora-blr';
+    const eligible = this.matchEligibleDeliveryPartners(
+      tenantId,
+      (vo as any).pickupLocation?.pincode,
+      masterOrder?.deliveryAddress?.pincode || vo.deliveryAddress?.pincode,
+      Number(shipment.totalWeightKg || 50)
+    );
+    const onlineIds = eligible.filter((p) => p.isRegisteredOnlineRider).map((p) => p.id);
+    const offer = await deliveryDispatchOfferService.ensureOfferOpen(vo, tenantId, onlineIds);
+    for (const pid of onlineIds) {
+      realtimeBus.emitToDeliveryPartner(
+        pid,
+        'delivery.request.created',
+        {
+          vendorOrderId: vo.id,
+          orderNumber: vo.orderNumber,
+          shipmentId: shipment.id,
+          pickupWarehouseName: pickupInfo.pickupWarehouseName,
+          totalWeightKg: shipment.totalWeightKg ?? null,
+          expiresAt: offer.expiresAt || null,
+        },
+        tenantId
+      );
+    }
+
+    return { vendorOrder: vo, shipment, offer };
   }
 
   async vendorHandoverToDriver(
@@ -1624,14 +1748,15 @@ class FulfilmentLifecycleService {
       location: shipment.pickupAddress,
       description:
         payload.notes ||
-        `Handed over to ${shipment.driverName || payload.driverName || 'Assigned Driver'}${
-          shipment.vehicleNumber ? ` (${shipment.vehicleNumber})` : ''
+        `Handed over to ${shipment.driverName || payload.driverName || 'Assigned Driver'}${shipment.vehicleNumber ? ` (${shipment.vehicleNumber})` : ''
         }.`,
       timestamp: nowIso,
       actor: actorName,
     });
 
-    const existingAssign = companyAdminDataService.dispatchAssignments.get(vo.orderNumber);
+    const existingAssign =
+      companyAdminDataService.dispatchAssignments.get(vo.id) ||
+      companyAdminDataService.dispatchAssignments.get(vo.orderNumber);
     if (existingAssign) {
       existingAssign.status = 'PICKED_UP';
       existingAssign.updatedAt = nowIso;
@@ -1711,14 +1836,38 @@ class FulfilmentLifecycleService {
         payload.vendorOrderId
           ? vo.id === payload.vendorOrderId
           : vo.orderNumber === (masterOrder?.orderNumber || payload.orderIdOrNumber) ||
-            vo.id === payload.orderIdOrNumber
+          vo.id === payload.orderIdOrNumber
       );
 
     if (!masterOrder && siblingVOs.length === 0) {
       throw new NotFoundException(`Order ${payload.orderIdOrNumber} not found.`);
     }
 
-    const partner = companyAdminDataService.deliveryPartners.get(payload.partnerId);
+    const partner =
+      companyAdminDataService.deliveryPartners.get(payload.partnerId) ||
+      (() => {
+        const dpProfile = deliveryPartnerPersistenceService.getCachedById(payload.partnerId);
+        if (!dpProfile) return null;
+        return {
+          id: dpProfile.id,
+          tenantId: dpProfile.tenantId,
+          name: dpProfile.fullName,
+          code: `DP-${dpProfile.phone.slice(-4)}`,
+          contactPerson: dpProfile.fullName,
+          phone: dpProfile.phone,
+          vehicleTypes: dpProfile.vehicleDetails?.vehicleLabel
+            ? [dpProfile.vehicleDetails.vehicleLabel]
+            : ['Tata Ace'],
+          servicePincodes: [dpProfile.pincode],
+          activeDeliveries: 0,
+          completedDeliveries: 0,
+          onTimeRate: 100,
+          status: 'ACTIVE' as const,
+          baseCharge: 199,
+          perKmCharge: 18,
+          createdAt: dpProfile.createdAt,
+        };
+      })();
     if (!partner) {
       throw new BadRequestException('Selected delivery partner was not found.');
     }
@@ -1743,7 +1892,10 @@ class FulfilmentLifecycleService {
     );
 
     const orderKey = masterOrder?.orderNumber || targetVOs[0].orderNumber;
-    const existingAssign = companyAdminDataService.dispatchAssignments.get(orderKey);
+    const assignMapKey = payload.vendorOrderId || orderKey;
+    const existingAssign = payload.vendorOrderId
+      ? companyAdminDataService.dispatchAssignments.get(payload.vendorOrderId)
+      : companyAdminDataService.dispatchAssignments.get(orderKey);
     if (existingAssign && !String(payload.reassignReason || '').trim()) {
       throw new BadRequestException(
         'A reassignment reason is required when changing an already-assigned vehicle or partner.'
@@ -1758,21 +1910,23 @@ class FulfilmentLifecycleService {
     const primaryVo = targetVOs[0];
     let resolvedPickupMeta = primaryVo
       ? this.resolveVendorPickupWarehouse(
-          primaryVo.vendorId,
-          (primaryVo as any).pickupWarehouseId,
-          { requireActive: true }
-        )
+        primaryVo.vendorId,
+        (primaryVo as any).pickupWarehouseId,
+        { requireActive: true }
+      )
       : null;
 
     const requestedHub =
       payload.dispatchHub &&
-      payload.dispatchHub.trim() &&
-      payload.dispatchHub.trim() !== 'Bengaluru Primary Logistics Hub'
+        payload.dispatchHub.trim() &&
+        payload.dispatchHub.trim() !== 'Bengaluru Primary Logistics Hub'
         ? payload.dispatchHub.trim()
         : '';
 
     const assignment: any = {
-      orderId: orderKey,
+      orderId: assignMapKey,
+      orderNumber: orderKey,
+      vendorOrderId: payload.vendorOrderId || targetVOs[0]?.id,
       tenantId,
       partnerId: partner.id,
       partnerName: partner.name,
@@ -1797,7 +1951,7 @@ class FulfilmentLifecycleService {
       status: 'ASSIGNED',
       eta: 'Within 60 mins',
     };
-    companyAdminDataService.dispatchAssignments.set(orderKey, assignment);
+    companyAdminDataService.dispatchAssignments.set(assignMapKey, assignment);
     void companyAdminPersistenceService.upsert(DispatchAssignmentModel, assignment);
 
     const updatedShipments: ShipmentRecord[] = [];
@@ -1817,10 +1971,27 @@ class FulfilmentLifecycleService {
       shipment.driverPhone = driverPhone;
       shipment.vehicleType = spec.label;
       shipment.vehicleNumber = assignment.vehicleNumber;
-      (shipment as any).pickupWarehouseId = voPickup.pickupWarehouseId;
-      (shipment as any).pickupWarehouseName = voPickup.pickupWarehouseName;
-      shipment.pickupAddress = voPickup.pickupAddress;
-      shipment.dispatchHub = requestedHub || voPickup.pickupWarehouseName;
+      const effectiveWhId = voPickup.warehouse
+        ? voPickup.pickupWarehouseId
+        : (shipment as any).pickupWarehouseId ||
+          (vo as any).pickupWarehouseId ||
+          voPickup.pickupWarehouseId;
+      const effectiveWhName = voPickup.warehouse
+        ? voPickup.pickupWarehouseName
+        : (shipment as any).pickupWarehouseName ||
+          (vo as any).pickupWarehouseName ||
+          (vo as any).pickupLocation?.warehouseName ||
+          voPickup.pickupWarehouseName;
+      const effectivePickupAddr = voPickup.warehouse
+        ? voPickup.pickupAddress
+        : shipment.pickupAddress ||
+          (vo as any).pickupAddressSnapshot ||
+          (vo as any).pickupLocation?.address ||
+          voPickup.pickupAddress;
+      (shipment as any).pickupWarehouseId = effectiveWhId;
+      (shipment as any).pickupWarehouseName = effectiveWhName;
+      shipment.pickupAddress = effectivePickupAddr;
+      shipment.dispatchHub = requestedHub || effectiveWhName;
       shipment.estimatedDispatchTime = assignment.estimatedDispatchTime;
       shipment.estimatedArrivalTime = assignment.estimatedArrivalTime;
       if (shipment.status === 'CREATED') shipment.status = 'ASSIGNED';
@@ -1829,9 +2000,8 @@ class FulfilmentLifecycleService {
         status: shipment.status,
         title: existingAssign ? 'Vehicle / Partner Reassigned' : 'Delivery Vehicle Assigned',
         location: assignment.dispatchHub,
-        description: `${partner.name} • ${spec.label} (${assignment.vehicleNumber})${
-          payload.reassignReason ? ` • Reason: ${payload.reassignReason}` : ''
-        }`,
+        description: `${partner.name} • ${spec.label} (${assignment.vehicleNumber})${payload.reassignReason ? ` • Reason: ${payload.reassignReason}` : ''
+          }`,
         timestamp: nowIso,
         actor: payload.actorName || 'Dispatch Admin',
       });
@@ -1864,6 +2034,26 @@ class FulfilmentLifecycleService {
         { orderNumber: orderKey, vendorOrderId: vo.id, assignment },
         tenantId
       );
+      realtimeBus.emitToDeliveryPartner(
+        partner.id,
+        'delivery.partner.assigned',
+        { orderNumber: orderKey, vendorOrderId: vo.id, assignmentStatus: 'ASSIGNED' },
+        tenantId
+      );
+      const { otherPartnerIds } = await deliveryDispatchOfferService.markAssigned(
+        vo.id,
+        orderKey,
+        tenantId,
+        partner.id
+      );
+      for (const otherId of otherPartnerIds) {
+        realtimeBus.emitToDeliveryPartner(
+          otherId,
+          'delivery.request.claimed',
+          { vendorOrderId: vo.id, orderNumber: orderKey, claimedByOther: true },
+          tenantId
+        );
+      }
       realtimeBus.emitToVendor(
         vo.vendorId,
         'order.status.updated',
@@ -1917,10 +2107,10 @@ class FulfilmentLifecycleService {
       rawUpper === 'DISPATCHED' || rawUpper === 'PICKED_UP'
         ? 'PICKED_UP'
         : rawUpper === 'OUT_FOR_DELIVERY'
-        ? 'OUT_FOR_DELIVERY'
-        : rawUpper === 'FAILED' || rawUpper === 'FAILED_ATTEMPT' || rawUpper === 'FAILED_DELIVERY'
-        ? 'FAILED_DELIVERY'
-        : 'IN_TRANSIT';
+          ? 'OUT_FOR_DELIVERY'
+          : rawUpper === 'FAILED' || rawUpper === 'FAILED_ATTEMPT' || rawUpper === 'FAILED_DELIVERY'
+            ? 'FAILED_DELIVERY'
+            : 'IN_TRANSIT';
 
     const targetVOs = b
       .getVendorOrders()
@@ -1999,8 +2189,8 @@ class FulfilmentLifecycleService {
             nextVoStatus === 'PICKED_UP'
               ? 'Picked Up'
               : nextVoStatus === 'OUT_FOR_DELIVERY'
-              ? 'Out for Delivery'
-              : this.formatHumanStatus(nextVoStatus),
+                ? 'Out for Delivery'
+                : this.formatHumanStatus(nextVoStatus),
           description: payload.note || this.formatHumanStatus(nextVoStatus),
           timestamp: nowIso,
         });
@@ -2037,14 +2227,17 @@ class FulfilmentLifecycleService {
     }
 
     const orderNum = masterOrder?.orderNumber || targetVOs[0]?.orderNumber || payload.orderIdOrNumber;
-    const assign = companyAdminDataService.dispatchAssignments.get(orderNum);
+    const assign =
+      (payload.vendorOrderId
+        ? companyAdminDataService.dispatchAssignments.get(payload.vendorOrderId)
+        : undefined) || companyAdminDataService.dispatchAssignments.get(orderNum);
     if (assign) {
       assign.status =
         mappedShipmentStatus === 'FAILED_DELIVERY'
           ? 'FAILED'
           : mappedShipmentStatus === 'PICKED_UP'
-          ? 'PICKED_UP'
-          : 'IN_TRANSIT';
+            ? 'PICKED_UP'
+            : 'IN_TRANSIT';
       assign.updatedAt = nowIso;
       void companyAdminPersistenceService.upsert(DispatchAssignmentModel, assign);
     }
@@ -2053,22 +2246,21 @@ class FulfilmentLifecycleService {
       orderNum,
       { role: 'ADMIN', name: payload.actorName || 'Dispatch Control' },
       payload.note ||
-        payload.delayReason ||
-        payload.failureReason ||
-        `${this.formatHumanStatus(rawUpper)}${payload.location ? ` (${payload.location})` : ''}`
+      payload.delayReason ||
+      payload.failureReason ||
+      `${this.formatHumanStatus(rawUpper)}${payload.location ? ` (${payload.location})` : ''}`
     );
 
     if (masterOrder?.customerId && mappedShipmentStatus === 'OUT_FOR_DELIVERY') {
-      const otpList = updatedShipments.map((s) => s.deliveryOtp).filter(Boolean).join(', ');
       await platformNotificationService.dispatch({
         tenantId: masterOrder.tenantId || 'tenant-buildora-blr',
         recipientRole: 'CUSTOMER',
         recipientId: masterOrder.customerId,
         type: 'ORDER',
         title: `Out for Delivery #${orderNum}`,
-        message: `Your construction materials are arriving soon. Share Delivery OTP (${otpList || 'see Order Details'}) at handover.`,
+        message: 'Your construction materials are arriving soon. Open Order Tracking to view your handover OTP when receiving the goods.',
         severity: 'INFO',
-        actionUrl: '/orders',
+        actionUrl: `/orders/${orderNum}/track`,
         metadata: { orderNumber: orderNum },
       });
     }
@@ -2193,7 +2385,10 @@ class FulfilmentLifecycleService {
     }
 
     const orderNum = masterOrder?.orderNumber || targetVOs[0].orderNumber;
-    const assign = companyAdminDataService.dispatchAssignments.get(orderNum);
+    const assign =
+      (payload.vendorOrderId
+        ? companyAdminDataService.dispatchAssignments.get(payload.vendorOrderId)
+        : undefined) || companyAdminDataService.dispatchAssignments.get(orderNum);
     if (assign) {
       assign.status = 'DELIVERED';
       assign.updatedAt = nowIso;

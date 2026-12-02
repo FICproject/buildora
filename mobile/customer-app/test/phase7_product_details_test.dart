@@ -248,9 +248,21 @@ Map<String, dynamic> _sampleFullProductJson({
     'productTypeName': 'Cement & Civil Works',
     'primaryImageId': 'img-2',
     'imageItems': [
-      {'id': 'img-1', 'url': '$imageScheme://example.com/1.jpg', 'isPrimary': false},
-      {'id': 'img-2', 'url': '$imageScheme://example.com/2.jpg', 'isPrimary': true},
-      {'id': 'img-3', 'url': '$imageScheme://example.com/3.jpg', 'isPrimary': false},
+      {
+        'id': 'img-1',
+        'url': '$imageScheme://example.com/1.jpg',
+        'isPrimary': false
+      },
+      {
+        'id': 'img-2',
+        'url': '$imageScheme://example.com/2.jpg',
+        'isPrimary': true
+      },
+      {
+        'id': 'img-3',
+        'url': '$imageScheme://example.com/3.jpg',
+        'isPrimary': false
+      },
     ],
     'price': 1240,
     'mrp': 1350,
@@ -262,7 +274,8 @@ Map<String, dynamic> _sampleFullProductJson({
     'inStock': true,
     'availableStock': 500,
     'deliverySpeedAvailable': ['ASAP_60', 'STANDARD'],
-    'shortDescription': 'High whiteness portland cement for terrazzo & plaster.',
+    'shortDescription':
+        'High whiteness portland cement for terrazzo & plaster.',
     'descriptionHtml':
         '<script>alert("xss")</script><h2>Key Engineering Notes</h2><p>Exceeds <strong>IS 8042</strong> whiteness standards.</p><ul><li>Superior finish</li><li>Low alkali formula</li></ul>',
     'highlights': includeHighlights
@@ -424,13 +437,17 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-  test('ProductDetailModel enforces visibility, primary image order, HTML sanitization & deduplicated specs', () {
+  test(
+      'ProductDetailModel enforces visibility, primary image order, HTML sanitization & deduplicated specs',
+      () {
     expect(
-      ProductDetailModel.tryFromJson({'id': '1', 'name': 'X', 'isActive': false}),
+      ProductDetailModel.tryFromJson(
+          {'id': '1', 'name': 'X', 'isActive': false}),
       isNull,
     );
     expect(
-      ProductDetailModel.tryFromJson({'id': '2', 'name': 'Y', 'approvalStatus': 'REJECTED'}),
+      ProductDetailModel.tryFromJson(
+          {'id': '2', 'name': 'Y', 'approvalStatus': 'REJECTED'}),
       isNull,
     );
 
@@ -457,7 +474,9 @@ void main() {
     );
   });
 
-  test('ProductRepositoryImpl caches product details, coalesces concurrent reads & maps 404 cleanly', () async {
+  test(
+      'ProductRepositoryImpl caches product details, coalesces concurrent reads & maps 404 cleanly',
+      () async {
     final api = BuildoraApiClient(
       config: AppConfig.fromEnvironment(),
       secureStorage: _MemStorage(),
@@ -501,7 +520,9 @@ void main() {
     );
   });
 
-  testWidgets('ProductDetailsScreen renders gallery lightbox, variant price switching, specs, FAQs, policy & sticky bar', (tester) async {
+  testWidgets(
+      'ProductDetailsScreen renders gallery lightbox, variant price switching, specs, FAQs, policy & sticky bar',
+      (tester) async {
     final repo = _FakeProductRepo();
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -511,7 +532,8 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           productRepositoryProvider.overrideWithValue(repo),
-          cartRepositoryProvider.overrideWithValue(_StubCartRepo(LocalCacheService(prefs))),
+          cartRepositoryProvider
+              .overrideWithValue(_StubCartRepo(LocalCacheService(prefs))),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
@@ -527,7 +549,8 @@ void main() {
     expect(find.text('₹1,350'), findsWidgets);
     expect(find.text('Incl. of 28% GST • Per 50 Kg Bag'), findsOneWidget);
     expect(find.text('4.9'), findsOneWidget);
-    expect(find.text('Sold & dispatched by Supreme Materials BLR (Bengaluru)'), findsOneWidget);
+    expect(find.text('Sold & dispatched by Supreme Materials BLR (Bengaluru)'),
+        findsOneWidget);
 
     // Gallery zoom opens fullscreen lightbox & closes
     await tester.tap(find.byKey(const Key('pdp_zoom_preview_button')));
@@ -604,7 +627,9 @@ void main() {
     expect(find.byKey(const Key('pdp_view_cart_button')), findsOneWidget);
   });
 
-  testWidgets('Full Navigation Flow: /products -> PDP -> Related Product -> Back preserves SearchResults & handles unavailable/missing sections', (tester) async {
+  testWidgets(
+      'Full Navigation Flow: /products -> PDP -> Related Product -> Back preserves SearchResults & handles unavailable/missing sections',
+      (tester) async {
     SharedPreferences.setMockInitialValues({'onboarding_completed': true});
     final prefs = await SharedPreferences.getInstance();
     final productRepo = _FakeProductRepo()..failRelated = false;
@@ -614,10 +639,12 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           homeRepositoryProvider.overrideWithValue(_IdleHomeRepo()),
-          searchRepositoryProvider.overrideWithValue(_StubSearchRepo(LocalCacheService(prefs))),
+          searchRepositoryProvider
+              .overrideWithValue(_StubSearchRepo(LocalCacheService(prefs))),
           filterRepositoryProvider.overrideWithValue(_StubFilterRepo()),
           productRepositoryProvider.overrideWithValue(productRepo),
-          initialLocationProvider.overrideWithValue('/products?category=cement&name=Cement'),
+          initialLocationProvider
+              .overrideWithValue('/products?category=cement&name=Cement'),
         ],
         child: const BuildoraCustomerApp(),
       ),
@@ -627,7 +654,8 @@ void main() {
     // Tap product card in listing -> opens live PDP
     await tester.tap(find.byKey(const Key('catalog_product_card_prod-cem-3')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('product_details_screen_birla-white-cement')), findsOneWidget);
+    expect(find.byKey(const Key('product_details_screen_birla-white-cement')),
+        findsOneWidget);
 
     // Scroll to related card and clear the sticky bottom bar before tapping
     await tester.scrollUntilVisible(
@@ -642,12 +670,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pdp_related_card_prod-ut-1')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('product_details_screen_ultratech-opc-53')), findsOneWidget);
+    expect(find.byKey(const Key('product_details_screen_ultratech-opc-53')),
+        findsOneWidget);
 
     // Pop back -> returns to Birla PDP -> pop back -> returns to Cement listing intact
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('product_details_screen_birla-white-cement')), findsOneWidget);
+    expect(find.byKey(const Key('product_details_screen_birla-white-cement')),
+        findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('search_results_screen_root')), findsOneWidget);
@@ -683,7 +713,8 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(prefs),
           homeRepositoryProvider.overrideWithValue(_IdleHomeRepo()),
           productRepositoryProvider.overrideWithValue(productRepo),
-          initialLocationProvider.overrideWithValue('/products/unpublished-item'),
+          initialLocationProvider
+              .overrideWithValue('/products/unpublished-item'),
         ],
         child: const BuildoraCustomerApp(),
       ),

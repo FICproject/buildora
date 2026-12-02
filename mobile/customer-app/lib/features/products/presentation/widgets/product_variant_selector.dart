@@ -124,7 +124,8 @@ class ProductVariantSelector extends StatelessWidget {
           key: Key('pdp_attr_${attr.id}_${opt.value}'),
           label: Text(opt.label),
           selected: isSelected,
-          onSelected: isAvail ? (_) => onSelectAttribute(attr.name, opt.value) : null,
+          onSelected:
+              isAvail ? (_) => onSelectAttribute(attr.name, opt.value) : null,
           selectedColor: AppColors.textPrimary,
           labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: isSelected
@@ -158,11 +159,11 @@ class ProductVariantSelector extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
-              color: isSelected ? AppColors.brandBlue50 : AppColors.surfaceWhite,
+              color:
+                  isSelected ? AppColors.brandBlue50 : AppColors.surfaceWhite,
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
-                color:
-                    isSelected ? AppColors.brandBlue600 : AppColors.border,
+                color: isSelected ? AppColors.brandBlue600 : AppColors.border,
                 width: isSelected ? 1.5 : 1,
               ),
             ),
@@ -263,9 +264,8 @@ class ProductVariantSelector extends StatelessWidget {
                       ? Icons.radio_button_checked_rounded
                       : Icons.radio_button_off_rounded,
                   size: 18,
-                  color: isSelected
-                      ? AppColors.brandBlue700
-                      : AppColors.textMuted,
+                  color:
+                      isSelected ? AppColors.brandBlue700 : AppColors.textMuted,
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Text(
@@ -293,14 +293,17 @@ class ProductVariantSelector extends StatelessWidget {
       children: attr.options.map((opt) {
         final isSelected = activeVal.toLowerCase() == opt.value.toLowerCase();
         final v = _resolveProspective(attr.name, opt.value);
-        final isCombinable = product.variants.isEmpty || (v != null && v.isCombinable);
+        final isCombinable =
+            product.variants.isEmpty || (v != null && v.isCombinable);
         final cardPrice = v?.price ?? product.price;
         final cardMrp = v?.mrp ?? product.mrp;
         final hasStock = v == null ? product.inStock : v.hasStock;
 
         return InkWell(
           key: Key('pdp_card_${attr.id}_${opt.value}'),
-          onTap: isCombinable ? () => onSelectAttribute(attr.name, opt.value) : null,
+          onTap: isCombinable
+              ? () => onSelectAttribute(attr.name, opt.value)
+              : null,
           borderRadius: AppRadius.mdAll,
           child: Container(
             constraints: const BoxConstraints(minWidth: 112),
@@ -341,10 +344,11 @@ class ProductVariantSelector extends StatelessWidget {
                     children: [
                       Text(
                         AppConstants.formatInr(cardPrice),
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                            ),
+                        style:
+                            Theme.of(context).textTheme.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
+                                ),
                       ),
                       if (cardMrp > cardPrice) ...[
                         const SizedBox(width: 4),
@@ -412,9 +416,8 @@ class ProductVariantSelector extends StatelessWidget {
                       : AppColors.surfaceWhite,
                   borderRadius: AppRadius.mdAll,
                   border: Border.all(
-                    color: isSelected
-                        ? AppColors.warningBorder
-                        : AppColors.border,
+                    color:
+                        isSelected ? AppColors.warningBorder : AppColors.border,
                     width: isSelected ? 1.8 : 1,
                   ),
                 ),

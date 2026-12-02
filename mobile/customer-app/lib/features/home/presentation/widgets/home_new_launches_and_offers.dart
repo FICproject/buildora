@@ -65,7 +65,8 @@ class NewLaunchesSection extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Icon(Icons.auto_awesome_outlined, color: AppColors.brandBlue700),
+                const Icon(Icons.auto_awesome_outlined,
+                    color: AppColors.brandBlue700),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
@@ -120,7 +121,8 @@ class NewLaunchesSection extends StatelessWidget {
                             borderRadius: AppRadius.mdAll,
                           ),
                           clipBehavior: Clip.antiAlias,
-                          child: BuildoraNetworkImage.isValidRemoteUrl(col.imageUrl)
+                          child: BuildoraNetworkImage.isValidRemoteUrl(
+                                  col.imageUrl)
                               ? BuildoraNetworkImage(
                                   imageUrl: col.imageUrl,
                                   fit: BoxFit.cover,
@@ -175,7 +177,8 @@ class NewLaunchesSection extends StatelessWidget {
               },
             ),
           ),
-          if (activeCollection != null && activeCollection.products.isNotEmpty) ...[
+          if (activeCollection != null &&
+              activeCollection.products.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             ProductHorizontalList(
               products: activeCollection.products,
@@ -273,7 +276,10 @@ class PromotionalOffersSection extends StatelessWidget {
                               offer.title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(
                                     color: AppColors.textPrimary,
                                     fontWeight: FontWeight.w700,
                                   ),

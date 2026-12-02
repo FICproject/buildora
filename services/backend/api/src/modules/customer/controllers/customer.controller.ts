@@ -8,12 +8,25 @@ import {
   Body,
   Param,
   Headers,
+  Req,
+  Res,
+  UploadedFile,
+  UseInterceptors,
   ForbiddenException,
   BadRequestException,
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Response } from 'express';
+import * as fs from 'fs';
+import * as path from 'path';
 import * as crypto from 'crypto';
+import {
+  detectImageSignature,
+  MAX_LOGO_SIZE_BYTES,
+  validateLogoFileMetadata,
+} from '@buildora/validation';
 import { Address, CustomerProfile } from '@buildora/types';
 import { requireCustomer } from '../../../common/customer-auth.util';
 import { dbStore } from '../../../database/store';
@@ -30,6 +43,7 @@ import {
   CompanyCustomerModel,
 } from '../../company-admin/services/company-admin-persistence.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
+import { membershipService } from '../../subscriptions/membership.service';
 import {
   enrichStorefrontProduct,
   isProductCustomerVisible,
@@ -169,15 +183,269 @@ let mockAddresses: Address[] = [
 
 @Controller('api/v1/customer')
 export class CustomerController {
-  private getCustomerAddressesList(customerId: string): Address[] {
-    if (!dbStore.customerAddresses.has(customerId)) {
-      const isSeedDemo = customerId === 'cust-9876543210' || customerId === 'cust-demo-1';
-      dbStore.customerAddresses.set(
-        customerId,
-        isSeedDemo ? mockAddresses.map((a) => ({ ...a })) : []
-      );
+  private readonly avatarDir = path.resolve(
+    process.cwd(),
+    'uploads',
+    'customer-avatars'
+  );
+
+  private ensureAvatarDir() {
+    try {
+      if (!fs.existsSync(this.avatarDir)) {
+        fs.mkdirSync(this.avatarDir, { recursive: true });
+      }
+    } catch {
+      // Handled at write time
     }
-    return dbStore.customerAddresses.get(customerId)!;
+  }
+
+  private removeLocalAvatarIfOwned(avatarUrl?: string) {
+    if (!avatarUrl) return;
+    try {
+      const marker = '/profile/avatar/';
+      const idx = avatarUrl.indexOf(marker);
+      if (idx === -1) return;
+      const safeFile = path.basename(avatarUrl.slice(idx + marker.length).split('?')[0]);
+      if (!/^[a-zA-Z0-9._-]+$/.test(safeFile)) return;
+      const fullPath = path.join(this.avatarDir, safeFile);
+      if (fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+    } catch {
+      // Best-effort cleanup
+    }
+  }
+
+  private async validateProfileUpdate(
+    body: Partial<CustomerProfile>,
+    customerId: string
+  ): Promise<{
+    name?: string;
+    email?: string;
+    gstin?: string;
+    businessName?: string;
+  }> {
+    const out: {
+      name?: string;
+      email?: string;
+      gstin?: string;
+      businessName?: string;
+    } = {};
+
+    if (body.name !== undefined) {
+      const cleanName = String(body.name || '').trim();
+      if (cleanName.length < 2 || cleanName.length > 80) {
+        throw new BadRequestException({
+          code: 'INVALID_PROFILE_NAME',
+          message: 'Full name must be between 2 and 80 characters.',
+        });
+      }
+      out.name = cleanName;
+    }
+
+    if (body.email !== undefined) {
+      const cleanEmail = String(body.email || '').trim().toLowerCase();
+      if (cleanEmail.length > 0 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        throw new BadRequestException({
+          code: 'INVALID_EMAIL',
+          message: 'Please enter a valid email address.',
+        });
+      }
+      if (cleanEmail.length > 0) {
+        const memoryDup = Array.from(companyAdminDataService.customers.values()).find(
+          (c: any) =>
+            c &&
+            c.id !== customerId &&
+            !c.isDeleted &&
+            !c.deletedAt &&
+            String(c.email || '').trim().toLowerCase() === cleanEmail
+        );
+        if (memoryDup) {
+          throw new ConflictException({
+            code: 'DUPLICATE_EMAIL',
+            message: 'This email address is already registered with another BUILDORA account.',
+          });
+        }
+        if (companyAdminPersistenceService.isDbConnected()) {
+          const dbDup = await CompanyCustomerModel.findOne({
+            id: { $ne: customerId },
+            isDeleted: { $ne: true },
+            email: cleanEmail,
+          })
+            .lean()
+            .exec();
+          if (dbDup) {
+            throw new ConflictException({
+              code: 'DUPLICATE_EMAIL',
+              message: 'This email address is already registered with another BUILDORA account.',
+            });
+          }
+        }
+      }
+      out.email = cleanEmail;
+    }
+
+    if (body.businessName !== undefined) {
+      out.businessName = String(body.businessName || '').trim();
+    }
+
+    if (body.gstin !== undefined) {
+      const cleanGstin = String(body.gstin || '').trim().toUpperCase();
+      if (cleanGstin.length > 0) {
+        const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+        if (!gstinRegex.test(cleanGstin)) {
+          throw new BadRequestException({
+            code: 'INVALID_GSTIN',
+            message: 'GSTIN Number must be a valid 15-character format (e.g. 29AABCB1234F1Z8).',
+          });
+        }
+      }
+      out.gstin = cleanGstin;
+    }
+
+    return out;
+  }
+
+  private async ensureCustomerAddressesLoaded(customerId: string): Promise<Address[]> {
+    if (dbStore.customerAddresses.has(customerId)) {
+      return dbStore.customerAddresses.get(customerId)!;
+    }
+    if (platformPersistenceService.isDbConnected()) {
+      try {
+        const doc = await PlatformCustomerAddressModel.findOne({ customerId }).lean().exec();
+        const persisted = doc && Array.isArray((doc as any).addresses)
+          ? ((doc as any).addresses as Address[])
+          : null;
+        if (persisted && persisted.length > 0) {
+          dbStore.customerAddresses.set(customerId, persisted);
+          return persisted;
+        }
+      } catch {
+        // Fallback to seed/empty
+      }
+    }
+    const isSeedDemo = customerId === 'cust-9876543210' || customerId === 'cust-demo-1';
+    const initial = isSeedDemo ? mockAddresses.map((a) => ({ ...a })) : [];
+    dbStore.customerAddresses.set(customerId, initial);
+    return initial;
+  }
+
+  private normalizeAddressPayload(
+    body: Partial<Address> & Record<string, any>,
+    options: { requireAllFields: boolean }
+  ) {
+    const fieldErrors: Record<string, string> = {};
+    const cleanTypeRaw = String(body.type || 'HOME').trim().toUpperCase();
+    const resolvedType =
+      cleanTypeRaw === 'WORK' || cleanTypeRaw === 'OFFICE'
+        ? 'WORK'
+        : cleanTypeRaw === 'CONSTRUCTION_SITE' || cleanTypeRaw === 'OTHER' || cleanTypeRaw === 'SITE'
+          ? 'CONSTRUCTION_SITE'
+          : 'HOME';
+
+    const recipientName = body.recipientName !== undefined ? String(body.recipientName).trim() : undefined;
+    const rawMobile = body.mobile !== undefined ? String(body.mobile).replace(/\D/g, '').slice(-10) : undefined;
+    const building = body.building !== undefined ? String(body.building).trim() : undefined;
+    const street = body.street !== undefined ? String(body.street).trim() : undefined;
+    const area = body.area !== undefined ? String(body.area).trim() : undefined;
+    const city = body.city !== undefined ? String(body.city).trim() : undefined;
+    const state = body.state !== undefined ? String(body.state).trim() : undefined;
+    const pincode = body.pincode !== undefined ? String(body.pincode).replace(/\D/g, '').trim() : undefined;
+    const landmark = body.landmark !== undefined ? String(body.landmark).trim() : undefined;
+    const deliveryInstructions =
+      body.deliveryInstructions !== undefined ? String(body.deliveryInstructions).trim() : undefined;
+    const alternatePhone =
+      body.alternatePhone !== undefined ? String(body.alternatePhone).replace(/\D/g, '').slice(-10) : undefined;
+
+    if (options.requireAllFields || recipientName !== undefined) {
+      if (!recipientName || recipientName.length < 2) {
+        fieldErrors.recipientName = 'Please enter a valid recipient full name (min 2 characters).';
+      }
+    }
+    if (options.requireAllFields || rawMobile !== undefined) {
+      if (!rawMobile || !/^[6-9]\d{9}$/.test(rawMobile)) {
+        fieldErrors.mobile = 'Please enter a valid 10-digit Indian mobile number.';
+      }
+    }
+    if (options.requireAllFields || building !== undefined) {
+      if (!building) {
+        fieldErrors.building = 'House / Flat / Building / Plot number is required.';
+      }
+    }
+    if (options.requireAllFields || street !== undefined) {
+      if (!street) {
+        fieldErrors.street = 'Street / Road details are required.';
+      }
+    }
+    if (options.requireAllFields || area !== undefined) {
+      if (!area) {
+        fieldErrors.area = 'Area / Locality is required.';
+      }
+    }
+    if (options.requireAllFields || city !== undefined) {
+      if (!city) {
+        fieldErrors.city = 'City is required.';
+      }
+    }
+    if (options.requireAllFields || state !== undefined) {
+      if (!state) {
+        fieldErrors.state = 'State is required.';
+      }
+    }
+    if (options.requireAllFields || pincode !== undefined) {
+      if (!pincode || !/^[1-9][0-9]{5}$/.test(pincode)) {
+        fieldErrors.pincode = 'Please enter a valid 6-digit Indian PIN code.';
+      }
+    }
+    if (alternatePhone && alternatePhone.length > 0 && !/^[6-9]\d{9}$/.test(alternatePhone)) {
+      fieldErrors.alternatePhone = 'Alternate mobile number must be 10 digits.';
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      const firstErr = Object.values(fieldErrors)[0];
+      throw new BadRequestException({
+        code: 'ADDRESS_VALIDATION_FAILED',
+        message: firstErr,
+        fieldErrors,
+      });
+    }
+
+    return {
+      ...(body.type !== undefined || options.requireAllFields ? { type: resolvedType as any } : {}),
+      ...(recipientName !== undefined ? { recipientName } : {}),
+      ...(rawMobile !== undefined ? { mobile: rawMobile } : {}),
+      ...(alternatePhone !== undefined ? { alternatePhone: alternatePhone || undefined } : {}),
+      ...(building !== undefined ? { building } : {}),
+      ...(street !== undefined ? { street } : {}),
+      ...(area !== undefined ? { area } : {}),
+      ...(landmark !== undefined ? { landmark: landmark || undefined } : {}),
+      ...(city !== undefined ? { city } : {}),
+      ...(state !== undefined ? { state } : {}),
+      ...(pincode !== undefined ? { pincode } : {}),
+      ...(deliveryInstructions !== undefined ? { deliveryInstructions: deliveryInstructions || undefined } : {}),
+      ...(body.district !== undefined ? { district: String(body.district).trim() } : {}),
+      ...(body.country !== undefined ? { country: String(body.country).trim() } : {}),
+      ...(body.customLabel !== undefined ? { customLabel: String(body.customLabel).trim() } : {}),
+      ...(typeof body.latitude === 'number' && Number.isFinite(body.latitude)
+        ? { latitude: body.latitude }
+        : {}),
+      ...(typeof body.longitude === 'number' && Number.isFinite(body.longitude)
+        ? { longitude: body.longitude }
+        : {}),
+      ...(body.isConstructionSite !== undefined || options.requireAllFields
+        ? { isConstructionSite: body.isConstructionSite ?? resolvedType === 'CONSTRUCTION_SITE' }
+        : {}),
+    };
+  }
+
+  private async persistCustomerAddresses(customerId: string, addresses: Address[]) {
+    dbStore.customerAddresses.set(customerId, addresses);
+    await platformPersistenceService.upsert(PlatformCustomerAddressModel, {
+      id: `addrs-${customerId}`,
+      customerId,
+      addresses,
+      updatedAt: new Date().toISOString(),
+    });
   }
 
   private async ensureCustomerWishlistLoaded(customerId: string): Promise<any[]> {
@@ -245,6 +513,8 @@ export class CustomerController {
     const live = companyAdminDataService.customers.get(cust.sub) as any;
     const isSeedDemo = cust.sub === 'cust-9876543210' || cust.sub === 'cust-demo-1';
 
+    const membershipSummary = membershipService.getProfileSummary(cust.sub);
+
     if (live) {
       return {
         success: true,
@@ -253,6 +523,7 @@ export class CustomerController {
           name: live.name,
           phone: live.phone,
           email: live.email || '',
+          avatarUrl: live.avatarUrl || '',
           isPhoneVerified: true,
           isEmailVerified: Boolean(live.email),
           gstin: live.gstin || '',
@@ -261,6 +532,7 @@ export class CustomerController {
           rewardPoints: isSeedDemo ? mockProfile.rewardPoints : 0,
           status: live.status || 'ACTIVE',
           createdAt: live.createdAt || new Date().toISOString(),
+          membership: membershipSummary,
         },
       };
     }
@@ -268,7 +540,10 @@ export class CustomerController {
     if (isSeedDemo) {
       return {
         success: true,
-        data: mockProfile,
+        data: {
+          ...mockProfile,
+          membership: membershipSummary,
+        },
       };
     }
 
@@ -279,6 +554,7 @@ export class CustomerController {
         name: cust.name || 'Buildora Customer',
         phone: cust.phone,
         email: cust.email || '',
+        avatarUrl: '',
         isPhoneVerified: true,
         isEmailVerified: Boolean(cust.email),
         gstin: '',
@@ -287,6 +563,7 @@ export class CustomerController {
         rewardPoints: 0,
         status: 'ACTIVE',
         createdAt: new Date().toISOString(),
+        membership: membershipSummary,
       },
     };
   }
@@ -297,14 +574,17 @@ export class CustomerController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
+    const sanitized = await this.validateProfileUpdate(body || {}, cust.sub);
     const live = companyAdminDataService.customers.get(cust.sub) as any;
     const isSeedDemo = cust.sub === 'cust-9876543210' || cust.sub === 'cust-demo-1';
+    const membershipSummary = membershipService.getProfileSummary(cust.sub);
 
     if (live) {
-      if (body.name !== undefined) live.name = body.name;
-      if (body.email !== undefined) live.email = body.email;
-      if (body.gstin !== undefined) live.gstin = body.gstin;
-      if (body.businessName !== undefined) live.businessName = body.businessName;
+      if (sanitized.name !== undefined) live.name = sanitized.name;
+      if (sanitized.email !== undefined) live.email = sanitized.email;
+      if (sanitized.gstin !== undefined) live.gstin = sanitized.gstin;
+      if (sanitized.businessName !== undefined) live.businessName = sanitized.businessName;
+      live.updatedAt = new Date().toISOString();
       await companyAdminPersistenceService.upsert(CompanyCustomerModel, live);
       return {
         success: true,
@@ -314,42 +594,51 @@ export class CustomerController {
           name: live.name,
           phone: live.phone,
           email: live.email || '',
+          avatarUrl: live.avatarUrl || '',
           isPhoneVerified: true,
           isEmailVerified: Boolean(live.email),
           gstin: live.gstin || '',
           businessName: live.businessName || '',
           walletBalance: Number(live.walletBalance ?? 0),
           rewardPoints: isSeedDemo ? mockProfile.rewardPoints : 0,
+          status: live.status || 'ACTIVE',
+          createdAt: live.createdAt || new Date().toISOString(),
+          membership: membershipSummary,
         },
       };
     }
 
     if (isSeedDemo) {
-      mockProfile = { ...mockProfile, ...body };
+      mockProfile = { ...mockProfile, ...sanitized };
       return {
         success: true,
         message: 'Profile updated successfully',
-        data: mockProfile,
+        data: {
+          ...mockProfile,
+          membership: membershipSummary,
+        },
       };
     }
 
     const created: any = {
       id: cust.sub,
       tenantId: cust.tenantId || 'tenant-buildora-blr',
-      name: body.name || cust.name || 'Buildora Customer',
+      name: sanitized.name || cust.name || 'Buildora Customer',
       phone: cust.phone,
-      email: body.email || cust.email || '',
+      email: sanitized.email ?? cust.email ?? '',
+      avatarUrl: '',
       customerType: 'CONTRACTOR',
       accountType: 'CUSTOMER',
       isPhoneVerified: true,
       registrationCompleted: true,
       isDeleted: false,
       isMockSeed: false,
-      gstin: body.gstin || '',
-      businessName: body.businessName || '',
+      gstin: sanitized.gstin || '',
+      businessName: sanitized.businessName || '',
       walletBalance: 0,
       status: 'ACTIVE',
       createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
     companyAdminDataService.customers.set(cust.sub, created);
     await companyAdminPersistenceService.upsert(CompanyCustomerModel, created);
@@ -361,7 +650,10 @@ export class CustomerController {
     return {
       success: true,
       message: 'Profile updated successfully',
-      data: created,
+      data: {
+        ...created,
+        membership: membershipSummary,
+      },
     };
   }
 
@@ -373,12 +665,155 @@ export class CustomerController {
     return this.updateProfile(body, authHeader);
   }
 
+  @Post('profile/avatar')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_LOGO_SIZE_BYTES },
+    })
+  )
+  async uploadProfileAvatar(
+    @UploadedFile() file: any,
+    @Req() req: any,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const cust = requireCustomer(authHeader);
+    if (!file || !file.buffer || file.buffer.length === 0) {
+      throw new BadRequestException('Please choose a valid image file (JPG, PNG, or WEBP).');
+    }
+    if (file.buffer.length > MAX_LOGO_SIZE_BYTES) {
+      throw new BadRequestException('Profile image size must not exceed 5 MB.');
+    }
+
+    const meta = validateLogoFileMetadata(
+      String(file.mimetype || ''),
+      file.buffer.length,
+      String(file.originalname || 'avatar.jpg')
+    );
+    if (!meta.isValid) {
+      throw new BadRequestException(meta.error || 'Unsupported profile image format.');
+    }
+
+    const detected = detectImageSignature(file.buffer);
+    if (!detected) {
+      throw new BadRequestException(
+        'Invalid image file signature. Only genuine JPG, PNG, or WEBP images are accepted.'
+      );
+    }
+
+    this.ensureAvatarDir();
+    const safeCustPrefix = cust.sub.replace(/[^a-zA-Z0-9_-]/g, '');
+    const fileName = `avatar-${safeCustPrefix}-${crypto.randomUUID()}.${detected.ext}`;
+    const targetPath = path.join(this.avatarDir, fileName);
+    await fs.promises.writeFile(targetPath, file.buffer);
+
+    const protocol = req?.protocol || 'http';
+    const host = req?.get?.('host');
+    const avatarUrl = host
+      ? `${protocol}://${host}/api/v1/customer/profile/avatar/${fileName}`
+      : `/api/v1/customer/profile/avatar/${fileName}`;
+
+    const live = companyAdminDataService.customers.get(cust.sub) as any;
+    const isSeedDemo = cust.sub === 'cust-9876543210' || cust.sub === 'cust-demo-1';
+
+    if (live) {
+      this.removeLocalAvatarIfOwned(live.avatarUrl);
+      live.avatarUrl = avatarUrl;
+      live.updatedAt = new Date().toISOString();
+      await companyAdminPersistenceService.upsert(CompanyCustomerModel, live);
+    } else if (isSeedDemo) {
+      this.removeLocalAvatarIfOwned(mockProfile.avatarUrl);
+      mockProfile.avatarUrl = avatarUrl;
+    } else {
+      const created: any = {
+        id: cust.sub,
+        tenantId: cust.tenantId || 'tenant-buildora-blr',
+        name: cust.name || 'Buildora Customer',
+        phone: cust.phone,
+        email: cust.email || '',
+        avatarUrl,
+        customerType: 'CONTRACTOR',
+        accountType: 'CUSTOMER',
+        isPhoneVerified: true,
+        registrationCompleted: true,
+        isDeleted: false,
+        isMockSeed: false,
+        gstin: '',
+        businessName: '',
+        walletBalance: 0,
+        status: 'ACTIVE',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      companyAdminDataService.customers.set(cust.sub, created);
+      await companyAdminPersistenceService.upsert(CompanyCustomerModel, created);
+    }
+
+    return {
+      success: true,
+      message: 'Profile photo updated successfully.',
+      data: {
+        avatarUrl,
+        mimeType: detected.mimeType,
+        fileSize: file.buffer.length,
+        ...(this.getProfile(authHeader).data),
+      },
+    };
+  }
+
+  @Get('profile/avatar/:fileName')
+  serveProfileAvatar(
+    @Param('fileName') fileName: string,
+    @Res() res: Response
+  ) {
+    const cleanName = path.basename(String(fileName || ''));
+    if (!cleanName || !/^[a-zA-Z0-9._-]+$/.test(cleanName)) {
+      throw new BadRequestException('Invalid profile image filename.');
+    }
+    const targetPath = path.join(this.avatarDir, cleanName);
+    if (!fs.existsSync(targetPath)) {
+      throw new NotFoundException('Profile image not found.');
+    }
+    const ext = path.extname(cleanName).toLowerCase();
+    const mime =
+      ext === '.png'
+        ? 'image/png'
+        : ext === '.webp'
+          ? 'image/webp'
+          : 'image/jpeg';
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.sendFile(targetPath);
+  }
+
+  @Delete('profile/avatar')
+  async removeProfileAvatar(@Headers('authorization') authHeader?: string) {
+    const cust = requireCustomer(authHeader);
+    const live = companyAdminDataService.customers.get(cust.sub) as any;
+    const isSeedDemo = cust.sub === 'cust-9876543210' || cust.sub === 'cust-demo-1';
+
+    if (live) {
+      this.removeLocalAvatarIfOwned(live.avatarUrl);
+      live.avatarUrl = '';
+      live.updatedAt = new Date().toISOString();
+      await companyAdminPersistenceService.upsert(CompanyCustomerModel, live);
+    } else if (isSeedDemo) {
+      this.removeLocalAvatarIfOwned(mockProfile.avatarUrl);
+      mockProfile.avatarUrl = '';
+    }
+
+    return {
+      success: true,
+      message: 'Profile photo removed.',
+      data: this.getProfile(authHeader).data,
+    };
+  }
+
   @Get('addresses')
-  getAddresses(@Headers('authorization') authHeader?: string) {
+  async getAddresses(@Headers('authorization') authHeader?: string) {
     const cust = requireCustomer(authHeader);
     return {
       success: true,
-      data: this.getCustomerAddressesList(cust.sub),
+      data: await this.ensureCustomerAddressesLoaded(cust.sub),
     };
   }
 
@@ -388,22 +823,30 @@ export class CustomerController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const list = this.getCustomerAddressesList(cust.sub);
+    const list = await this.ensureCustomerAddressesLoaded(cust.sub);
+    const clean = this.normalizeAddressPayload(body as any, { requireAllFields: true });
     const id = 'addr-' + Date.now() + '-' + Math.floor(Math.random() * 100);
-    const newAddress: Address = {
-      ...body,
+    const fullAddress = [
+      clean.building,
+      clean.street,
+      clean.area,
+      clean.city,
+      clean.state,
+      clean.pincode,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const newAddress: Address & Record<string, any> = {
+      ...clean,
       id,
+      country: clean.country || 'India',
+      fullAddress,
       isDefault: Boolean(body.isDefault) || list.length === 0,
-    };
+    } as any;
     const nextList = newAddress.isDefault
       ? list.map((a) => ({ ...a, isDefault: false })).concat(newAddress)
       : list.concat(newAddress);
-    dbStore.customerAddresses.set(cust.sub, nextList);
-    await platformPersistenceService.upsert(PlatformCustomerAddressModel, {
-      id: `addrs-${cust.sub}`,
-      customerId: cust.sub,
-      addresses: nextList,
-    });
+    await this.persistCustomerAddresses(cust.sub, nextList);
     return {
       success: true,
       message: 'Address added successfully',
@@ -417,17 +860,20 @@ export class CustomerController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const list = this.getCustomerAddressesList(cust.sub);
-    const nextList = list.filter((a) => a.id !== id);
-    dbStore.customerAddresses.set(cust.sub, nextList);
-    await platformPersistenceService.upsert(PlatformCustomerAddressModel, {
-      id: `addrs-${cust.sub}`,
-      customerId: cust.sub,
-      addresses: nextList,
-    });
+    const list = await this.ensureCustomerAddressesLoaded(cust.sub);
+    const existing = list.find((a) => a.id === id);
+    if (!existing) {
+      throw new NotFoundException('Address not found');
+    }
+    let nextList = list.filter((a) => a.id !== id);
+    if (existing.isDefault && nextList.length > 0 && !nextList.some((a) => a.isDefault)) {
+      nextList = nextList.map((a, idx) => ({ ...a, isDefault: idx === 0 }));
+    }
+    await this.persistCustomerAddresses(cust.sub, nextList);
     return {
       success: true,
       message: 'Address removed successfully',
+      data: nextList,
     };
   }
 
@@ -438,21 +884,33 @@ export class CustomerController {
     @Headers('authorization') authHeader?: string
   ) {
     const cust = requireCustomer(authHeader);
-    const list = this.getCustomerAddressesList(cust.sub);
+    const list = await this.ensureCustomerAddressesLoaded(cust.sub);
     const index = list.findIndex((a) => a.id === id);
     if (index === -1) {
-      return { success: false, message: 'Address not found' };
+      throw new NotFoundException('Address not found');
     }
-    list[index] = { ...list[index], ...body, id };
+    const clean = this.normalizeAddressPayload(body as any, { requireAllFields: false });
+    const merged: Address & Record<string, any> = {
+      ...list[index],
+      ...clean,
+      id,
+    } as any;
+    merged.fullAddress = [
+      merged.building,
+      merged.street,
+      merged.area,
+      merged.city,
+      merged.state,
+      merged.pincode,
+    ]
+      .filter(Boolean)
+      .join(', ');
+
+    const updatedList = list.map((a, idx) => (idx === index ? merged : a));
     const nextList = body.isDefault
-      ? list.map((a) => ({ ...a, isDefault: a.id === id }))
-      : list;
-    dbStore.customerAddresses.set(cust.sub, nextList);
-    await platformPersistenceService.upsert(PlatformCustomerAddressModel, {
-      id: `addrs-${cust.sub}`,
-      customerId: cust.sub,
-      addresses: nextList,
-    });
+      ? updatedList.map((a) => ({ ...a, isDefault: a.id === id }))
+      : updatedList;
+    await this.persistCustomerAddresses(cust.sub, nextList);
     return {
       success: true,
       message: 'Address updated successfully',
@@ -467,6 +925,26 @@ export class CustomerController {
     @Headers('authorization') authHeader?: string
   ) {
     return this.updateAddress(id, body, authHeader);
+  }
+
+  @Patch('addresses/:id/default')
+  async setDefaultAddress(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const cust = requireCustomer(authHeader);
+    const list = await this.ensureCustomerAddressesLoaded(cust.sub);
+    const target = list.find((a) => a.id === id);
+    if (!target) {
+      throw new NotFoundException('Address not found');
+    }
+    const nextList = list.map((a) => ({ ...a, isDefault: a.id === id }));
+    await this.persistCustomerAddresses(cust.sub, nextList);
+    return {
+      success: true,
+      message: 'Default delivery address updated',
+      data: nextList,
+    };
   }
 
   // ========================================================

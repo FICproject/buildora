@@ -38,7 +38,8 @@ class CatalogProductModel {
 
   static CatalogProductItem? tryFromJson(Map<String, dynamic> json) {
     if (json['isActive'] == false || json['isSuspended'] == true) return null;
-    final approval = (json['approvalStatus'] ?? 'APPROVED').toString().toUpperCase();
+    final approval =
+        (json['approvalStatus'] ?? 'APPROVED').toString().toUpperCase();
     if (approval != 'APPROVED') return null;
 
     final id = (json['id'] ?? json['_id'] ?? '').toString().trim();
@@ -66,7 +67,8 @@ class CatalogProductModel {
     final deliverySpeeds = json['deliverySpeedAvailable'];
     final isAsap60 = deliverySpeeds is List &&
         deliverySpeeds.any((e) => e.toString().toUpperCase() == 'ASAP_60');
-    final rawVariants = json['variants'] is List ? (json['variants'] as List) : const [];
+    final rawVariants =
+        json['variants'] is List ? (json['variants'] as List) : const [];
     final hasMultiVariants = rawVariants.length > 1;
     final firstVariantId = rawVariants.length == 1 && rawVariants.first is Map
         ? (rawVariants.first['id'] ?? '').toString().trim()
@@ -94,27 +96,32 @@ class CatalogProductModel {
       mainCategoryId: (json['mainCategoryId'] ?? '').toString().trim(),
       mainCategorySlug: (json['mainCategorySlug'] ?? '').toString().trim(),
       mainCategoryName: (json['mainCategoryName'] ?? '').toString().trim(),
-      childCategoryId:
-          (json['childCategoryId'] ?? json['categoryId'] ?? '').toString().trim(),
+      childCategoryId: (json['childCategoryId'] ?? json['categoryId'] ?? '')
+          .toString()
+          .trim(),
       childCategorySlug:
           (json['childCategorySlug'] ?? json['categorySlug'] ?? '')
               .toString()
               .trim(),
-      childCategoryName:
-          (json['childCategoryName'] ?? json['category'] ?? '').toString().trim(),
-      productTypeId:
-          (json['productTypeId'] ?? json['subcategoryId'] ?? '').toString().trim(),
+      childCategoryName: (json['childCategoryName'] ?? json['category'] ?? '')
+          .toString()
+          .trim(),
+      productTypeId: (json['productTypeId'] ?? json['subcategoryId'] ?? '')
+          .toString()
+          .trim(),
       productTypeSlug:
           (json['productTypeSlug'] ?? json['subcategorySlug'] ?? '')
               .toString()
               .trim(),
-      productTypeName:
-          (json['productTypeName'] ?? json['subcategory'] ?? '').toString().trim(),
+      productTypeName: (json['productTypeName'] ?? json['subcategory'] ?? '')
+          .toString()
+          .trim(),
       moq: rawMoq < 1 ? 1 : rawMoq,
       maxOrderQuantity: rawMaxOrder > 0 ? rawMaxOrder : null,
       hasMultipleVariants: hasMultiVariants,
-      defaultVariantId:
-          firstVariantId != null && firstVariantId.isNotEmpty ? firstVariantId : null,
+      defaultVariantId: firstVariantId != null && firstVariantId.isNotEmpty
+          ? firstVariantId
+          : null,
       vendorId: (json['vendorId'] ?? '').toString().trim(),
       vendorName: (json['vendorName'] ?? '').toString().trim(),
     );
@@ -191,7 +198,10 @@ class SearchSuggestionsParser {
         final id = (raw['id'] ?? '').toString().trim();
         final name = (raw['name'] ?? '').toString().trim();
         final slug = (raw['slug'] ?? '').toString().trim();
-        if (id.isEmpty || name.isEmpty || slug.isEmpty || !seenTypeIds.add(id)) {
+        if (id.isEmpty ||
+            name.isEmpty ||
+            slug.isEmpty ||
+            !seenTypeIds.add(id)) {
           continue;
         }
         productTypes.add(

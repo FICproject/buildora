@@ -178,7 +178,8 @@ class _QuickVariantPickerSheetState
             child: ListView.separated(
               shrinkWrap: true,
               itemCount: variants.length,
-              separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+              separatorBuilder: (_, __) =>
+                  const SizedBox(height: AppSpacing.sm),
               itemBuilder: (context, idx) {
                 final v = variants[idx];
                 final qty = cartState.quantityFor(prod.id, v.id);
@@ -262,20 +263,18 @@ class _QuickVariantPickerSheetState
                           minQuantity: v.moq,
                           maxQuantity: cap,
                           isLoading: busy,
-                          onDecrement: () => ref
-                              .read(cartProvider.notifier)
-                              .updateQuantity(
-                                productId: prod.id,
-                                variantId: v.id,
-                                quantity: qty - 1,
-                              ),
-                          onIncrement: () => ref
-                              .read(cartProvider.notifier)
-                              .updateQuantity(
-                                productId: prod.id,
-                                variantId: v.id,
-                                quantity: qty + 1,
-                              ),
+                          onDecrement: () =>
+                              ref.read(cartProvider.notifier).updateQuantity(
+                                    productId: prod.id,
+                                    variantId: v.id,
+                                    quantity: qty - 1,
+                                  ),
+                          onIncrement: () =>
+                              ref.read(cartProvider.notifier).updateQuantity(
+                                    productId: prod.id,
+                                    variantId: v.id,
+                                    quantity: qty + 1,
+                                  ),
                         )
                       else
                         SizedBox(

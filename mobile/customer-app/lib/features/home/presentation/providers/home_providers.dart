@@ -133,6 +133,15 @@ class HomeNotifier extends Notifier<HomeState> {
       }
     });
 
+    ref.listen<int>(
+      appShellProvider.select((s) => s.unreadNotifications),
+      (_, nextCount) {
+        if (state.unreadNotificationCount != nextCount) {
+          state = state.copyWith(unreadNotificationCount: nextCount);
+        }
+      },
+    );
+
     return HomeState(
       deliveryLocation: initialLoc,
       recentSearches: cache.getSearchHistory(),
@@ -202,7 +211,8 @@ class HomeNotifier extends Notifier<HomeState> {
       state = state.copyWith(
         banners: state.banners.copyWith(
           isLoading: false,
-          errorMessage: _friendlyMessage(e, 'Unable to load promotions right now.'),
+          errorMessage:
+              _friendlyMessage(e, 'Unable to load promotions right now.'),
         ),
       );
     }
@@ -233,8 +243,8 @@ class HomeNotifier extends Notifier<HomeState> {
       if (e is RequestCancelledException) return;
       final msg = _friendlyMessage(e, 'Unable to load categories right now.');
       state = state.copyWith(
-        quickCategories: state.quickCategories
-            .copyWith(isLoading: false, errorMessage: msg),
+        quickCategories:
+            state.quickCategories.copyWith(isLoading: false, errorMessage: msg),
         exploreCategories: state.exploreCategories
             .copyWith(isLoading: false, errorMessage: msg),
       );
@@ -326,8 +336,8 @@ class HomeNotifier extends Notifier<HomeState> {
       if (e is RequestCancelledException) return;
       final msg = _friendlyMessage(e, 'Unable to load products right now.');
       state = state.copyWith(
-        featuredProducts:
-            state.featuredProducts.copyWith(isLoading: false, errorMessage: msg),
+        featuredProducts: state.featuredProducts
+            .copyWith(isLoading: false, errorMessage: msg),
         popularProducts:
             state.popularProducts.copyWith(isLoading: false, errorMessage: msg),
       );

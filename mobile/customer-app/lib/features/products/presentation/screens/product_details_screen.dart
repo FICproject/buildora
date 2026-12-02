@@ -50,12 +50,12 @@ class ProductDetailsScreen extends ConsumerWidget {
             variantId: variant?.id,
             quantity: state.effectiveMinOrderQty,
             expectedUnitPrice: state.effectivePrice,
-            name: variant != null ? '${prod.name} (${variant.name})' : prod.name,
+            name:
+                variant != null ? '${prod.name} (${variant.name})' : prod.name,
             slug: prod.slug,
             brand: prod.brand,
-            imageUrl: state.galleryImages.isNotEmpty
-                ? state.galleryImages.first
-                : '',
+            imageUrl:
+                state.galleryImages.isNotEmpty ? state.galleryImages.first : '',
             unit: variant?.name ?? prod.unit,
             price: state.effectivePrice,
             mrp: state.effectiveMrp,

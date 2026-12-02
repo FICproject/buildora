@@ -203,9 +203,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                         if (!reduceMotion && !_ambientController.isAnimating) {
                           _ambientController.repeat(reverse: true);
                         }
-                        ref
-                            .read(startupControllerProvider.notifier)
-                            .initialize(
+                        ref.read(startupControllerProvider.notifier).initialize(
                               reduceMotion: reduceMotion,
                               forceRetry: true,
                             );
@@ -234,7 +232,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.28),
+                                      color:
+                                          Colors.black.withValues(alpha: 0.28),
                                       blurRadius: 24,
                                       offset: const Offset(0, 10),
                                     ),
@@ -306,7 +305,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                       .textTheme
                                       .titleMedium
                                       ?.copyWith(
-                                        color: Colors.white.withValues(alpha: 0.85),
+                                        color: Colors.white
+                                            .withValues(alpha: 0.85),
                                         fontWeight: FontWeight.w500,
                                       ),
                                 ),
@@ -335,7 +335,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                       .textTheme
                                       .bodySmall
                                       ?.copyWith(
-                                        color: Colors.white.withValues(alpha: 0.68),
+                                        color: Colors.white
+                                            .withValues(alpha: 0.68),
                                       ),
                                 ),
                               ],

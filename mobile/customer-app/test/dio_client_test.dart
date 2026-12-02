@@ -56,7 +56,8 @@ void main() {
     );
   });
 
-  test('injects x-tenant-id & bearer token and unwraps {success, data}', () async {
+  test('injects x-tenant-id & bearer token and unwraps {success, data}',
+      () async {
     when(() => mockStorage.getAccessToken()).thenAnswer((_) async => 'jwt-abc');
 
     mainAdapter.onGet(
@@ -80,8 +81,10 @@ void main() {
 
   test('refreshes expired token on 401 and retries original request', () async {
     var accessToken = 'expired-token';
-    when(() => mockStorage.getAccessToken()).thenAnswer((_) async => accessToken);
-    when(() => mockStorage.getRefreshToken()).thenAnswer((_) async => 'refresh-123');
+    when(() => mockStorage.getAccessToken())
+        .thenAnswer((_) async => accessToken);
+    when(() => mockStorage.getRefreshToken())
+        .thenAnswer((_) async => 'refresh-123');
     when(() => mockStorage.saveAccessToken(any())).thenAnswer((inv) async {
       accessToken = inv.positionalArguments.first as String;
     });
@@ -111,9 +114,11 @@ void main() {
     verify(() => mockStorage.saveAccessToken('fresh-token')).called(1);
   });
 
-  test('clears session and invokes onSessionExpired when refresh fails', () async {
+  test('clears session and invokes onSessionExpired when refresh fails',
+      () async {
     when(() => mockStorage.getAccessToken()).thenAnswer((_) async => 'expired');
-    when(() => mockStorage.getRefreshToken()).thenAnswer((_) async => 'bad-refresh');
+    when(() => mockStorage.getRefreshToken())
+        .thenAnswer((_) async => 'bad-refresh');
 
     mainAdapter.onGet(
       '/orders',
@@ -149,7 +154,8 @@ void main() {
     await expectLater(
       client.post<dynamic>('/auth/request-otp', data: {'phone': '9988776655'}),
       throwsA(
-        isA<RateLimitException>().having((e) => e.retryAfterSeconds, 'retryAfter', 24),
+        isA<RateLimitException>()
+            .having((e) => e.retryAfterSeconds, 'retryAfter', 24),
       ),
     );
   });

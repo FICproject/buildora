@@ -643,6 +643,29 @@ export async function resolveStrictAuthenticatedVendor(authHeader?: string): Pro
   throw new UnauthorizedException('Session expired or invalid token. Please sign in again.');
 }
 
+function assertOperationalVendor(vendor: BackendVendorRecord): void {
+  const effectiveStatus = String(
+    vendor.status || (vendor as any).approvalStatus || ''
+  )
+    .trim()
+    .toUpperCase();
+  if (effectiveStatus === 'APPROVED' || effectiveStatus === 'ACTIVE') {
+    return;
+  }
+  if (effectiveStatus === 'SUSPENDED' || effectiveStatus === 'DISABLED' || effectiveStatus === 'DEACTIVATED') {
+    throw new ForbiddenException({
+      code: 'ACCOUNT_SUSPENDED',
+      message: 'This vendor account is suspended or deactivated. Access to business dashboard data is restricted.',
+      status: effectiveStatus,
+    });
+  }
+  throw new ForbiddenException({
+    code: 'VENDOR_NOT_APPROVED',
+    message: 'Your vendor KYC verification must be approved by BUILDORA Compliance before accessing dashboard business data.',
+    status: effectiveStatus || 'DRAFT',
+  });
+}
+
 function linkIdentificationNumbersToDocuments(
   docs: any[],
   ids: {
@@ -2206,6 +2229,14 @@ export class VendorController implements OnModuleInit {
     mergeById(vendorStockMovements, pMovements);
     mergeById(vendorWarehouses, pWarehouses);
     mergeById(vendorOrders, pOrders.filter((o: any) => o.vendorId));
+    const persistedParentOrders = pOrders.filter(
+      (o: any) => !o.vendorId && o.orderNumber && Array.isArray(o.items)
+    );
+    mergeById(dbStore.orders as any[], persistedParentOrders);
+    dbStore.orders.sort(
+      (a: any, b: any) =>
+        new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
     mergeById(vendorReturns, pReturns);
     mergeById(vendorSettlements, pSettlements);
     mergeById(vendorSupportTickets, pTickets);
@@ -4808,6 +4839,7 @@ export class VendorController implements OnModuleInit {
     @Query('period') period?: string
   ): Promise<{ success: boolean; data: any }> {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const myProducts = vendorProducts.filter((p) => p.vendorId === vendor.id);
     const myOrders = vendorOrders.filter((o) => o.vendorId === vendor.id);
     const mySettlements = vendorSettlements.filter((s) => s.vendorId === vendor.id);
@@ -4894,6 +4926,7 @@ export class VendorController implements OnModuleInit {
     @Query('period') period?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const myOrders = vendorOrders.filter((o) => o.vendorId === vendor.id);
     const myProducts = vendorProducts.filter((p) => p.vendorId === vendor.id);
 
@@ -4971,6 +5004,7 @@ export class VendorController implements OnModuleInit {
     @Query('salesEndDate') salesEndDate?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const dataset = await vendorAnalyticsService.loadVendorDataset(
       vendor.id,
       vendorProducts,
@@ -5008,6 +5042,7 @@ export class VendorController implements OnModuleInit {
     @Query('limit') limit = '10'
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     if (!startIso || !endIso) {
       throw new BadRequestException('startIso and endIso query parameters are required.');
     }
@@ -5043,6 +5078,8 @@ export class VendorController implements OnModuleInit {
     @Query('limit') limit = '10'
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    assertOperationalVendor(vendor);
     const dataset = await vendorAnalyticsService.loadVendorDataset(
       vendor.id,
       vendorProducts,
@@ -5481,7 +5518,8 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string,
     @Req() req?: Request
   ) {
-    await resolveStrictAuthenticatedVendor(authHeader);
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     if (!file) {
       throw new BadRequestException('Please attach a valid image file (JPG, JPEG, PNG, or WEBP).');
     }
@@ -5502,9 +5540,12 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string,
     @Query('category') category?: string,
     @Query('status') status?: string,
-    @Query('search') search?: string
+    @Query('search') search?: string,
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     let prods = vendorProducts.filter((p) => p.vendorId === vendor.id);
 
     if (category) {
@@ -5550,10 +5591,24 @@ export class VendorController implements OnModuleInit {
       return String(b.id || '').localeCompare(String(a.id || ''));
     });
 
+    const total = prods.length;
+    const hasPagination = pageParam !== undefined || limitParam !== undefined;
+    const safeLimit = hasPagination
+      ? Math.max(1, Math.min(100, Number(limitParam || 20)))
+      : total || 1;
+    const totalPages = hasPagination ? Math.max(1, Math.ceil(total / safeLimit)) : 1;
+    const safePage = hasPagination
+      ? Math.min(Math.max(1, Number(pageParam || 1)), totalPages)
+      : 1;
+    const sliced = hasPagination
+      ? prods.slice((safePage - 1) * safeLimit, safePage * safeLimit)
+      : prods;
+
     return {
       success: true,
-      total: prods.length,
-      data: prods.map((p) => ({
+      total,
+      ...(hasPagination ? { page: safePage, limit: safeLimit, totalPages } : {}),
+      data: sliced.map((p) => ({
         ...p,
         submittedAt: (p as any).lastSubmittedAt || (p as any).submittedAt || p.createdAt,
         status: resolveVendorProductDisplayStatus(p),
@@ -5571,6 +5626,7 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const prod = vendorProducts.find((p) => (p.id === id || p.sku === id) && p.vendorId === vendor.id);
     if (!prod) {
       throw new NotFoundException(`Product ${id} not found in your vendor catalog.`);
@@ -5595,6 +5651,14 @@ export class VendorController implements OnModuleInit {
     @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const effectiveStatus = String(vendor.status || (vendor as any).approvalStatus || '').trim().toUpperCase();
+    if (effectiveStatus === 'SUSPENDED' || effectiveStatus === 'DISABLED' || effectiveStatus === 'DEACTIVATED') {
+      throw new ForbiddenException({
+        code: 'ACCOUNT_SUSPENDED',
+        message: 'This vendor account is suspended or deactivated. Creating products is disabled.',
+        status: effectiveStatus,
+      });
+    }
     const isDraft = body.isDraft === true || body.approvalStatus === 'DRAFT' || body.status === 'DRAFT';
 
     if (!isDraft && vendor.status !== 'APPROVED' && (vendor.status as string) !== 'ACTIVE') {
@@ -5916,6 +5980,7 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const idx = vendorProducts.findIndex((p) => p.id === id || p.sku === id);
     if (idx === -1) {
       throw new NotFoundException(`Product ${id} not found.`);
@@ -6199,7 +6264,7 @@ export class VendorController implements OnModuleInit {
       approvalStatus: _ignoreApproval,
       isDraft,
       status: _ignoreStatus,
-      isActive: _ignoreActive,
+      isActive: requestedIsActive,
       isSuspended: _ignoreSuspended,
       pendingRevision: _ignoreRevision,
       approvedBy: _ignoreApprovedBy,
@@ -6226,7 +6291,12 @@ export class VendorController implements OnModuleInit {
         existing.returnPolicy = richFields.returnPolicy;
       }
     }
-    existing.isActive = existing.approvalStatus === 'APPROVED' ? existing.isActive !== false : false;
+    if (existing.approvalStatus === 'APPROVED' && !(existing as any).isSuspended) {
+      existing.isActive =
+        requestedIsActive !== undefined ? Boolean(requestedIsActive) : existing.isActive !== false;
+    } else {
+      existing.isActive = false;
+    }
     const updatedHierarchy = taxonomyService.resolveAndValidateProductTaxonomy(
       {
         mainCategoryId: body.mainCategoryId || body.mainCategorySlug || existing.mainCategoryId,
@@ -6396,6 +6466,7 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const prod = vendorProducts.find((p) => p.id === id);
     if (!prod) {
       throw new NotFoundException(`Product ${id} not found.`);
@@ -6404,7 +6475,10 @@ export class VendorController implements OnModuleInit {
       throw new ForbiddenException('Ownership violation: Cannot delete another vendor product.');
     }
 
-    vendorProducts = vendorProducts.filter((p) => p.id !== id);
+    const removeIdx = vendorProducts.findIndex((p) => p.id === id);
+    if (removeIdx !== -1) {
+      vendorProducts.splice(removeIdx, 1);
+    }
     const custIdx = dbStore.products.findIndex((p) => p.sku === prod.sku || p.slug === prod.slug || p.id === prod.id);
     if (custIdx !== -1) {
       dbStore.products.splice(custIdx, 1);
@@ -7253,6 +7327,7 @@ export class VendorController implements OnModuleInit {
     @Query('limit') limitParam?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
 
     // Deduplicate vendor splits belonging strictly to this vendor + tenant
@@ -7829,6 +7904,7 @@ export class VendorController implements OnModuleInit {
   @Get('settlements')
   async getSettlements(@Headers('authorization') authHeader?: string) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const mine = vendorSettlements.filter((s) => s.vendorId === vendor.id);
     return {
       success: true,

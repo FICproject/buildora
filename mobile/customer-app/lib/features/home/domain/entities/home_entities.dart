@@ -21,7 +21,8 @@ class HomeBanner extends Equatable {
   });
 
   @override
-  List<Object?> get props => [id, badge, title, subtitle, ctaLabel, ctaUrl, imageUrl];
+  List<Object?> get props =>
+      [id, badge, title, subtitle, ctaLabel, ctaUrl, imageUrl];
 }
 
 /// Active category node for Quick Category strip and Explore Categories grid.
@@ -128,8 +129,7 @@ class HomeProduct extends Equatable {
     this.vendorName = '',
   });
 
-  bool get hasValidDiscount =>
-      discountPercent > 0 && mrp > price && price > 0;
+  bool get hasValidDiscount => discountPercent > 0 && mrp > price && price > 0;
 
   @override
   List<Object?> get props => [
@@ -231,5 +231,6 @@ class HomeDeliveryLocation extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, label, city, pincode, fullAddress, hasSelection];
+  List<Object?> get props =>
+      [id, label, city, pincode, fullAddress, hasSelection];
 }

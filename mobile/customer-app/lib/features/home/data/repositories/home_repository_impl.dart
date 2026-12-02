@@ -20,7 +20,8 @@ class HomeRepositoryImpl implements HomeRepository {
       ({
         List<HomeCategory> quickCategories,
         List<HomeCategory> exploreCategories,
-      })> loadCategories({CancelToken? cancelToken}) =>
+      })> loadCategories(
+          {CancelToken? cancelToken}) =>
       _remote.fetchCategories(cancelToken: cancelToken);
 
   @override
@@ -28,7 +29,8 @@ class HomeRepositoryImpl implements HomeRepository {
       ({
         List<HomeNewLaunchCollection> collections,
         List<HomeProduct> newLaunchProducts,
-      })> loadNewLaunches({CancelToken? cancelToken}) =>
+      })> loadNewLaunches(
+          {CancelToken? cancelToken}) =>
       _remote.fetchNewLaunches(cancelToken: cancelToken);
 
   @override

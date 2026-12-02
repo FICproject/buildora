@@ -29,7 +29,10 @@ class OnboardingIllustration extends StatelessWidget {
           colors: switch (index) {
             0 => [AppColors.brandBlue50, Colors.white],
             1 => [AppColors.brandOrange50, Colors.white],
-            _ => [AppColors.brandBlue50, AppColors.brandOrange50.withValues(alpha: 0.45)],
+            _ => [
+                AppColors.brandBlue50,
+                AppColors.brandOrange50.withValues(alpha: 0.45)
+              ],
           },
         ),
         borderRadius: AppRadius.xxlAll,
@@ -194,7 +197,8 @@ class _TrustedVendorsIllustration extends StatelessWidget {
                   color: AppColors.brandBlue900,
                   borderRadius: AppRadius.mdAll,
                 ),
-                child: const Icon(Icons.storefront_rounded, color: Colors.white),
+                child:
+                    const Icon(Icons.storefront_rounded, color: Colors.white),
               ),
               const SizedBox(width: AppSpacing.md),
               const Expanded(
@@ -247,7 +251,8 @@ class _TrustedVendorsIllustration extends StatelessWidget {
                   color: AppColors.brandOrange500,
                   borderRadius: AppRadius.mdAll,
                 ),
-                child: const Icon(Icons.compare_arrows_rounded, color: Colors.white),
+                child: const Icon(Icons.compare_arrows_rounded,
+                    color: Colors.white),
               ),
               const SizedBox(width: AppSpacing.md),
               const Expanded(

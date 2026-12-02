@@ -177,7 +177,9 @@ class ProductHorizontalList extends ConsumerWidget {
                       brand: product.brand.isNotEmpty ? product.brand : null,
                       imageUrl: product.imageUrl,
                       sellingPrice: product.price,
-                      mrp: product.hasValidDiscount ? product.mrp : product.price,
+                      mrp: product.hasValidDiscount
+                          ? product.mrp
+                          : product.price,
                       unit: product.unit,
                       availableStock: effectiveStock,
                       isAsap60: product.isAsap60,
@@ -203,7 +205,8 @@ class ProductHorizontalList extends ConsumerWidget {
                         );
                       },
                       onAddToCart: () {
-                        if (onAddToCartTap != null && !product.hasMultipleVariants) {
+                        if (onAddToCartTap != null &&
+                            !product.hasMultipleVariants) {
                           onAddToCartTap!(product);
                           return;
                         }
@@ -222,7 +225,9 @@ class ProductHorizontalList extends ConsumerWidget {
                             imageUrl: product.imageUrl,
                             unit: product.unit,
                             price: product.price,
-                            mrp: product.hasValidDiscount ? product.mrp : product.price,
+                            mrp: product.hasValidDiscount
+                                ? product.mrp
+                                : product.price,
                             moq: product.moq,
                             maxOrderQuantity: product.maxOrderQuantity,
                             maxStock: effectiveStock,
@@ -236,14 +241,16 @@ class ProductHorizontalList extends ConsumerWidget {
                           ),
                         );
                       },
-                      onIncrement: () => ProductCardCoordinator.handleStepQuantity(
+                      onIncrement: () =>
+                          ProductCardCoordinator.handleStepQuantity(
                         context: context,
                         ref: ref,
                         productId: product.id,
                         variantId: variantId,
                         nextQuantity: cartQty + 1,
                       ),
-                      onDecrement: () => ProductCardCoordinator.handleStepQuantity(
+                      onDecrement: () =>
+                          ProductCardCoordinator.handleStepQuantity(
                         context: context,
                         ref: ref,
                         productId: product.id,

@@ -1,8 +1,56 @@
 import { calculateBulkDiscount, calculateCartSummary } from '@buildora/utils';
 import { dbStore } from '../../database/store';
 import { companyAdminDataService } from '../company-admin/services/company-admin-data.service';
+import { membershipService } from '../subscriptions/membership.service';
 import { isProductCustomerVisible } from '../products/controllers/products.controller';
-import { DEFAULT_TENANT_ID, DEFAULT_VENDOR_ID, vendorProducts, vendorRecords } from '../vendors/controllers/vendor.controller';
+import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_VENDOR_ID,
+  vendorProducts,
+  vendorRecords,
+  vendorWarehouses,
+} from '../vendors/controllers/vendor.controller';
+
+function resolveVendorPickupContext(product: any, vendorId: string) {
+  const vendor = vendorRecords.get(vendorId);
+  const ownedActive = vendorWarehouses.filter(
+    (w: any) =>
+      w.vendorId === vendorId &&
+      w.isActive !== false &&
+      w.status !== 'INACTIVE' &&
+      w.ownershipType !== 'LEGACY_PLATFORM'
+  );
+  const requestedWhId = product?.warehouseId || '';
+  const wh: any =
+    ownedActive.find((w: any) => w.id === requestedWhId) ||
+    ownedActive.find((w: any) => w.isPrimary) ||
+    ownedActive[0];
+
+  const pickupCity =
+    wh?.city ||
+    vendor?.businessInfo?.address?.city ||
+    'Bengaluru';
+  const pickupArea = wh?.area || wh?.locality || vendor?.businessInfo?.address?.area || '';
+  const vendorName =
+    product?.vendorName ||
+    vendor?.storeName ||
+    vendor?.businessInfo?.businessName ||
+    'Buildora Verified Supplier';
+
+  return {
+    vendorName,
+    vendorCity: vendor?.businessInfo?.address?.city || pickupCity,
+    vendorVerified: vendor
+      ? vendor.status === 'APPROVED' || (vendor.status as string) === 'ACTIVE'
+      : true,
+    pickupWarehouseId: wh?.id || `vwh-addr-${vendorId}`,
+    pickupLocationLabel: wh
+      ? `${wh.warehouseName || wh.name || 'Vendor Dispatch Hub'}${pickupArea ? ` (${pickupArea})` : ''}`
+      : `Registered Supplier Address (${pickupArea || pickupCity})`,
+    pickupCity,
+    hasRegisteredWarehouse: Boolean(wh),
+  };
+}
 
 export interface CheckoutPricingInput {
   items?: {
@@ -35,6 +83,7 @@ export interface CheckoutPricingInput {
     siteInstructions?: string;
   };
   walletBalanceToUse?: number;
+  applyWallet?: boolean;
   customerId?: string;
 }
 
@@ -88,13 +137,14 @@ export function validateAndPriceCheckout(
       errors.push(`Supplier for '${primary.name}' is currently unavailable.`);
       continue;
     }
+    const pickupCtx = resolveVendorPickupContext(vendProd || primary, vendorId);
 
     const totalStock = Number(vendProd?.stockCount ?? custProd?.stockCount ?? 0);
     const reservedStock = Number(vendProd?.reservedStock ?? custProd?.reservedStock ?? 0);
     let availableStock = Math.max(0, totalStock - reservedStock);
 
     if (!primary.inStock || availableStock <= 0) {
-      errors.push(`'${primary.name}' is currently out of stock at your local dispatch hub.`);
+      errors.push(`'${primary.name}' is currently out of stock at the supplier dispatch location.`);
       continue;
     }
 
@@ -103,6 +153,8 @@ export function validateAndPriceCheckout(
     let sku = primary.sku;
     let name = primary.name;
     let unit = primary.unit;
+    let moq = Math.max(1, Number(primary.moq ?? 1));
+    let maxOrderQty = Number(primary.maxOrderQuantity ?? 0) || undefined;
 
     if (item.variantId) {
       const variant = (primary.variants || []).find((v: any) => v.id === item.variantId);
@@ -120,10 +172,19 @@ export function validateAndPriceCheckout(
       name = `${primary.name} (${variant.name})`;
       unit = variant.name;
       availableStock = Math.min(availableStock, Number(variant.stock ?? availableStock));
+      moq = Math.max(1, Number((variant as any).moq ?? moq));
+      const vMax = Number((variant as any).maxOrderQuantity ?? 0);
+      if (vMax > 0) maxOrderQty = vMax;
     }
 
-    if (qty > availableStock) {
-      errors.push(`Requested quantity ${qty} for '${name}' exceeds available warehouse stock (${availableStock} units).`);
+    const effectiveCap = maxOrderQty ? Math.min(availableStock, maxOrderQty) : availableStock;
+    if (qty < Math.min(moq, effectiveCap)) {
+      errors.push(`Minimum order quantity for '${name}' is ${moq} units.`);
+      continue;
+    }
+
+    if (qty > effectiveCap) {
+      errors.push(`Requested quantity ${qty} for '${name}' exceeds available supplier stock (${effectiveCap} units).`);
       continue;
     }
 
@@ -136,6 +197,12 @@ export function validateAndPriceCheckout(
     enrichedItems.push({
       productId: primary.id,
       vendorId,
+      vendorName: pickupCtx.vendorName,
+      vendorCity: pickupCtx.vendorCity,
+      vendorVerified: pickupCtx.vendorVerified,
+      pickupWarehouseId: pickupCtx.pickupWarehouseId,
+      pickupLocationLabel: pickupCtx.pickupLocationLabel,
+      pickupCity: pickupCtx.pickupCity,
       variantId: item.variantId,
       sku,
       name,
@@ -150,6 +217,8 @@ export function validateAndPriceCheckout(
       mrp,
       gstRate,
       gstAmount,
+      moq,
+      availableStock: effectiveCap,
       bulkDiscountPercentage,
       totalAmount,
       totalPrice: totalAmount,
@@ -159,6 +228,7 @@ export function validateAndPriceCheckout(
   }
 
   // Delivery Address & Serviceability validation
+  let serviceabilityInfo: any = null;
   if (!body.deliveryAddress) {
     errors.push('Delivery address is mandatory before proceeding to payment.');
   } else {
@@ -176,9 +246,9 @@ export function validateAndPriceCheckout(
       errors.push('Delivery pincode is required.');
     } else {
       const pin = addr.pincode.trim();
-      const pinCheck = companyAdminDataService.checkTenantPincodeServiceability(cleanTenant, pin);
-      if (!pinCheck.isServiceable) {
-        errors.push(pinCheck.message || `Pincode ${pin} is currently outside our delivery network.`);
+      serviceabilityInfo = companyAdminDataService.checkTenantPincodeServiceability(cleanTenant, pin);
+      if (!serviceabilityInfo.isServiceable) {
+        errors.push(serviceabilityInfo.message || `Pincode ${pin} is currently outside our delivery network.`);
       }
     }
   }
@@ -200,20 +270,50 @@ export function validateAndPriceCheckout(
     const cCode = body.couponCode.trim().toUpperCase();
     const found = companyAdminDataService
       .getActiveCoupons(cleanTenant)
-      .find((c: any) => c.code.toUpperCase() === cCode);
+      .find((c: any) => c.code.toUpperCase() === cCode) as any;
     if (!found) {
       errors.push(`Coupon '${cCode}' is invalid, inactive, or expired.`);
+    } else if (found.minMembershipTier) {
+      const memCheck = membershipService.isCustomerEligibleForTier(
+        body.customerId,
+        found.minMembershipTier
+      );
+      if (!memCheck.eligible) {
+        errors.push(
+          memCheck.reason ||
+            `Coupon '${cCode}' requires ${found.minMembershipTier} membership.`
+        );
+      } else {
+        validatedCoupon = found;
+      }
     } else {
       validatedCoupon = found;
     }
   }
 
-  // Wallet balance verification
-  let walletToUse = Math.max(0, Number(body.walletBalanceToUse || 0));
-  if (walletToUse > 0 && body.customerId) {
-    const custRec = companyAdminDataService.customers.get(body.customerId);
-    const availableWallet = custRec ? Number(custRec.walletBalance || 0) : Number(dbStore.walletBalance || 0);
-    if (walletToUse > availableWallet) {
+  // Wallet balance verification (server is strict authority; never fall back to seed balance for other customers)
+  const isSeedDemo =
+    body.customerId === 'cust-9876543210' || body.customerId === 'cust-demo-1';
+  const custRec = body.customerId
+    ? companyAdminDataService.customers.get(body.customerId)
+    : undefined;
+  const availableWallet = body.customerId
+    ? Math.max(
+        0,
+        custRec
+          ? Number(custRec.walletBalance ?? 0)
+          : isSeedDemo
+            ? Number(dbStore.walletBalance ?? 0)
+            : 0
+      )
+    : 0;
+
+  let walletToUse = 0;
+  if (body.applyWallet === true) {
+    walletToUse = availableWallet;
+  } else {
+    walletToUse = Math.max(0, Number(body.walletBalanceToUse || 0));
+    if (walletToUse > 0 && body.customerId && walletToUse > availableWallet) {
       errors.push(`Requested wallet usage (₹${walletToUse}) exceeds available balance (₹${availableWallet}).`);
     }
   }
@@ -234,11 +334,55 @@ export function validateAndPriceCheckout(
   });
 
   const payableAmount = summary.payableAmount !== undefined ? summary.payableAmount : summary.grandTotal;
+  const speed = body.deliverySpeed || 'ASAP_60';
+  const etaText =
+    speed === 'ASAP_60'
+      ? serviceabilityInfo?.etaText || 'Within 60 minutes'
+      : 'Scheduled Next Day Window';
+
+  // Multi-vendor suborder checkout groups preserving vendor pickup & ownership
+  const vendorGroupMap = new Map<string, any>();
+  for (const item of enrichedItems) {
+    const vId = item.vendorId || DEFAULT_VENDOR_ID;
+    if (!vendorGroupMap.has(vId)) {
+      vendorGroupMap.set(vId, {
+        vendorId: vId,
+        vendorName: item.vendorName || 'Buildora Verified Supplier',
+        vendorCity: item.vendorCity || 'Bengaluru',
+        vendorVerified: item.vendorVerified !== false,
+        pickupWarehouseId: item.pickupWarehouseId,
+        pickupLocationLabel: item.pickupLocationLabel,
+        pickupCity: item.pickupCity || 'Bengaluru',
+        vendorSubtotal: 0,
+        itemCount: 0,
+        estimatedDeliveryTime: etaText,
+        items: [],
+      });
+    }
+    const g = vendorGroupMap.get(vId);
+    g.vendorSubtotal += Number(item.totalAmount || 0);
+    g.itemCount += Number(item.quantity || 1);
+    g.items.push(item);
+  }
 
   return {
     success: true as const,
     tenantCfg,
     validatedItems: enrichedItems,
+    vendorGroups: Array.from(vendorGroupMap.values()),
+    serviceability: serviceabilityInfo,
+    codConfig: {
+      codEnabled: tenantCfg?.paymentConfig?.codEnabled !== false,
+      codMaxOrderValue: Number(tenantCfg?.paymentConfig?.codMaxOrderValue ?? 50000),
+    },
+    walletConfig: {
+      availableBalance: availableWallet,
+      eligibleAmount: Math.min(availableWallet, Number(summary.grandTotal || 0)),
+      appliedAmount: Number(summary.walletUsed || 0),
+      remainingPayable: Number(payableAmount || 0),
+      fullWalletCovered: Boolean(body.applyWallet || walletToUse > 0) && payableAmount <= 0,
+      currency: 'INR',
+    },
     coupon: validatedCoupon,
     summary,
     payableAmount,

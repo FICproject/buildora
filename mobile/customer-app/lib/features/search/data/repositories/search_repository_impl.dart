@@ -42,8 +42,7 @@ class SearchRepositoryImpl implements SearchRepository {
   List<String> loadRecentSearches() => _localCache.getSearchHistory();
 
   @override
-  Future<void> saveRecentSearch(String term) =>
-      _localCache.addSearchTerm(term);
+  Future<void> saveRecentSearch(String term) => _localCache.addSearchTerm(term);
 
   @override
   Future<void> removeRecentSearch(String term) =>

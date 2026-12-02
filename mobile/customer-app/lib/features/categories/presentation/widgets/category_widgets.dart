@@ -84,19 +84,20 @@ class MainCategoryRail extends StatelessWidget {
                         ),
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: BuildoraNetworkImage.isValidRemoteUrl(main.imageUrl)
-                          ? BuildoraNetworkImage(
-                              imageUrl: main.imageUrl,
-                              fit: BoxFit.cover,
-                              fallbackIcon: Icons.apartment_rounded,
-                            )
-                          : Icon(
-                              Icons.apartment_rounded,
-                              size: 22,
-                              color: isSelected
-                                  ? AppColors.brandOrange600
-                                  : AppColors.brandBlue700,
-                            ),
+                      child:
+                          BuildoraNetworkImage.isValidRemoteUrl(main.imageUrl)
+                              ? BuildoraNetworkImage(
+                                  imageUrl: main.imageUrl,
+                                  fit: BoxFit.cover,
+                                  fallbackIcon: Icons.apartment_rounded,
+                                )
+                              : Icon(
+                                  Icons.apartment_rounded,
+                                  size: 22,
+                                  color: isSelected
+                                      ? AppColors.brandOrange600
+                                      : AppColors.brandBlue700,
+                                ),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -591,13 +592,15 @@ class CategoriesShimmerSkeleton extends StatelessWidget {
                     itemCount: 4,
                     separatorBuilder: (_, __) =>
                         const SizedBox(width: AppSpacing.sm),
-                    itemBuilder: (_, __) => const ShimmerBox(width: 90, height: 38),
+                    itemBuilder: (_, __) =>
+                        const ShimmerBox(width: 90, height: 38),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Expanded(
                   child: GridView.builder(
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       mainAxisSpacing: AppSpacing.sm,
                       crossAxisSpacing: AppSpacing.sm,
@@ -620,7 +623,8 @@ class CategoriesShimmerSkeleton extends StatelessWidget {
               color: AppColors.surfaceSubtle,
               child: ListView.separated(
                 itemCount: 5,
-                separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
+                separatorBuilder: (_, __) =>
+                    const SizedBox(height: AppSpacing.md),
                 itemBuilder: (_, __) => const Column(
                   children: [
                     ShimmerBox(width: 44, height: 44),

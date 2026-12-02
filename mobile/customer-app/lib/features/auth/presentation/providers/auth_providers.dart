@@ -240,8 +240,9 @@ class LoginNotifier extends Notifier<LoginState> {
 
   void updatePhone(String value) {
     final digits = value.replaceAll(RegExp(r'\D'), '');
-    final clipped =
-        digits.length > state.country.maxLength ? digits.substring(0, state.country.maxLength) : digits;
+    final clipped = digits.length > state.country.maxLength
+        ? digits.substring(0, state.country.maxLength)
+        : digits;
     state = state.copyWith(
       phoneInput: clipped,
       clearPhoneError: true,
@@ -396,7 +397,9 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
       clearPhoneError: true,
       clearServerError: true,
     );
-    ref.read(authDraftProvider.notifier).updateRegistrationFields(country: country);
+    ref
+        .read(authDraftProvider.notifier)
+        .updateRegistrationFields(country: country);
   }
 
   void updateFullName(String value) {
@@ -406,20 +409,25 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
       clearServerError: true,
       phase: AuthFlowPhase.unauthenticated,
     );
-    ref.read(authDraftProvider.notifier).updateRegistrationFields(fullName: value);
+    ref
+        .read(authDraftProvider.notifier)
+        .updateRegistrationFields(fullName: value);
   }
 
   void updatePhone(String value) {
     final digits = value.replaceAll(RegExp(r'\D'), '');
-    final clipped =
-        digits.length > state.country.maxLength ? digits.substring(0, state.country.maxLength) : digits;
+    final clipped = digits.length > state.country.maxLength
+        ? digits.substring(0, state.country.maxLength)
+        : digits;
     state = state.copyWith(
       phoneInput: clipped,
       clearPhoneError: true,
       clearServerError: true,
       phase: AuthFlowPhase.unauthenticated,
     );
-    ref.read(authDraftProvider.notifier).updateRegistrationFields(phoneDigits: clipped);
+    ref
+        .read(authDraftProvider.notifier)
+        .updateRegistrationFields(phoneDigits: clipped);
   }
 
   void updateEmail(String value) {
@@ -447,7 +455,8 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
 
     final trimmedEmail = state.email.trim();
     String? mailErr;
-    if (trimmedEmail.isNotEmpty && !AppConstants.emailRegex.hasMatch(trimmedEmail)) {
+    if (trimmedEmail.isNotEmpty &&
+        !AppConstants.emailRegex.hasMatch(trimmedEmail)) {
       mailErr = 'Please enter a valid email address.';
     }
 
@@ -538,7 +547,8 @@ class OtpVerificationState {
 
   bool get isVerifying => phase == AuthFlowPhase.verifyingOtp;
   bool get isVerified => phase == AuthFlowPhase.authenticated;
-  bool get canResend => resendSecondsRemaining <= 0 && !isResending && !isVerifying;
+  bool get canResend =>
+      resendSecondsRemaining <= 0 && !isResending && !isVerifying;
 
   OtpVerificationState copyWith({
     AuthFlowPhase? phase,
@@ -637,7 +647,8 @@ class OtpVerificationNotifier extends Notifier<OtpVerificationState> {
     if (!RegExp(r'^\d{4}$').hasMatch(cleanOtp)) {
       state = state.copyWith(
         phase: AuthFlowPhase.error,
-        errorMessage: 'Please enter the 4-digit OTP sent to your mobile number.',
+        errorMessage:
+            'Please enter the 4-digit OTP sent to your mobile number.',
         shakeKey: state.shakeKey + 1,
       );
       return false;

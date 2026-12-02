@@ -51,9 +51,8 @@ class CartValidationIssueModel {
       previousPrice: json['previousPrice'] != null
           ? _toDouble(json['previousPrice'])
           : null,
-      currentPrice: json['currentPrice'] != null
-          ? _toDouble(json['currentPrice'])
-          : null,
+      currentPrice:
+          json['currentPrice'] != null ? _toDouble(json['currentPrice']) : null,
       availableStock: json['availableStock'] != null
           ? _toInt(json['availableStock'])
           : null,
@@ -145,8 +144,10 @@ class CartSummaryModel {
       itemCount += item.quantity;
     }
 
-    final itemDiscount = (rawSubtotal - effectiveSubtotal).clamp(0, double.infinity).toDouble();
-    final mrpSavings = (mrpTotal - effectiveSubtotal).clamp(0, double.infinity).toDouble();
+    final itemDiscount =
+        (rawSubtotal - effectiveSubtotal).clamp(0, double.infinity).toDouble();
+    final mrpSavings =
+        (mrpTotal - effectiveSubtotal).clamp(0, double.infinity).toDouble();
 
     return CartPriceSummary(
       subtotal: rawSubtotal.roundToDouble(),
@@ -187,7 +188,10 @@ class CartItemModel {
     }
 
     final effUnit = _toDouble(
-      json['effectiveUnitPrice'] ?? json['currentPrice'] ?? json['unitPrice'] ?? json['price'],
+      json['effectiveUnitPrice'] ??
+          json['currentPrice'] ??
+          json['unitPrice'] ??
+          json['price'],
     );
     final basePrice = _toDouble(json['price'], fallback: effUnit);
     final mrp = _toDouble(json['mrp'], fallback: effUnit);
@@ -200,11 +204,13 @@ class CartItemModel {
     final moq = _toInt(json['moq'], fallback: 1).clamp(1, 9999);
     final maxOrderRaw = _toInt(json['maxOrderQuantity'], fallback: 0);
     final variantRaw = json['variantId']?.toString().trim();
-    final variantId = variantRaw != null && variantRaw.isNotEmpty ? variantRaw : null;
+    final variantId =
+        variantRaw != null && variantRaw.isNotEmpty ? variantRaw : null;
 
     final isAvailable =
         forceAvailable && (json['isAvailable'] as bool? ?? true);
-    final inStock = (json['inStock'] as bool? ?? (maxStock > 0)) && maxStock > 0;
+    final inStock =
+        (json['inStock'] as bool? ?? (maxStock > 0)) && maxStock > 0;
 
     return CartItemEntity(
       productId: productId,
@@ -215,8 +221,9 @@ class CartItemModel {
       slug: (json['slug'] ?? productId).toString().trim(),
       brand: (json['brand'] ?? '').toString().trim(),
       vendorId: (json['vendorId'] ?? 'vnd-apex-01').toString().trim(),
-      vendorName:
-          (json['vendorName'] ?? 'Buildora Verified Supplier').toString().trim(),
+      vendorName: (json['vendorName'] ?? 'Buildora Verified Supplier')
+          .toString()
+          .trim(),
       vendorCity: (json['vendorCity'] ?? '').toString().trim(),
       vendorVerified: json['vendorVerified'] as bool? ?? true,
       imageUrl: (json['image'] ?? json['imageUrl'] ?? '').toString().trim(),
@@ -321,8 +328,7 @@ class CartSnapshotModel {
     if (data['unavailableItems'] is List) {
       for (final raw in data['unavailableItems'] as List) {
         if (raw is! Map<String, dynamic>) continue;
-        final parsed =
-            CartItemModel.tryFromJson(raw, forceAvailable: false);
+        final parsed = CartItemModel.tryFromJson(raw, forceAvailable: false);
         if (parsed != null) unavailableItems.add(parsed);
       }
     }

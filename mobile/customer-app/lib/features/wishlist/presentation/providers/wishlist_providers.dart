@@ -9,7 +9,8 @@ import '../../data/repositories/wishlist_repository_impl.dart';
 import '../../domain/entities/wishlist_entities.dart';
 import '../../domain/repositories/wishlist_repository.dart';
 
-final wishlistRemoteDataSourceProvider = Provider<WishlistRemoteDataSource>((ref) {
+final wishlistRemoteDataSourceProvider =
+    Provider<WishlistRemoteDataSource>((ref) {
   return WishlistRemoteDataSource(apiClient: ref.watch(apiClientProvider));
 });
 
@@ -153,7 +154,8 @@ class WishlistNotifier extends Notifier<WishlistUiState> {
       return const WishlistActionResult(
         success: false,
         requiresAuth: true,
-        message: 'Sign in with your mobile number to save materials to your Wishlist.',
+        message:
+            'Sign in with your mobile number to save materials to your Wishlist.',
       );
     }
 
@@ -247,11 +249,12 @@ class WishlistNotifier extends Notifier<WishlistUiState> {
     );
 
     try {
-      final result = await ref.read(wishlistRepositoryProvider).moveWishlistItemToCart(
-            productId: productId,
-            variantId: variantId,
-            quantity: quantity,
-          );
+      final result =
+          await ref.read(wishlistRepositoryProvider).moveWishlistItemToCart(
+                productId: productId,
+                variantId: variantId,
+                quantity: quantity,
+              );
       // Update shared Cart state immediately from server response before removing wishlist line.
       ref.read(cartProvider.notifier).applyServerSnapshot(result.cart);
       state = state.copyWith(
@@ -288,6 +291,7 @@ final wishlistCountProvider = Provider<int>((ref) {
   return ref.watch(wishlistProvider.select((s) => s.count));
 });
 
-final isProductWishlistedProvider = Provider.family<bool, String>((ref, productId) {
+final isProductWishlistedProvider =
+    Provider.family<bool, String>((ref, productId) {
   return ref.watch(wishlistProvider.select((s) => s.contains(productId)));
 });

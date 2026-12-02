@@ -23,24 +23,41 @@ class MockSecureStorage extends Mock implements SecureStorageService {}
 
 class _IdleHomeRepo implements HomeRepository {
   @override
-  Future<({List<HomeBanner> banners, String? storeCity})> loadBanners({CancelToken? cancelToken}) async =>
+  Future<({List<HomeBanner> banners, String? storeCity})> loadBanners(
+          {CancelToken? cancelToken}) async =>
       (banners: const <HomeBanner>[], storeCity: null);
   @override
-  Future<({List<HomeCategory> exploreCategories, List<HomeCategory> quickCategories})> loadCategories({CancelToken? cancelToken}) async =>
-      (quickCategories: const <HomeCategory>[], exploreCategories: const <HomeCategory>[]);
+  Future<({List<HomeCategory> exploreCategories, List<HomeCategory> quickCategories})>
+      loadCategories({CancelToken? cancelToken}) async => (
+            quickCategories: const <HomeCategory>[],
+            exploreCategories: const <HomeCategory>[]
+          );
   @override
-  Future<({List<HomeProduct> dealProducts, List<HomeDealOffer> offers})> loadDeals({CancelToken? cancelToken}) async =>
-      (offers: const <HomeDealOffer>[], dealProducts: const <HomeProduct>[]);
+  Future<({List<HomeProduct> dealProducts, List<HomeDealOffer> offers})>
+      loadDeals({CancelToken? cancelToken}) async => (
+            offers: const <HomeDealOffer>[],
+            dealProducts: const <HomeProduct>[]
+          );
   @override
-  Future<HomeDeliveryLocation?> loadDefaultAddressLocation({CancelToken? cancelToken}) async => null;
+  Future<HomeDeliveryLocation?> loadDefaultAddressLocation(
+          {CancelToken? cancelToken}) async =>
+      null;
   @override
-  Future<({List<HomeNewLaunchCollection> collections, List<HomeProduct> newLaunchProducts})> loadNewLaunches({CancelToken? cancelToken}) async =>
-      (collections: const <HomeNewLaunchCollection>[], newLaunchProducts: const <HomeProduct>[]);
+  Future<({List<HomeNewLaunchCollection> collections, List<HomeProduct> newLaunchProducts})>
+      loadNewLaunches({CancelToken? cancelToken}) async => (
+            collections: const <HomeNewLaunchCollection>[],
+            newLaunchProducts: const <HomeProduct>[]
+          );
   @override
-  Future<List<HomeProduct>> loadProducts({int page = 1, int limit = 24, String? sortBy, CancelToken? cancelToken}) async =>
+  Future<List<HomeProduct>> loadProducts(
+          {int page = 1,
+          int limit = 24,
+          String? sortBy,
+          CancelToken? cancelToken}) async =>
       const <HomeProduct>[];
   @override
-  Future<int> loadUnreadNotificationCount({CancelToken? cancelToken}) async => 0;
+  Future<int> loadUnreadNotificationCount({CancelToken? cancelToken}) async =>
+      0;
 }
 
 void main() {
@@ -106,9 +123,12 @@ void main() {
       );
     });
 
-    test('restores authenticated session via /auth/session & clears on logout', () async {
-      when(() => mockStorage.getAccessToken()).thenAnswer((_) async => 'jwt-valid');
-      when(() => mockStorage.getRefreshToken()).thenAnswer((_) async => 'ref-valid');
+    test('restores authenticated session via /auth/session & clears on logout',
+        () async {
+      when(() => mockStorage.getAccessToken())
+          .thenAnswer((_) async => 'jwt-valid');
+      when(() => mockStorage.getRefreshToken())
+          .thenAnswer((_) async => 'ref-valid');
 
       mainAdapter.onGet(
         '/auth/session',
@@ -148,7 +168,9 @@ void main() {
   });
 
   group('GoRouter Auth Guards & Unknown Routes', () {
-    testWidgets('redirects unauthenticated protected routes to /login and handles 404', (tester) async {
+    testWidgets(
+        'redirects unauthenticated protected routes to /login and handles 404',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
 
@@ -182,7 +204,14 @@ void main() {
 
       await tester.tap(find.text('Back to Home'));
       await tester.pumpAndSettle();
-      expect(container.read(appRouterProvider).routeInformationProvider.value.uri.path, RouteNames.home);
+      expect(
+          container
+              .read(appRouterProvider)
+              .routeInformationProvider
+              .value
+              .uri
+              .path,
+          RouteNames.home);
     });
   });
 }

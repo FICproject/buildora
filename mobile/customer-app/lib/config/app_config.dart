@@ -69,12 +69,10 @@ class AppConfig {
                 AppEnvironment.production => prodUrl,
               };
 
-    final resolvedTenant =
-        (tenantIdOverride != null && tenantIdOverride.isNotEmpty)
-            ? tenantIdOverride
-            : (definedTenant.isNotEmpty
-                ? definedTenant
-                : 'tenant-buildora-blr');
+    final resolvedTenant = (tenantIdOverride != null &&
+            tenantIdOverride.isNotEmpty)
+        ? tenantIdOverride
+        : (definedTenant.isNotEmpty ? definedTenant : 'tenant-buildora-blr');
 
     return AppConfig(
       env: resolvedEnv,
@@ -86,6 +84,5 @@ class AppConfig {
   }
 
   /// Socket.IO origin derived by stripping trailing `/api/v1`.
-  String get socketOrigin =>
-      apiBaseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
+  String get socketOrigin => apiBaseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
 }

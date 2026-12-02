@@ -40,7 +40,8 @@ class ProductHtmlSanitizer {
     caseSensitive: false,
   );
   static final RegExp _tagRegex = RegExp(r'</?([a-zA-Z0-9]+)(?:\s+[^>]*)?>');
-  static final RegExp _jsUriRegex = RegExp(r'javascript\s*:', caseSensitive: false);
+  static final RegExp _jsUriRegex =
+      RegExp(r'javascript\s*:', caseSensitive: false);
 
   static const Set<String> _allowedTags = {
     'p',
@@ -85,7 +86,8 @@ class ProductDetailModel {
     DateTime? fetchedAt,
   }) {
     if (json['isActive'] == false || json['isSuspended'] == true) return null;
-    final approval = (json['approvalStatus'] ?? 'APPROVED').toString().toUpperCase();
+    final approval =
+        (json['approvalStatus'] ?? 'APPROVED').toString().toUpperCase();
     if (approval != 'APPROVED') return null;
 
     final id = (json['id'] ?? json['_id'] ?? '').toString().trim();
@@ -122,7 +124,8 @@ class ProductDetailModel {
     if (json['images'] is List) {
       for (final raw in json['images'] as List) {
         if (raw is String) addUrl(raw);
-        if (raw is Map) addUrl((raw['url'] ?? raw['imageUrl'] ?? '').toString());
+        if (raw is Map)
+          addUrl((raw['url'] ?? raw['imageUrl'] ?? '').toString());
       }
     }
     addUrl((json['image'] ?? json['imageUrl'] ?? '').toString());
@@ -133,7 +136,9 @@ class ProductDetailModel {
     final discount = mrp > price && mrp > 0
         ? (((mrp - price) / mrp) * 100).round()
         : _toInt(json['discount']);
-    final rawGst = json['gstRate'] != null ? _toDouble(json['gstRate'], fallback: -1) : -1.0;
+    final rawGst = json['gstRate'] != null
+        ? _toDouble(json['gstRate'], fallback: -1)
+        : -1.0;
     final gstRate = rawGst >= 0 ? rawGst : null;
 
     final totalStock = _toInt(json['stockCount'] ?? json['stock'], fallback: 0);
@@ -150,12 +155,17 @@ class ProductDetailModel {
     final brandSlug = (json['brandSlug'] ?? '').toString().trim();
     final childName =
         (json['childCategoryName'] ?? json['category'] ?? '').toString().trim();
-    final childSlug =
-        (json['childCategorySlug'] ?? json['categorySlug'] ?? '').toString().trim();
+    final childSlug = (json['childCategorySlug'] ?? json['categorySlug'] ?? '')
+        .toString()
+        .trim();
     final productTypeName =
-        (json['productTypeName'] ?? json['subcategory'] ?? '').toString().trim();
+        (json['productTypeName'] ?? json['subcategory'] ?? '')
+            .toString()
+            .trim();
     final productTypeSlug =
-        (json['productTypeSlug'] ?? json['subcategorySlug'] ?? '').toString().trim();
+        (json['productTypeSlug'] ?? json['subcategorySlug'] ?? '')
+            .toString()
+            .trim();
     final packSize = (json['packSize'] ?? '').toString().trim();
     final unit = (json['unit'] ?? '').toString().trim();
     final sku = (json['sku'] ?? '').toString().trim();
@@ -171,9 +181,11 @@ class ProductDetailModel {
         if (rawAttr['options'] is List) {
           for (final rawOpt in rawAttr['options'] as List) {
             if (rawOpt is String && rawOpt.trim().isNotEmpty) {
-              opts.add(ProductAttributeOption(value: rawOpt.trim(), label: rawOpt.trim()));
+              opts.add(ProductAttributeOption(
+                  value: rawOpt.trim(), label: rawOpt.trim()));
             } else if (rawOpt is Map<String, dynamic>) {
-              final val = (rawOpt['value'] ?? rawOpt['label'] ?? '').toString().trim();
+              final val =
+                  (rawOpt['value'] ?? rawOpt['label'] ?? '').toString().trim();
               final lbl = (rawOpt['label'] ?? val).toString().trim();
               if (val.isNotEmpty) {
                 opts.add(ProductAttributeOption(
@@ -225,7 +237,8 @@ class ProductDetailModel {
           inStock: rawVar['inStock'] as bool? ?? true,
           isAvailable: rawVar['isAvailable'] as bool? ?? true,
           status: (rawVar['status'] ?? 'ACTIVE').toString().trim(),
-          imageUrl: (rawVar['image'] ?? rawVar['imageUrl'] ?? '').toString().trim(),
+          imageUrl:
+              (rawVar['image'] ?? rawVar['imageUrl'] ?? '').toString().trim(),
           moq: _toInt(rawVar['moq'], fallback: 1).clamp(1, 9999),
         ));
       }
@@ -238,7 +251,8 @@ class ProductDetailModel {
       final cleanLabel = label.trim();
       final cleanVal = value.trim();
       if (cleanLabel.isEmpty || cleanVal.isEmpty) return;
-      final normalizedKey = cleanLabel.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final normalizedKey =
+          cleanLabel.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
       if (seenSpecKeys.add(normalizedKey)) {
         specs.add(ProductSpecEntry(label: cleanLabel, value: cleanVal));
       }
@@ -248,7 +262,9 @@ class ProductDetailModel {
     if (productTypeName.isNotEmpty || childName.isNotEmpty) {
       addSpec(
         'Product Type',
-        productTypeName.isNotEmpty && childName.isNotEmpty && productTypeName.toLowerCase() != childName.toLowerCase()
+        productTypeName.isNotEmpty &&
+                childName.isNotEmpty &&
+                productTypeName.toLowerCase() != childName.toLowerCase()
             ? '$childName • $productTypeName'
             : (productTypeName.isNotEmpty ? productTypeName : childName),
       );
@@ -257,10 +273,12 @@ class ProductDetailModel {
       addSpec('Size / Pack Size', packSize.isNotEmpty ? packSize : unit);
     }
     if (sku.isNotEmpty) addSpec('SKU / Item Code', sku);
-    if (json['warranty'] != null) addSpec('Warranty', json['warranty'].toString());
+    if (json['warranty'] != null)
+      addSpec('Warranty', json['warranty'].toString());
     if (json['certifications'] is List) {
       final certs = _toStringList(json['certifications']);
-      if (certs.isNotEmpty) addSpec('Certifications & Standards', certs.join(', '));
+      if (certs.isNotEmpty)
+        addSpec('Certifications & Standards', certs.join(', '));
     }
     if (json['specifications'] is Map) {
       (json['specifications'] as Map).forEach((k, v) {
@@ -272,7 +290,9 @@ class ProductDetailModel {
         if (k == null || v == null) return;
         String display = '';
         if (v is List) {
-          display = v.where((e) => e != null && e.toString().trim().isNotEmpty).join(', ');
+          display = v
+              .where((e) => e != null && e.toString().trim().isNotEmpty)
+              .join(', ');
         } else if (v is bool) {
           display = v ? 'Yes' : '';
         } else {
@@ -313,7 +333,8 @@ class ProductDetailModel {
     ProductReturnPolicyInfo? parsedPolicy;
     final rawPolicy = json['returnExchangePolicy'];
     if (rawPolicy is Map<String, dynamic>) {
-      final pType = (rawPolicy['policyType'] ?? 'RETURN_AND_EXCHANGE').toString().trim();
+      final pType =
+          (rawPolicy['policyType'] ?? 'RETURN_AND_EXCHANGE').toString().trim();
       parsedPolicy = ProductReturnPolicyInfo(
         policyType: pType,
         policyLabel: _policyLabels[pType] ?? pType,
@@ -322,7 +343,9 @@ class ProductDetailModel {
         returnEligibilityConditions:
             (rawPolicy['returnEligibilityConditions'] ?? '').toString().trim(),
         exchangeEligibilityConditions:
-            (rawPolicy['exchangeEligibilityConditions'] ?? '').toString().trim(),
+            (rawPolicy['exchangeEligibilityConditions'] ?? '')
+                .toString()
+                .trim(),
         acceptedReasons: _toStringList(rawPolicy['acceptedReasons']),
         productConditionRequirements:
             (rawPolicy['productConditionRequirements'] ?? '').toString().trim(),
@@ -330,10 +353,12 @@ class ProductDetailModel {
             (rawPolicy['packagingRequirements'] ?? '').toString().trim(),
         additionalInstructions:
             (rawPolicy['additionalInstructions'] ?? '').toString().trim(),
-        platformMandatoryNote:
-            (rawPolicy['platformMandatoryNote'] ?? '').toString().trim().isNotEmpty
-                ? rawPolicy['platformMandatoryNote'].toString().trim()
-                : ProductReturnPolicyInfo.defaultPlatformMandatoryNote,
+        platformMandatoryNote: (rawPolicy['platformMandatoryNote'] ?? '')
+                .toString()
+                .trim()
+                .isNotEmpty
+            ? rawPolicy['platformMandatoryNote'].toString().trim()
+            : ProductReturnPolicyInfo.defaultPlatformMandatoryNote,
       );
     }
 
@@ -365,10 +390,14 @@ class ProductDetailModel {
       mainCategoryId: (json['mainCategoryId'] ?? '').toString().trim(),
       mainCategorySlug: (json['mainCategorySlug'] ?? '').toString().trim(),
       mainCategoryName: (json['mainCategoryName'] ?? '').toString().trim(),
-      childCategoryId: (json['childCategoryId'] ?? json['categoryId'] ?? '').toString().trim(),
+      childCategoryId: (json['childCategoryId'] ?? json['categoryId'] ?? '')
+          .toString()
+          .trim(),
       childCategorySlug: childSlug,
       childCategoryName: childName,
-      productTypeId: (json['productTypeId'] ?? json['subcategoryId'] ?? '').toString().trim(),
+      productTypeId: (json['productTypeId'] ?? json['subcategoryId'] ?? '')
+          .toString()
+          .trim(),
       productTypeSlug: productTypeSlug,
       productTypeName: productTypeName,
       imageUrls: orderedUrls,

@@ -57,7 +57,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   void _handleSearchHitTap(CategorySearchHit hit) {
     switch (hit.level) {
       case CategoryHierarchyLevel.main:
-        ref.read(categoriesControllerProvider.notifier).selectMainCategory(hit.id);
+        ref
+            .read(categoriesControllerProvider.notifier)
+            .selectMainCategory(hit.id);
         _openCategorySlug(hit.slug);
         break;
       case CategoryHierarchyLevel.child:

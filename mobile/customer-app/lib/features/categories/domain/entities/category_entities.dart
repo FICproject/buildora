@@ -379,8 +379,7 @@ class CategoryListingContext {
     return CategoryListingContext(
       level: level,
       categoryId: categoryId.isNotEmpty ? categoryId : mainCategoryId,
-      categorySlug:
-          categorySlug.isNotEmpty ? categorySlug : mainCategorySlug,
+      categorySlug: categorySlug.isNotEmpty ? categorySlug : mainCategorySlug,
       categoryName: qp['name'] ??
           (productTypeSlug.isNotEmpty
               ? productTypeSlug

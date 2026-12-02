@@ -63,7 +63,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
           const SizedBox(height: AppSpacing.xl),
 
-          if (widget.redirectFrom != null && widget.redirectFrom!.isNotEmpty) ...[
+          if (widget.redirectFrom != null &&
+              widget.redirectFrom!.isNotEmpty) ...[
             BuildoraFadeIn(
               child: Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
@@ -129,7 +130,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     isRequired: false,
                     onSubmitted: _handleContinue,
                   ),
-
                   if (loginState.serverError != null) ...[
                     const SizedBox(height: AppSpacing.md),
                     AuthErrorBanner(
@@ -138,9 +138,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       onRetry: loginState.isLoading ? null : _handleContinue,
                     ),
                   ],
-
                   const SizedBox(height: AppSpacing.xl),
-
                   BuildoraTapFeedback(
                     child: BuildoraPrimaryButton(
                       label: 'Continue',
@@ -149,7 +147,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       onPressed: loginState.isLoading ? null : _handleContinue,
                     ),
                   ),
-
                   const SizedBox(height: AppSpacing.md),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,

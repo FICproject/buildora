@@ -26,6 +26,7 @@ import {
 } from '../../company-admin/services/company-admin-persistence.service';
 import { vendorNotificationService } from '../../vendors/services/vendor-notification.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
+import { membershipService } from '../../subscriptions/membership.service';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const RESEND_COOLDOWN_SECONDS = 30;
@@ -395,15 +396,17 @@ export class AuthController {
       name: customerRecord.name,
       phone: customerRecord.phone,
       email: customerRecord.email,
+      avatarUrl: customerRecord.avatarUrl || '',
       isPhoneVerified: true,
-      isEmailVerified: true,
+      isEmailVerified: Boolean(customerRecord.email),
       gstin: customerRecord.gstin || '',
       businessName: customerRecord.businessName || '',
       walletBalance: customerRecord.walletBalance ?? 0,
-      rewardPoints: 480,
+      rewardPoints: isSeedDemo ? 480 : 0,
       status: customerRecord.status,
       role: customerRecord.customerType,
       createdAt: customerRecord.createdAt,
+      membership: membershipService.getProfileSummary(customerRecord.id),
     };
 
     return {
@@ -478,6 +481,9 @@ export class AuthController {
       };
     }
 
+    const membershipSummary = membershipService.getProfileSummary(verified.sub);
+    const isSeedDemo = verified.sub === 'cust-9876543210' || verified.sub === 'cust-demo-1';
+
     return {
       authenticated: true,
       user: customer
@@ -486,22 +492,28 @@ export class AuthController {
             name: customer.name,
             phone: customer.phone,
             email: customer.email,
+            avatarUrl: customer.avatarUrl || '',
             isPhoneVerified: true,
+            isEmailVerified: Boolean(customer.email),
             gstin: customer.gstin || '',
             businessName: customer.businessName || '',
             walletBalance: customer.walletBalance ?? 0,
-            rewardPoints: 480,
+            rewardPoints: isSeedDemo ? 480 : 0,
             status: customer.status,
+            membership: membershipSummary,
           }
         : {
             id: verified.sub,
             name: verified.name || 'Buildora Customer',
             phone: verified.phone,
             email: verified.email || '',
+            avatarUrl: '',
             isPhoneVerified: true,
+            isEmailVerified: Boolean(verified.email),
             walletBalance: 0,
             rewardPoints: 0,
             status: 'ACTIVE',
+            membership: membershipSummary,
           },
     };
   }

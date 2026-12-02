@@ -54,9 +54,8 @@ class CategoriesRemoteDataSource {
       }
 
       // Support both wrapped `{ success, level, data }` and plain JSON maps.
-      final envelope = raw.containsKey('data')
-          ? raw
-          : <String, dynamic>{'data': raw};
+      final envelope =
+          raw.containsKey('data') ? raw : <String, dynamic>{'data': raw};
       final parsed = CategoryDetailParser.tryFromApiEnvelope(envelope);
       if (parsed == null) {
         throw CategoryUnavailableException(slugOrId: normalized);

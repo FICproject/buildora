@@ -107,9 +107,10 @@ class CartPriceSummaryCard extends StatelessWidget {
                     children: [
                       Text(
                         'Estimated Total',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w900,
-                            ),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w900,
+                                ),
                       ),
                       Text(
                         'Excl. checkout delivery & coupons',
@@ -179,8 +180,8 @@ class CartPriceSummaryCard extends StatelessWidget {
               label: hasBlockingIssues
                   ? 'Resolve Cart Issues First'
                   : isGuest
-                      ? 'Sign In to Checkout (Phase 9)'
-                      : 'Proceed to Checkout (Phase 9)',
+                      ? 'Sign In to Checkout'
+                      : 'Proceed to Checkout',
               leadingIcon: hasBlockingIssues
                   ? Icons.warning_amber_rounded
                   : Icons.arrow_forward_rounded,

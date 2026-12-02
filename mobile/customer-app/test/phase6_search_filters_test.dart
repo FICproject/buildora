@@ -308,7 +308,8 @@ class _FakeSearchRepo implements SearchRepository {
       total: filtered.length,
       page: page,
       limit: effectiveLimit,
-      totalPages: filtered.isEmpty ? 1 : (filtered.length / effectiveLimit).ceil(),
+      totalPages:
+          filtered.isEmpty ? 1 : (filtered.length / effectiveLimit).ceil(),
     );
   }
 
@@ -350,9 +351,12 @@ class _FakeFilterRepo implements FilterRepository {
           selectionMode: FilterSelectionMode.multi,
           sortOrder: 1,
           options: [
-            FilterOptionItem(value: 'UltraTech Cement', label: 'UltraTech Cement', count: 2),
-            FilterOptionItem(value: 'Birla White', label: 'Birla White', count: 1),
-            FilterOptionItem(value: 'ACC Cement', label: 'ACC Cement', count: 1),
+            FilterOptionItem(
+                value: 'UltraTech Cement', label: 'UltraTech Cement', count: 2),
+            FilterOptionItem(
+                value: 'Birla White', label: 'Birla White', count: 1),
+            FilterOptionItem(
+                value: 'ACC Cement', label: 'ACC Cement', count: 1),
           ],
         ),
         DynamicFilterDimension(
@@ -362,8 +366,10 @@ class _FakeFilterRepo implements FilterRepository {
           selectionMode: FilterSelectionMode.single,
           sortOrder: 2,
           options: [
-            FilterOptionItem(value: 'OPC 53 Grade', label: 'OPC 53 Grade', count: 1),
-            FilterOptionItem(value: 'White 53 Grade', label: 'White 53 Grade', count: 1),
+            FilterOptionItem(
+                value: 'OPC 53 Grade', label: 'OPC 53 Grade', count: 1),
+            FilterOptionItem(
+                value: 'White 53 Grade', label: 'White 53 Grade', count: 1),
           ],
         ),
         DynamicFilterDimension(
@@ -388,10 +394,13 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-  test('CatalogProductModel & FilterConfigurationModel validate visibility, ordering, modes & boundaries', () {
+  test(
+      'CatalogProductModel & FilterConfigurationModel validate visibility, ordering, modes & boundaries',
+      () {
     // Product visibility filtering
     expect(
-      CatalogProductModel.tryFromJson({'id': '1', 'name': 'Hidden', 'isActive': false}),
+      CatalogProductModel.tryFromJson(
+          {'id': '1', 'name': 'Hidden', 'isActive': false}),
       isNull,
     );
     expect(
@@ -421,8 +430,18 @@ void main() {
       'filterConfigVersion': 7,
       'totalMatchingProducts': 12,
       'filterConfigs': [
-        {'fieldKey': 'grade', 'selectionMode': 'SINGLE', 'sortOrder': 1, 'isActive': true},
-        {'fieldKey': 'brand', 'selectionMode': 'MULTI', 'sortOrder': 2, 'isActive': true},
+        {
+          'fieldKey': 'grade',
+          'selectionMode': 'SINGLE',
+          'sortOrder': 1,
+          'isActive': true
+        },
+        {
+          'fieldKey': 'brand',
+          'selectionMode': 'MULTI',
+          'sortOrder': 2,
+          'isActive': true
+        },
       ],
       'availableFilters': [
         {
@@ -457,17 +476,23 @@ void main() {
         },
       ],
     });
-    expect(parsedFilters.dimensions.map((d) => d.id).toList(), ['grade', 'brand', 'price']);
+    expect(parsedFilters.dimensions.map((d) => d.id).toList(),
+        ['grade', 'brand', 'price']);
     expect(parsedFilters.dimensions.first.isSingleSelect, isTrue);
     expect(parsedFilters.priceDimension?.minPriceBoundary, 300);
 
     // Price validation rules
     expect(ActiveCatalogFilters.validatePriceRange(-10, 500), isNotNull);
     expect(ActiveCatalogFilters.validatePriceRange(600, 400), isNotNull);
-    expect(ActiveCatalogFilters.validatePriceRange(350, 650, boundaryMin: 300, boundaryMax: 800), isNull);
+    expect(
+        ActiveCatalogFilters.validatePriceRange(350, 650,
+            boundaryMin: 300, boundaryMax: 800),
+        isNull);
   });
 
-  test('FilterRepositoryImpl caches per signature & invalidates on filterConfigVersion change', () async {
+  test(
+      'FilterRepositoryImpl caches per signature & invalidates on filterConfigVersion change',
+      () async {
     final apiClient = BuildoraApiClient(
       config: AppConfig.fromEnvironment(),
       secureStorage: _MemSecureStorage(),
@@ -510,7 +535,9 @@ void main() {
     expect(calls, 2);
   });
 
-  test('SearchSuggestionsNotifier debounces & RecentSearchNotifier persists/removes/clears history', () async {
+  test(
+      'SearchSuggestionsNotifier debounces & RecentSearchNotifier persists/removes/clears history',
+      () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final repo = _FakeSearchRepo(LocalCacheService(prefs));
@@ -549,7 +576,9 @@ void main() {
     expect(container.read(searchSuggestionsProvider).hasResults, isTrue);
   });
 
-  testWidgets('SearchScreen shows placeholder, recent searches, suggestions & Clear All confirmation', (tester) async {
+  testWidgets(
+      'SearchScreen shows placeholder, recent searches, suggestions & Clear All confirmation',
+      (tester) async {
     SharedPreferences.setMockInitialValues({
       'buildora_search_history': ['OPC 53', 'Plywood'],
     });
@@ -597,7 +626,9 @@ void main() {
     expect(find.text('OPC 53'), findsNothing);
   });
 
-  testWidgets('SearchResultsScreen applies dynamic single/multi filters, price range, sort, chips & pagination', (tester) async {
+  testWidgets(
+      'SearchResultsScreen applies dynamic single/multi filters, price range, sort, chips & pagination',
+      (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final searchRepo = _FakeSearchRepo(LocalCacheService(prefs));
@@ -630,7 +661,8 @@ void main() {
     expect(find.text('ACC Gold Water Shield'), findsNothing);
 
     // Paginate to page 2 -> loads remaining 2 products with zero duplicates
-    await tester.ensureVisible(find.byKey(const Key('load_more_products_button')));
+    await tester
+        .ensureVisible(find.byKey(const Key('load_more_products_button')));
     await tester.tap(find.byKey(const Key('load_more_products_button')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -657,7 +689,8 @@ void main() {
     );
     expect(find.text('UltraTech Cement (2)'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('filter_opt_brand_UltraTech Cement')));
+    await tester
+        .tap(find.byKey(const Key('filter_opt_brand_UltraTech Cement')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filter_sheet_close')));
     await tester.pumpAndSettle();
@@ -666,11 +699,14 @@ void main() {
     // Open FilterBottomSheet: validate invalid Price range, then apply Brand + Grade + InStock
     await tester.tap(find.byKey(const Key('open_filters_button')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('filter_min_price_input')), '600');
-    await tester.enterText(find.byKey(const Key('filter_max_price_input')), '400');
+    await tester.enterText(
+        find.byKey(const Key('filter_min_price_input')), '600');
+    await tester.enterText(
+        find.byKey(const Key('filter_max_price_input')), '400');
     await tester.tap(find.byKey(const Key('filter_sheet_apply')));
     await tester.pumpAndSettle();
-    expect(find.text('Minimum price cannot exceed maximum price.'), findsOneWidget);
+    expect(find.text('Minimum price cannot exceed maximum price.'),
+        findsOneWidget);
 
     // Reset invalid prices & select Brand
     FocusManager.instance.primaryFocus?.unfocus();
@@ -693,7 +729,8 @@ void main() {
       find.byKey(const Key('filter_opt_brand_UltraTech Cement')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('filter_opt_brand_UltraTech Cement')));
+    await tester
+        .tap(find.byKey(const Key('filter_opt_brand_UltraTech Cement')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filter_sheet_apply')));
     await tester.pumpAndSettle();
@@ -710,21 +747,27 @@ void main() {
     await tester.tap(find.byKey(const Key('sort_option_price_asc')));
     await tester.pumpAndSettle();
 
-    expect(searchRepo.capturedQueries.last.sortBy, CatalogSortOption.priceLowToHigh);
-    expect(searchRepo.capturedQueries.last.selectedBrands, ['UltraTech Cement']);
+    expect(searchRepo.capturedQueries.last.sortBy,
+        CatalogSortOption.priceLowToHigh);
+    expect(
+        searchRepo.capturedQueries.last.selectedBrands, ['UltraTech Cement']);
 
     // Clear All removes filters while preserving Price Low to High sorting
     await tester.tap(find.byKey(const Key('active_chips_clear_all')));
     await tester.pumpAndSettle();
     expect(searchRepo.capturedQueries.last.hasAnyFilter, isFalse);
-    expect(searchRepo.capturedQueries.last.sortBy, CatalogSortOption.priceLowToHigh);
+    expect(searchRepo.capturedQueries.last.sortBy,
+        CatalogSortOption.priceLowToHigh);
     expect(find.text('4 materials'), findsOneWidget);
   });
 
-  testWidgets('FilterBottomSheet & SearchResultsScreen render cleanly at 320px & 800px and recover from API errors', (tester) async {
+  testWidgets(
+      'FilterBottomSheet & SearchResultsScreen render cleanly at 320px & 800px and recover from API errors',
+      (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final searchRepo = _FakeSearchRepo(LocalCacheService(prefs))..failNextProducts = true;
+    final searchRepo = _FakeSearchRepo(LocalCacheService(prefs))
+      ..failNextProducts = true;
     final filterRepo = _FakeFilterRepo();
 
     for (final size in [const Size(320, 640), const Size(800, 1200)]) {

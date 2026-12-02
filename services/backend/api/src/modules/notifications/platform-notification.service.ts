@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
+  PlatformDeviceTokenModel,
   PlatformNotificationModel,
   PlatformNotificationPrefModel,
   platformPersistenceService,
@@ -7,7 +8,7 @@ import {
 import { realtimeBus } from '../realtime/realtime-bus';
 import { vendorNotificationService } from '../vendors/services/vendor-notification.service';
 
-export type NotificationRecipientRole = 'CUSTOMER' | 'VENDOR' | 'ADMIN';
+export type NotificationRecipientRole = 'CUSTOMER' | 'VENDOR' | 'ADMIN' | 'DELIVERY_PARTNER';
 
 export type UnifiedNotificationType =
   | 'ORDER'
@@ -16,7 +17,10 @@ export type UnifiedNotificationType =
   | 'VENDOR_ONBOARDING'
   | 'SETTLEMENT'
   | 'PAYMENT'
+  | 'MEMBERSHIP'
+  | 'DEAL'
   | 'SUPPORT'
+  | 'ACCOUNT'
   | 'SYSTEM';
 
 export interface UnifiedNotificationRecord {
@@ -50,12 +54,31 @@ export interface NotificationPreferenceRecord {
   role: NotificationRecipientRole;
   userId: string;
   inApp: boolean;
+  push?: boolean;
   email: boolean;
   sms: boolean;
   orderUpdates: boolean;
+  paymentUpdates?: boolean;
+  membershipUpdates?: boolean;
   stockAlerts: boolean;
   settlementUpdates: boolean;
   promotions: boolean;
+  announcements?: boolean;
+  mandatoryFields?: string[];
+  updatedAt: string;
+}
+
+export interface DevicePushTokenRecord {
+  id: string;
+  tenantId: string;
+  recipientRole: NotificationRecipientRole;
+  recipientId: string;
+  token: string;
+  platform: 'ANDROID' | 'IOS' | 'WEB' | 'OTHER';
+  deviceId?: string;
+  appVersion?: string;
+  isActive: boolean;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -64,6 +87,7 @@ export class PlatformNotificationService implements OnModuleInit {
   private readonly logger = new Logger(PlatformNotificationService.name);
   private readonly notifications: UnifiedNotificationRecord[] = [];
   private readonly preferences = new Map<string, NotificationPreferenceRecord>();
+  private readonly deviceTokens = new Map<string, DevicePushTokenRecord>();
 
   async onModuleInit() {
     const persisted = await platformPersistenceService.loadAll<UnifiedNotificationRecord>(
@@ -82,6 +106,13 @@ export class PlatformNotificationService implements OnModuleInit {
     );
     for (const p of prefs) {
       this.preferences.set(p.id, p);
+    }
+
+    const tokens = await platformPersistenceService.loadAll<DevicePushTokenRecord>(
+      PlatformDeviceTokenModel
+    );
+    for (const t of tokens) {
+      if (t?.id) this.deviceTokens.set(t.id, t);
     }
 
     if (this.notifications.length === 0) {
@@ -142,24 +173,52 @@ export class PlatformNotificationService implements OnModuleInit {
     return `${tenantId}:${role}:${userId}`;
   }
 
+  private normalizePreferenceRecord(
+    raw: NotificationPreferenceRecord,
+    role: NotificationRecipientRole
+  ): NotificationPreferenceRecord {
+    const isCustomer = role === 'CUSTOMER';
+    return {
+      ...raw,
+      inApp: isCustomer ? true : raw.inApp,
+      push: raw.push ?? true,
+      orderUpdates: isCustomer ? true : raw.orderUpdates,
+      paymentUpdates: isCustomer ? true : (raw.paymentUpdates ?? true),
+      membershipUpdates: raw.membershipUpdates ?? true,
+      announcements: raw.announcements ?? true,
+      mandatoryFields: isCustomer ? ['inApp', 'orderUpdates', 'paymentUpdates'] : [],
+    };
+  }
+
   getPreferences(tenantId: string, role: NotificationRecipientRole, userId: string): NotificationPreferenceRecord {
     const id = this.prefKey(tenantId, role, userId);
     const existing = this.preferences.get(id);
-    if (existing) return existing;
-    const defaults: NotificationPreferenceRecord = {
-      id,
-      tenantId,
-      role,
-      userId,
-      inApp: true,
-      email: true,
-      sms: false,
-      orderUpdates: true,
-      stockAlerts: true,
-      settlementUpdates: true,
-      promotions: false,
-      updatedAt: new Date().toISOString(),
-    };
+    if (existing) {
+      const normalized = this.normalizePreferenceRecord(existing, role);
+      this.preferences.set(id, normalized);
+      return normalized;
+    }
+    const defaults = this.normalizePreferenceRecord(
+      {
+        id,
+        tenantId,
+        role,
+        userId,
+        inApp: true,
+        push: true,
+        email: true,
+        sms: false,
+        orderUpdates: true,
+        paymentUpdates: true,
+        membershipUpdates: true,
+        stockAlerts: true,
+        settlementUpdates: true,
+        promotions: false,
+        announcements: true,
+        updatedAt: new Date().toISOString(),
+      },
+      role
+    );
     this.preferences.set(id, defaults);
     return defaults;
   }
@@ -171,20 +230,97 @@ export class PlatformNotificationService implements OnModuleInit {
     patch: Partial<NotificationPreferenceRecord>
   ): Promise<NotificationPreferenceRecord> {
     const current = this.getPreferences(tenantId, role, userId);
-    const updated: NotificationPreferenceRecord = {
-      ...current,
-      inApp: patch.inApp ?? current.inApp,
-      email: patch.email ?? current.email,
-      sms: patch.sms ?? current.sms,
-      orderUpdates: patch.orderUpdates ?? current.orderUpdates,
-      stockAlerts: patch.stockAlerts ?? current.stockAlerts,
-      settlementUpdates: patch.settlementUpdates ?? current.settlementUpdates,
-      promotions: patch.promotions ?? current.promotions,
-      updatedAt: new Date().toISOString(),
-    };
+    const isCustomer = role === 'CUSTOMER';
+    const updated = this.normalizePreferenceRecord(
+      {
+        ...current,
+        inApp: isCustomer ? true : (patch.inApp ?? current.inApp),
+        push: patch.push ?? current.push ?? true,
+        email: patch.email ?? current.email,
+        sms: patch.sms ?? current.sms,
+        orderUpdates: isCustomer ? true : (patch.orderUpdates ?? current.orderUpdates),
+        paymentUpdates: isCustomer ? true : (patch.paymentUpdates ?? current.paymentUpdates ?? true),
+        membershipUpdates: patch.membershipUpdates ?? current.membershipUpdates ?? true,
+        stockAlerts: patch.stockAlerts ?? current.stockAlerts,
+        settlementUpdates: patch.settlementUpdates ?? current.settlementUpdates,
+        promotions: patch.promotions ?? current.promotions,
+        announcements: patch.announcements ?? current.announcements ?? true,
+        updatedAt: new Date().toISOString(),
+      },
+      role
+    );
     this.preferences.set(updated.id, updated);
     await platformPersistenceService.upsert(PlatformNotificationPrefModel, updated);
     return updated;
+  }
+
+  async registerDeviceToken(input: {
+    tenantId: string;
+    recipientRole: NotificationRecipientRole;
+    recipientId: string;
+    token: string;
+    platform?: string;
+    deviceId?: string;
+    appVersion?: string;
+  }): Promise<{ record: DevicePushTokenRecord; fcmServerConfigured: boolean }> {
+    const cleanToken = String(input.token || '').trim();
+    const rawPlatform = String(input.platform || 'ANDROID').trim().toUpperCase();
+    const platform: DevicePushTokenRecord['platform'] =
+      rawPlatform === 'IOS' || rawPlatform === 'WEB' || rawPlatform === 'ANDROID'
+        ? rawPlatform
+        : 'OTHER';
+    const tokenHash = Buffer.from(cleanToken).toString('base64url').slice(0, 32);
+    const id = `devtok:${input.tenantId}:${input.recipientRole}:${input.recipientId}:${tokenHash}`;
+    const nowIso = new Date().toISOString();
+    const existing = this.deviceTokens.get(id);
+
+    const record: DevicePushTokenRecord = {
+      id,
+      tenantId: input.tenantId,
+      recipientRole: input.recipientRole,
+      recipientId: input.recipientId,
+      token: cleanToken,
+      platform,
+      deviceId: input.deviceId?.trim() || existing?.deviceId,
+      appVersion: input.appVersion?.trim() || existing?.appVersion,
+      isActive: true,
+      createdAt: existing?.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+
+    this.deviceTokens.set(id, record);
+    await platformPersistenceService.upsert(PlatformDeviceTokenModel, record);
+
+    const fcmServerConfigured = Boolean(
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON || process.env.FCM_SERVER_KEY
+    );
+    return { record, fcmServerConfigured };
+  }
+
+  async deregisterDeviceToken(input: {
+    tenantId: string;
+    recipientRole: NotificationRecipientRole;
+    recipientId: string;
+    token?: string;
+  }): Promise<number> {
+    const cleanToken = String(input.token || '').trim();
+    let deactivated = 0;
+    const nowIso = new Date().toISOString();
+    for (const [id, rec] of this.deviceTokens.entries()) {
+      if (
+        rec.tenantId === input.tenantId &&
+        rec.recipientRole === input.recipientRole &&
+        rec.recipientId === input.recipientId &&
+        (!cleanToken || rec.token === cleanToken)
+      ) {
+        rec.isActive = false;
+        rec.updatedAt = nowIso;
+        this.deviceTokens.set(id, rec);
+        await platformPersistenceService.upsert(PlatformDeviceTokenModel, rec);
+        deactivated++;
+      }
+    }
+    return deactivated;
   }
 
   async dispatch(input: {
@@ -370,7 +506,14 @@ export class PlatformNotificationService implements OnModuleInit {
     recipientId: string,
     optionsOrUnreadOnly:
       | boolean
-      | { unreadOnly?: boolean; readStatus?: string; type?: string; includeCleared?: boolean } = false
+      | {
+          unreadOnly?: boolean;
+          readStatus?: string;
+          type?: string;
+          includeCleared?: boolean;
+          page?: number;
+          limit?: number;
+        } = false
   ) {
     const opts =
       typeof optionsOrUnreadOnly === 'boolean'
@@ -399,11 +542,29 @@ export class PlatformNotificationService implements OnModuleInit {
       filtered = filtered.filter((n) => {
         const t = String(n.type || '').toUpperCase();
         if (typeFilter === 'STOCK') return t === 'STOCK' || t === 'INVENTORY';
+        if (typeFilter === 'MEMBERSHIP') {
+          return t === 'MEMBERSHIP' || String(n.actionUrl || '').startsWith('/membership');
+        }
+        if (typeFilter === 'DEAL' || typeFilter === 'OFFER') {
+          return t === 'DEAL' || String(n.actionUrl || '').startsWith('/deals') || String(n.actionUrl || '').startsWith('/new-launches');
+        }
         return t === typeFilter;
       });
     }
 
-    const normalized = filtered.map((n) => ({
+    filtered.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    const filteredTotal = filtered.length;
+    const rawPage = Number(opts.page);
+    const rawLimit = Number(opts.limit);
+    const hasPagination = Number.isFinite(rawPage) && rawPage >= 1 && Number.isFinite(rawLimit) && rawLimit >= 1;
+    const page = hasPagination ? Math.floor(rawPage) : 1;
+    const limit = hasPagination ? Math.min(100, Math.floor(rawLimit)) : Math.max(1, filteredTotal);
+    const paged = hasPagination
+      ? filtered.slice((page - 1) * limit, page * limit)
+      : filtered;
+
+    const normalized = paged.map((n) => ({
       ...n,
       read: this.isRecordRead(n),
       isRead: this.isRecordRead(n),
@@ -414,6 +575,14 @@ export class PlatformNotificationService implements OnModuleInit {
       unreadCount,
       readCount,
       total: activeItems.length,
+      filteredTotal,
+      meta: {
+        total: filteredTotal,
+        page,
+        limit: hasPagination ? limit : filteredTotal,
+        totalPages: hasPagination ? Math.max(1, Math.ceil(filteredTotal / limit)) : 1,
+        hasMore: hasPagination ? page * limit < filteredTotal : false,
+      },
     };
   }
 

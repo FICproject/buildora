@@ -60,7 +60,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _pageController = PageController();
     _pageController.addListener(() {
       if (mounted && _pageController.hasClients) {
-        setState(() => _pageOffset = _pageController.page ?? _currentPage.toDouble());
+        setState(() =>
+            _pageOffset = _pageController.page ?? _currentPage.toDouble());
       }
     });
   }

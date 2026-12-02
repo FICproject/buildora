@@ -265,9 +265,9 @@ export interface CompanyAuditLogRecord {
   id: string;
   activityId?: string;
   tenantId: string;
-  actorId: string;
-  actorName: string;
-  actorRole: string;
+  actorId?: string;
+  actorName?: string;
+  actorRole?: string;
   action: string;
   module: string;
   entityType: string;
@@ -277,13 +277,14 @@ export interface CompanyAuditLogRecord {
   performedByRole?: string;
   severity?: 'SUCCESS' | 'WARNING' | 'FAILED';
   status?: 'SUCCESS' | 'WARNING' | 'FAILED';
-  details: string;
+  details?: string;
+  description?: string;
   reason?: string;
   previousValues?: Record<string, any> | null;
   updatedValues?: Record<string, any> | null;
   metadata?: Record<string, any>;
   dedupKey?: string;
-  ipAddress: string;
+  ipAddress?: string;
   userAgent?: string;
   createdAt: string;
 }
@@ -330,13 +331,15 @@ export class CompanyAdminDataService implements OnModuleInit {
     string,
     {
       orderId: string;
+      orderNumber?: string;
+      vendorOrderId?: string;
       tenantId: string;
       partnerId: string;
       partnerName: string;
       vehicleNumber: string;
       driverName: string;
       driverPhone: string;
-      status: 'ASSIGNED' | 'PICKED_UP' | 'IN_TRANSIT' | 'DELIVERED' | 'FAILED';
+      status: 'ASSIGNED' | 'PICKED_UP' | 'IN_TRANSIT' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
       assignedAt: string;
       updatedAt: string;
       eta: string;
@@ -2046,19 +2049,25 @@ export class CompanyAdminDataService implements OnModuleInit {
       if (existing) return existing;
     }
 
-    const severity = entry.severity || this.inferLogSeverity(entry.action, entry.details, entry.status || '');
+    const cleanDetails = entry.details || entry.description || '';
+    const severity = entry.severity || this.inferLogSeverity(entry.action, cleanDetails, entry.status || '');
     const recordId = `audit-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const record: CompanyAuditLogRecord = {
       id: recordId,
       activityId: entry.activityId || recordId,
       createdAt: new Date().toISOString(),
       ...entry,
+      actorId: entry.actorId || entry.performedBy || 'system',
+      actorName: entry.actorName || entry.performedBy || 'System',
+      actorRole: entry.actorRole || entry.performedByRole || 'SYSTEM',
+      ipAddress: entry.ipAddress || '127.0.0.1',
+      details: cleanDetails,
       referenceId: entry.referenceId || entry.entityId,
-      performedBy: entry.performedBy || entry.actorName,
-      performedByRole: entry.performedByRole || entry.actorRole,
+      performedBy: entry.performedBy || entry.actorName || 'system',
+      performedByRole: entry.performedByRole || entry.actorRole || 'SYSTEM',
       severity,
       status: entry.status || severity,
-      reason: entry.reason || entry.details,
+      reason: entry.reason || cleanDetails,
       previousValues: entry.previousValues ? this.sanitizeSensitiveValue('previousValues', entry.previousValues) : null,
       updatedValues: entry.updatedValues ? this.sanitizeSensitiveValue('updatedValues', entry.updatedValues) : null,
       metadata: entry.metadata ? this.sanitizeSensitiveValue('metadata', entry.metadata) : undefined,
@@ -2643,10 +2652,10 @@ export class CompanyAdminDataService implements OnModuleInit {
       const warehouseName = String(w.warehouseName || w.name || '').trim() || 'Vendor Dispatch Hub';
       const vendorName = isVendorOwned
         ? rawV?.businessInfo?.businessName ||
-          normV?.businessName ||
-          rawV?.storeName ||
-          normV?.storeName ||
-          'Vendor information unavailable'
+        normV?.businessName ||
+        rawV?.storeName ||
+        normV?.storeName ||
+        'Vendor information unavailable'
         : 'Vendor information unavailable';
 
       vendorOwnedEntries.push({

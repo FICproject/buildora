@@ -104,8 +104,7 @@ class CategoryDetailScreen extends ConsumerWidget {
               categoryId: child?.id ?? pt.childCategoryId,
               categorySlug: child?.slug ?? pt.categorySlug,
               categoryName: pt.name,
-              mainCategoryId:
-                  child?.mainCategoryId ?? detail.mainCategory?.id,
+              mainCategoryId: child?.mainCategoryId ?? detail.mainCategory?.id,
               mainCategorySlug:
                   child?.mainCategorySlug ?? detail.mainCategory?.slug,
               mainCategoryName:
@@ -187,8 +186,9 @@ class _CategoryDetailContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final parentMain =
-        detail.level == CategoryHierarchyLevel.child ? detail.mainCategory : null;
+    final parentMain = detail.level == CategoryHierarchyLevel.child
+        ? detail.mainCategory
+        : null;
 
     return RefreshIndicator(
       onRefresh: onRefresh,
@@ -363,7 +363,8 @@ class _HierarchyBreadcrumbBar extends StatelessWidget {
             ),
           ),
         ),
-        const Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.textMuted),
+        const Icon(Icons.chevron_right_rounded,
+            size: 16, color: AppColors.textMuted),
         if (parentMain != null) ...[
           InkWell(
             key: Key('breadcrumb_main_${parentMain!.slug}'),
@@ -469,10 +470,11 @@ class _CategoryHeroCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         '$count ${count == 1 ? 'product' : 'products'} available',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: AppColors.brandBlue700,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        style:
+                            Theme.of(context).textTheme.labelMedium?.copyWith(
+                                  color: AppColors.brandBlue700,
+                                  fontWeight: FontWeight.w700,
+                                ),
                       ),
                     ],
                   ],

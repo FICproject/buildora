@@ -145,6 +145,8 @@ class BuildoraApiClient {
 
   Future<T> delete<T>(
     String path, {
+    dynamic data,
+    Map<String, dynamic>? queryParameters,
     CancelToken? cancelToken,
     T Function(dynamic data)? parser,
     bool unwrap = true,
@@ -152,7 +154,32 @@ class BuildoraApiClient {
     try {
       final res = await dio.delete<dynamic>(
         path,
+        data: data,
+        queryParameters: queryParameters,
         cancelToken: cancelToken,
+      );
+      final payload = unwrap ? unwrapResponseData(res.data) : res.data;
+      return parser != null ? parser(payload) : payload as T;
+    } on DioException catch (e) {
+      throw mapDioException(e);
+    }
+  }
+
+  Future<T> postMultipart<T>(
+    String path, {
+    required FormData formData,
+    void Function(int sent, int total)? onSendProgress,
+    CancelToken? cancelToken,
+    T Function(dynamic data)? parser,
+    bool unwrap = true,
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        path,
+        data: formData,
+        cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
+        options: Options(contentType: 'multipart/form-data'),
       );
       final payload = unwrap ? unwrapResponseData(res.data) : res.data;
       return parser != null ? parser(payload) : payload as T;

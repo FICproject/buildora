@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Param, Body, Headers } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Headers, Query } from '@nestjs/common';
 import { dbStore } from '../../../database/store';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { DEFAULT_TENANT_ID } from '../../vendors/controllers/vendor.controller';
@@ -40,11 +40,30 @@ export class ContentController {
   }
 
   @Get('faqs')
-  getFaqs(@Headers('x-tenant-id') tenantId?: string) {
+  getFaqs(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Query('category') category?: string,
+    @Query('q') query?: string
+  ) {
     const activeTenant = tenantId || DEFAULT_TENANT_ID;
-    const faqs = dbStore.faqs.filter(
+    let faqs = dbStore.faqs.filter(
       (f: any) => f.isActive !== false && (!f.tenantId || f.tenantId === activeTenant)
     );
+    const cat = String(category || '').trim().toLowerCase();
+    if (cat && cat !== 'all') {
+      faqs = faqs.filter(
+        (f: any) => String(f.category || '').trim().toLowerCase() === cat
+      );
+    }
+    const q = String(query || '').trim().toLowerCase();
+    if (q) {
+      faqs = faqs.filter(
+        (f: any) =>
+          String(f.question || '').toLowerCase().includes(q) ||
+          String(f.answer || '').toLowerCase().includes(q) ||
+          String(f.category || '').toLowerCase().includes(q)
+      );
+    }
     return {
       success: true,
       data: faqs

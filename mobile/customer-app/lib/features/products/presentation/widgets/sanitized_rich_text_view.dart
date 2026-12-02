@@ -37,8 +37,7 @@ class _SanitizedRichTextViewState extends State<SanitizedRichTextView> {
       );
     }
 
-    final totalChars =
-        blocks.fold<int>(0, (sum, b) => sum + b.plainTextLength);
+    final totalChars = blocks.fold<int>(0, (sum, b) => sum + b.plainTextLength);
     final needsCollapse = totalChars > 280 || blocks.length > 4;
     final visibleBlocks =
         (!needsCollapse || _expanded) ? blocks : blocks.take(3).toList();
@@ -241,8 +240,7 @@ class _SanitizedRichTextViewState extends State<SanitizedRichTextView> {
     return TextSpan(style: baseStyle, children: spans);
   }
 
-  String _stripAllTags(String s) =>
-      s.replaceAll(RegExp(r'<[^>]*>'), '').trim();
+  String _stripAllTags(String s) => s.replaceAll(RegExp(r'<[^>]*>'), '').trim();
 
   String _decodeEntities(String s) => s
       .replaceAll('&amp;', '&')

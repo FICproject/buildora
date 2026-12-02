@@ -12,6 +12,7 @@ import {
 import type { Server, Socket } from 'socket.io';
 import { verifyCustomerToken } from '../../common/customer-auth.util';
 import { companyAdminSecurityService } from '../company-admin/services/company-admin-security.service';
+import { verifyDeliveryPartnerAccessToken } from '../delivery-partners/delivery-partner-auth.util';
 import { vendorSecurityService } from '../vendors/services/vendor-security.service';
 import { realtimeBus } from './realtime-bus';
 
@@ -113,6 +114,33 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       }
     }
 
+    if (portalHint === 'DELIVERY_PARTNER' || !portalHint) {
+      const rawToken = bearer.startsWith('Bearer ') ? bearer.slice(7).trim() : bearer;
+      const partner = verifyDeliveryPartnerAccessToken(rawToken);
+      if (partner?.partnerId) {
+        const partnerTenant = partner.tenantId || requestedTenant;
+        client.data.role = 'DELIVERY_PARTNER';
+        client.data.partnerId = partner.partnerId;
+        client.data.tenantId = partnerTenant;
+        const r1 = `partner:${partner.partnerId}`;
+        const r2 = `tenant:${partnerTenant}:partner:${partner.partnerId}`;
+        client.join(r1);
+        client.join(r2);
+        joinedRooms.push(r1, r2);
+        client.emit('realtime:connected', {
+          role: 'DELIVERY_PARTNER',
+          partnerId: partner.partnerId,
+          tenantId: partnerTenant,
+          rooms: joinedRooms,
+        });
+        return;
+      } else if (portalHint === 'DELIVERY_PARTNER') {
+        client.emit('realtime:error', { message: 'Invalid Delivery Partner token.' });
+        client.disconnect(true);
+        return;
+      }
+    }
+
     const customer = verifyCustomerToken(bearer);
     if (customer?.sub) {
       client.data.role = 'CUSTOMER';
@@ -129,6 +157,13 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
         tenantId: client.data.tenantId,
         rooms: joinedRooms,
       });
+      return;
+    }
+
+    // Reject invalid token explicitly if portalHint === 'CUSTOMER'
+    if (portalHint === 'CUSTOMER') {
+      client.emit('realtime:error', { message: 'Invalid Customer token.' });
+      client.disconnect(true);
       return;
     }
 

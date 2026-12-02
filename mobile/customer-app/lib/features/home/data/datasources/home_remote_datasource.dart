@@ -220,7 +220,10 @@ class HomeRemoteDataSource {
       cancelToken: cancelToken,
     );
     if (data is! Map<String, dynamic>) {
-      return (offers: const <HomeDealOffer>[], dealProducts: const <HomeProduct>[]);
+      return (
+        offers: const <HomeDealOffer>[],
+        dealProducts: const <HomeProduct>[]
+      );
     }
 
     final offers = <HomeDealOffer>[];
@@ -249,7 +252,8 @@ class HomeRemoteDataSource {
     if (rawPromos is List) {
       for (final item in rawPromos) {
         if (item is Map<String, dynamic> &&
-            (item['status']?.toString().toUpperCase() ?? 'ACTIVE') == 'ACTIVE') {
+            (item['status']?.toString().toUpperCase() ?? 'ACTIVE') ==
+                'ACTIVE') {
           final title = (item['title'] ?? item['name'] ?? '').toString().trim();
           if (title.isNotEmpty) {
             offers.add(

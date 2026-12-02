@@ -161,7 +161,8 @@ class CartItemEntity {
     return maxStock;
   }
 
-  int get minDecreaseFloor => math.min(moq < 1 ? 1 : moq, math.max(1, effectiveMaxCap));
+  int get minDecreaseFloor =>
+      math.min(moq < 1 ? 1 : moq, math.max(1, effectiveMaxCap));
 
   bool get hasPriceChanged =>
       previousUnitPrice != null &&
@@ -226,14 +227,16 @@ class CartItemEntity {
       moq: moq ?? this.moq,
       maxOrderQuantity: maxOrderQuantity ?? this.maxOrderQuantity,
       maxStock: maxStock ?? this.maxStock,
-      bulkDiscountPercentage: bulkDiscountPercentage ?? this.bulkDiscountPercentage,
+      bulkDiscountPercentage:
+          bulkDiscountPercentage ?? this.bulkDiscountPercentage,
       totalPrice: totalPrice ?? (nextUnit * nextQty),
       inStock: inStock ?? this.inStock,
       isAvailable: isAvailable ?? this.isAvailable,
       isAsap60: isAsap60,
       selectedOptions: selectedOptions,
-      previousUnitPrice:
-          clearPreviousPrice ? null : (previousUnitPrice ?? this.previousUnitPrice),
+      previousUnitPrice: clearPreviousPrice
+          ? null
+          : (previousUnitPrice ?? this.previousUnitPrice),
       issueCode: clearIssue ? null : (issueCode ?? this.issueCode),
       issueMessage: clearIssue ? null : (issueMessage ?? this.issueMessage),
     );

@@ -183,10 +183,12 @@ class _StatefulCartRepo implements CartRepository {
 
     final cat = store.catalog[productId];
     if (cat == null) {
-      throw const CartFailure('Product unavailable', code: 'PRODUCT_UNAVAILABLE');
+      throw const CartFailure('Product unavailable',
+          code: 'PRODUCT_UNAVAILABLE');
     }
 
-    final map = store.customerCarts.putIfAbsent(store.activeCustomerId, () => {});
+    final map =
+        store.customerCarts.putIfAbsent(store.activeCustomerId, () => {});
     final key = '$productId::${variantId ?? ''}';
     final existing = map[key];
     final cap = cat.maxOrderQuantity != null
@@ -238,7 +240,8 @@ class _StatefulCartRepo implements CartRepository {
       store.failNextCartMutation = false;
       throw const CartFailure('Server failed updating quantity.');
     }
-    final map = store.customerCarts.putIfAbsent(store.activeCustomerId, () => {});
+    final map =
+        store.customerCarts.putIfAbsent(store.activeCustomerId, () => {});
     final key = '$productId::${variantId ?? ''}';
     if (quantity <= 0) {
       map.remove(key);
@@ -264,7 +267,8 @@ class _StatefulCartRepo implements CartRepository {
     required String productId,
     String? variantId,
   }) async {
-    final map = store.customerCarts.putIfAbsent(store.activeCustomerId, () => {});
+    final map =
+        store.customerCarts.putIfAbsent(store.activeCustomerId, () => {});
     map.remove('$productId::${variantId ?? ''}');
     return _buildSnapshot(store.activeCustomerId);
   }
@@ -290,14 +294,16 @@ class _StatefulCartRepo implements CartRepository {
     }
     store.seenMergeKeys.add(idempotencyKey);
 
-    final map = store.customerCarts.putIfAbsent(store.activeCustomerId, () => {});
+    final map =
+        store.customerCarts.putIfAbsent(store.activeCustomerId, () => {});
     final adjustments = <String>[];
     for (final g in guestItems) {
       final cat = store.catalog[g.productId];
       if (cat == null) continue;
       final existing = map[g.lineKey];
       final combined = (existing?.quantity ?? 0) + g.quantity;
-      final cap = cat.maxOrderQuantity != null && cat.maxOrderQuantity! < cat.availableStock
+      final cap = cat.maxOrderQuantity != null &&
+              cat.maxOrderQuantity! < cat.availableStock
           ? cat.maxOrderQuantity!
           : cat.availableStock;
       final clamped = combined > cap ? cap : combined;
@@ -364,12 +370,14 @@ class _StatefulCartRepo implements CartRepository {
 
       final cat = store.catalog[g.productId];
       if (cat == null) continue;
-      final currentPrice = store.simulatePriceChangeOnValidate && g.productId == 'p-cem-1'
-          ? 435.0
-          : cat.price;
+      final currentPrice =
+          store.simulatePriceChangeOnValidate && g.productId == 'p-cem-1'
+              ? 435.0
+              : cat.price;
       final priceChanged = (currentPrice - g.effectiveUnitPrice).abs() >= 1;
       if (priceChanged) {
-        adjustments.add('UltraTech OPC 53 Bag price updated to ₹${currentPrice.round()}.');
+        adjustments.add(
+            'UltraTech OPC 53 Bag price updated to ₹${currentPrice.round()}.');
       }
 
       active.add(
@@ -393,7 +401,8 @@ class _StatefulCartRepo implements CartRepository {
           inStock: true,
           isAvailable: true,
           isAsap60: cat.isAsap60,
-          previousUnitPrice: priceChanged ? g.effectiveUnitPrice : g.previousUnitPrice,
+          previousUnitPrice:
+              priceChanged ? g.effectiveUnitPrice : g.previousUnitPrice,
           issueCode: priceChanged ? CartValidationIssueCode.priceChanged : null,
           issueMessage: priceChanged ? 'Price updated' : null,
         ),
@@ -413,7 +422,10 @@ class _StatefulCartRepo implements CartRepository {
   @override
   List<CartItemEntity> loadLocalGuestCart() {
     final raw = localCache.getGuestCartItems();
-    return raw.map((e) => CartItemModel.tryFromJson(e)).whereType<CartItemEntity>().toList();
+    return raw
+        .map((e) => CartItemModel.tryFromJson(e))
+        .whereType<CartItemEntity>()
+        .toList();
   }
 
   @override
@@ -460,7 +472,8 @@ class _StatefulWishlistRepo implements WishlistRepository {
   }
 
   @override
-  Future<List<WishlistProductItem>> fetchWishlist({CancelToken? cancelToken}) async {
+  Future<List<WishlistProductItem>> fetchWishlist(
+      {CancelToken? cancelToken}) async {
     return _resolveForCustomer(store.activeCustomerId);
   }
 
@@ -474,7 +487,8 @@ class _StatefulWishlistRepo implements WishlistRepository {
       store.failNextWishlistMutation = false;
       throw const WishlistFailure('Could not save item to server wishlist.');
     }
-    final list = store.customerWishlists.putIfAbsent(store.activeCustomerId, () => []);
+    final list =
+        store.customerWishlists.putIfAbsent(store.activeCustomerId, () => []);
     if (!list.contains(productId)) {
       list.insert(0, productId);
     }
@@ -488,7 +502,8 @@ class _StatefulWishlistRepo implements WishlistRepository {
       store.failNextWishlistMutation = false;
       throw const WishlistFailure('Failed removing wishlist item.');
     }
-    final list = store.customerWishlists.putIfAbsent(store.activeCustomerId, () => []);
+    final list =
+        store.customerWishlists.putIfAbsent(store.activeCustomerId, () => []);
     list.remove(productId);
     return _resolveForCustomer(store.activeCustomerId);
   }
@@ -504,7 +519,8 @@ class _StatefulWishlistRepo implements WishlistRepository {
       variantId: variantId,
       quantity: quantity,
     );
-    final list = store.customerWishlists.putIfAbsent(store.activeCustomerId, () => []);
+    final list =
+        store.customerWishlists.putIfAbsent(store.activeCustomerId, () => []);
     list.remove(productId);
     return WishlistMoveToCartResult(
       wishlist: _resolveForCustomer(store.activeCustomerId),
@@ -634,7 +650,8 @@ class _IdleHomeRepo implements HomeRepository {
       const <HomeProduct>[];
 
   @override
-  Future<int> loadUnreadNotificationCount({CancelToken? cancelToken}) async => 0;
+  Future<int> loadUnreadNotificationCount({CancelToken? cancelToken}) async =>
+      0;
 }
 
 class _StubSearchRepo implements SearchRepository {
@@ -700,7 +717,9 @@ class _StubFilterRepo implements FilterRepository {
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
 
-  test('CartSnapshotModel groups multi-vendor items, preserves variants & marks checkout delivery', () {
+  test(
+      'CartSnapshotModel groups multi-vendor items, preserves variants & marks checkout delivery',
+      () {
     final snapshot = CartSnapshotModel.fromServerPayload({
       'items': [
         {
@@ -770,15 +789,35 @@ void main() {
 
     // Suspended / unapproved products are rejected defensively in WishlistProductModel
     final parsed = WishlistProductModel.parseList([
-      {'id': 'w1', 'name': 'Visible Item', 'slug': 'vis', 'price': 100, 'approvalStatus': 'APPROVED'},
-      {'id': 'w2', 'name': 'Suspended', 'slug': 'susp', 'price': 100, 'isSuspended': true},
-      {'id': 'w3', 'name': 'Pending', 'slug': 'pend', 'price': 100, 'approvalStatus': 'PENDING'},
+      {
+        'id': 'w1',
+        'name': 'Visible Item',
+        'slug': 'vis',
+        'price': 100,
+        'approvalStatus': 'APPROVED'
+      },
+      {
+        'id': 'w2',
+        'name': 'Suspended',
+        'slug': 'susp',
+        'price': 100,
+        'isSuspended': true
+      },
+      {
+        'id': 'w3',
+        'name': 'Pending',
+        'slug': 'pend',
+        'price': 100,
+        'approvalStatus': 'PENDING'
+      },
     ]);
     expect(parsed.length, 1);
     expect(parsed.first.id, 'w1');
   });
 
-  test('CartNotifier & WishlistNotifier enforce no-false-optimism, concurrency lock, merge & isolation', () async {
+  test(
+      'CartNotifier & WishlistNotifier enforce no-false-optimism, concurrency lock, merge & isolation',
+      () async {
     SharedPreferences.setMockInitialValues({'onboarding_completed': true});
     final prefs = await SharedPreferences.getInstance();
     final cache = LocalCacheService(prefs);
@@ -919,7 +958,9 @@ void main() {
     expect(container.read(wishlistCountProvider), 0);
   });
 
-  testWidgets('Full UI Flow: Listing -> Card Stepper -> PDP Sync -> Cart Screen (Vendor Groups & 320px/800px) -> Wishlist Move-to-Cart', (tester) async {
+  testWidgets(
+      'Full UI Flow: Listing -> Card Stepper -> PDP Sync -> Cart Screen (Vendor Groups & 320px/800px) -> Wishlist Move-to-Cart',
+      (tester) async {
     SharedPreferences.setMockInitialValues({'onboarding_completed': true});
     final prefs = await SharedPreferences.getInstance();
     final cache = LocalCacheService(prefs);
@@ -944,7 +985,8 @@ void main() {
           cartRepositoryProvider.overrideWithValue(cartRepo),
           wishlistRepositoryProvider.overrideWithValue(wlRepo),
           homeRepositoryProvider.overrideWithValue(_IdleHomeRepo()),
-          searchRepositoryProvider.overrideWithValue(_StubSearchRepo(cache, store)),
+          searchRepositoryProvider
+              .overrideWithValue(_StubSearchRepo(cache, store)),
           filterRepositoryProvider.overrideWithValue(_StubFilterRepo()),
           productRepositoryProvider.overrideWithValue(_StubProductRepo(store)),
           initialLocationProvider.overrideWithValue('/products'),
@@ -962,7 +1004,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: cementCard, matching: find.byType(CartQuantitySelector)),
+      find.descendant(
+          of: cementCard, matching: find.byType(CartQuantitySelector)),
       findsOneWidget,
     );
     expect(find.text('1'), findsWidgets);

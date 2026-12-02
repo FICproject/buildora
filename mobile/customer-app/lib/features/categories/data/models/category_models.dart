@@ -422,8 +422,8 @@ class TaxonomyParser {
       final resolvedChildId = childrenById.containsKey(pt.childCategoryId)
           ? pt.childCategoryId
           : (childrenById.values
-                  .where(
-                      (c) => c.slug.toLowerCase() == pt.categorySlug.toLowerCase())
+                  .where((c) =>
+                      c.slug.toLowerCase() == pt.categorySlug.toLowerCase())
                   .map((c) => c.id)
                   .firstOrNull ??
               '');
@@ -450,9 +450,7 @@ class TaxonomyParser {
     final childrenByMainId = <String, List<ChildCategoryNode>>{};
     for (final child in sortedChildren) {
       if (child.mainCategoryId.isNotEmpty) {
-        childrenByMainId
-            .putIfAbsent(child.mainCategoryId, () => [])
-            .add(child);
+        childrenByMainId.putIfAbsent(child.mainCategoryId, () => []).add(child);
       }
     }
 

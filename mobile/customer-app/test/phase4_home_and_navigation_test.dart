@@ -24,7 +24,8 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-  group('Phase 4 - Home State Management, Data Filtering & Partial Resilience', () {
+  group('Phase 4 - Home State Management, Data Filtering & Partial Resilience',
+      () {
     late MockSecureStorage mockStorage;
     late Dio mainDio;
     late Dio refreshDio;
@@ -300,7 +301,9 @@ void main() {
       );
     }
 
-    test('Loads live sections, filters drafts/unapproved SKUs, and isolates banner failures', () async {
+    test(
+        'Loads live sections, filters drafts/unapproved SKUs, and isolates banner failures',
+        () async {
       registerFullMockHomeApi(failBanners: true);
 
       final container = ProviderContainer(
@@ -323,25 +326,33 @@ void main() {
       expect(state.quickCategories.data.length, 1);
       expect(state.quickCategories.data.first.name, 'Civil & Interiors');
       expect(state.exploreCategories.data.length, 2);
-      expect(state.exploreCategories.data.any((c) => c.id == 'cat-hidden'), isFalse);
+      expect(state.exploreCategories.data.any((c) => c.id == 'cat-hidden'),
+          isFalse);
 
       // New Launches collections & mapped items loaded cleanly
       expect(state.newLaunches.data.length, 2);
       expect(state.activeCollection?.title, 'Cabinet Hardware');
-      expect(state.activeCollection?.products.first.name, 'Soft-Close Cabinet Hinge');
+      expect(state.activeCollection?.products.first.name,
+          'Soft-Close Cabinet Hinge');
 
       // Featured & Popular filtered unapproved products out
-      expect(state.featuredProducts.data.any((p) => p.id == 'p-unapproved'), isFalse);
+      expect(state.featuredProducts.data.any((p) => p.id == 'p-unapproved'),
+          isFalse);
       expect(state.popularProducts.data.length, 1);
       expect(state.popularProducts.data.first.name, 'Astral CPVC Pipe 1 Inch');
       expect(state.dealOffers.data.first.code, 'SITE500');
     });
 
-    test('Authenticated customer hydrates notification badge & default address without overwriting explicit choice', () async {
+    test(
+        'Authenticated customer hydrates notification badge & default address without overwriting explicit choice',
+        () async {
       registerFullMockHomeApi();
       mainAdapter.onGet(
         '/notifications/unread-count',
-        (s) => s.reply(200, {'success': true, 'data': {'unreadCount': 4}}),
+        (s) => s.reply(200, {
+          'success': true,
+          'data': {'unreadCount': 4}
+        }),
       );
       mainAdapter.onGet(
         '/customer/addresses',
@@ -368,25 +379,31 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      await container.read(authFoundationProvider.notifier).saveAuthenticatedSession(
+      await container
+          .read(authFoundationProvider.notifier)
+          .saveAuthenticatedSession(
         accessToken: 'jwt-valid',
         user: {'id': 'cust-1', 'name': 'Ramesh'},
       );
       await container.read(homeProvider.notifier).loadInitial();
 
       expect(container.read(homeProvider).unreadNotificationCount, 4);
-      expect(container.read(homeProvider).deliveryLocation.shortDisplayText, 'Bengaluru • 560038');
+      expect(container.read(homeProvider).deliveryLocation.shortDisplayText,
+          'Bengaluru • 560038');
 
       // Explicit customer pincode update must not be overwritten on refresh
       await container.read(homeProvider.notifier).updateDeliveryLocation(
-        city: 'Bengaluru',
-        pincode: '560072',
-      );
+            city: 'Bengaluru',
+            pincode: '560072',
+          );
       await container.read(homeProvider.notifier).refreshAll();
-      expect(container.read(homeProvider).deliveryLocation.shortDisplayText, 'Bengaluru • 560072');
+      expect(container.read(homeProvider).deliveryLocation.shortDisplayText,
+          'Bengaluru • 560072');
     });
 
-    testWidgets('Home screen renders all sections, switches New Launches, navigates & protects guest actions', (tester) async {
+    testWidgets(
+        'Home screen renders all sections, switches New Launches, navigates & protects guest actions',
+        (tester) async {
       registerFullMockHomeApi();
 
       final container = ProviderContainer(
@@ -504,13 +521,21 @@ void main() {
       await tester.tap(find.text('UltraTech Cement'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('search_screen_root')), findsOneWidget);
-      expect(find.text('Search all results for "UltraTech Cement"'), findsOneWidget);
+      expect(find.text('Search all results for "UltraTech Cement"'),
+          findsOneWidget);
     });
 
-    testWidgets('Home renders empty state cleanly and adapts columns responsively at 320px and 800px', (tester) async {
+    testWidgets(
+        'Home renders empty state cleanly and adapts columns responsively at 320px and 800px',
+        (tester) async {
       mainAdapter.onGet(
         '/config/store',
-        (s) => s.reply(200, {'success': true, 'data': {'content': {'banners': []}}}),
+        (s) => s.reply(200, {
+          'success': true,
+          'data': {
+            'content': {'banners': []}
+          }
+        }),
       );
       mainAdapter.onGet(
         '/taxonomy',
@@ -521,7 +546,10 @@ void main() {
       );
       mainAdapter.onGet(
         '/new-launches',
-        (s) => s.reply(200, {'success': true, 'data': {'collections': [], 'products': []}}),
+        (s) => s.reply(200, {
+          'success': true,
+          'data': {'collections': [], 'products': []}
+        }),
       );
       mainAdapter.onGet(
         '/deals',
@@ -552,7 +580,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Build Smart. Deliver Fast.'), findsOneWidget);
-        expect(find.text('No active categories available right now.'), findsOneWidget);
+        expect(find.text('No active categories available right now.'),
+            findsOneWidget);
         expect(tester.takeException(), isNull);
       }
       await tester.binding.setSurfaceSize(null);

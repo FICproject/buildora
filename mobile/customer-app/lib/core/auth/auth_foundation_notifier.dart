@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/core_providers.dart';
 import '../api/api_endpoints.dart';
 import '../logging/app_logger.dart';
+import '../notifications/customer_push_notification_provider.dart';
+import '../realtime/order_socket_provider.dart';
 import 'auth_state.dart';
 
 /// Phase 1 authentication foundation managing token storage, session restoration
@@ -43,7 +45,8 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
               unwrap: false,
             );
             final newToken = (refreshRes is Map<String, dynamic>)
-                ? (refreshRes['token'] ?? (refreshRes['data'] as Map?)?['token'])
+                ? (refreshRes['token'] ??
+                        (refreshRes['data'] as Map?)?['token'])
                     ?.toString()
                 : null;
             if (newToken != null && newToken.isNotEmpty) {
@@ -79,7 +82,8 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
       state = const AuthFoundationState(status: AuthStatus.unauthenticated);
       ref.read(appShellProvider.notifier).setAuthenticated(false);
     } catch (e) {
-      AppLogger.warn('Auth', 'Session restore deferred or expired', e.toString());
+      AppLogger.warn(
+          'Auth', 'Session restore deferred or expired', e.toString());
       // Keep cached token if only network failed; clear if unauthorized was already triggered
       final tokenAfter = await storage.getAccessToken();
       if (tokenAfter == null || tokenAfter.isEmpty) {
@@ -115,19 +119,44 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
     final storage = ref.read(secureStorageProvider);
     final refreshToken = await storage.getRefreshToken();
     try {
+      await ref
+          .read(customerPushNotificationServiceProvider)
+          .deregisterOnLogout();
+    } catch (_) {
+      // Non-blocking push token deregistration
+    }
+    try {
+      ref.read(orderSocketProvider.notifier).disconnect();
+    } catch (_) {
+      // Safe disconnect if socket provider has not attached
+    }
+    try {
       await ref.read(apiClientProvider).post<dynamic>(
-        ApiEndpoints.logout,
-        data: refreshToken != null ? {'refreshToken': refreshToken} : const {},
-        unwrap: false,
-      );
+            ApiEndpoints.logout,
+            data: refreshToken != null
+                ? {'refreshToken': refreshToken}
+                : const {},
+            unwrap: false,
+          );
     } catch (_) {
       // Logout cleanup proceeds locally even if network fails
     } finally {
+      final cache = ref.read(localCacheProvider);
       await storage.clearSession();
-      await ref.read(localCacheProvider).clearGuestCart();
+      await cache.clearGuestCart();
+      await cache.clearSelectedAddressId();
       state = const AuthFoundationState(status: AuthStatus.unauthenticated);
-      ref.read(appShellProvider.notifier).setAuthenticated(false);
+      final shell = ref.read(appShellProvider.notifier);
+      shell.setCartCount(0);
+      shell.setUnreadNotifications(0);
+      shell.setAuthenticated(false);
     }
+  }
+
+  void updateDisplayName(String displayName) {
+    final clean = displayName.trim();
+    if (clean.isEmpty || !state.isAuthenticated) return;
+    state = state.copyWith(displayName: clean);
   }
 
   void markSessionExpired() {

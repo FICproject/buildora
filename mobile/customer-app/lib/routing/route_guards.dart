@@ -11,9 +11,11 @@ class AppRouteGuards {
     RouteNames.checkout,
     RouteNames.payment,
     RouteNames.wallet,
-    RouteNames.membership,
+    RouteNames.membershipHistory,
     RouteNames.orders,
     RouteNames.notifications,
+    RouteNames.supportTickets,
+    RouteNames.supportNewTicket,
     RouteNames.profile,
     RouteNames.settings,
   ];
