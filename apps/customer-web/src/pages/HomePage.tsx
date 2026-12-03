@@ -35,6 +35,13 @@ import { ProductCard } from '../components/common/ProductCard';
 import { CategoryCard } from '../components/common/CategoryCard';
 import { Button } from '../components/ui/Button';
 import { HeroCarousel } from '../components/common/HeroCarousel';
+import {
+  CustomHomepageSections,
+  FeaturedDealBlocksSection,
+  NewLaunchHighlightsSection,
+} from '../components/common/CmsContentBlocks';
+import { useStoreConfigStore } from '../store/useStoreConfigStore';
+import { filterPublishedCmsItems } from '../utils/storefrontContent';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -133,6 +140,20 @@ export const HomePage: React.FC = () => {
   const newArrivals = products.slice(4, 8);
   const civilSpotlight = products.filter((p) => p.categorySlug === 'cement-concrete');
   const electricalSpotlight = products.filter((p) => p.categorySlug === 'wires-mcb-distribution-boards');
+
+  const storeContent = useStoreConfigStore((s) => s.config?.content);
+  const featuredDealBlocks = React.useMemo(
+    () => filterPublishedCmsItems(storeContent?.deals, 'DEAL'),
+    [storeContent?.deals]
+  );
+  const newLaunchHighlights = React.useMemo(
+    () => filterPublishedCmsItems(storeContent?.newLaunches, 'NEW_LAUNCH'),
+    [storeContent?.newLaunches]
+  );
+  const customSections = React.useMemo(
+    () => filterPublishedCmsItems(storeContent?.sections, 'HOMEPAGE_SECTION'),
+    [storeContent?.sections]
+  );
 
   return (
     <div className="space-y-8 sm:space-y-12 pt-4 sm:pt-6 pb-16">
@@ -247,6 +268,8 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
+          <FeaturedDealBlocksSection deals={featuredDealBlocks} />
+
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4">
             {dealsOfTheDay.slice(0, 6).map((product) => (
               <ProductCard key={product.id} product={product} />
@@ -358,12 +381,17 @@ export const HomePage: React.FC = () => {
           </Link>
         </div>
 
+        <NewLaunchHighlightsSection highlights={newLaunchHighlights} />
+
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4">
           {newArrivals.slice(0, 6).map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>
       </section>
+
+      {/* DYNAMIC ADMIN CUSTOM HOMEPAGE SECTIONS */}
+      <CustomHomepageSections sections={customSections} />
 
       {/* 7. CONTRACTOR BEST SELLERS SECTION */}
       <section className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-4 sm:space-y-6">

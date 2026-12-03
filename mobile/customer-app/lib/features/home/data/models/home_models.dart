@@ -243,3 +243,159 @@ class HomeNewLaunchCollectionModel extends HomeNewLaunchCollection {
     );
   }
 }
+
+class HomeCmsBlockModel extends HomeCmsBlock {
+  const HomeCmsBlockModel({
+    required super.id,
+    required super.contentType,
+    required super.title,
+    super.subtitle,
+    super.badge,
+    super.ctaLabel,
+    super.ctaUrl,
+    super.imageUrl,
+    super.position,
+    super.highlights,
+  });
+
+  static String sanitizeCtaUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('/')) return trimmed;
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed != null &&
+        (parsed.scheme == 'http' || parsed.scheme == 'https') &&
+        parsed.host.isNotEmpty) {
+      return trimmed;
+    }
+    return '';
+  }
+
+  static HomeCmsBlockModel? tryFromJson(
+    Map<String, dynamic> json, {
+    String? expectedType,
+  }) {
+    if (json['isActive'] == false) return null;
+    final status = (json['status'] ?? 'PUBLISHED').toString().toUpperCase();
+    if (status != 'PUBLISHED') return null;
+
+    final now = DateTime.now();
+    final startRaw = json['startDate']?.toString();
+    if (startRaw != null && startRaw.isNotEmpty) {
+      final start = DateTime.tryParse(startRaw);
+      if (start != null && now.isBefore(start)) return null;
+    }
+    final endRaw = json['endDate']?.toString();
+    if (endRaw != null && endRaw.isNotEmpty) {
+      final end = DateTime.tryParse(endRaw);
+      if (end != null && now.isAfter(end)) return null;
+    }
+
+    final itemType =
+        (json['contentType'] ?? expectedType ?? '').toString().toUpperCase();
+    if (expectedType != null &&
+        itemType.isNotEmpty &&
+        itemType != expectedType.toUpperCase()) {
+      return null;
+    }
+
+    final publishedPayload = json['publishedPayload'];
+    final payloadMap = publishedPayload is Map
+        ? Map<String, dynamic>.from(publishedPayload)
+        : null;
+
+    final title =
+        (json['title'] ?? payloadMap?['headline'] ?? '').toString().trim();
+    if (title.isEmpty) return null;
+
+    final id = (json['id'] ?? '$itemType-$title').toString().trim();
+    if (id.isEmpty) return null;
+
+    final rawHighlights = payloadMap?['highlights'];
+    final highlights = rawHighlights is List
+        ? rawHighlights
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList()
+        : const <String>[];
+
+    final posRaw = json['position'];
+    final position = posRaw is num
+        ? posRaw.toInt()
+        : int.tryParse(posRaw?.toString() ?? '') ?? 999;
+
+    return HomeCmsBlockModel(
+      id: id,
+      contentType: itemType.isEmpty ? 'CUSTOM' : itemType,
+      title: title,
+      subtitle: (json['subtitle'] ?? payloadMap?['subheadline'] ?? '')
+          .toString()
+          .trim(),
+      badge: (json['badge'] ?? payloadMap?['badge'] ?? '').toString().trim(),
+      ctaLabel:
+          (json['ctaLabel'] ?? payloadMap?['ctaLabel'] ?? '').toString().trim(),
+      ctaUrl: sanitizeCtaUrl(
+        (json['ctaUrl'] ?? payloadMap?['ctaUrl'] ?? '').toString(),
+      ),
+      imageUrl:
+          (json['imageUrl'] ?? payloadMap?['imageUrl'] ?? '').toString().trim(),
+      position: position,
+      highlights: highlights,
+    );
+  }
+
+  static List<HomeCmsBlock> parseList(
+    dynamic rawList, {
+    String? expectedType,
+  }) {
+    if (rawList is! List) return const <HomeCmsBlock>[];
+    final items = <HomeCmsBlock>[];
+    final seenIds = <String>{};
+    for (final entry in rawList) {
+      if (entry is Map) {
+        final model = tryFromJson(
+          Map<String, dynamic>.from(entry),
+          expectedType: expectedType,
+        );
+        if (model != null && seenIds.add(model.id)) {
+          items.add(model);
+        }
+      }
+    }
+    items.sort((a, b) => a.position.compareTo(b.position));
+    return items;
+  }
+}
+
+class HomeStorefrontCmsContentModel extends HomeStorefrontCmsContent {
+  const HomeStorefrontCmsContentModel({
+    super.announcements,
+    super.deals,
+    super.newLaunches,
+    super.sections,
+  });
+
+  factory HomeStorefrontCmsContentModel.fromConfigJson(dynamic data) {
+    if (data is! Map) return const HomeStorefrontCmsContentModel();
+    final content = data['content'];
+    if (content is! Map) return const HomeStorefrontCmsContentModel();
+    return HomeStorefrontCmsContentModel(
+      announcements: HomeCmsBlockModel.parseList(
+        content['announcements'],
+        expectedType: 'ANNOUNCEMENT',
+      ),
+      deals: HomeCmsBlockModel.parseList(
+        content['deals'],
+        expectedType: 'DEAL',
+      ),
+      newLaunches: HomeCmsBlockModel.parseList(
+        content['newLaunches'],
+        expectedType: 'NEW_LAUNCH',
+      ),
+      sections: HomeCmsBlockModel.parseList(
+        content['sections'],
+        expectedType: 'HOMEPAGE_SECTION',
+      ),
+    );
+  }
+}

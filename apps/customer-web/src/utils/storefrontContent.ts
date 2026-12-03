@@ -1,0 +1,99 @@
+export interface StorefrontCmsItem {
+  id: string;
+  contentType: string;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  imageUrl?: string;
+  position?: number;
+  status?: string;
+  isActive?: boolean;
+  startDate?: string;
+  endDate?: string;
+  publishedPayload?: Record<string, any>;
+}
+
+/**
+ * Filters and sorts Admin Website Content blocks using exact publishing,
+ * schedule window, and position rules without inventing defaults.
+ */
+export function filterPublishedCmsItems(
+  rawList: unknown,
+  expectedType?: string
+): StorefrontCmsItem[] {
+  if (!Array.isArray(rawList)) return [];
+  const now = Date.now();
+  const seen = new Set<string>();
+  const valid: StorefrontCmsItem[] = [];
+
+  for (const entry of rawList) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Record<string, any>;
+    if (item.isActive === false) continue;
+
+    const status = String(item.status || 'PUBLISHED').toUpperCase();
+    if (status !== 'PUBLISHED') continue;
+
+    const itemType = String(item.contentType || expectedType || '').toUpperCase();
+    if (expectedType && itemType && itemType !== expectedType.toUpperCase()) {
+      continue;
+    }
+
+    if (item.startDate) {
+      const startMs = new Date(item.startDate).getTime();
+      if (!Number.isNaN(startMs) && now < startMs) continue;
+    }
+    if (item.endDate) {
+      const endMs = new Date(item.endDate).getTime();
+      if (!Number.isNaN(endMs) && now > endMs) continue;
+    }
+
+    const title = String(item.title || item.publishedPayload?.headline || '').trim();
+    const id = String(item.id || `${itemType}-${title}`).trim();
+    if (!title || !id || seen.has(id)) continue;
+    seen.add(id);
+
+    valid.push({
+      id,
+      contentType: itemType || 'CUSTOM',
+      title,
+      subtitle: String(item.subtitle || item.publishedPayload?.subheadline || '').trim(),
+      badge: String(item.badge || item.publishedPayload?.badge || '').trim(),
+      ctaLabel: String(item.ctaLabel || item.publishedPayload?.ctaLabel || '').trim(),
+      ctaUrl: String(item.ctaUrl || item.publishedPayload?.ctaUrl || '').trim(),
+      imageUrl: String(item.imageUrl || item.publishedPayload?.imageUrl || '').trim(),
+      position: typeof item.position === 'number' ? item.position : Number(item.position ?? 999),
+      status,
+      isActive: item.isActive !== false,
+      startDate: item.startDate,
+      endDate: item.endDate,
+      publishedPayload:
+        item.publishedPayload && typeof item.publishedPayload === 'object'
+          ? item.publishedPayload
+          : undefined,
+    });
+  }
+
+  return valid.sort((a, b) => (a.position ?? 999) - (b.position ?? 999));
+}
+
+export function resolveSafeCmsHref(
+  rawUrl?: string
+): { href: string; isExternal: boolean } | null {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/')) {
+    return { href: trimmed, isExternal: false };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return { href: trimmed, isExternal: true };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}

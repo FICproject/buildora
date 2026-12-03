@@ -121,18 +121,24 @@ class DealPromotion extends Equatable {
 class DealsCatalogData extends Equatable {
   final List<DealCoupon> coupons;
   final List<DealPromotion> promotions;
+  final List<HomeCmsBlock> dealsContent;
   final List<HomeProduct> products;
 
   const DealsCatalogData({
     this.coupons = const [],
     this.promotions = const [],
+    this.dealsContent = const [],
     this.products = const [],
   });
 
-  bool get isEmpty => coupons.isEmpty && promotions.isEmpty && products.isEmpty;
+  bool get isEmpty =>
+      coupons.isEmpty &&
+      promotions.isEmpty &&
+      dealsContent.isEmpty &&
+      products.isEmpty;
 
   @override
-  List<Object?> get props => [coupons, promotions, products];
+  List<Object?> get props => [coupons, promotions, dealsContent, products];
 }
 
 /// Detail response for `/api/v1/deals/:idOrCode`.

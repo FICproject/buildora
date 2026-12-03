@@ -966,11 +966,14 @@ export class CatalogueController {
     const dealProductsPayload = isMobileHome
       ? discountedProducts.slice(0, 24).map(toCompactProductSummary)
       : discountedProducts;
+    const dealsContent =
+      companyAdminDataService.getPublishedStorefrontContent(cleanTenant).deals;
     return {
       success: true,
       data: {
         coupons,
         promotions: activePromos,
+        dealsContent,
         products: dealProductsPayload,
       },
     };

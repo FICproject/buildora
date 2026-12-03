@@ -234,3 +234,68 @@ class HomeDeliveryLocation extends Equatable {
   List<Object?> get props =>
       [id, label, city, pincode, fullAddress, hasSelection];
 }
+
+/// Published Admin Website Content block (`ANNOUNCEMENT`, `DEAL`, `NEW_LAUNCH`, `HOMEPAGE_SECTION`).
+class HomeCmsBlock extends Equatable {
+  final String id;
+  final String contentType;
+  final String title;
+  final String subtitle;
+  final String badge;
+  final String ctaLabel;
+  final String ctaUrl;
+  final String imageUrl;
+  final int position;
+  final List<String> highlights;
+
+  const HomeCmsBlock({
+    required this.id,
+    required this.contentType,
+    required this.title,
+    this.subtitle = '',
+    this.badge = '',
+    this.ctaLabel = '',
+    this.ctaUrl = '',
+    this.imageUrl = '',
+    this.position = 999,
+    this.highlights = const [],
+  });
+
+  @override
+  List<Object?> get props => [
+        id,
+        contentType,
+        title,
+        subtitle,
+        badge,
+        ctaLabel,
+        ctaUrl,
+        imageUrl,
+        position,
+        highlights,
+      ];
+}
+
+/// Container holding all published Admin Website Content sections from `/api/v1/config/store`.
+class HomeStorefrontCmsContent extends Equatable {
+  final List<HomeCmsBlock> announcements;
+  final List<HomeCmsBlock> deals;
+  final List<HomeCmsBlock> newLaunches;
+  final List<HomeCmsBlock> sections;
+
+  const HomeStorefrontCmsContent({
+    this.announcements = const [],
+    this.deals = const [],
+    this.newLaunches = const [],
+    this.sections = const [],
+  });
+
+  bool get isEmpty =>
+      announcements.isEmpty &&
+      deals.isEmpty &&
+      newLaunches.isEmpty &&
+      sections.isEmpty;
+
+  @override
+  List<Object?> get props => [announcements, deals, newLaunches, sections];
+}

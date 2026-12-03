@@ -11,6 +11,7 @@ import '../../../../theme/app_spacing.dart';
 import '../providers/home_providers.dart';
 import '../widgets/home_banner_carousel.dart';
 import '../widgets/home_category_sections.dart';
+import '../widgets/home_cms_sections.dart';
 import '../widgets/home_new_launches_and_offers.dart';
 import '../widgets/home_product_section.dart';
 import '../widgets/home_top_bar.dart';
@@ -151,6 +152,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   delegate: SliverChildListDelegate([
                     // Avoid repeating identical timeout cards when a unified top banner is shown.
                     if (homeState.globalNetworkError == null) ...[
+                      // 0. Admin Top Announcement Bar (`ANNOUNCEMENT`)
+                      if (homeState.cmsContent.announcements.any(
+                        (a) =>
+                            !homeState.dismissedAnnouncementIds.contains(a.id),
+                      )) ...[
+                        ResponsiveContainer(
+                          child: HomeAnnouncementBar(
+                            announcements: homeState.cmsContent.announcements,
+                            dismissedIds: homeState.dismissedAnnouncementIds,
+                            onDismiss: notifier.dismissAnnouncement,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
                       // 1. Promotional Banner Carousel
                       ResponsiveContainer(
                         child: HomeBannerCarousel(
@@ -178,7 +194,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                       const SizedBox(height: AppSpacing.xxl),
 
-                      // 4. New Launches Collections & Collection Products
+                      // 4. New Launch Highlights (`NEW_LAUNCH`) & New Launches Collections
+                      if (homeState.cmsContent.newLaunches.isNotEmpty) ...[
+                        ResponsiveContainer(
+                          child: HomeCmsNewLaunchHighlights(
+                            highlights: homeState.cmsContent.newLaunches,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
                       ResponsiveContainer(
                         child: NewLaunchesSection(
                           slice: homeState.newLaunches,
@@ -223,7 +247,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       if (homeState.popularProducts.data.isNotEmpty)
                         const SizedBox(height: AppSpacing.xxl),
 
-                      // 7. Promotional Offers & Deals
+                      // 7. Featured Deal Blocks (`DEAL`), Promotional Offers & Deals
+                      if (homeState.cmsContent.deals.isNotEmpty) ...[
+                        ResponsiveContainer(
+                          child: HomeCmsDealBlocksSection(
+                            deals: homeState.cmsContent.deals,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xl),
+                      ],
                       ResponsiveContainer(
                         child: PromotionalOffersSection(
                           offersSlice: homeState.dealOffers,
@@ -247,6 +279,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                         const SizedBox(height: AppSpacing.xxl),
                       ],
+
+                      // 8. Admin Custom Homepage Sections (`HOMEPAGE_SECTION`)
+                      if (homeState.cmsContent.sections.isNotEmpty)
+                        ResponsiveContainer(
+                          child: HomeCmsCustomSections(
+                            sections: homeState.cmsContent.sections,
+                          ),
+                        ),
                     ],
 
                     // 8. Branded Navigation Footer Area

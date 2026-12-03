@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/auth/auth_foundation_notifier.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/network/connectivity_provider.dart';
+import '../../../../core/realtime/order_socket_provider.dart';
 import '../../../../providers/core_providers.dart';
 import '../../data/datasources/home_remote_datasource.dart';
 import '../../data/repositories/home_repository_impl.dart';
@@ -30,6 +31,8 @@ class HomeState {
   final HomeSectionSlice<List<HomeProduct>> dealProducts;
   final HomeSectionSlice<List<HomeProduct>> featuredProducts;
   final HomeSectionSlice<List<HomeProduct>> popularProducts;
+  final HomeStorefrontCmsContent cmsContent;
+  final Set<String> dismissedAnnouncementIds;
   final int selectedCollectionIndex;
   final HomeDeliveryLocation deliveryLocation;
   final int unreadNotificationCount;
@@ -46,6 +49,8 @@ class HomeState {
     this.dealProducts = const HomeSectionSlice(data: [], isLoading: true),
     this.featuredProducts = const HomeSectionSlice(data: [], isLoading: true),
     this.popularProducts = const HomeSectionSlice(data: [], isLoading: true),
+    this.cmsContent = const HomeStorefrontCmsContent(),
+    this.dismissedAnnouncementIds = const {},
     this.selectedCollectionIndex = 0,
     this.deliveryLocation = const HomeDeliveryLocation.unselected(),
     this.unreadNotificationCount = 0,
@@ -75,6 +80,8 @@ class HomeState {
     HomeSectionSlice<List<HomeProduct>>? dealProducts,
     HomeSectionSlice<List<HomeProduct>>? featuredProducts,
     HomeSectionSlice<List<HomeProduct>>? popularProducts,
+    HomeStorefrontCmsContent? cmsContent,
+    Set<String>? dismissedAnnouncementIds,
     int? selectedCollectionIndex,
     HomeDeliveryLocation? deliveryLocation,
     int? unreadNotificationCount,
@@ -92,6 +99,9 @@ class HomeState {
       dealProducts: dealProducts ?? this.dealProducts,
       featuredProducts: featuredProducts ?? this.featuredProducts,
       popularProducts: popularProducts ?? this.popularProducts,
+      cmsContent: cmsContent ?? this.cmsContent,
+      dismissedAnnouncementIds:
+          dismissedAnnouncementIds ?? this.dismissedAnnouncementIds,
       selectedCollectionIndex:
           selectedCollectionIndex ?? this.selectedCollectionIndex,
       deliveryLocation: deliveryLocation ?? this.deliveryLocation,
@@ -121,6 +131,7 @@ class HomeNotifier extends Notifier<HomeState> {
     final cache = ref.read(localCacheProvider);
     final remote = ref.read(homeRemoteDataSourceProvider);
     final cachedBanners = remote.readCachedBanners();
+    final cachedCms = remote.readCachedStorefrontCms();
     final cachedCategories = remote.readCachedCategories();
     final cachedNewLaunches = remote.readCachedNewLaunches();
     final cachedDeals = remote.readCachedDeals();
@@ -164,10 +175,18 @@ class HomeNotifier extends Notifier<HomeState> {
       },
     );
 
+    // Sync CMS updates dynamically when Admin publishes/unpublishes Website Content.
+    ref.listen<OrderSocketUiState>(orderSocketProvider, (_, nextSocket) {
+      if (nextSocket.latestEvent?.eventName == 'content.published') {
+        unawaited(retryBanners());
+      }
+    });
+
     return HomeState(
       banners: cachedBanners != null
           ? HomeSectionSlice(data: cachedBanners.banners, isLoading: false)
           : const HomeSectionSlice(data: [], isLoading: true),
+      cmsContent: cachedCms ?? const HomeStorefrontCmsContent(),
       quickCategories: cachedCategories != null
           ? HomeSectionSlice(
               data: cachedCategories.quickCategories,
@@ -303,8 +322,13 @@ class HomeNotifier extends Notifier<HomeState> {
       final res = await ref
           .read(homeRepositoryProvider)
           .loadBanners(cancelToken: cancelToken);
+      if (!ref.mounted) return;
+      final remote = ref.read(homeRemoteDataSourceProvider);
       state = state.copyWith(
         banners: HomeSectionSlice(data: res.banners, isLoading: false),
+        cmsContent: remote.hasFetchedStoreConfig
+            ? remote.latestStorefrontCms
+            : state.cmsContent,
         clearGlobalNetworkError: true,
       );
     } catch (e) {
@@ -519,6 +543,13 @@ class HomeNotifier extends Notifier<HomeState> {
 
   void selectNewLaunchCollection(int index) {
     state = state.copyWith(selectedCollectionIndex: index);
+  }
+
+  void dismissAnnouncement(String id) {
+    if (state.dismissedAnnouncementIds.contains(id)) return;
+    state = state.copyWith(
+      dismissedAnnouncementIds: {...state.dismissedAnnouncementIds, id},
+    );
   }
 
   Future<void> recordSearchTerm(String query) async {

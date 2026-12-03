@@ -3,23 +3,34 @@ import { Sparkles, Zap, Copy, Check } from 'lucide-react';
 import { Product } from '@buildora/types';
 import { api } from '../services/api';
 import { ProductCard } from '../components/common/ProductCard';
+import { FeaturedDealBlocksSection } from '../components/common/CmsContentBlocks';
+import { useStoreConfigStore } from '../store/useStoreConfigStore';
+import { filterPublishedCmsItems } from '../utils/storefrontContent';
 
 export const DealsPage: React.FC = () => {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [coupons, setCoupons] = useState<any[]>([]);
+  const [dealsContentRaw, setDealsContentRaw] = useState<any[]>([]);
   const [discountedProducts, setDiscountedProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const configDealsRaw = useStoreConfigStore((s) => s.config?.content?.deals);
 
   const loadDeals = async () => {
     setLoading(true);
     try {
       const res = await api.getDeals();
       setCoupons(res?.coupons || []);
+      setDealsContentRaw(res?.dealsContent || []);
       setDiscountedProducts(res?.products || []);
     } finally {
       setLoading(false);
     }
   };
+
+  const featuredDeals = React.useMemo(() => {
+    const primary = dealsContentRaw.length > 0 ? dealsContentRaw : configDealsRaw || [];
+    return filterPublishedCmsItems(primary, 'DEAL');
+  }, [dealsContentRaw, configDealsRaw]);
 
   useEffect(() => {
     loadDeals();
@@ -51,6 +62,8 @@ export const DealsPage: React.FC = () => {
           Active discount codes, first order site coupons, and bulk pricing promotions.
         </p>
       </div>
+
+      <FeaturedDealBlocksSection deals={featuredDeals} />
 
       {/* Coupons Section */}
       {loading && coupons.length === 0 ? (

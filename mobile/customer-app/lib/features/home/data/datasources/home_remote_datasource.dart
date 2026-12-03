@@ -21,12 +21,29 @@ class HomeRemoteDataSource {
 
   final BuildoraApiClient _apiClient;
   final LocalCacheService? _cache;
+  HomeStorefrontCmsContent _latestStorefrontCms =
+      const HomeStorefrontCmsContent();
+  bool _hasFetchedStoreConfig = false;
 
-  const HomeRemoteDataSource({
+  HomeRemoteDataSource({
     required BuildoraApiClient apiClient,
     LocalCacheService? cache,
   })  : _apiClient = apiClient,
         _cache = cache;
+
+  HomeStorefrontCmsContent get latestStorefrontCms => _latestStorefrontCms;
+  bool get hasFetchedStoreConfig => _hasFetchedStoreConfig;
+
+  HomeStorefrontCmsContent? readCachedStorefrontCms() {
+    final cached = _cache?.getHomeSectionJson(
+      _bannersCacheKey,
+      maxAge: const Duration(minutes: 30),
+    );
+    if (cached == null) return null;
+    final parsed = HomeStorefrontCmsContentModel.fromConfigJson(cached);
+    _latestStorefrontCms = parsed;
+    return parsed;
+  }
 
   ({List<HomeBanner> banners, String? storeCity})? readCachedBanners() {
     final cached = _cache?.getHomeSectionJson(
@@ -89,6 +106,8 @@ class HomeRemoteDataSource {
       cancelToken: cancelToken,
     );
     if (data is Map<String, dynamic>) {
+      _hasFetchedStoreConfig = true;
+      _latestStorefrontCms = HomeStorefrontCmsContentModel.fromConfigJson(data);
       await _cache?.saveHomeSectionJson(_bannersCacheKey, data);
     }
     return parseBannersPayload(data);

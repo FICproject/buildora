@@ -99,6 +99,7 @@ class DealsCatalogDataModel extends DealsCatalogData {
   const DealsCatalogDataModel({
     super.coupons,
     super.promotions,
+    super.dealsContent,
     super.products,
   });
 
@@ -126,9 +127,15 @@ class DealsCatalogDataModel extends DealsCatalogData {
         .whereType<HomeProduct>()
         .toList();
 
+    final dealsContent = HomeCmsBlockModel.parseList(
+      json['dealsContent'],
+      expectedType: 'DEAL',
+    );
+
     return DealsCatalogDataModel(
       coupons: coupons,
       promotions: promotions,
+      dealsContent: dealsContent,
       products: products,
     );
   }

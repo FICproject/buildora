@@ -6709,6 +6709,11 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const anyProd = vendorProducts.find((p) => p.id === id);
+    if (anyProd && anyProd.vendorId !== vendor.id) {
+      throw new ForbiddenException('Access denied: product belongs to another vendor.');
+    }
     const prod = vendorProducts.find((p) => p.id === id && p.vendorId === vendor.id);
     if (!prod) throw new NotFoundException('Product not found');
 
@@ -8229,6 +8234,7 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     const anyOrder = vendorOrders.find((o) => o.id === id || o.orderNumber === id) as any;
     const order = vendorOrders.find(
@@ -8471,6 +8477,11 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const anyRet = vendorReturns.find((r) => r.id === id) as any;
+    if (anyRet && anyRet.vendorId !== vendor.id) {
+      throw new ForbiddenException('Access denied: return request belongs to another vendor.');
+    }
     const ret = vendorReturns.find((r) => r.id === id && r.vendorId === vendor.id) as any;
     if (!ret) throw new NotFoundException('Return request not found');
 
@@ -8604,6 +8615,7 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     if (!body.title || !body.discountValue || !body.startDate || !body.endDate) {
       throw new BadRequestException('Promotion title, discount value, start date, and end date are required.');
     }
@@ -8643,6 +8655,11 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const anyPromo = vendorPromotions.find((p) => p.id === id);
+    if (anyPromo && anyPromo.vendorId !== vendor.id) {
+      throw new ForbiddenException('Access denied: promotion belongs to another vendor.');
+    }
     const promo = vendorPromotions.find((p) => p.id === id && p.vendorId === vendor.id);
     if (!promo) throw new NotFoundException('Promotion not found');
     promo.status = body.status;
@@ -8673,6 +8690,11 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const anyProd = vendorProducts.find((p) => p.id === id);
+    if (anyProd && anyProd.vendorId !== vendor.id) {
+      throw new ForbiddenException('Access denied: product belongs to another vendor.');
+    }
     const prod = vendorProducts.find(
       (p) => p.id === id && p.vendorId === vendor.id
     );
@@ -8695,6 +8717,11 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const anyProd = vendorProducts.find((p) => p.id === id);
+    if (anyProd && anyProd.vendorId !== vendor.id) {
+      throw new ForbiddenException('Access denied: product belongs to another vendor.');
+    }
     const prod = vendorProducts.find(
       (p) => p.id === id && p.vendorId === vendor.id
     );
@@ -8740,6 +8767,7 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const myProductIds = new Set(
       vendorProducts.filter((p) => p.vendorId === vendor.id).map((p) => p.id)
     );
@@ -11628,6 +11656,7 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     const order = vendorOrders.find((o) => (o.id === id || o.orderNumber === id) && o.vendorId === vendor.id) as any;
     if (!order) throw new NotFoundException('Order not found for your vendor account');

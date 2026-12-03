@@ -13,6 +13,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_dimensions.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../checkout/presentation/providers/checkout_providers.dart';
+import '../../../home/presentation/widgets/home_cms_sections.dart';
 import '../../domain/entities/deal_entities.dart';
 import '../providers/deals_providers.dart';
 
@@ -101,6 +102,10 @@ class _DealsScreenState extends ConsumerState<DealsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (catalog.dealsContent.isNotEmpty) ...[
+              HomeCmsDealBlocksSection(deals: catalog.dealsContent),
+              const SizedBox(height: AppSpacing.lg),
+            ],
             if (catalog.promotions.isNotEmpty) ...[
               Text(
                 'Active Promotional Campaigns',

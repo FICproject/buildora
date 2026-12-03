@@ -83,6 +83,7 @@ class SocketIoOrderClient implements OrderSocketClient {
     'membership.updated',
     'delivery.location.updated',
     'notification.created',
+    'content.published',
   ];
 
   @override
@@ -174,7 +175,7 @@ class SocketIoOrderClient implements OrderSocketClient {
                 : <String, dynamic>{};
 
         final sig =
-            '$evt::${payload['orderNumber'] ?? payload['transactionId'] ?? ''}::${payload['status'] ?? payload['paymentStatus'] ?? ''}::${payload['timestamp'] ?? ''}';
+            '$evt::${payload['orderNumber'] ?? payload['transactionId'] ?? payload['contentId'] ?? payload['deletedContentId'] ?? ''}::${payload['status'] ?? payload['paymentStatus'] ?? ''}::${payload['timestamp'] ?? ''}';
         if (_lastSignature == sig) return;
         _lastSignature = sig;
 
