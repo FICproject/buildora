@@ -49,6 +49,11 @@ class DeliveryRequestPayloadParser {
     final vehicleMap = _asMap(map['vehicle']);
     final timingMap = _asMap(map['timing']);
     final metricsMap = _asMap(map['metrics']);
+    final verifyMap = _asMap(map['pickupVerification']);
+    final rawIssues = map['pickupIssues'];
+    final deliveryVerifyMap = _asMap(map['deliveryVerification']);
+    final podCapMap = _asMap(map['podCapabilities']);
+    final rawDeliveryIssues = map['deliveryIssues'];
 
     final rawItems = map['items'];
     final items = rawItems is List
@@ -102,9 +107,14 @@ class DeliveryRequestPayloadParser {
         city: pickupMap['city']?.toString() ?? '',
         state: pickupMap['state']?.toString() ?? '',
         pincode: pickupMap['pincode']?.toString() ?? '',
+        latitude: _toDouble(pickupMap['latitude']),
+        longitude: _toDouble(pickupMap['longitude']),
+        contactPerson: pickupMap['contactPerson']?.toString(),
         contactPhone: pickupMap['contactPhone']?.toString(),
         contactMasked: pickupMap['contactMasked'] != false,
         instructions: pickupMap['instructions']?.toString(),
+        arrivedAtPickupAt: pickupMap['arrivedAtPickupAt']?.toString(),
+        pickedUpAt: pickupMap['pickedUpAt']?.toString(),
       ),
       delivery: DeliveryDestinationInfo(
         area: deliveryMap['area']?.toString() ?? 'Customer Site',
@@ -112,10 +122,17 @@ class DeliveryRequestPayloadParser {
         city: deliveryMap['city']?.toString() ?? '',
         state: deliveryMap['state']?.toString() ?? '',
         pincode: deliveryMap['pincode']?.toString() ?? '',
+        latitude: _toDouble(deliveryMap['latitude']),
+        longitude: _toDouble(deliveryMap['longitude']),
         contactName: deliveryMap['contactName']?.toString(),
         maskedPhone: deliveryMap['maskedPhone']?.toString(),
         contactPhone: deliveryMap['contactPhone']?.toString(),
         instructions: deliveryMap['instructions']?.toString(),
+        outForDeliveryAt: deliveryMap['outForDeliveryAt']?.toString(),
+        deliveredAt: deliveryMap['deliveredAt']?.toString(),
+        recipientName: deliveryMap['recipientName']?.toString(),
+        proofOfDeliveryUrl: deliveryMap['proofOfDeliveryUrl']?.toString(),
+        hasSignature: deliveryMap['hasSignature'] == true,
       ),
       vehicle: DeliveryVehicleSuitability(
         requiredVehicleType:
@@ -146,7 +163,56 @@ class DeliveryRequestPayloadParser {
         partnerEarningConfigured:
             metricsMap['partnerEarningConfigured'] == true,
       ),
+      pickupVerification: PickupVerificationCapability(
+        otpRequired: verifyMap['otpRequired'] == true,
+        qrRequired: verifyMap['qrRequired'] == true,
+        geofenceConfigured: verifyMap['geofenceConfigured'] == true,
+        geofenceRadiusMeters: _toInt(verifyMap['geofenceRadiusMeters']),
+        note: verifyMap['note']?.toString() ??
+            'Vendor pickup OTP and QR verification are not configured on backend.',
+      ),
+      pickupIssues: _parseIssues(rawIssues),
+      deliveryVerification: CustomerDeliveryVerificationCapability(
+        otpRequired: deliveryVerifyMap.isEmpty
+            ? true
+            : deliveryVerifyMap['otpRequired'] == true,
+        otpVerified: deliveryVerifyMap['otpVerified'] == true,
+        otpVerifiedAt: deliveryVerifyMap['otpVerifiedAt']?.toString(),
+        otpAttemptsUsed: _toInt(deliveryVerifyMap['otpAttemptsUsed']) ?? 0,
+        otpMaxAttempts: _toInt(deliveryVerifyMap['otpMaxAttempts']) ?? 5,
+        otpLocked: deliveryVerifyMap['otpLocked'] == true,
+        qrSupported: deliveryVerifyMap['qrSupported'] == true,
+        qrNote: deliveryVerifyMap['qrNote']?.toString() ??
+            'Customer QR delivery verification is not configured on backend; 4-digit Site Handover OTP is used.',
+      ),
+      podCapabilities: PodCapabilities(
+        photoSupported: podCapMap['photoSupported'] != false,
+        photoRequired: podCapMap['photoRequired'] == true,
+        signatureSupported: podCapMap['signatureSupported'] != false,
+        signatureRequired: podCapMap['signatureRequired'] == true,
+        recipientNameRequired: podCapMap['recipientNameRequired'] != false,
+      ),
+      failedDeliverySupported: map['failedDeliverySupported'] != false,
+      deliveryIssues: _parseIssues(rawDeliveryIssues),
     );
+  }
+
+  static List<PickupIssueSummary> _parseIssues(dynamic raw) {
+    if (raw is! List) return const [];
+    return raw.whereType<Map<String, dynamic>>().map((iss) {
+      final rawNames = iss['evidenceFileNames'];
+      return PickupIssueSummary(
+        ticketId: iss['ticketId']?.toString() ?? '',
+        ticketNumber: iss['ticketNumber']?.toString() ?? '',
+        category: iss['category']?.toString() ?? '',
+        description: iss['description']?.toString() ?? '',
+        status: iss['status']?.toString() ?? 'OPEN',
+        evidenceFileNames: rawNames is List
+            ? rawNames.map((e) => e.toString()).toList()
+            : const [],
+        createdAt: iss['createdAt']?.toString(),
+      );
+    }).toList();
   }
 
   static List<DeliveryRequestEntity> _parseList(dynamic raw) {

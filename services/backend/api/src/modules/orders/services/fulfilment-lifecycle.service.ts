@@ -2274,6 +2274,7 @@ class FulfilmentLifecycleService {
     otp?: string;
     recipientName: string;
     proofOfDeliveryUrl?: string;
+    recipientSignature?: string;
     notes?: string;
     actorRole: 'ADMIN' | 'DELIVERY_PARTNER' | 'CUSTOMER';
     actorId: string;
@@ -2322,6 +2323,7 @@ class FulfilmentLifecycleService {
       shipment.deliveredAt = nowIso;
       shipment.recipientName = payload.recipientName.trim();
       shipment.proofOfDeliveryUrl = payload.proofOfDeliveryUrl || shipment.proofOfDeliveryUrl;
+      shipment.recipientSignature = payload.recipientSignature || shipment.recipientSignature;
       shipment.deliveryRemarks = payload.notes || 'OTP verified handover';
       shipment.updatedAt = nowIso;
       shipment.trackingEvents.push({
@@ -2543,7 +2545,7 @@ class FulfilmentLifecycleService {
           detectedAt: vo.updatedAt,
         });
       }
-      if (status === 'FAILED_DELIVERY') {
+      if (status === 'FAILED_DELIVERY' || status === 'FAILED_ATTEMPT') {
         exceptions.push({
           id: `exc-fail-${vo.id}`,
           type: 'DELIVERY_FAILED',

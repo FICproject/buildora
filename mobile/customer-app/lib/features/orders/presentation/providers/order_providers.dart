@@ -165,6 +165,8 @@ class CustomerOrdersNotifier extends Notifier<CustomerOrdersUiState> {
         if (evt == null) return;
         if (evt.eventName == 'order.created' ||
             evt.eventName == 'order.status.updated' ||
+            evt.eventName == 'order.ready_for_pickup' ||
+            evt.eventName == 'delivery.partner.assigned' ||
             evt.eventName == 'payment.status.updated') {
           if (state.hasInitialized) {
             refreshSilently();

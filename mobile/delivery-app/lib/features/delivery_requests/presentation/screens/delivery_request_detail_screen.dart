@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../app/router/route_names.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -192,23 +193,55 @@ class _DeliveryRequestDetailScreenState
                     AppCard(
                       backgroundColor: AppColors.successBg,
                       borderColor: AppColors.safetyGreen.withValues(alpha: 0.4),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Icon(Icons.check_circle_rounded,
-                              color: AppColors.safetyGreenDark),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              'Assignment confirmed (${detail.shipmentStatus ?? 'ASSIGNED'}). Vendor pickup confirmation & handover OTP verification continue in Phase 7.',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: AppColors.safetyGreenDark,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
+                          Row(
+                            children: [
+                              const Icon(Icons.check_circle_rounded,
+                                  color: AppColors.safetyGreenDark),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  detail.isPickedUp
+                                      ? 'Goods Collected (${detail.shipmentStatus ?? 'PICKED_UP'}) — Customer delivery continues in Phase 8.'
+                                      : 'Assignment confirmed (${detail.shipmentStatus ?? 'ASSIGNED'}). Proceed to Vendor Pickup (Phase 7).',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: AppColors.safetyGreenDark,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                              ),
+                            ],
                           ),
+                          if (!detail.isPickedUp) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            AppButton(
+                              key: const Key('detail_start_pickup_btn'),
+                              label: 'Start Vendor Pickup',
+                              variant: AppButtonVariant.secondary,
+                              leadingIcon: Icons.warehouse_outlined,
+                              onPressed: () => context.pushNamed(
+                                RouteNames.pickup,
+                                queryParameters: {'id': detail.vendorOrderId},
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(height: AppSpacing.md),
+                            AppButton(
+                              key: const Key('detail_open_delivery_btn'),
+                              label: 'Open Customer Delivery',
+                              variant: AppButtonVariant.primary,
+                              leadingIcon: Icons.local_shipping_outlined,
+                              onPressed: () => context.pushNamed(
+                                RouteNames.deliveryCompletion,
+                                queryParameters: {'id': detail.vendorOrderId},
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../common/widgets/app_buttons.dart';
 import '../../../../common/widgets/app_feedback.dart';
 import '../../../../common/widgets/app_text_field.dart';
+import '../../../../common/widgets/buildora_network_image.dart';
 import '../../../../common/widgets/empty_error_states.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
 import '../../../../common/widgets/status_badge.dart';
@@ -1433,21 +1434,11 @@ class _VendorLineItemRow extends StatelessWidget {
             border: Border.all(color: AppColors.border),
           ),
           clipBehavior: Clip.antiAlias,
-          child: item.imageUrl.isNotEmpty
-              ? Image.network(
-                  item.imageUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const Icon(
-                    Icons.inventory_2_outlined,
-                    size: 20,
-                    color: AppColors.textMuted,
-                  ),
-                )
-              : const Icon(
-                  Icons.inventory_2_outlined,
-                  size: 20,
-                  color: AppColors.textMuted,
-                ),
+          child: BuildoraNetworkImage(
+            imageUrl: item.imageUrl,
+            width: 44,
+            height: 44,
+          ),
         ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(

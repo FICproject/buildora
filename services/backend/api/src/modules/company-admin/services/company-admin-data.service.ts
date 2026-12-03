@@ -3871,8 +3871,8 @@ export class CompanyAdminDataService implements OnModuleInit {
     if (tenantId === DEFAULT_TENANT_ID) {
       const vendors = this.getTenantVendors(tenantId);
       const vendorMap = new Map(vendors.map((v) => [v.id, v.businessName]));
-      for (const t of dbStore.tickets) {
-        list.push({ ...t, source: 'CUSTOMER', tenantId });
+      for (const t of dbStore.tickets as any[]) {
+        list.push({ ...t, source: t.source || 'CUSTOMER', tenantId });
       }
       for (const vt of vendorSupportTickets) {
         list.push({

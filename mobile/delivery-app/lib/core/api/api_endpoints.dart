@@ -37,10 +37,22 @@ class ApiEndpoints {
       '/delivery/assignments/${Uri.encodeComponent(orderId)}/accept';
   static String rejectAssignment(String orderId) =>
       '/delivery/assignments/${Uri.encodeComponent(orderId)}/reject';
+  static String arrivePickupAssignment(String orderId) =>
+      '/delivery/assignments/${Uri.encodeComponent(orderId)}/arrive-pickup';
+  static String pickupEvidenceUpload(String orderId) =>
+      '/delivery/assignments/${Uri.encodeComponent(orderId)}/pickup-evidence';
+  static String pickupIssueAssignment(String orderId) =>
+      '/delivery/assignments/${Uri.encodeComponent(orderId)}/pickup-issue';
   static String pickupAssignment(String orderId) =>
       '/delivery/assignments/${Uri.encodeComponent(orderId)}/pickup';
   static String outForDeliveryAssignment(String orderId) =>
       '/delivery/assignments/${Uri.encodeComponent(orderId)}/out-for-delivery';
+  static String verifyDeliveryOtpAssignment(String orderId) =>
+      '/delivery/assignments/${Uri.encodeComponent(orderId)}/verify-delivery-otp';
+  static String podEvidenceUpload(String orderId) =>
+      '/delivery/assignments/${Uri.encodeComponent(orderId)}/pod-evidence';
+  static String failedDeliveryAssignment(String orderId) =>
+      '/delivery/assignments/${Uri.encodeComponent(orderId)}/failed-delivery';
   static String deliverAssignment(String orderId) =>
       '/delivery/assignments/${Uri.encodeComponent(orderId)}/deliver';
 

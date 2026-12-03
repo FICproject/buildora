@@ -23,7 +23,13 @@ abstract final class RouteNames {
   static const String productDetail = 'productDetail';
   static const String productEdit = 'productEdit';
   static const String inventory = 'inventory';
+  static const String inventoryWarehouses = 'inventoryWarehouses';
+  static const String inventoryMovements = 'inventoryMovements';
+  static const String inventoryDetail = 'inventoryDetail';
   static const String warehouses = 'warehouses';
+  static const String warehouseCreate = 'warehouseCreate';
+  static const String warehouseDetail = 'warehouseDetail';
+  static const String warehouseEdit = 'warehouseEdit';
   static const String orders = 'orders';
   static const String orderDetail = 'orderDetail';
   static const String pricingOffers = 'pricingOffers';
@@ -61,7 +67,13 @@ abstract final class RoutePaths {
   static const String productDetail = '/products/:productId';
   static const String productEdit = '/products/:productId/edit';
   static const String inventory = '/inventory';
+  static const String inventoryWarehouses = '/inventory/warehouses';
+  static const String inventoryMovements = '/inventory/movements';
+  static const String inventoryDetail = '/inventory/:productId';
   static const String warehouses = '/warehouses';
+  static const String warehouseCreate = '/warehouses/new';
+  static const String warehouseDetail = '/warehouses/:warehouseId';
+  static const String warehouseEdit = '/warehouses/:warehouseId/edit';
   static const String orders = '/orders';
   static const String orderDetail = '/orders/:orderId';
   static const String pricingOffers = '/pricing-offers';

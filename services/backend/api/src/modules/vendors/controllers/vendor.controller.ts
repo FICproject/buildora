@@ -6696,52 +6696,223 @@ export class VendorController implements OnModuleInit {
     };
   }
 
+  private buildVendorWarehouseAllocations(
+    product: any,
+    myWarehouses: any[],
+    fallbackWh?: any
+  ) {
+    const totalPhysical = Math.max(0, Number(product.stockCount ?? product.stock ?? 0));
+    const totalReserved = Math.max(0, Math.min(totalPhysical, Number(product.reservedStock ?? 0)));
+    const ownedWhMap = new Map(myWarehouses.map((w: any) => [w.id, w]));
+    const rawStocks: Record<string, number> =
+      product.warehouseStocks && typeof product.warehouseStocks === 'object'
+        ? product.warehouseStocks
+        : {};
+
+    let entries = Object.entries(rawStocks)
+      .filter(([whId]) => ownedWhMap.has(whId))
+      .map(([whId, qty]) => ({
+        warehouseId: whId,
+        physicalQty: Math.max(0, Number(qty || 0)),
+      }));
+
+    if (entries.length === 0) {
+      const assignedWh =
+        (product.warehouseId && ownedWhMap.get(product.warehouseId)) ||
+        myWarehouses.find((w: any) => w.isPrimary) ||
+        myWarehouses[0] ||
+        fallbackWh;
+      if (assignedWh) {
+        entries = [{ warehouseId: assignedWh.id, physicalQty: totalPhysical }];
+      }
+    } else {
+      const sumWh = entries.reduce((s, e) => s + e.physicalQty, 0);
+      if (sumWh !== totalPhysical && totalPhysical > sumWh) {
+        entries[0].physicalQty += totalPhysical - sumWh;
+      }
+    }
+
+    const explicitRes = (product.warehouseReservedStocks || {}) as Record<string, number>;
+    const hasExplicitRes = Object.keys(explicitRes).length > 0;
+    let remainingReserved = totalReserved;
+    const threshold = Number(product.lowStockThreshold ?? 10);
+
+    return entries.map((e) => {
+      const wh = ownedWhMap.get(e.warehouseId) || fallbackWh;
+      let reservedQty = 0;
+      if (hasExplicitRes && explicitRes[e.warehouseId] !== undefined) {
+        reservedQty = Math.max(0, Math.min(e.physicalQty, Number(explicitRes[e.warehouseId] || 0)));
+        remainingReserved = Math.max(0, remainingReserved - reservedQty);
+      } else if (remainingReserved > 0) {
+        reservedQty = Math.min(e.physicalQty, remainingReserved);
+        remainingReserved = Math.max(0, remainingReserved - reservedQty);
+      }
+      const availableQty = Math.max(0, e.physicalQty - reservedQty);
+      return {
+        warehouseId: e.warehouseId,
+        warehouseName: wh?.warehouseName || wh?.name || product.warehouseLocation || 'Primary Dispatch Depot',
+        city: wh?.city || '',
+        pincode: wh?.pincode || '',
+        isPrimary: Boolean(wh?.isPrimary),
+        isActive: wh ? wh.isActive !== false : true,
+        physicalQty: e.physicalQty,
+        reservedQty,
+        availableQty,
+        status:
+          availableQty === 0
+            ? 'OUT_OF_STOCK'
+            : availableQty <= threshold
+              ? 'LOW_STOCK'
+              : 'IN_STOCK',
+      };
+    });
+  }
+
   // ==========================================
   // 7. INVENTORY, WAREHOUSES & ATOMIC MOVEMENTS
   // ==========================================
   @Get('inventory')
-  async getInventory(@Headers('authorization') authHeader?: string) {
+  async getInventory(
+    @Headers('authorization') authHeader?: string,
+    @Query('status') status?: string,
+    @Query('category') category?: string,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('search') search?: string,
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string
+  ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     const mine = vendorProducts.filter((p) => p.vendorId === vendor.id);
-    const myWarehouses = vendorWarehouses.filter((w: any) => !w.vendorId || w.vendorId === vendor.id);
-    const vendorPrimaryWh = myWarehouses.find((w: any) => w.isPrimary) || myWarehouses[0];
+    const myWarehouses = vendorWarehouses.filter((w: any) => w.vendorId === vendor.id);
+    const vendorPrimaryWh =
+      myWarehouses.find((w: any) => w.isPrimary && w.isActive !== false) ||
+      myWarehouses.find((w: any) => w.isActive !== false) ||
+      myWarehouses[0];
     const tenantWarehouses = companyAdminDataService.getTenantWarehouses(tenantId);
-    const fallbackDarkStore = tenantWarehouses.find(
-      (w: any) => w.id === vendor.businessInfo?.assignedDarkStoreId
-    ) || tenantWarehouses[0];
+    const fallbackDarkStore =
+      tenantWarehouses.find((w: any) => w.id === vendor.businessInfo?.assignedDarkStoreId) ||
+      tenantWarehouses[0];
 
-    const items = mine.map((p: any) => {
-      const reserved = Number(p.reservedStock || 0);
-      const stockCount = Number(p.stockCount || 0);
+    const allItems = mine.map((p: any) => {
+      const reserved = Math.max(0, Number(p.reservedStock || 0));
+      const stockCount = Math.max(0, Number(p.stockCount || 0));
       const available = Math.max(0, stockCount - reserved);
-      const primaryWhId = vendorPrimaryWh?.id || fallbackDarkStore?.id || 'WH-BLR-04';
-      const warehouseStocks =
-        p.warehouseStocks && Object.keys(p.warehouseStocks).length > 0
-          ? p.warehouseStocks
-          : { [primaryWhId]: stockCount };
+      const threshold = Number(p.lowStockThreshold ?? 10);
+      const allocations = this.buildVendorWarehouseAllocations(p, myWarehouses, fallbackDarkStore);
+      const primaryWhId =
+        allocations[0]?.warehouseId ||
+        vendorPrimaryWh?.id ||
+        fallbackDarkStore?.id ||
+        '';
+      const warehouseStocks: Record<string, number> = {};
+      const warehouseReservedStocks: Record<string, number> = {};
+      for (const alloc of allocations) {
+        warehouseStocks[alloc.warehouseId] = alloc.physicalQty;
+        warehouseReservedStocks[alloc.warehouseId] = alloc.reservedQty;
+      }
+      const thumb =
+        (Array.isArray(p.imageItems) && p.imageItems[0]?.url) ||
+        (Array.isArray(p.images) && p.images[0]) ||
+        null;
+
       return {
         productId: p.id,
+        id: p.id,
         name: p.name,
         sku: p.sku,
-        category: p.category,
-        unit: p.unit,
+        category: p.childCategoryName || p.category || '',
+        productType: p.productTypeName || p.subcategory || '',
+        unit: p.unit || 'Unit',
+        packSize: p.packSize || '',
+        weightGrams: p.weightGrams ?? null,
+        image: thumb,
         stockCount,
         reservedStock: reserved,
         availableStock: available,
-        lowStockThreshold: p.lowStockThreshold,
+        lowStockThreshold: threshold,
         status:
-          available === 0 ? 'OUT_OF_STOCK' : available <= p.lowStockThreshold ? 'LOW_STOCK' : 'IN_STOCK',
-        warehouse: vendorPrimaryWh?.name || fallbackDarkStore?.name || vendor.businessInfo?.warehouseAddress || 'Primary Depot',
+          available === 0
+            ? 'OUT_OF_STOCK'
+            : available <= threshold
+              ? 'LOW_STOCK'
+              : 'IN_STOCK',
+        approvalStatus: p.approvalStatus || 'DRAFT',
+        isActive: p.isActive !== false,
+        warehouse:
+          allocations[0]?.warehouseName ||
+          vendorPrimaryWh?.name ||
+          vendor.businessInfo?.warehouseAddress ||
+          'Primary Depot',
         warehouseId: primaryWhId,
         warehouseStocks,
+        warehouseReservedStocks,
+        warehouseAllocations: allocations,
+        updatedAt: p.updatedAt || p.createdAt,
       };
     });
 
+    const summary = {
+      totalProducts: allItems.length,
+      totalStockUnits: allItems.reduce((s, i) => s + i.stockCount, 0),
+      totalAvailableUnits: allItems.reduce((s, i) => s + i.availableStock, 0),
+      totalReservedUnits: allItems.reduce((s, i) => s + i.reservedStock, 0),
+      inStockCount: allItems.filter((i) => i.status === 'IN_STOCK').length,
+      lowStockCount: allItems.filter((i) => i.status === 'LOW_STOCK').length,
+      outOfStockCount: allItems.filter((i) => i.status === 'OUT_OF_STOCK').length,
+      reservedProductsCount: allItems.filter((i) => i.reservedStock > 0).length,
+    };
+
+    let filtered = [...allItems];
+    const normalizedStatus = String(status || '').trim().toUpperCase();
+    if (normalizedStatus === 'IN_STOCK') {
+      filtered = filtered.filter((i) => i.status === 'IN_STOCK');
+    } else if (normalizedStatus === 'LOW_STOCK') {
+      filtered = filtered.filter((i) => i.status === 'LOW_STOCK');
+    } else if (normalizedStatus === 'OUT_OF_STOCK') {
+      filtered = filtered.filter((i) => i.status === 'OUT_OF_STOCK');
+    } else if (normalizedStatus === 'RESERVED') {
+      filtered = filtered.filter((i) => i.reservedStock > 0);
+    }
+
+    if (category && category.trim()) {
+      const catLow = category.trim().toLowerCase();
+      filtered = filtered.filter((i) => String(i.category).toLowerCase() === catLow);
+    }
+
+    if (warehouseId && warehouseId.trim()) {
+      const targetWh = warehouseId.trim();
+      filtered = filtered.filter((i) =>
+        i.warehouseAllocations.some((a) => a.warehouseId === targetWh)
+      );
+    }
+
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (i) =>
+          i.name.toLowerCase().includes(q) ||
+          i.sku.toLowerCase().includes(q) ||
+          i.category.toLowerCase().includes(q)
+      );
+    }
+
+    const totalFiltered = filtered.length;
+    const hasPagination = pageParam !== undefined || limitParam !== undefined;
+    const safeLimit = hasPagination ? Math.max(1, Math.min(100, Number(limitParam || 20))) : totalFiltered || 1;
+    const totalPages = hasPagination ? Math.max(1, Math.ceil(totalFiltered / safeLimit)) : 1;
+    const safePage = hasPagination ? Math.min(Math.max(1, Number(pageParam || 1)), totalPages) : 1;
+    const paged = hasPagination
+      ? filtered.slice((safePage - 1) * safeLimit, safePage * safeLimit)
+      : filtered;
+
     return {
       success: true,
-      total: items.length,
-      data: items
+      total: totalFiltered,
+      summary,
+      ...(hasPagination ? { page: safePage, limit: safeLimit, totalPages } : {}),
+      data: paged,
     };
   }
 
@@ -6757,74 +6928,155 @@ export class VendorController implements OnModuleInit {
       movementType?: 'INWARD' | 'DISPATCH' | 'ADJUSTMENT' | 'RETURN' | 'DAMAGED';
       referenceNumber?: string;
     },
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+
+    const idempotencyKey = String(idempotencyHeader || (body as any)?.idempotencyKey || '').trim();
+    if (idempotencyKey) {
+      const replayMovement = vendorStockMovements.find(
+        (m: any) => m.vendorId === vendor.id && String(m.idempotencyKey || '') === idempotencyKey
+      ) as any;
+      if (replayMovement) {
+        const currentProd = vendorProducts.find(
+          (p) => p.id === replayMovement.productId && p.vendorId === vendor.id
+        ) as any;
+        const currStock = Number(currentProd?.stockCount ?? replayMovement.quantityAfter ?? 0);
+        const currRes = Math.max(0, Number(currentProd?.reservedStock ?? 0));
+        return {
+          success: true,
+          idempotentReplay: true,
+          message: `Duplicate adjustment ignored for ${replayMovement.productName}.`,
+          data: {
+            productId: replayMovement.productId,
+            newStock: currStock,
+            reservedStock: currRes,
+            availableStock: Math.max(0, currStock - currRes),
+            inStock: Math.max(0, currStock - currRes) > 0,
+            warehouseId: replayMovement.warehouseId,
+            movement: replayMovement,
+          },
+        };
+      }
+    }
+
     const prod = vendorProducts.find((p) => p.id === body.productId && p.vendorId === vendor.id) as any;
     if (!prod) throw new NotFoundException('Product not found in your vendor catalog');
 
-    const qty = Number(body.quantity);
-    if (isNaN(qty) || qty < 0) {
-      throw new BadRequestException('Valid adjustment quantity is required.');
+    if (!['ADD', 'SUBTRACT', 'SET'].includes(String(body.adjustmentType || ''))) {
+      throw new BadRequestException('Invalid adjustmentType. Allowed: ADD, SUBTRACT, SET.');
     }
 
-    const before = Number(prod.stockCount || 0);
-    const reservedStock = Math.max(0, Number(prod.reservedStock || 0));
-    let after = before;
-    let delta = qty;
+    const qty = Number(body.quantity);
+    if (!Number.isFinite(qty) || qty < 0) {
+      throw new BadRequestException('Valid non-negative adjustment quantity is required.');
+    }
+    if (body.adjustmentType !== 'SET' && qty <= 0) {
+      throw new BadRequestException('Adjustment quantity must be greater than zero.');
+    }
+
+    const cleanReason = String(body.reason || '').trim();
+    if (cleanReason.length < 3) {
+      throw new BadRequestException('Adjustment reason is required (min 3 characters).');
+    }
+
+    const myWarehouses = vendorWarehouses.filter((w: any) => w.vendorId === vendor.id);
+    let targetWh: any = null;
+    if (body.warehouseId) {
+      const requestedId = String(body.warehouseId).trim();
+      const anyMatch = vendorWarehouses.find((w: any) => w.id === requestedId) as any;
+      if (!anyMatch) {
+        throw new BadRequestException('Selected dispatch location does not exist.');
+      }
+      if (anyMatch.vendorId !== vendor.id) {
+        throw new ForbiddenException('Ownership violation: You cannot adjust stock at another vendor dispatch location.');
+      }
+      targetWh = anyMatch;
+    } else {
+      targetWh =
+        (prod.warehouseId && myWarehouses.find((w: any) => w.id === prod.warehouseId)) ||
+        myWarehouses.find((w: any) => w.isPrimary) ||
+        myWarehouses[0];
+    }
+
+    const resolvedWhId = targetWh?.id || 'wh-default';
+    const resolvedWhName = targetWh?.warehouseName || targetWh?.name || 'Primary Dispatch Depot';
+
+    const prevAllocations = this.buildVendorWarehouseAllocations(prod, myWarehouses, targetWh);
+    const currentWhMap: Record<string, number> = {};
+    const currentResMap: Record<string, number> = {};
+    for (const a of prevAllocations) {
+      currentWhMap[a.warehouseId] = a.physicalQty;
+      currentResMap[a.warehouseId] = a.reservedQty;
+    }
+    if (currentWhMap[resolvedWhId] === undefined) currentWhMap[resolvedWhId] = 0;
+    if (currentResMap[resolvedWhId] === undefined) currentResMap[resolvedWhId] = 0;
+
+    const prevWhQty = currentWhMap[resolvedWhId];
+    const prevWhRes = currentResMap[resolvedWhId];
+    let nextWhQty = prevWhQty;
 
     if (body.adjustmentType === 'ADD') {
-      after = before + qty;
-      delta = qty;
+      nextWhQty = prevWhQty + qty;
     } else if (body.adjustmentType === 'SUBTRACT') {
-      if (qty > before) {
+      if (qty > prevWhQty) {
         throw new BadRequestException(
-          `Cannot deduct ${qty} units from current stock (${before}). Negative stock is not allowed.`
+          `Cannot deduct ${qty} units from ${resolvedWhName} (current physical stock: ${prevWhQty}). Negative stock is not allowed.`
         );
       }
-      after = before - qty;
-      delta = -qty;
+      nextWhQty = prevWhQty - qty;
     } else {
-      after = qty;
-      delta = qty - before;
+      nextWhQty = qty;
     }
 
-    if (after < reservedStock) {
+    if (nextWhQty < prevWhRes) {
       throw new BadRequestException(
-        `Cannot reduce total stock to ${after} below reserved order quantity (${reservedStock}).`
+        `Cannot reduce stock at ${resolvedWhName} to ${nextWhQty} below reserved quantity (${prevWhRes}).`
       );
     }
 
-    prod.stockCount = after;
-    prod.stock = after;
-    prod.inStock = Math.max(0, after - reservedStock) > 0;
-    prod.updatedAt = new Date().toISOString();
+    currentWhMap[resolvedWhId] = nextWhQty;
+    const nextTotalStock = Object.values(currentWhMap).reduce((s, n) => s + Number(n || 0), 0);
+    const reservedStock = Math.max(0, Number(prod.reservedStock || 0));
 
-    if (body.warehouseId) {
-      prod.warehouseStocks = prod.warehouseStocks || {};
-      prod.warehouseStocks[body.warehouseId] = after;
+    if (nextTotalStock < reservedStock) {
+      throw new BadRequestException(
+        `Cannot reduce total stock to ${nextTotalStock} below reserved order quantity (${reservedStock}).`
+      );
     }
+
+    const delta = nextWhQty - prevWhQty;
+    prod.warehouseStocks = currentWhMap;
+    prod.warehouseReservedStocks = currentResMap;
+    prod.stockCount = nextTotalStock;
+    prod.stock = nextTotalStock;
+    const availableAfter = Math.max(0, nextTotalStock - reservedStock);
+    prod.inStock = availableAfter > 0;
+    prod.updatedAt = new Date().toISOString();
 
     syncVendorProductToCustomerCatalog(prod);
     await platformPersistenceService.upsert(PlatformProductModel, prod);
 
-    const wh = vendorWarehouses.find((w: any) => w.id === body.warehouseId) || vendorWarehouses[0];
+    const updatedAllocations = this.buildVendorWarehouseAllocations(prod, myWarehouses, targetWh);
     const movement: VendorStockMovement & Record<string, any> = {
-      id: `sm-${Date.now()}`,
+      id: `sm-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
       vendorId: vendor.id,
       productId: prod.id,
       productName: prod.name,
       sku: prod.sku,
-      warehouseId: wh?.id || body.warehouseId || 'wh-1',
-      warehouseName: wh?.name || 'Primary Dispatch Depot',
+      warehouseId: resolvedWhId,
+      warehouseName: resolvedWhName,
       type: body.movementType || (delta > 0 ? 'INWARD' : 'ADJUSTMENT'),
       quantityDelta: delta,
-      quantityBefore: before,
-      quantityAfter: after,
-      reason: body.reason || 'Inventory stock manual adjustment',
+      quantityBefore: prevWhQty,
+      quantityAfter: nextWhQty,
+      reason: cleanReason,
       referenceNumber: body.referenceNumber || `ADJ-${Date.now()}`,
       performedBy: vendor.name || vendor.email,
-      createdAt: new Date().toISOString()
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+      createdAt: new Date().toISOString(),
     };
     vendorStockMovements.unshift(movement);
     await platformPersistenceService.upsert(PlatformStockMovementModel, movement);
@@ -6832,103 +7084,249 @@ export class VendorController implements OnModuleInit {
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     realtimeBus.emitPublic(
       'inventory.updated',
-      { productId: prod.id, sku: prod.sku, stockCount: after, inStock: prod.inStock },
+      {
+        productId: prod.id,
+        sku: prod.sku,
+        stockCount: nextTotalStock,
+        availableStock: availableAfter,
+        inStock: prod.inStock,
+      },
       tenantId
     );
     realtimeBus.emitVendorAndAdmin(
       vendor.id,
       'inventory.updated',
-      { productId: prod.id, sku: prod.sku, stockCount: after, movement },
+      {
+        productId: prod.id,
+        sku: prod.sku,
+        stockCount: nextTotalStock,
+        availableStock: availableAfter,
+        warehouseId: resolvedWhId,
+        movement,
+      },
       tenantId
     );
 
-    if (after <= Number(prod.lowStockThreshold || 10)) {
+    const threshold = Number(prod.lowStockThreshold ?? 10);
+    if (availableAfter <= threshold) {
       await platformNotificationService.dispatch({
         tenantId,
         recipientRole: 'VENDOR',
         recipientId: vendor.id,
         type: 'STOCK',
-        title: after === 0 ? `Out of Stock: ${prod.name}` : `Low Stock Alert: ${prod.name}`,
-        message: `${prod.name} (${prod.sku}) now has ${after} units available.`,
-        severity: after === 0 ? 'CRITICAL' : 'WARNING',
+        title: availableAfter === 0 ? `Out of Stock: ${prod.name}` : `Low Stock Alert: ${prod.name}`,
+        message: `${prod.name} (${prod.sku}) now has ${availableAfter} available unit(s).`,
+        severity: availableAfter === 0 ? 'CRITICAL' : 'WARNING',
         actionUrl: '/inventory',
-        metadata: { productId: prod.id, stockCount: after },
+        metadata: { productId: prod.id, availableStock: availableAfter, warehouseId: resolvedWhId },
       });
     }
 
     return {
       success: true,
-      message: `Stock updated for ${prod.name}. New count: ${prod.stockCount}.`,
+      message: `Stock updated for ${prod.name} at ${resolvedWhName}. New total: ${prod.stockCount}.`,
       data: {
         productId: prod.id,
         newStock: prod.stockCount,
+        reservedStock,
+        availableStock: availableAfter,
         inStock: prod.inStock,
-        movement
-      }
+        warehouseId: resolvedWhId,
+        warehouseAllocations: updatedAllocations,
+        movement,
+      },
     };
   }
 
   @Get('inventory/movements')
   async getStockMovements(
     @Headers('authorization') authHeader?: string,
-    @Query('productId') productId?: string
+    @Query('productId') productId?: string,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('type') type?: string,
+    @Query('from') fromDate?: string,
+    @Query('to') toDate?: string,
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     let movements = vendorStockMovements.filter(
-      (m: any) => !m.vendorId || m.vendorId === vendor.id
+      (m: any) => m.vendorId === vendor.id
     );
-    if (productId) {
-      movements = movements.filter((m) => m.productId === productId);
+    if (productId && productId.trim()) {
+      movements = movements.filter((m) => m.productId === productId.trim());
     }
+    if (warehouseId && warehouseId.trim()) {
+      movements = movements.filter((m) => m.warehouseId === warehouseId.trim());
+    }
+    if (type && type.trim() && type.trim().toUpperCase() !== 'ALL') {
+      const upper = type.trim().toUpperCase();
+      movements = movements.filter((m) => String(m.type || '').toUpperCase() === upper);
+    }
+    if (fromDate) {
+      const fromTs = new Date(fromDate).getTime();
+      if (!Number.isNaN(fromTs)) {
+        movements = movements.filter((m) => new Date(m.createdAt || 0).getTime() >= fromTs);
+      }
+    }
+    if (toDate) {
+      const toTs = new Date(toDate).getTime() + 86400000 - 1;
+      if (!Number.isNaN(toTs)) {
+        movements = movements.filter((m) => new Date(m.createdAt || 0).getTime() <= toTs);
+      }
+    }
+
+    const total = movements.length;
+    const hasPagination = pageParam !== undefined || limitParam !== undefined;
+    const safeLimit = hasPagination ? Math.max(1, Math.min(100, Number(limitParam || 25))) : total || 1;
+    const totalPages = hasPagination ? Math.max(1, Math.ceil(total / safeLimit)) : 1;
+    const safePage = hasPagination ? Math.min(Math.max(1, Number(pageParam || 1)), totalPages) : 1;
+    const sliced = hasPagination
+      ? movements.slice((safePage - 1) * safeLimit, safePage * safeLimit)
+      : movements;
+
     return {
       success: true,
-      count: movements.length,
-      data: movements
+      count: total,
+      total,
+      ...(hasPagination ? { page: safePage, limit: safeLimit, totalPages } : {}),
+      data: sliced,
     };
   }
 
   @Get('warehouses')
-  async getWarehouses(@Headers('authorization') authHeader?: string) {
+  async getWarehouses(
+    @Headers('authorization') authHeader?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string
+  ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     const mine = vendorWarehouses.filter((w: any) => w.vendorId === vendor.id);
     const myProds = vendorProducts.filter((p) => p.vendorId === vendor.id) as any[];
-    const primaryWh = mine.find((w: any) => w.isPrimary && w.isActive !== false) || mine.find((w: any) => w.isActive !== false) || mine[0];
+    const primaryWh =
+      mine.find((w: any) => w.isPrimary && w.isActive !== false) ||
+      mine.find((w: any) => w.isActive !== false) ||
+      mine[0];
+    const registeredBusinessAddress = extractVendorBusinessAddress(vendor);
 
-    const enriched = mine.map((wh: any) => {
+    const enrichedAll = mine.map((wh: any) => {
       let skuCount = 0;
       let totalUnits = 0;
+      let reservedUnits = 0;
       for (const p of myProds) {
         const ws = p.warehouseStocks || (primaryWh ? { [primaryWh.id]: Number(p.stockCount || 0) } : {});
+        const rs = p.warehouseReservedStocks || {};
         const units = Number(ws[wh.id] ?? 0);
-        if (units > 0 || (primaryWh?.id === wh.id && Object.keys(ws).length === 0)) {
+        const res = Number(rs[wh.id] ?? 0);
+        if (units > 0 || res > 0 || (primaryWh?.id === wh.id && Object.keys(ws).length === 0)) {
           skuCount += 1;
           totalUnits += units;
+          reservedUnits += res;
         }
       }
+      const isWhActive = wh.isActive !== false && wh.status !== 'INACTIVE';
+      const verificationStatus = String(
+        wh.verificationStatus ||
+          (wh.needsManualReview ? 'PENDING_VERIFICATION' : 'APPROVED')
+      ).toUpperCase();
       return {
         ...wh,
         warehouseName: wh.warehouseName || wh.name,
-        status: wh.isActive === false || wh.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+        status: isWhActive ? 'ACTIVE' : 'INACTIVE',
+        isActive: isWhActive,
+        verificationStatus,
+        pickupAvailable: wh.pickupAvailable !== false,
         skuCount,
         totalUnits,
+        reservedUnits,
       };
     });
+
+    const defaultWh =
+      enrichedAll.find((w: any) => w.isPrimary && w.isActive) ||
+      enrichedAll.find((w: any) => w.isPrimary) ||
+      null;
+
+    const summary = {
+      totalWarehouses: enrichedAll.length,
+      activeWarehouses: enrichedAll.filter((w: any) => w.isActive).length,
+      inactiveWarehouses: enrichedAll.filter((w: any) => !w.isActive).length,
+      pendingVerification: enrichedAll.filter((w: any) => w.verificationStatus === 'PENDING_VERIFICATION').length,
+      approvedLocations: enrichedAll.filter((w: any) => w.verificationStatus === 'APPROVED').length,
+      rejectedLocations: enrichedAll.filter((w: any) => w.verificationStatus === 'REJECTED').length,
+      defaultWarehouseId: defaultWh?.id || null,
+      defaultWarehouseName: defaultWh?.warehouseName || registeredBusinessAddress.addressLine || null,
+    };
+
+    let filtered = [...enrichedAll];
+    const normStatus = String(status || '').trim().toUpperCase();
+    if (normStatus === 'ACTIVE') {
+      filtered = filtered.filter((w: any) => w.isActive);
+    } else if (normStatus === 'INACTIVE') {
+      filtered = filtered.filter((w: any) => !w.isActive);
+    } else if (['PENDING_VERIFICATION', 'APPROVED', 'REJECTED'].includes(normStatus)) {
+      filtered = filtered.filter((w: any) => w.verificationStatus === normStatus);
+    }
+
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      filtered = filtered.filter((w: any) =>
+        [w.warehouseName, w.name, w.address, w.addressLine2, w.landmark, w.city, w.state, w.pincode, w.contactPerson]
+          .filter(Boolean)
+          .some((val) => String(val).toLowerCase().includes(q))
+      );
+    }
+
+    const total = filtered.length;
+    const hasPagination = pageParam !== undefined || limitParam !== undefined;
+    const safeLimit = hasPagination ? Math.max(1, Math.min(100, Number(limitParam || 20))) : total || 1;
+    const totalPages = hasPagination ? Math.max(1, Math.ceil(total / safeLimit)) : 1;
+    const safePage = hasPagination ? Math.min(Math.max(1, Number(pageParam || 1)), totalPages) : 1;
+    const sliced = hasPagination
+      ? filtered.slice((safePage - 1) * safeLimit, safePage * safeLimit)
+      : filtered;
 
     const tenantDarkStores = companyAdminDataService.getTenantWarehouses(tenantId);
     return {
       success: true,
-      data: enriched,
+      total,
+      summary,
+      registeredBusinessAddress,
+      ...(hasPagination ? { page: safePage, limit: safeLimit, totalPages } : {}),
+      data: sliced,
       darkStores: tenantDarkStores.length > 0 ? tenantDarkStores : Object.values(BENGALURU_WAREHOUSES)
     };
   }
 
   @Post('warehouses')
   async createWarehouse(
-    @Body() body: Partial<VendorWarehouse>,
-    @Headers('authorization') authHeader?: string
+    @Body() body: Partial<VendorWarehouse> & Record<string, any>,
+    @Headers('authorization') authHeader?: string,
+    @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+
+    const idempotencyKey = String(idempotencyHeader || body.idempotencyKey || '').trim();
+    if (idempotencyKey) {
+      const replayWh = vendorWarehouses.find(
+        (w: any) => w.vendorId === vendor.id && String(w.idempotencyKey || '') === idempotencyKey
+      ) as any;
+      if (replayWh) {
+        return {
+          success: true,
+          idempotentReplay: true,
+          message: 'Warehouse already created.',
+          data: replayWh,
+        };
+      }
+    }
+
     const cleanName = String(body.warehouseName || body.name || '').trim();
     if (!cleanName || cleanName.length < 2) {
       throw new BadRequestException('Warehouse name is required (min 2 characters).');
@@ -6944,9 +7342,11 @@ export class VendorController implements OnModuleInit {
     }
 
     const addrMeta = extractVendorBusinessAddress(vendor);
-    const hasCustomAddr = Boolean(String(body.address || '').trim() && String(body.pincode || '').trim());
+    const useRegistered = body.locationSource === 'registeredBusinessAddress';
+    const hasCustomAddr = !useRegistered && Boolean(String(body.address || '').trim() && String(body.pincode || '').trim());
     const resolvedAddress = hasCustomAddr ? String(body.address).trim() : addrMeta.addressLine;
     const resolvedCity = (hasCustomAddr ? String(body.city || '').trim() : addrMeta.city) || addrMeta.city;
+    const resolvedDistrict = (hasCustomAddr ? String(body.district || '').trim() : addrMeta.district) || addrMeta.district;
     const resolvedState = (hasCustomAddr ? String(body.state || '').trim() : addrMeta.state) || addrMeta.state;
     const resolvedPincode = (hasCustomAddr ? String(body.pincode || '').trim() : addrMeta.pincode) || addrMeta.pincode;
     const resolvedCountry = (hasCustomAddr ? String(body.country || '').trim() : addrMeta.country) || 'India';
@@ -6958,21 +7358,35 @@ export class VendorController implements OnModuleInit {
       tenantId: vendor.tenantId || DEFAULT_TENANT_ID,
       name: cleanName,
       warehouseName: cleanName,
+      locationType: body.locationType || 'DISPATCH_WAREHOUSE',
       locationSource: hasCustomAddr ? 'vendorProvidedLocation' : 'registeredBusinessAddress',
       ownershipType: 'VENDOR_OWNED',
       needsManualReview: false,
+      verificationStatus: 'APPROVED',
       address: resolvedAddress,
-      addressSnapshot: [resolvedAddress, resolvedCity, resolvedState, resolvedPincode].filter(Boolean).join(', '),
+      addressLine2: body.addressLine2 ? String(body.addressLine2).trim() : undefined,
+      landmark: body.landmark ? String(body.landmark).trim() : undefined,
+      addressSnapshot: [resolvedAddress, body.addressLine2, resolvedCity, resolvedState, resolvedPincode].filter(Boolean).join(', '),
       city: resolvedCity,
-      district: addrMeta.district || undefined,
+      district: resolvedDistrict || undefined,
       state: resolvedState,
       pincode: resolvedPincode,
       country: resolvedCountry,
-      contactPerson: body.contactPerson,
-      phone: body.phone,
+      latitude: typeof body.latitude === 'number' ? body.latitude : undefined,
+      longitude: typeof body.longitude === 'number' ? body.longitude : undefined,
+      contactPerson: body.contactPerson ? String(body.contactPerson).trim() : undefined,
+      phone: body.phone ? String(body.phone).trim() : undefined,
+      email: body.email ? String(body.email).trim() : undefined,
+      description: body.description ? String(body.description).trim() : undefined,
+      operatingDays: Array.isArray(body.operatingDays) ? body.operatingDays : ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
+      openingTime: body.openingTime ? String(body.openingTime).trim() : '08:00',
+      closingTime: body.closingTime ? String(body.closingTime).trim() : '20:00',
+      pickupAvailable: body.pickupAvailable !== false,
+      loadingInstructions: body.loadingInstructions ? String(body.loadingInstructions).trim() : undefined,
       isPrimary: Boolean(body.isPrimary) || !vendorWarehouses.some((w: any) => w.vendorId === vendor.id),
       isActive: true,
       status: 'ACTIVE',
+      ...(idempotencyKey ? { idempotencyKey } : {}),
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -6990,6 +7404,12 @@ export class VendorController implements OnModuleInit {
       persist: false,
     });
     await vendorPersistenceService.saveVendorRecord(vendor);
+    realtimeBus.emitVendorAndAdmin(
+      vendor.id,
+      'warehouse.updated',
+      { action: 'CREATED', warehouse: newWh },
+      vendor.tenantId || DEFAULT_TENANT_ID
+    );
 
     return {
       success: true,
@@ -7001,17 +7421,47 @@ export class VendorController implements OnModuleInit {
   @Put('warehouses/:id')
   async updateWarehouse(
     @Param('id') id: string,
-    @Body() body: Partial<VendorWarehouse>,
+    @Body() body: Partial<VendorWarehouse> & Record<string, any>,
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const anyWh = vendorWarehouses.find((w: any) => w.id === id) as any;
     if (!anyWh) throw new NotFoundException('Warehouse not found');
     if (anyWh.vendorId !== vendor.id) {
       throw new ForbiddenException('Ownership violation: Cannot modify another vendor warehouse.');
     }
 
-    if (body.isPrimary) {
+    const resultingActive = body.isActive !== undefined ? Boolean(body.isActive) : anyWh.isActive !== false;
+    if (body.isPrimary === true && !resultingActive) {
+      throw new BadRequestException('Activate this dispatch location before setting it as default.');
+    }
+
+    if (body.isActive === false && anyWh.isActive !== false) {
+      const hasOpenOrders = vendorOrders.some(
+        (o: any) =>
+          o.vendorId === vendor.id &&
+          (o as any).pickupWarehouseId === id &&
+          !['DELIVERED', 'CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase())
+      );
+      if (hasOpenOrders) {
+        throw new BadRequestException(
+          'Cannot deactivate this warehouse while open or unfulfilled orders depend on it.'
+        );
+      }
+      const hasReservedInventory = vendorProducts.some(
+        (p: any) =>
+          p.vendorId === vendor.id &&
+          Number((p.warehouseReservedStocks || {})[id] || 0) > 0
+      );
+      if (hasReservedInventory) {
+        throw new BadRequestException(
+          'Cannot deactivate this warehouse while reserved stock is held here for pending orders.'
+        );
+      }
+    }
+
+    if (body.isPrimary === true) {
       vendorWarehouses.forEach((w: any) => {
         if (w.vendorId === vendor.id) w.isPrimary = false;
       });
@@ -7021,14 +7471,26 @@ export class VendorController implements OnModuleInit {
     for (const k of [
       'name',
       'warehouseName',
+      'locationType',
       'address',
+      'addressLine2',
+      'landmark',
       'city',
       'district',
       'state',
       'pincode',
       'country',
+      'latitude',
+      'longitude',
       'contactPerson',
       'phone',
+      'email',
+      'description',
+      'operatingDays',
+      'openingTime',
+      'closingTime',
+      'pickupAvailable',
+      'loadingInstructions',
       'isPrimary',
       'isActive',
       'locationSource',
@@ -7038,19 +7500,45 @@ export class VendorController implements OnModuleInit {
     if (safeUpdates.name || safeUpdates.warehouseName) {
       const nextName = String(safeUpdates.warehouseName || safeUpdates.name).trim();
       if (nextName.length < 2) throw new BadRequestException('Warehouse name must be at least 2 characters.');
+      const dupName = vendorWarehouses.find(
+        (w: any) =>
+          w.id !== id &&
+          w.vendorId === vendor.id &&
+          String(w.warehouseName || w.name || '').trim().toLowerCase() === nextName.toLowerCase()
+      );
+      if (dupName) {
+        throw new BadRequestException(`Another warehouse named "${nextName}" already exists under your account.`);
+      }
       safeUpdates.name = nextName;
       safeUpdates.warehouseName = nextName;
     }
     if (safeUpdates.isActive !== undefined) {
       safeUpdates.status = safeUpdates.isActive ? 'ACTIVE' : 'INACTIVE';
+      if (!safeUpdates.isActive && anyWh.isPrimary) {
+        safeUpdates.isPrimary = false;
+        const otherActive = vendorWarehouses.find(
+          (w: any) => w.vendorId === vendor.id && w.id !== id && w.isActive !== false
+        ) as any;
+        if (otherActive) {
+          otherActive.isPrimary = true;
+          await platformPersistenceService.upsert(PlatformWarehouseModel, otherActive);
+        }
+      }
     }
+    if (String(anyWh.verificationStatus || '').toUpperCase() === 'REJECTED') {
+      safeUpdates.verificationStatus = 'PENDING_VERIFICATION';
+      safeUpdates.rejectionReason = undefined;
+    }
+
     Object.assign(anyWh, safeUpdates, {
       vendorId: vendor.id,
       tenantId: anyWh.tenantId || vendor.tenantId || DEFAULT_TENANT_ID,
       ownershipType: 'VENDOR_OWNED',
       updatedAt: new Date().toISOString(),
     });
-    anyWh.addressSnapshot = [anyWh.address, anyWh.city, anyWh.state, anyWh.pincode].filter(Boolean).join(', ');
+    anyWh.addressSnapshot = [anyWh.address, anyWh.addressLine2, anyWh.city, anyWh.state, anyWh.pincode]
+      .filter(Boolean)
+      .join(', ');
 
     await platformPersistenceService.upsert(PlatformWarehouseModel, anyWh);
     await syncVendorWarehousesForVendor(vendor, {
@@ -7059,6 +7547,12 @@ export class VendorController implements OnModuleInit {
       persist: false,
     });
     await vendorPersistenceService.saveVendorRecord(vendor);
+    realtimeBus.emitVendorAndAdmin(
+      vendor.id,
+      'warehouse.updated',
+      { action: 'UPDATED', warehouse: anyWh },
+      vendor.tenantId || DEFAULT_TENANT_ID
+    );
 
     return {
       success: true,
@@ -7073,19 +7567,38 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const target = vendorWarehouses.find((w: any) => w.id === id) as any;
     if (!target) throw new NotFoundException('Warehouse not found');
     if (target.vendorId !== vendor.id) {
       throw new ForbiddenException('Ownership violation: Cannot delete another vendor warehouse.');
     }
 
-    const isReferencedInOrders =
-      dbStore.shipments.some((s: any) => s.pickupWarehouseId === id) ||
-      vendorOrders.some((o: any) => (o as any).pickupWarehouseId === id);
+    const hasOpenOrders = vendorOrders.some(
+      (o: any) =>
+        o.vendorId === vendor.id &&
+        (o as any).pickupWarehouseId === id &&
+        !['DELIVERED', 'CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase())
+    );
+    if (hasOpenOrders) {
+      throw new BadRequestException(
+        'Cannot remove or deactivate a warehouse while open orders await pickup here.'
+      );
+    }
 
-    if (isReferencedInOrders) {
+    const isReferencedInHistoryOrStock =
+      dbStore.shipments.some((s: any) => s.pickupWarehouseId === id) ||
+      vendorOrders.some((o: any) => (o as any).pickupWarehouseId === id) ||
+      vendorProducts.some(
+        (p: any) =>
+          p.vendorId === vendor.id &&
+          (p.warehouseId === id || Number((p.warehouseStocks || {})[id] || 0) > 0)
+      );
+
+    if (isReferencedInHistoryOrStock) {
       target.isActive = false;
       target.status = 'INACTIVE';
+      target.isPrimary = false;
       target.updatedAt = new Date().toISOString();
       await platformPersistenceService.upsert(PlatformWarehouseModel, target);
       await syncVendorWarehousesForVendor(vendor, {
@@ -7094,14 +7607,23 @@ export class VendorController implements OnModuleInit {
         persist: false,
       });
       await vendorPersistenceService.saveVendorRecord(vendor);
+      realtimeBus.emitVendorAndAdmin(
+        vendor.id,
+        'warehouse.updated',
+        { action: 'DEACTIVATED', warehouse: target },
+        vendor.tenantId || DEFAULT_TENANT_ID
+      );
       return {
         success: true,
         deactivatedInstead: true,
-        message: 'Warehouse has historical shipments, so it was deactivated instead of deleted to preserve order records.',
+        message: 'Warehouse has historical shipments or linked stock, so it was deactivated instead of deleted.',
       };
     }
 
-    vendorWarehouses = vendorWarehouses.filter((w) => w.id !== id);
+    const removeIdx = vendorWarehouses.findIndex((w) => w.id === id);
+    if (removeIdx !== -1) {
+      vendorWarehouses.splice(removeIdx, 1);
+    }
     await platformPersistenceService.remove(PlatformWarehouseModel, id);
     await syncVendorWarehousesForVendor(vendor, {
       incomingWarehouses: vendorWarehouses.filter((w: any) => w.vendorId === vendor.id),
@@ -7109,6 +7631,12 @@ export class VendorController implements OnModuleInit {
       persist: false,
     });
     await vendorPersistenceService.saveVendorRecord(vendor);
+    realtimeBus.emitVendorAndAdmin(
+      vendor.id,
+      'warehouse.updated',
+      { action: 'DELETED', warehouseId: id },
+      vendor.tenantId || DEFAULT_TENANT_ID
+    );
     return { success: true, message: 'Warehouse removed successfully.' };
   }
 

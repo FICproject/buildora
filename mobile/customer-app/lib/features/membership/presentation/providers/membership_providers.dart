@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/auth/auth_foundation_notifier.dart';
 import '../../../../core/auth/auth_state.dart';
+import '../../../../core/realtime/order_socket_provider.dart';
 import '../../../../providers/core_providers.dart';
 import '../../../payments/presentation/providers/payment_providers.dart';
 import '../../../payments/services/razorpay_payment_service.dart';
@@ -167,6 +168,17 @@ class MembershipNotifier extends Notifier<MembershipState> {
         }
       }
     });
+    ref.listen<int>(
+      orderSocketProvider.select((s) => s.eventSequence),
+      (_, __) {
+        final evt = ref.read(orderSocketProvider).latestEvent;
+        if (evt != null &&
+            evt.eventName == 'membership.updated' &&
+            ref.read(authFoundationProvider).isAuthenticated) {
+          Future.microtask(() => loadOverview(forceRefresh: true));
+        }
+      },
+    );
     return const MembershipState();
   }
 

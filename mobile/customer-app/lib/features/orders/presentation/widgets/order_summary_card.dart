@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../common/widgets/app_buttons.dart';
+import '../../../../common/widgets/buildora_network_image.dart';
 import '../../../../common/widgets/status_badge.dart';
 import '../../../../constants/app_constants.dart';
 import '../../../../theme/app_colors.dart';
@@ -215,8 +216,6 @@ class _OrderThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final validUrl = imageUrl.trim().isNotEmpty &&
-        (imageUrl.startsWith('http://') || imageUrl.startsWith('https://'));
     return Container(
       width: 58,
       height: 58,
@@ -226,19 +225,11 @@ class _OrderThumbnail extends StatelessWidget {
         border: Border.all(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
-      child: validUrl
-          ? Image.network(
-              imageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const Icon(
-                Icons.inventory_2_outlined,
-                color: AppColors.brandBlue700,
-              ),
-            )
-          : const Icon(
-              Icons.inventory_2_outlined,
-              color: AppColors.brandBlue700,
-            ),
+      child: BuildoraNetworkImage(
+        imageUrl: imageUrl,
+        width: 58,
+        height: 58,
+      ),
     );
   }
 }

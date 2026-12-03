@@ -10,8 +10,23 @@ import {
   NotFoundException,
   Param,
   Post,
+  Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ShipmentRecord } from '@buildora/types';
+import { storageService } from '../../vendors/services/storage.service';
+import {
+  deliveryDispatchOfferService,
+  DispatchOfferRecord,
+} from '../services/delivery-dispatch-offer.service';
+import { deliveryPickupService } from '../services/delivery-pickup.service';
+import { deliveryCustomerService } from '../services/delivery-customer.service';
+import {
+  PlatformShipmentModel,
+  platformPersistenceService,
+} from '../../../database/platform-persistence.service';
 import { dbStore } from '../../../database/store';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { companyAdminSecurityService } from '../../company-admin/services/company-admin-security.service';
@@ -32,10 +47,6 @@ import {
   vendorOrders,
   vendorRecords,
 } from '../../vendors/controllers/vendor.controller';
-import {
-  deliveryDispatchOfferService,
-  DispatchOfferRecord,
-} from '../services/delivery-dispatch-offer.service';
 
 const ACTIVE_SHIPMENT_STATUSES = new Set([
   'ASSIGNED',
@@ -389,10 +400,41 @@ export class DeliveryController {
         city: pickupCity,
         state: pickupState,
         pincode: pickupPincode,
+        latitude:
+          typeof vendorWh?.latitude === 'number' && Number.isFinite(vendorWh.latitude)
+            ? vendorWh.latitude
+            : typeof vo.pickupLocation?.latitude === 'number' &&
+                Number.isFinite(vo.pickupLocation.latitude)
+              ? vo.pickupLocation.latitude
+              : null,
+        longitude:
+          typeof vendorWh?.longitude === 'number' && Number.isFinite(vendorWh.longitude)
+            ? vendorWh.longitude
+            : typeof vo.pickupLocation?.longitude === 'number' &&
+                Number.isFinite(vo.pickupLocation.longitude)
+              ? vo.pickupLocation.longitude
+              : null,
+        contactPerson: isAssignedToPartner ? vendorWh?.contactPerson || null : null,
         contactPhone: vendorContact,
         contactMasked: !isAssignedToPartner,
         instructions: vo.pickupLocation?.warning || null,
+        arrivedAtPickupAt: isAssignedToPartner
+          ? (shipment as any)?.arrivedAtPickupAt || null
+          : null,
+        pickedUpAt: isAssignedToPartner
+          ? shipment?.dispatchedAt || vo.pickedUpAt || null
+          : null,
       },
+      pickupVerification: {
+        otpRequired: false,
+        qrRequired: false,
+        geofenceConfigured: false,
+        geofenceRadiusMeters: null,
+        note: 'Vendor pickup OTP and QR verification are not configured on backend; verification uses partner ownership and goods collection checklist.',
+      },
+      pickupIssues: isAssignedToPartner
+        ? deliveryPickupService.listIssuesForVendorOrder(vo.id, actor.id)
+        : [],
       delivery: {
         area: summarizeArea(deliveryAddrRaw),
         address: isAssignedToPartner
@@ -401,6 +443,18 @@ export class DeliveryController {
         city: deliveryAddrRaw?.city || '',
         state: deliveryAddrRaw?.state || '',
         pincode: deliveryAddrRaw?.pincode || '',
+        latitude:
+          isAssignedToPartner &&
+          typeof deliveryAddrRaw?.latitude === 'number' &&
+          Number.isFinite(deliveryAddrRaw.latitude)
+            ? deliveryAddrRaw.latitude
+            : null,
+        longitude:
+          isAssignedToPartner &&
+          typeof deliveryAddrRaw?.longitude === 'number' &&
+          Number.isFinite(deliveryAddrRaw.longitude)
+            ? deliveryAddrRaw.longitude
+            : null,
         contactName: isAssignedToPartner
           ? deliveryAddrRaw?.recipientName || master?.customerName || 'Customer'
           : null,
@@ -410,7 +464,24 @@ export class DeliveryController {
           deliveryAddrRaw?.deliveryInstructions ||
           deliveryAddrRaw?.landmark ||
           null,
+        outForDeliveryAt: isAssignedToPartner
+          ? (vo as any)?.outForDeliveryAt || null
+          : null,
+        deliveredAt: isAssignedToPartner
+          ? shipment?.deliveredAt || vo.deliveredAt || null
+          : null,
+        recipientName: isAssignedToPartner ? shipment?.recipientName || null : null,
+        proofOfDeliveryUrl: isAssignedToPartner
+          ? shipment?.proofOfDeliveryUrl || null
+          : null,
+        hasSignature: isAssignedToPartner ? Boolean(shipment?.recipientSignature) : false,
       },
+      ...deliveryCustomerService.buildCapabilitiesPayload(
+        shipment,
+        vo,
+        actor.id,
+        isAssignedToPartner
+      ),
       vehicle: {
         requiredVehicleType: shipment?.vehicleType || reqVehicleSpec.label,
         requiredMaxWeightKg: reqVehicleSpec.maxWeightKg,
@@ -974,20 +1045,46 @@ export class DeliveryController {
   private assertShipmentOwnership(
     actor: { role: 'ADMIN' | 'DELIVERY_PARTNER'; id: string },
     vo: any
-  ) {
-    if (actor.role !== 'DELIVERY_PARTNER') return;
-    const shipment = fulfilmentLifecycleService.getOrderShipments(vo.orderNumber, vo.id)[0];
-    if (shipment && shipment.partnerId !== actor.id) {
-      throw new ForbiddenException(
-        'Unauthorized: this assignment belongs to another Delivery Partner.'
-      );
+  ): ShipmentRecord | null {
+    const shipment = fulfilmentLifecycleService.getOrderShipments(vo.orderNumber, vo.id)[0] || null;
+    if (actor.role === 'DELIVERY_PARTNER') {
+      if (!shipment || shipment.partnerId !== actor.id) {
+        throw new ForbiddenException(
+          'Unauthorized: this assignment belongs to another or unassigned Delivery Partner.'
+        );
+      }
     }
+    return shipment;
   }
 
-  @Post('assignments/:orderId/pickup')
-  async confirmPickupAtVendor(
+  private resolveOwnedPickupOrder(
+    actor: { role: 'ADMIN' | 'DELIVERY_PARTNER'; id: string; tenantId: string },
+    orderId: string,
+    vendorOrderId?: string
+  ): { vo: any; shipment: ShipmentRecord } {
+    const matches = this.findTenantVendorOrders(actor.tenantId, orderId, vendorOrderId);
+    if (matches.length === 0) {
+      throw new NotFoundException(`Order ${orderId} not found.`);
+    }
+    const vo = matches[0];
+    const shipment = this.assertShipmentOwnership(actor, vo);
+    if (!shipment) {
+      throw new NotFoundException(`Shipment for order ${orderId} not found.`);
+    }
+    const voStatus = String(vo.status || '').toUpperCase();
+    const shipStatus = String(shipment.status || '').toUpperCase();
+    if (voStatus === 'CANCELLED' || voStatus === 'REJECTED' || shipStatus === 'CANCELLED') {
+      throw new ConflictException(
+        `Cannot perform pickup actions because order #${vo.orderNumber} was cancelled.`
+      );
+    }
+    return { vo, shipment };
+  }
+
+  @Post('assignments/:orderId/arrive-pickup')
+  async markArrivedAtPickup(
     @Param('orderId') orderId: string,
-    @Body() body?: { vendorOrderId?: string; location?: string; note?: string },
+    @Body() body?: { vendorOrderId?: string; lat?: number; lng?: number; note?: string },
     @Headers('authorization') authHeader?: string,
     @Headers('x-partner-id') partnerHeader?: string,
     @Headers('x-tenant-id') tenantHeader?: string
@@ -997,21 +1094,189 @@ export class DeliveryController {
       partnerHeader,
       tenantHeader
     );
-    const vo = vendorOrders.find(
-      (o) =>
-        (body?.vendorOrderId
-          ? o.id === body.vendorOrderId
-          : o.id === orderId || o.orderNumber === orderId) &&
-        (o.tenantId || DEFAULT_TENANT_ID) === actor.tenantId
+    const { vo, shipment } = this.resolveOwnedPickupOrder(
+      actor,
+      orderId,
+      body?.vendorOrderId
     );
-    if (!vo) throw new NotFoundException(`Order ${orderId} not found.`);
-    this.assertShipmentOwnership(actor, vo);
+    const shipStatus = String(shipment.status || '').toUpperCase();
+    if (['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(shipStatus)) {
+      throw new ConflictException(
+        `Goods have already been picked up for order #${vo.orderNumber}.`
+      );
+    }
+    const arrival = await deliveryPickupService.markArrivedAtPickup(
+      shipment,
+      vo,
+      actor,
+      { lat: body?.lat, lng: body?.lng, note: body?.note }
+    );
+    const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
+    return {
+      success: true,
+      arrival,
+      request: this.buildPartnerRequestPayload(vo, shipment, offer, actor),
+    };
+  }
+
+  @Post('assignments/:orderId/pickup-evidence')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadPickupEvidence(
+    @Param('orderId') orderId: string,
+    @UploadedFile() file: any,
+    @Body() body?: { vendorOrderId?: string },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-partner-id') partnerHeader?: string,
+    @Headers('x-tenant-id') tenantHeader?: string
+  ) {
+    const actor = await this.resolveAuthorizedDeliveryActor(
+      authHeader,
+      partnerHeader,
+      tenantHeader
+    );
+    const { vo, shipment } = this.resolveOwnedPickupOrder(
+      actor,
+      orderId,
+      body?.vendorOrderId
+    );
+    const record = await deliveryPickupService.uploadPickupEvidence(
+      shipment,
+      vo,
+      actor,
+      file
+    );
+    return {
+      success: true,
+      data: {
+        id: record.id,
+        fileName: record.fileName,
+        mimeType: record.mimeType,
+        fileSize: record.fileSize,
+        uploadedAt: record.uploadedAt,
+      },
+    };
+  }
+
+  @Get('assignments/:orderId/pickup-evidence/:evidenceId')
+  async downloadPickupEvidence(
+    @Param('orderId') orderId: string,
+    @Param('evidenceId') evidenceId: string,
+    @Headers('authorization') authHeader: string | undefined,
+    @Headers('x-partner-id') partnerHeader: string | undefined,
+    @Headers('x-tenant-id') tenantHeader: string | undefined,
+    @Res() res: any
+  ) {
+    const actor = await this.resolveAuthorizedDeliveryActor(
+      authHeader,
+      partnerHeader,
+      tenantHeader
+    );
+    const vo = this.findTenantVendorOrders(actor.tenantId, orderId)[0];
+    if (!vo) {
+      throw new NotFoundException(`Order ${orderId} not found.`);
+    }
+    const evidence = deliveryPickupService.getAuthorizedEvidence(
+      evidenceId,
+      vo.id,
+      actor
+    );
+    const { filePath, mimeType } = storageService.getPartnerDocumentFilePath(
+      evidence.storageKey
+    );
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.sendFile(filePath);
+  }
+
+  @Post('assignments/:orderId/pickup-issue')
+  async reportPickupIssue(
+    @Param('orderId') orderId: string,
+    @Body()
+    body?: {
+      vendorOrderId?: string;
+      category?: string;
+      description?: string;
+      evidenceIds?: string[];
+      idempotencyKey?: string;
+    },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-partner-id') partnerHeader?: string,
+    @Headers('x-tenant-id') tenantHeader?: string
+  ) {
+    const actor = await this.resolveAuthorizedDeliveryActor(
+      authHeader,
+      partnerHeader,
+      tenantHeader
+    );
+    const { vo, shipment } = this.resolveOwnedPickupOrder(
+      actor,
+      orderId,
+      body?.vendorOrderId
+    );
+    const issue = await deliveryPickupService.reportPickupIssue(
+      shipment,
+      vo,
+      actor,
+      body || {}
+    );
+    const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
+    return {
+      success: true,
+      issue,
+      request: this.buildPartnerRequestPayload(vo, shipment, offer, actor),
+    };
+  }
+
+  @Post('assignments/:orderId/pickup')
+  async confirmPickupAtVendor(
+    @Param('orderId') orderId: string,
+    @Body()
+    body?: {
+      vendorOrderId?: string;
+      verifiedItemSkus?: string[];
+      packageCountVerified?: boolean;
+      location?: string;
+      note?: string;
+    },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-partner-id') partnerHeader?: string,
+    @Headers('x-tenant-id') tenantHeader?: string
+  ) {
+    const actor = await this.resolveAuthorizedDeliveryActor(
+      authHeader,
+      partnerHeader,
+      tenantHeader
+    );
+    const { vo, shipment } = this.resolveOwnedPickupOrder(
+      actor,
+      orderId,
+      body?.vendorOrderId
+    );
+
+    const shipStatus = String(shipment.status || '').toUpperCase();
+    if (['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(shipStatus)) {
+      throw new ConflictException(
+        `Pickup has already been confirmed for order #${vo.orderNumber}.`
+      );
+    }
 
     const st = String(vo.status || '').toUpperCase();
     if (!['READY_FOR_PICKUP', 'READY_FOR_DISPATCH'].includes(st)) {
       throw new BadRequestException(
         `Cannot collect pickup for order in status "${vo.status}".`
       );
+    }
+
+    if (
+      Array.isArray(body?.verifiedItemSkus) ||
+      body?.packageCountVerified !== undefined
+    ) {
+      (shipment as any).pickupVerificationSummary = {
+        verifiedItemSkus: body?.verifiedItemSkus || [],
+        packageCountVerified: body?.packageCountVerified ?? true,
+        verifiedAt: new Date().toISOString(),
+        verifiedBy: actor.id,
+      };
     }
 
     const resData = await fulfilmentLifecycleService.updateShipmentTransitStatus({
@@ -1024,7 +1289,87 @@ export class DeliveryController {
         `Collected from ${(vo as any).pickupWarehouseName || 'vendor pickup point'} by ${actor.name}`,
       actorName: actor.name,
     });
-    return { success: true, data: resData };
+
+    const updatedShipment = resData.shipments[0] || shipment;
+    const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
+    const eventPayload = {
+      orderNumber: vo.orderNumber,
+      vendorOrderId: vo.id,
+      shipmentId: updatedShipment.id,
+      partnerId: actor.id,
+      assignmentStatus: 'PICKED_UP',
+    };
+    realtimeBus.emitToDeliveryPartner(
+      actor.id,
+      'delivery.assignment.updated',
+      eventPayload,
+      actor.tenantId
+    );
+    realtimeBus.emitToAdmin('delivery.assignment.updated', eventPayload, actor.tenantId);
+
+    return {
+      success: true,
+      data: this.sanitizeTransitResponse(resData),
+      request: this.buildPartnerRequestPayload(vo, updatedShipment, offer, actor),
+    };
+  }
+
+  private sanitizeTransitResponse(resData: {
+    orderNumber: string;
+    status: string;
+    shipments?: ShipmentRecord[];
+  }) {
+    return {
+      ...resData,
+      shipments: Array.isArray(resData.shipments)
+        ? resData.shipments.map((s) => sanitizeShipmentForPartner(s))
+        : [],
+    };
+  }
+
+  private resolveOwnedDeliveryOrder(
+    actor: { role: 'ADMIN' | 'DELIVERY_PARTNER'; id: string; tenantId: string },
+    orderId: string,
+    vendorOrderId?: string,
+    options?: { allowDelivered?: boolean; allowFailed?: boolean }
+  ): { vo: any; shipment: ShipmentRecord } {
+    const matches = this.findTenantVendorOrders(actor.tenantId, orderId, vendorOrderId);
+    if (matches.length === 0) {
+      throw new NotFoundException(`Order ${orderId} not found.`);
+    }
+    const vo = matches[0];
+    const shipment = this.assertShipmentOwnership(actor, vo);
+    if (!shipment) {
+      throw new NotFoundException(`Shipment for order ${orderId} not found.`);
+    }
+    const voStatus = String(vo.status || '').toUpperCase();
+    const shipStatus = String(shipment.status || '').toUpperCase();
+    if (voStatus === 'CANCELLED' || voStatus === 'REJECTED' || shipStatus === 'CANCELLED') {
+      throw new ConflictException(
+        `Cannot perform delivery actions because order #${vo.orderNumber} was cancelled.`
+      );
+    }
+    if (
+      !options?.allowDelivered &&
+      ['DELIVERED', 'COMPLETED'].includes(shipStatus)
+    ) {
+      throw new ConflictException(
+        `Order #${vo.orderNumber} has already been marked DELIVERED.`
+      );
+    }
+    const allowedStatuses = [
+      'PICKED_UP',
+      'IN_TRANSIT',
+      'OUT_FOR_DELIVERY',
+      ...(options?.allowDelivered ? ['DELIVERED'] : []),
+      ...(options?.allowFailed ? ['FAILED_DELIVERY'] : []),
+    ];
+    if (!allowedStatuses.includes(shipStatus)) {
+      throw new BadRequestException(
+        `Vendor Pickup must be completed before customer delivery (current status: ${shipStatus}).`
+      );
+    }
+    return { vo, shipment };
   }
 
   @Post('assignments/:orderId/out-for-delivery')
@@ -1040,18 +1385,149 @@ export class DeliveryController {
       partnerHeader,
       tenantHeader
     );
-    const vo = this.findTenantVendorOrders(actor.tenantId, orderId, body?.vendorOrderId)[0];
-    if (vo) this.assertShipmentOwnership(actor, vo);
+    const { vo, shipment } = this.resolveOwnedDeliveryOrder(
+      actor,
+      orderId,
+      body?.vendorOrderId
+    );
+    const shipStatus = String(shipment.status || '').toUpperCase();
+    if (shipStatus === 'OUT_FOR_DELIVERY') {
+      const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
+      return {
+        success: true,
+        alreadyOutForDelivery: true,
+        request: this.buildPartnerRequestPayload(vo, shipment, offer, actor),
+      };
+    }
 
     const resData = await fulfilmentLifecycleService.updateShipmentTransitStatus({
-      orderIdOrNumber: orderId,
-      vendorOrderId: body?.vendorOrderId,
+      orderIdOrNumber: vo.orderNumber,
+      vendorOrderId: body?.vendorOrderId || vo.id,
       status: 'OUT_FOR_DELIVERY',
       location: body?.location,
       note: body?.note || 'Delivery partner is out for customer delivery',
       actorName: actor.name,
     });
-    return { success: true, data: resData };
+    const updatedShipment = resData.shipments[0] || shipment;
+    const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
+    const eventPayload = {
+      orderNumber: vo.orderNumber,
+      vendorOrderId: vo.id,
+      shipmentId: updatedShipment.id,
+      partnerId: actor.id,
+      assignmentStatus: 'OUT_FOR_DELIVERY',
+    };
+    realtimeBus.emitToDeliveryPartner(
+      actor.id,
+      'delivery.assignment.updated',
+      eventPayload,
+      actor.tenantId
+    );
+    realtimeBus.emitToAdmin('delivery.assignment.updated', eventPayload, actor.tenantId);
+
+    return {
+      success: true,
+      data: this.sanitizeTransitResponse(resData),
+      request: this.buildPartnerRequestPayload(vo, updatedShipment, offer, actor),
+    };
+  }
+
+  @Post('assignments/:orderId/verify-delivery-otp')
+  async verifyDeliveryOtp(
+    @Param('orderId') orderId: string,
+    @Body() body?: { vendorOrderId?: string; otp?: string },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-partner-id') partnerHeader?: string,
+    @Headers('x-tenant-id') tenantHeader?: string
+  ) {
+    const actor = await this.resolveAuthorizedDeliveryActor(
+      authHeader,
+      partnerHeader,
+      tenantHeader
+    );
+    const { vo, shipment } = this.resolveOwnedDeliveryOrder(
+      actor,
+      orderId,
+      body?.vendorOrderId
+    );
+    const verification = await deliveryCustomerService.verifyDeliveryOtp(
+      shipment,
+      vo,
+      actor,
+      body?.otp
+    );
+    const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
+    return {
+      success: true,
+      ...verification,
+      request: this.buildPartnerRequestPayload(vo, shipment, offer, actor),
+    };
+  }
+
+  @Post('assignments/:orderId/pod-evidence')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadPodEvidence(
+    @Param('orderId') orderId: string,
+    @UploadedFile() file: any,
+    @Body() body?: { vendorOrderId?: string },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-partner-id') partnerHeader?: string,
+    @Headers('x-tenant-id') tenantHeader?: string
+  ) {
+    const actor = await this.resolveAuthorizedDeliveryActor(
+      authHeader,
+      partnerHeader,
+      tenantHeader
+    );
+    const { vo } = this.resolveOwnedDeliveryOrder(
+      actor,
+      orderId,
+      body?.vendorOrderId,
+      { allowFailed: true }
+    );
+    const record = await deliveryCustomerService.uploadPodEvidence(vo, actor, file);
+    return {
+      success: true,
+      data: {
+        id: record.id,
+        fileName: record.fileName,
+        mimeType: record.mimeType,
+        fileSize: record.fileSize,
+        uploadedAt: record.uploadedAt,
+        evidenceUrl: record.evidenceUrl,
+      },
+    };
+  }
+
+  @Get('assignments/:orderId/pod-evidence/:evidenceId')
+  async downloadPodEvidence(
+    @Param('orderId') orderId: string,
+    @Param('evidenceId') evidenceId: string,
+    @Headers('authorization') authHeader: string | undefined,
+    @Headers('x-partner-id') partnerHeader: string | undefined,
+    @Headers('x-tenant-id') tenantHeader: string | undefined,
+    @Res() res: any
+  ) {
+    const actor = await this.resolveAuthorizedDeliveryActor(
+      authHeader,
+      partnerHeader,
+      tenantHeader
+    );
+    const vo = this.findTenantVendorOrders(actor.tenantId, orderId)[0];
+    if (!vo) {
+      throw new NotFoundException(`Order ${orderId} not found.`);
+    }
+    const evidence = deliveryCustomerService.getAuthorizedPodEvidence(
+      evidenceId,
+      vo.id,
+      actor
+    );
+    const { filePath, mimeType } = storageService.getPartnerDocumentFilePath(
+      evidence.storageKey
+    );
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.sendFile(filePath);
   }
 
   @Post('assignments/:orderId/deliver')
@@ -1063,7 +1539,10 @@ export class DeliveryController {
       otp?: string;
       recipientName: string;
       proofOfDeliveryUrl?: string;
+      evidenceId?: string;
+      signatureDataUrl?: string;
       notes?: string;
+      idempotencyKey?: string;
     },
     @Headers('authorization') authHeader?: string,
     @Headers('x-partner-id') partnerHeader?: string,
@@ -1074,20 +1553,144 @@ export class DeliveryController {
       partnerHeader,
       tenantHeader
     );
-    const vo = this.findTenantVendorOrders(actor.tenantId, orderId, body?.vendorOrderId)[0];
-    if (vo) this.assertShipmentOwnership(actor, vo);
+    const { vo, shipment } = this.resolveOwnedDeliveryOrder(
+      actor,
+      orderId,
+      body?.vendorOrderId,
+      { allowDelivered: true }
+    );
+
+    const shipStatus = String(shipment.status || '').toUpperCase();
+    if (['DELIVERED', 'COMPLETED'].includes(shipStatus)) {
+      const prevKey = (shipment as any).deliveryIdempotencyKey as string | undefined;
+      if (
+        body?.idempotencyKey &&
+        prevKey &&
+        body.idempotencyKey.trim() === prevKey
+      ) {
+        const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
+        return {
+          success: true,
+          idempotentReplay: true,
+          data: { orderNumber: vo.orderNumber, invoices: [] },
+          request: this.buildPartnerRequestPayload(vo, shipment, offer, actor),
+        };
+      }
+      throw new ConflictException(
+        `Delivery has already been completed for order #${vo.orderNumber}.`
+      );
+    }
+
+    const validatedOtp =
+      await deliveryCustomerService.assertAndConsumeOtpBeforeCompletion(
+        shipment,
+        vo,
+        actor,
+        body?.otp
+      );
+    const ownedEvidenceUrl = deliveryCustomerService.resolveOwnedEvidenceUrl(
+      body?.evidenceId,
+      vo.id,
+      actor.id
+    );
+    const validatedSignature = deliveryCustomerService.validateSignatureDataUrl(
+      body?.signatureDataUrl
+    );
+    const finalProofUrl = ownedEvidenceUrl || body?.proofOfDeliveryUrl?.trim() || undefined;
 
     const resData = await fulfilmentLifecycleService.confirmSiteDelivery({
-      orderIdOrNumber: orderId,
-      vendorOrderId: body?.vendorOrderId,
-      otp: body?.otp,
+      orderIdOrNumber: vo.orderNumber,
+      vendorOrderId: body?.vendorOrderId || vo.id,
+      otp: validatedOtp,
       recipientName: body?.recipientName,
-      proofOfDeliveryUrl: body?.proofOfDeliveryUrl,
+      proofOfDeliveryUrl: finalProofUrl,
+      recipientSignature: validatedSignature,
       notes: body?.notes,
       actorRole: actor.role === 'ADMIN' ? 'ADMIN' : 'DELIVERY_PARTNER',
       actorId: actor.id,
       actorName: actor.name,
     });
-    return { success: true, data: resData };
+
+    if (body?.idempotencyKey?.trim()) {
+      (shipment as any).deliveryIdempotencyKey = body.idempotencyKey.trim();
+      await platformPersistenceService.upsert(PlatformShipmentModel, shipment);
+    }
+
+    const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
+    const eventPayload = {
+      orderNumber: vo.orderNumber,
+      vendorOrderId: vo.id,
+      shipmentId: shipment.id,
+      partnerId: actor.id,
+      assignmentStatus: 'DELIVERED',
+      deliveredAt: shipment.deliveredAt,
+    };
+    realtimeBus.emitToDeliveryPartner(
+      actor.id,
+      'delivery.assignment.updated',
+      eventPayload,
+      actor.tenantId
+    );
+    realtimeBus.emitToAdmin('delivery.assignment.updated', eventPayload, actor.tenantId);
+
+    return {
+      success: true,
+      data: resData,
+      request: this.buildPartnerRequestPayload(vo, shipment, offer, actor),
+    };
+  }
+
+  @Post('assignments/:orderId/failed-delivery')
+  async reportFailedDelivery(
+    @Param('orderId') orderId: string,
+    @Body()
+    body?: {
+      vendorOrderId?: string;
+      category?: string;
+      description?: string;
+      evidenceIds?: string[];
+      location?: string;
+      idempotencyKey?: string;
+    },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-partner-id') partnerHeader?: string,
+    @Headers('x-tenant-id') tenantHeader?: string
+  ) {
+    const actor = await this.resolveAuthorizedDeliveryActor(
+      authHeader,
+      partnerHeader,
+      tenantHeader
+    );
+    const { vo, shipment } = this.resolveOwnedDeliveryOrder(
+      actor,
+      orderId,
+      body?.vendorOrderId,
+      { allowFailed: true }
+    );
+
+    const issue = await deliveryCustomerService.reportFailedDeliveryAttempt(
+      shipment,
+      vo,
+      actor,
+      body || {}
+    );
+    const transitRes = await fulfilmentLifecycleService.updateShipmentTransitStatus({
+      orderIdOrNumber: vo.orderNumber,
+      vendorOrderId: vo.id,
+      status: 'FAILED_ATTEMPT',
+      location: body?.location || shipment.siteAddress,
+      failureReason: body?.description,
+      note: `${issue.ticketNumber}: ${issue.description}`,
+      actorName: actor.name,
+    });
+
+    const updatedShipment = transitRes.shipments[0] || shipment;
+    const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
+    return {
+      success: true,
+      issue,
+      data: this.sanitizeTransitResponse(transitRes),
+      request: this.buildPartnerRequestPayload(vo, updatedShipment, offer, actor),
+    };
   }
 }

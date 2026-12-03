@@ -76,8 +76,11 @@ class SocketIoOrderClient implements OrderSocketClient {
   static const List<String> _subscribedEvents = [
     'order.created',
     'order.status.updated',
+    'order.ready_for_pickup',
+    'delivery.partner.assigned',
     'payment.status.updated',
     'wallet.balance.updated',
+    'membership.updated',
     'delivery.location.updated',
     'notification.created',
   ];

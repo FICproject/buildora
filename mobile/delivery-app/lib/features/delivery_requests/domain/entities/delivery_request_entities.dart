@@ -117,9 +117,14 @@ class DeliveryPickupInfo extends Equatable {
   final String city;
   final String state;
   final String pincode;
+  final double? latitude;
+  final double? longitude;
+  final String? contactPerson;
   final String? contactPhone;
   final bool contactMasked;
   final String? instructions;
+  final String? arrivedAtPickupAt;
+  final String? pickedUpAt;
 
   const DeliveryPickupInfo({
     required this.warehouseId,
@@ -129,10 +134,17 @@ class DeliveryPickupInfo extends Equatable {
     this.city = '',
     this.state = '',
     this.pincode = '',
+    this.latitude,
+    this.longitude,
+    this.contactPerson,
     this.contactPhone,
     this.contactMasked = true,
     this.instructions,
+    this.arrivedAtPickupAt,
+    this.pickedUpAt,
   });
+
+  bool get hasValidCoordinates => latitude != null && longitude != null;
 
   @override
   List<Object?> get props => [
@@ -143,9 +155,71 @@ class DeliveryPickupInfo extends Equatable {
         city,
         state,
         pincode,
+        latitude,
+        longitude,
+        contactPerson,
         contactPhone,
         contactMasked,
         instructions,
+        arrivedAtPickupAt,
+        pickedUpAt,
+      ];
+}
+
+class PickupVerificationCapability extends Equatable {
+  final bool otpRequired;
+  final bool qrRequired;
+  final bool geofenceConfigured;
+  final int? geofenceRadiusMeters;
+  final String note;
+
+  const PickupVerificationCapability({
+    this.otpRequired = false,
+    this.qrRequired = false,
+    this.geofenceConfigured = false,
+    this.geofenceRadiusMeters,
+    this.note =
+        'Vendor pickup OTP and QR verification are not configured on backend.',
+  });
+
+  @override
+  List<Object?> get props => [
+        otpRequired,
+        qrRequired,
+        geofenceConfigured,
+        geofenceRadiusMeters,
+        note,
+      ];
+}
+
+class PickupIssueSummary extends Equatable {
+  final String ticketId;
+  final String ticketNumber;
+  final String category;
+  final String description;
+  final String status;
+  final List<String> evidenceFileNames;
+  final String? createdAt;
+
+  const PickupIssueSummary({
+    required this.ticketId,
+    required this.ticketNumber,
+    required this.category,
+    required this.description,
+    required this.status,
+    this.evidenceFileNames = const [],
+    this.createdAt,
+  });
+
+  @override
+  List<Object?> get props => [
+        ticketId,
+        ticketNumber,
+        category,
+        description,
+        status,
+        evidenceFileNames,
+        createdAt,
       ];
 }
 
@@ -155,10 +229,17 @@ class DeliveryDestinationInfo extends Equatable {
   final String city;
   final String state;
   final String pincode;
+  final double? latitude;
+  final double? longitude;
   final String? contactName;
   final String? maskedPhone;
   final String? contactPhone;
   final String? instructions;
+  final String? outForDeliveryAt;
+  final String? deliveredAt;
+  final String? recipientName;
+  final String? proofOfDeliveryUrl;
+  final bool hasSignature;
 
   const DeliveryDestinationInfo({
     required this.area,
@@ -166,11 +247,20 @@ class DeliveryDestinationInfo extends Equatable {
     this.city = '',
     this.state = '',
     this.pincode = '',
+    this.latitude,
+    this.longitude,
     this.contactName,
     this.maskedPhone,
     this.contactPhone,
     this.instructions,
+    this.outForDeliveryAt,
+    this.deliveredAt,
+    this.recipientName,
+    this.proofOfDeliveryUrl,
+    this.hasSignature = false,
   });
+
+  bool get hasValidCoordinates => latitude != null && longitude != null;
 
   @override
   List<Object?> get props => [
@@ -179,10 +269,77 @@ class DeliveryDestinationInfo extends Equatable {
         city,
         state,
         pincode,
+        latitude,
+        longitude,
         contactName,
         maskedPhone,
         contactPhone,
         instructions,
+        outForDeliveryAt,
+        deliveredAt,
+        recipientName,
+        proofOfDeliveryUrl,
+        hasSignature,
+      ];
+}
+
+class CustomerDeliveryVerificationCapability extends Equatable {
+  final bool otpRequired;
+  final bool otpVerified;
+  final String? otpVerifiedAt;
+  final int otpAttemptsUsed;
+  final int otpMaxAttempts;
+  final bool otpLocked;
+  final bool qrSupported;
+  final String qrNote;
+
+  const CustomerDeliveryVerificationCapability({
+    this.otpRequired = true,
+    this.otpVerified = false,
+    this.otpVerifiedAt,
+    this.otpAttemptsUsed = 0,
+    this.otpMaxAttempts = 5,
+    this.otpLocked = false,
+    this.qrSupported = false,
+    this.qrNote =
+        'Customer QR delivery verification is not configured on backend; 4-digit Site Handover OTP is used.',
+  });
+
+  @override
+  List<Object?> get props => [
+        otpRequired,
+        otpVerified,
+        otpVerifiedAt,
+        otpAttemptsUsed,
+        otpMaxAttempts,
+        otpLocked,
+        qrSupported,
+        qrNote,
+      ];
+}
+
+class PodCapabilities extends Equatable {
+  final bool photoSupported;
+  final bool photoRequired;
+  final bool signatureSupported;
+  final bool signatureRequired;
+  final bool recipientNameRequired;
+
+  const PodCapabilities({
+    this.photoSupported = true,
+    this.photoRequired = false,
+    this.signatureSupported = true,
+    this.signatureRequired = false,
+    this.recipientNameRequired = true,
+  });
+
+  @override
+  List<Object?> get props => [
+        photoSupported,
+        photoRequired,
+        signatureSupported,
+        signatureRequired,
+        recipientNameRequired,
       ];
 }
 
@@ -305,6 +462,12 @@ class DeliveryRequestEntity extends Equatable {
   final DeliveryVehicleSuitability vehicle;
   final DeliveryRequestTiming timing;
   final DeliveryRequestMetrics metrics;
+  final PickupVerificationCapability pickupVerification;
+  final List<PickupIssueSummary> pickupIssues;
+  final CustomerDeliveryVerificationCapability deliveryVerification;
+  final PodCapabilities podCapabilities;
+  final bool failedDeliverySupported;
+  final List<PickupIssueSummary> deliveryIssues;
 
   const DeliveryRequestEntity({
     required this.vendorOrderId,
@@ -326,12 +489,45 @@ class DeliveryRequestEntity extends Equatable {
     required this.vehicle,
     required this.timing,
     required this.metrics,
+    this.pickupVerification = const PickupVerificationCapability(),
+    this.pickupIssues = const [],
+    this.deliveryVerification = const CustomerDeliveryVerificationCapability(),
+    this.podCapabilities = const PodCapabilities(),
+    this.failedDeliverySupported = true,
+    this.deliveryIssues = const [],
   });
 
   bool isEffectivelyExpired(DateTime now) =>
       requestStatus == DeliveryRequestStatus.expired ||
       (requestStatus == DeliveryRequestStatus.pendingResponse &&
           timing.isExpiredAt(now));
+
+  bool get isPickedUp {
+    final s = (shipmentStatus ?? orderStatus).toUpperCase();
+    return s == 'PICKED_UP' ||
+        s == 'DISPATCHED' ||
+        s == 'IN_TRANSIT' ||
+        s == 'OUT_FOR_DELIVERY' ||
+        s == 'DELIVERED' ||
+        s == 'COMPLETED' ||
+        s == 'FAILED_DELIVERY' ||
+        s == 'FAILED_ATTEMPT';
+  }
+
+  bool get isOutForDelivery {
+    final s = (shipmentStatus ?? orderStatus).toUpperCase();
+    return s == 'OUT_FOR_DELIVERY' || s == 'DELIVERED' || s == 'COMPLETED';
+  }
+
+  bool get isDelivered {
+    final s = (shipmentStatus ?? orderStatus).toUpperCase();
+    return s == 'DELIVERED' || s == 'COMPLETED';
+  }
+
+  bool get isDeliveryFailed {
+    final s = (shipmentStatus ?? orderStatus).toUpperCase();
+    return s == 'FAILED_DELIVERY' || s == 'FAILED_ATTEMPT';
+  }
 
   @override
   List<Object?> get props => [
@@ -354,6 +550,12 @@ class DeliveryRequestEntity extends Equatable {
         vehicle,
         timing,
         metrics,
+        pickupVerification,
+        pickupIssues,
+        deliveryVerification,
+        podCapabilities,
+        failedDeliverySupported,
+        deliveryIssues,
       ];
 }
 

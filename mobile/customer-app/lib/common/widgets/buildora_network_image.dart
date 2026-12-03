@@ -45,12 +45,23 @@ class BuildoraNetworkImage extends StatelessWidget {
       ),
     );
 
+    final resolvedMemWidth = (width != null && width!.isFinite && width! > 0)
+        ? (width! * 2.5).round().clamp(96, 1200)
+        : 900;
+    final resolvedMemHeight =
+        (height != null && height!.isFinite && height! > 0)
+            ? (height! * 2.5).round().clamp(96, 1200)
+            : null;
+
     final content = isValidRemoteUrl(imageUrl)
         ? CachedNetworkImage(
             imageUrl: imageUrl!.trim(),
             width: width,
             height: height,
             fit: fit,
+            memCacheWidth: resolvedMemWidth,
+            memCacheHeight: resolvedMemHeight,
+            maxWidthDiskCache: 1200,
             placeholder: (_, __) => ShimmerBox(
               width: width,
               height: height ?? 120,

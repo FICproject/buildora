@@ -8,6 +8,10 @@ import '../../features/auth/presentation/screens/vendor_login_screen.dart';
 import '../../features/auth/presentation/screens/vendor_register_screen.dart';
 import '../../features/auth/presentation/screens/vendor_status_screens.dart';
 import '../../features/dashboard/presentation/screens/vendor_dashboard_screen.dart';
+import '../../features/inventory/presentation/screens/vendor_inventory_detail_screen.dart';
+import '../../features/inventory/presentation/screens/vendor_inventory_screen.dart';
+import '../../features/inventory/presentation/screens/vendor_stock_history_screen.dart';
+import '../../features/inventory/presentation/screens/vendor_warehouse_stock_screen.dart';
 import '../../features/kyc/presentation/screens/kyc_intro_screen.dart';
 import '../../features/kyc/presentation/screens/kyc_wizard_screen.dart';
 import '../../features/kyc/presentation/screens/registration_review_screen.dart';
@@ -17,6 +21,9 @@ import '../../features/products/presentation/screens/vendor_product_detail_scree
 import '../../features/products/presentation/screens/vendor_product_wizard_screen.dart';
 import '../../features/products/presentation/screens/vendor_products_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
+import '../../features/warehouses/presentation/screens/vendor_warehouse_detail_screen.dart';
+import '../../features/warehouses/presentation/screens/vendor_warehouse_form_screen.dart';
+import '../../features/warehouses/presentation/screens/vendor_warehouses_screen.dart';
 import '../../shared/widgets/placeholder_feature_screen.dart';
 import '../../shared/widgets/route_error_screen.dart';
 import '../auth/auth_state.dart';
@@ -175,21 +182,67 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: RoutePaths.inventory,
-        name: RoutePaths.inventory,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Inventory',
-          routePath: RoutePaths.inventory,
-          plannedPhase: 'Phase 7 · Inventory Management',
+        name: RouteNames.inventory,
+        builder: (_, GoRouterState state) {
+          final qp = state.uri.queryParameters;
+          return VendorInventoryScreen(
+            initialStatusParam: qp['status'],
+            initialWarehouseIdParam: qp['warehouseId'],
+            initialSearchParam: qp['search'],
+          );
+        },
+      ),
+      GoRoute(
+        path: RoutePaths.inventoryWarehouses,
+        name: RouteNames.inventoryWarehouses,
+        builder: (_, __) => const VendorWarehouseStockScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.inventoryMovements,
+        name: RouteNames.inventoryMovements,
+        builder: (_, GoRouterState state) => VendorStockHistoryScreen(
+          productId: state.uri.queryParameters['productId'],
         ),
+      ),
+      GoRoute(
+        path: RoutePaths.inventoryDetail,
+        name: RouteNames.inventoryDetail,
+        builder: (_, GoRouterState state) {
+          final productId = state.pathParameters['productId'] ?? '';
+          return VendorInventoryDetailScreen(productId: productId);
+        },
       ),
       GoRoute(
         path: RoutePaths.warehouses,
         name: RouteNames.warehouses,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Warehouses & Dispatch',
-          routePath: RoutePaths.warehouses,
-          plannedPhase: 'Phase 8 · Warehouses',
-        ),
+        builder: (_, GoRouterState state) {
+          final qp = state.uri.queryParameters;
+          return VendorWarehousesScreen(
+            initialStatusParam: qp['status'],
+            initialSearchParam: qp['search'],
+          );
+        },
+      ),
+      GoRoute(
+        path: RoutePaths.warehouseCreate,
+        name: RouteNames.warehouseCreate,
+        builder: (_, __) => const VendorWarehouseFormScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.warehouseDetail,
+        name: RouteNames.warehouseDetail,
+        builder: (_, GoRouterState state) {
+          final whId = state.pathParameters['warehouseId'] ?? '';
+          return VendorWarehouseDetailScreen(warehouseId: whId);
+        },
+      ),
+      GoRoute(
+        path: RoutePaths.warehouseEdit,
+        name: RouteNames.warehouseEdit,
+        builder: (_, GoRouterState state) {
+          final whId = state.pathParameters['warehouseId'] ?? '';
+          return VendorWarehouseFormScreen(warehouseId: whId);
+        },
       ),
       GoRoute(
         path: RoutePaths.orders,

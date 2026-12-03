@@ -13,6 +13,7 @@ export type RealtimeEventName =
   | 'product.updated'
   | 'product.suspended'
   | 'inventory.updated'
+  | 'warehouse.updated'
   | 'taxonomy.draft_saved'
   | 'taxonomy.published'
   | 'navigation.updated'

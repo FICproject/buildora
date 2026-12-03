@@ -62,6 +62,13 @@ abstract final class ApiEndpoints {
   static String vendorProductVariants(String id) =>
       '/vendor/products/$id/variants';
 
+  // Vendor Inventory, Warehouse Stock & Movements (Phase 7)
+  static const String vendorInventory = '/vendor/inventory';
+  static const String vendorInventoryAdjust = '/vendor/inventory/adjust';
+  static const String vendorInventoryMovements = '/vendor/inventory/movements';
+  static const String vendorWarehouses = '/vendor/warehouses';
+  static String vendorWarehouseDetail(String id) => '/vendor/warehouses/$id';
+
   /// Auth endpoints where 401 should NOT trigger automatic token refresh.
   static const List<String> nonRefreshableAuthPaths = <String>[
     authLogin,

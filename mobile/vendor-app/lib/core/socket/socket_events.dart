@@ -21,6 +21,7 @@ abstract final class SocketEvents {
   static const String productUpdated = 'product.updated';
   static const String productSuspended = 'product.suspended';
   static const String inventoryUpdated = 'inventory.updated';
+  static const String warehouseUpdated = 'warehouse.updated';
 
   // Catalog, Taxonomy & Pricing
   static const String taxonomyDraftSaved = 'taxonomy.draft_saved';
@@ -62,6 +63,7 @@ abstract final class SocketEvents {
     productUpdated,
     productSuspended,
     inventoryUpdated,
+    warehouseUpdated,
     taxonomyDraftSaved,
     taxonomyPublished,
     navigationUpdated,

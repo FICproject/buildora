@@ -19,10 +19,15 @@ import 'package:vendor_app/core/storage/secure_storage_service.dart';
 import 'package:vendor_app/features/dashboard/data/dashboard_repository.dart';
 import 'package:vendor_app/features/dashboard/data/models/dashboard_models.dart';
 import 'package:vendor_app/features/dashboard/presentation/providers/dashboard_controller.dart';
+import 'package:vendor_app/features/warehouses/data/models/warehouse_models.dart';
+import 'package:vendor_app/features/warehouses/data/warehouse_repository.dart';
+import 'package:vendor_app/features/warehouses/presentation/providers/warehouse_providers.dart';
 
 class _MockAuthRepository extends Mock implements AuthRepository {}
 
 class _MockDashboardRepository extends Mock implements DashboardRepository {}
+
+class _MockWarehouseRepository extends Mock implements WarehouseRepository {}
 
 class _MockSecureStorage extends Mock implements SecureStorageService {}
 
@@ -184,6 +189,7 @@ VendorDashboardBundle _populatedBundle({int totalOrders = 48}) {
 void main() {
   late _MockAuthRepository mockAuthRepo;
   late _MockDashboardRepository mockDashRepo;
+  late _MockWarehouseRepository mockWhRepo;
   late _MockSecureStorage mockSecureStorage;
   late _MockSocketService mockSocket;
   late _MockNetworkInfo mockNetworkInfo;
@@ -191,6 +197,7 @@ void main() {
   setUpAll(() {
     registerFallbackValue(const DashboardFilters());
     registerFallbackValue(_approvedVendor());
+    registerFallbackValue(WarehouseFilterStatus.all);
     registerFallbackValue(
       const BucketTarget(
         label: '01 Dec',
@@ -204,9 +211,26 @@ void main() {
   setUp(() {
     mockAuthRepo = _MockAuthRepository();
     mockDashRepo = _MockDashboardRepository();
+    mockWhRepo = _MockWarehouseRepository();
     mockSecureStorage = _MockSecureStorage();
     mockSocket = _MockSocketService();
     mockNetworkInfo = _MockNetworkInfo();
+
+    when(
+      () => mockWhRepo.fetchWarehouses(
+        status: any(named: 'status'),
+        search: any(named: 'search'),
+        page: any(named: 'page'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer(
+      (_) async => const WarehouseListPage(
+        summary: WarehouseSummary(),
+        registeredBusinessAddress: RegisteredBusinessAddress(),
+        items: <VendorWarehouseModel>[],
+        total: 0,
+      ),
+    );
 
     when(() => mockAuthRepo.hasStoredSessionTokens())
         .thenAnswer((_) async => false);
@@ -247,6 +271,7 @@ void main() {
         secureStorageServiceProvider.overrideWithValue(mockSecureStorage),
         authRepositoryProvider.overrideWithValue(mockAuthRepo),
         dashboardRepositoryProvider.overrideWithValue(mockDashRepo),
+        warehouseRepositoryProvider.overrideWithValue(mockWhRepo),
         socketServiceProvider.overrideWithValue(mockSocket),
         networkInfoProvider.overrideWithValue(mockNetworkInfo),
       ],
@@ -355,13 +380,13 @@ void main() {
         findsOneWidget,
       );
 
-      // Quick Action navigates to Warehouses placeholder cleanly
+      // Quick Action navigates to Warehouses module cleanly
       final dispatchBtn = find.text('Dispatch Hubs');
       await tester.ensureVisible(dispatchBtn);
       await tester.tap(dispatchBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('Warehouses & Dispatch'), findsWidgets);
+      expect(find.text('Dispatch Warehouses (0)'), findsOneWidget);
       container.read(appRouterProvider).go(RoutePaths.dashboard);
       await tester.pumpAndSettle();
     });

@@ -7,12 +7,14 @@ import '../../features/authentication/presentation/screens/account_status_screen
 import '../../features/authentication/presentation/screens/login_screen.dart';
 import '../../features/authentication/presentation/screens/otp_verification_screen.dart';
 import '../../features/authentication/presentation/screens/registration_screen.dart';
+import '../../features/customer_delivery/presentation/screens/delivery_completion_screen.dart';
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
 import '../../features/delivery_requests/presentation/screens/delivery_request_detail_screen.dart';
 import '../../features/delivery_requests/presentation/screens/delivery_requests_screen.dart';
 import '../../features/kyc/presentation/screens/kyc_status_screen.dart';
 import '../../features/kyc/presentation/screens/kyc_wizard_screen.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
+import '../../features/pickup/presentation/screens/pickup_screen.dart';
 import '../../features/splash/presentation/screens/splash_screen.dart';
 import '../../shared/providers/core_providers.dart';
 import '../../shared/widgets/module_placeholder_screen.dart';
@@ -193,23 +195,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.pickup,
         name: RouteNames.pickup,
-        builder: (context, state) => const ModulePlaceholderScreen(
-          title: 'Vendor Warehouse Pickup',
-          subtitle:
-              'Vendor location verification and package checklist will be built in Phase 7.',
-          phaseLabel: 'Phase 7 Placeholder',
-          icon: Icons.warehouse_outlined,
+        builder: (context, state) => PickupScreen(
+          vendorOrderId: state.uri.queryParameters['id'],
         ),
       ),
       GoRoute(
         path: RoutePaths.deliveryCompletion,
         name: RouteNames.deliveryCompletion,
-        builder: (context, state) => const ModulePlaceholderScreen(
-          title: 'Customer Site Delivery & POD',
-          subtitle:
-              '4-digit delivery OTP and Proof of Delivery workflow will be built in Phase 8.',
-          phaseLabel: 'Phase 8 Placeholder',
-          icon: Icons.fact_check_outlined,
+        builder: (context, state) => DeliveryCompletionScreen(
+          vendorOrderId: state.uri.queryParameters['id'],
         ),
       ),
       GoRoute(

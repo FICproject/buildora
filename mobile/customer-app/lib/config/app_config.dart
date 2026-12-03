@@ -32,6 +32,8 @@ class AppConfig {
 
   String get environment => env.name;
   bool get enableDebugLogs => env.enableDebugLogs && !kReleaseMode;
+  bool get isHttpsConfigured =>
+      apiBaseUrl.trim().toLowerCase().startsWith('https://');
 
   factory AppConfig.fromEnvironment({
     String? envOverride,
