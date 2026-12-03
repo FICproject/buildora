@@ -8,7 +8,7 @@ class BuildoraMotion {
   static const Duration fast = Duration(milliseconds: 160);
   static const Duration normal = Duration(milliseconds: 260);
   static const Duration emphasis = Duration(milliseconds: 420);
-  static const Duration splashDuration = Duration(milliseconds: 2200);
+  static const Duration splashDuration = Duration(milliseconds: 550);
   static const Curve defaultCurve = Curves.easeOutCubic;
   static const Curve springCurve = Curves.easeOutBack;
 }

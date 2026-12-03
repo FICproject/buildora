@@ -3868,12 +3868,14 @@ export class CompanyAdminDataService implements OnModuleInit {
 
   getTenantSupportTickets(tenantId: string) {
     const list: any[] = [];
+    const vendors = this.getTenantVendors(tenantId);
+    const vendorMap = new Map(vendors.map((v) => [v.id, v.businessName]));
+    for (const t of dbStore.tickets as any[]) {
+      const tTenant = t.tenantId || DEFAULT_TENANT_ID;
+      if (tTenant !== tenantId) continue;
+      list.push({ ...t, source: t.source || 'CUSTOMER', tenantId: tTenant });
+    }
     if (tenantId === DEFAULT_TENANT_ID) {
-      const vendors = this.getTenantVendors(tenantId);
-      const vendorMap = new Map(vendors.map((v) => [v.id, v.businessName]));
-      for (const t of dbStore.tickets as any[]) {
-        list.push({ ...t, source: t.source || 'CUSTOMER', tenantId });
-      }
       for (const vt of vendorSupportTickets) {
         list.push({
           ...vt,

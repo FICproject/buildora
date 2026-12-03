@@ -14,6 +14,7 @@ import { companyAdminDataService } from '../../company-admin/services/company-ad
 import { platformNotificationService } from '../../notifications/platform-notification.service';
 import { isProductCustomerVisible } from '../../products/controllers/products.controller';
 import { realtimeBus } from '../../realtime/realtime-bus';
+import { fulfilmentLifecycleService } from './fulfilment-lifecycle.service';
 import {
   DEFAULT_TENANT_ID,
   DEFAULT_VENDOR_ID,
@@ -652,6 +653,25 @@ class OrderSyncService {
           },
         ],
       };
+
+      try {
+        const pickupCtx = fulfilmentLifecycleService.resolveVendorOrderPickupContext(vendorId, vOrder);
+        vOrder.pickupWarehouseId = pickupCtx.pickupWarehouseId;
+        vOrder.pickupWarehouseName = pickupCtx.pickupWarehouseName;
+        vOrder.pickupAddressSnapshot = pickupCtx.pickupAddress;
+        vOrder.pickupLocation = {
+          warehouseId: pickupCtx.pickupWarehouseId,
+          warehouseName: pickupCtx.pickupWarehouseName,
+          address: pickupCtx.pickupAddress,
+          city: pickupCtx.city,
+          state: pickupCtx.state,
+          pincode: pickupCtx.pincode,
+          locationStockMapped: pickupCtx.locationStockMapped,
+          warning: pickupCtx.warning,
+        };
+      } catch {
+        // Stores may not be registered yet during early bootstrap seeds; enriched on read/accept.
+      }
 
       vendorOrders.unshift(vOrder);
       createdVendorOrders.push(vOrder);

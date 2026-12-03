@@ -493,6 +493,21 @@ void main() {
         }),
       );
 
+      harness.adapter.onGet(
+        ApiEndpoints.profile,
+        (server) => server.reply(200, {
+          'success': true,
+          'data': {
+            'partner': _partnerJson(status: 'APPROVED'),
+            'personalInfo': _partnerJson(status: 'APPROVED'),
+            'kycSummary': {
+              'kycStatus': 'APPROVED',
+              'accountStatus': 'APPROVED',
+            },
+          },
+        }),
+      );
+
       harness.adapter.onPost(
         ApiEndpoints.authLogout,
         (server) => server.reply(200, {'success': true}),
@@ -528,9 +543,11 @@ void main() {
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
 
-      await tester
-          .ensureVisible(find.byKey(const Key('placeholder_logout_btn')));
-      await tester.tap(find.byKey(const Key('placeholder_logout_btn')));
+      await tester.ensureVisible(find.byKey(const Key('profile_logout_btn')));
+      await tester.tap(find.byKey(const Key('profile_logout_btn')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Logout'));
       await tester.pumpAndSettle();
 
       expect(find.text('Delivery Partner Login'), findsOneWidget);

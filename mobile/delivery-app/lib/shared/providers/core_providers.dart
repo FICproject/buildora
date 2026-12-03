@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/config/app_config.dart';
 import '../../app/config/environment.dart';
@@ -48,11 +49,11 @@ final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
 class ThemeModeNotifier extends Notifier<ThemeMode> {
   @override
   ThemeMode build() {
-    final pref = ref.watch(localStorageProvider).themeModePreference;
+    final pref = ref.watch(localStorageProvider).explicitThemeModePreference;
     return switch (pref) {
       'dark' => ThemeMode.dark,
-      'light' => ThemeMode.light,
-      _ => ThemeMode
+      'system' => ThemeMode.system,
+      'light' || null || _ => ThemeMode
           .light, // High-contrast daylight theme default for outdoor delivery usage
     };
   }
@@ -67,6 +68,50 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
     state = mode;
   }
 }
+
+final localeCodeProvider = NotifierProvider<LocaleCodeNotifier, String>(
+  LocaleCodeNotifier.new,
+);
+
+class LocaleCodeNotifier extends Notifier<String> {
+  static const List<String> supportedLocales = <String>['en'];
+
+  @override
+  String build() {
+    final saved = ref.watch(localStorageProvider).localeCode.trim();
+    return supportedLocales.contains(saved) ? saved : 'en';
+  }
+
+  Future<void> setLocaleCode(String code) async {
+    if (!supportedLocales.contains(code)) return;
+    await ref.read(localStorageProvider).setLocaleCode(code);
+    state = code;
+  }
+}
+
+class AppVersionInfo {
+  final String version;
+  final String buildNumber;
+
+  const AppVersionInfo({required this.version, required this.buildNumber});
+}
+
+final packageVersionInfoProvider = FutureProvider<AppVersionInfo>((ref) async {
+  try {
+    final info = await PackageInfo.fromPlatform();
+    if (info.version.isNotEmpty) {
+      return AppVersionInfo(
+        version: info.version,
+        buildNumber: info.buildNumber.isNotEmpty ? info.buildNumber : '1',
+      );
+    }
+  } catch (_) {}
+  final fallback = ref.read(appVersionProvider).split('+');
+  return AppVersionInfo(
+    version: fallback.first,
+    buildNumber: fallback.length > 1 ? fallback[1] : '1',
+  );
+});
 
 final networkInfoProvider = Provider<NetworkInfo>((ref) {
   return NetworkInfo();
@@ -121,7 +166,9 @@ final apiClientProvider = Provider<ApiClient>((ref) {
             body['role'] == 'DELIVERY_PARTNER' &&
             body['token'] is String &&
             (body['token'] as String).isNotEmpty) {
-          return body['token'] as String;
+          final nextToken = body['token'] as String;
+          ref.read(socketServiceProvider).updateAuthToken(nextToken);
+          return nextToken;
         }
         return null;
       } catch (_) {
@@ -146,3 +193,7 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
 });
 
 final appVersionProvider = Provider<String>((ref) => '0.1.0+1');
+
+/// Registered async cleanup hooks executed before logout revokes/clears session tokens.
+final beforeLogoutHooksProvider =
+    Provider<List<Future<void> Function()>>((ref) => []);

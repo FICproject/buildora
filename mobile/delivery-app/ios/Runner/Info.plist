@@ -27,7 +27,13 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>BUILDORA 60 checks location readiness when you go Online to confirm dispatch eligibility in your area.</string>
+	<string>BUILDORA 60 checks location readiness when you go Online and shows your live position for active pickup and customer delivery navigation.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>BUILDORA 60 uses background location only during an active assigned delivery so customers and dispatch operations receive live progress updates.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>BUILDORA 60 requires camera access to capture warehouse pickup evidence, Proof of Delivery photos, and KYC/profile photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>BUILDORA 60 requires photo library access to upload KYC documents, support ticket attachments, and your profile photo.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

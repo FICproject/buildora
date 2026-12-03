@@ -115,4 +115,48 @@ class LocalCacheService {
       _prefs.setString(_guestCartKey, jsonEncode(items));
 
   Future<void> clearGuestCart() => _prefs.remove(_guestCartKey);
+
+  static const String _homeCachePrefix = 'buildora_home_cache_';
+  static const String _homeCacheTimeSuffix = '_ts';
+
+  /// Persists non-sensitive public storefront Home payloads for instant warm startup.
+  Future<void> saveHomeSectionJson(String sectionKey, Object jsonValue) async {
+    final fullKey = '$_homeCachePrefix$sectionKey';
+    await Future.wait([
+      _prefs.setString(fullKey, jsonEncode(jsonValue)),
+      _prefs.setInt(
+        '$fullKey$_homeCacheTimeSuffix',
+        DateTime.now().millisecondsSinceEpoch,
+      ),
+    ]);
+  }
+
+  /// Reads cached public Home payload if younger than [maxAge]; returns null when expired or absent.
+  dynamic getHomeSectionJson(
+    String sectionKey, {
+    Duration maxAge = const Duration(minutes: 30),
+  }) {
+    final fullKey = '$_homeCachePrefix$sectionKey';
+    final raw = _prefs.getString(fullKey);
+    if (raw == null || raw.isEmpty) return null;
+
+    final savedAtMs = _prefs.getInt('$fullKey$_homeCacheTimeSuffix') ?? 0;
+    final ageMs = DateTime.now().millisecondsSinceEpoch - savedAtMs;
+    if (savedAtMs <= 0 || ageMs > maxAge.inMilliseconds) {
+      return null;
+    }
+    try {
+      return jsonDecode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearHomeSectionCache() async {
+    final keys =
+        _prefs.getKeys().where((k) => k.startsWith(_homeCachePrefix)).toList();
+    for (final key in keys) {
+      await _prefs.remove(key);
+    }
+  }
 }

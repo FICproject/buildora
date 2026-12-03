@@ -442,6 +442,37 @@ class DeliveryRequestMetrics extends Equatable {
       ];
 }
 
+class PartnerLiveLocation extends Equatable {
+  final double latitude;
+  final double longitude;
+  final double? accuracyMeters;
+  final double? heading;
+  final double? speedMps;
+  final String? recordedAt;
+  final String? serverReceivedAt;
+
+  const PartnerLiveLocation({
+    required this.latitude,
+    required this.longitude,
+    this.accuracyMeters,
+    this.heading,
+    this.speedMps,
+    this.recordedAt,
+    this.serverReceivedAt,
+  });
+
+  @override
+  List<Object?> get props => [
+        latitude,
+        longitude,
+        accuracyMeters,
+        heading,
+        speedMps,
+        recordedAt,
+        serverReceivedAt,
+      ];
+}
+
 class DeliveryRequestEntity extends Equatable {
   final String vendorOrderId;
   final String orderNumber;
@@ -468,6 +499,7 @@ class DeliveryRequestEntity extends Equatable {
   final PodCapabilities podCapabilities;
   final bool failedDeliverySupported;
   final List<PickupIssueSummary> deliveryIssues;
+  final PartnerLiveLocation? liveLocation;
 
   const DeliveryRequestEntity({
     required this.vendorOrderId,
@@ -495,6 +527,7 @@ class DeliveryRequestEntity extends Equatable {
     this.podCapabilities = const PodCapabilities(),
     this.failedDeliverySupported = true,
     this.deliveryIssues = const [],
+    this.liveLocation,
   });
 
   bool isEffectivelyExpired(DateTime now) =>
@@ -556,6 +589,7 @@ class DeliveryRequestEntity extends Equatable {
         podCapabilities,
         failedDeliverySupported,
         deliveryIssues,
+        liveLocation,
       ];
 }
 

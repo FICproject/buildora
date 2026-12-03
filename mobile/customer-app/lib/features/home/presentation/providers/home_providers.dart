@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/auth/auth_foundation_notifier.dart';
 import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/network/connectivity_provider.dart';
 import '../../../../providers/core_providers.dart';
 import '../../data/datasources/home_remote_datasource.dart';
 import '../../data/repositories/home_repository_impl.dart';
@@ -10,7 +11,10 @@ import '../../domain/entities/home_entities.dart';
 import '../../domain/repositories/home_repository.dart';
 
 final homeRemoteDataSourceProvider = Provider<HomeRemoteDataSource>((ref) {
-  return HomeRemoteDataSource(apiClient: ref.watch(apiClientProvider));
+  return HomeRemoteDataSource(
+    apiClient: ref.watch(apiClientProvider),
+    cache: ref.watch(localCacheProvider),
+  );
 });
 
 final homeRepositoryProvider = Provider<HomeRepository>((ref) {
@@ -105,14 +109,25 @@ class HomeState {
 class HomeNotifier extends Notifier<HomeState> {
   CancelToken? _activeToken;
   bool _loadedOnce = false;
+  final Set<String> _inFlightSections = <String>{};
 
   @override
   HomeState build() {
     ref.onDispose(() {
       _activeToken?.cancel('Home provider disposed');
+      _inFlightSections.clear();
     });
 
     final cache = ref.read(localCacheProvider);
+    final remote = ref.read(homeRemoteDataSourceProvider);
+    final cachedBanners = remote.readCachedBanners();
+    final cachedCategories = remote.readCachedCategories();
+    final cachedNewLaunches = remote.readCachedNewLaunches();
+    final cachedDeals = remote.readCachedDeals();
+    final cachedProducts = remote.readCachedProducts();
+
+    final cachedSplit = _splitFeaturedAndPopular(cachedProducts ?? const []);
+
     final initialLoc = cache.hasExplicitLocationSelection
         ? HomeDeliveryLocation(
             label: 'Saved Location',
@@ -133,6 +148,13 @@ class HomeNotifier extends Notifier<HomeState> {
       }
     });
 
+    // Recover failed/empty Home sections cleanly when connectivity comes back online.
+    ref.listen<bool>(isOfflineProvider, (wasOffline, isOffline) {
+      if (wasOffline == true && !isOffline) {
+        unawaited(_retryFailedOrEmptySections());
+      }
+    });
+
     ref.listen<int>(
       appShellProvider.select((s) => s.unreadNotifications),
       (_, nextCount) {
@@ -143,9 +165,75 @@ class HomeNotifier extends Notifier<HomeState> {
     );
 
     return HomeState(
+      banners: cachedBanners != null
+          ? HomeSectionSlice(data: cachedBanners.banners, isLoading: false)
+          : const HomeSectionSlice(data: [], isLoading: true),
+      quickCategories: cachedCategories != null
+          ? HomeSectionSlice(
+              data: cachedCategories.quickCategories,
+              isLoading: false,
+            )
+          : const HomeSectionSlice(data: [], isLoading: true),
+      exploreCategories: cachedCategories != null
+          ? HomeSectionSlice(
+              data: cachedCategories.exploreCategories,
+              isLoading: false,
+            )
+          : const HomeSectionSlice(data: [], isLoading: true),
+      newLaunches: cachedNewLaunches != null
+          ? HomeSectionSlice(
+              data: cachedNewLaunches.collections,
+              isLoading: false,
+            )
+          : const HomeSectionSlice(data: [], isLoading: true),
+      dealOffers: cachedDeals != null
+          ? HomeSectionSlice(data: cachedDeals.offers, isLoading: false)
+          : const HomeSectionSlice(data: [], isLoading: true),
+      dealProducts: cachedDeals != null
+          ? HomeSectionSlice(data: cachedDeals.dealProducts, isLoading: false)
+          : const HomeSectionSlice(data: [], isLoading: true),
+      featuredProducts: cachedProducts != null
+          ? HomeSectionSlice(data: cachedSplit.featured, isLoading: false)
+          : const HomeSectionSlice(data: [], isLoading: true),
+      popularProducts: cachedProducts != null
+          ? HomeSectionSlice(data: cachedSplit.popular, isLoading: false)
+          : const HomeSectionSlice(data: [], isLoading: true),
       deliveryLocation: initialLoc,
       recentSearches: cache.getSearchHistory(),
     );
+  }
+
+  ({List<HomeProduct> featured, List<HomeProduct> popular})
+      _splitFeaturedAndPopular(List<HomeProduct> products) {
+    final popular = products.where((p) => p.isBestSeller).toList();
+    final featuredPool =
+        products.where((p) => !popular.any((pop) => pop.id == p.id)).toList();
+    final featured =
+        (featuredPool.isNotEmpty ? featuredPool : products).take(10).toList();
+    return (featured: featured, popular: popular);
+  }
+
+  Future<void> _retryFailedOrEmptySections() async {
+    final futures = <Future<void>>[];
+    if (state.banners.errorMessage != null || state.banners.data.isEmpty) {
+      futures.add(retryBanners());
+    }
+    if (state.exploreCategories.errorMessage != null ||
+        state.exploreCategories.data.isEmpty) {
+      futures.add(retryCategories());
+    }
+    if (state.newLaunches.errorMessage != null) {
+      futures.add(retryNewLaunches());
+    }
+    if (state.dealOffers.errorMessage != null) {
+      futures.add(retryDeals());
+    }
+    if (state.featuredProducts.errorMessage != null ||
+        state.featuredProducts.data.isEmpty) {
+      futures.add(retryProducts());
+    }
+    if (futures.isEmpty) return;
+    await Future.wait(futures);
   }
 
   Future<void> loadInitial() async {
@@ -157,7 +245,10 @@ class HomeNotifier extends Notifier<HomeState> {
   Future<void> refreshAll() => _fetchAllSections(isRefresh: true);
 
   Future<void> _fetchAllSections({required bool isRefresh}) async {
-    _activeToken?.cancel('Refreshing home');
+    if (_activeToken != null && !_activeToken!.isCancelled) {
+      _activeToken?.cancel('Refreshing home');
+      _inFlightSections.clear();
+    }
     final token = CancelToken();
     _activeToken = token;
 
@@ -180,24 +271,33 @@ class HomeNotifier extends Notifier<HomeState> {
 
     if (token.isCancelled) return;
 
-    final allFailedNetwork = state.banners.errorMessage != null &&
+    final allFailedEmpty = state.banners.errorMessage != null &&
         state.exploreCategories.errorMessage != null &&
         state.featuredProducts.errorMessage != null &&
         state.exploreCategories.data.isEmpty &&
         state.featuredProducts.data.isEmpty;
 
+    final primaryError = state.exploreCategories.errorMessage ??
+        state.featuredProducts.errorMessage ??
+        state.banners.errorMessage;
+
     state = state.copyWith(
       isRefreshing: false,
-      globalNetworkError: allFailedNetwork
-          ? 'Unable to connect to BUILDORA 60 services. Check your internet connection and retry.'
+      globalNetworkError: allFailedEmpty
+          ? (primaryError ??
+              'Unable to connect to BUILDORA 60 services. Check your connection and retry.')
           : null,
-      clearGlobalNetworkError: !allFailedNetwork,
+      clearGlobalNetworkError: !allFailedEmpty,
     );
   }
 
   Future<void> retryBanners({CancelToken? cancelToken}) async {
+    if (!_inFlightSections.add('banners')) return;
     state = state.copyWith(
-      banners: state.banners.copyWith(isLoading: true, clearError: true),
+      banners: state.banners.copyWith(
+        isLoading: state.banners.data.isEmpty,
+        clearError: true,
+      ),
     );
     try {
       final res = await ref
@@ -205,25 +305,34 @@ class HomeNotifier extends Notifier<HomeState> {
           .loadBanners(cancelToken: cancelToken);
       state = state.copyWith(
         banners: HomeSectionSlice(data: res.banners, isLoading: false),
+        clearGlobalNetworkError: true,
       );
     } catch (e) {
       if (e is RequestCancelledException) return;
       state = state.copyWith(
         banners: state.banners.copyWith(
           isLoading: false,
-          errorMessage:
-              _friendlyMessage(e, 'Unable to load promotions right now.'),
+          errorMessage: state.banners.data.isNotEmpty
+              ? null
+              : _friendlyMessage(e, 'Unable to load promotions right now.'),
         ),
       );
+    } finally {
+      _inFlightSections.remove('banners');
     }
   }
 
   Future<void> retryCategories({CancelToken? cancelToken}) async {
+    if (!_inFlightSections.add('categories')) return;
     state = state.copyWith(
-      quickCategories:
-          state.quickCategories.copyWith(isLoading: true, clearError: true),
-      exploreCategories:
-          state.exploreCategories.copyWith(isLoading: true, clearError: true),
+      quickCategories: state.quickCategories.copyWith(
+        isLoading: state.quickCategories.data.isEmpty,
+        clearError: true,
+      ),
+      exploreCategories: state.exploreCategories.copyWith(
+        isLoading: state.exploreCategories.data.isEmpty,
+        clearError: true,
+      ),
     );
     try {
       final res = await ref
@@ -238,23 +347,33 @@ class HomeNotifier extends Notifier<HomeState> {
           data: res.exploreCategories,
           isLoading: false,
         ),
+        clearGlobalNetworkError: true,
       );
     } catch (e) {
       if (e is RequestCancelledException) return;
       final msg = _friendlyMessage(e, 'Unable to load categories right now.');
       state = state.copyWith(
-        quickCategories:
-            state.quickCategories.copyWith(isLoading: false, errorMessage: msg),
-        exploreCategories: state.exploreCategories
-            .copyWith(isLoading: false, errorMessage: msg),
+        quickCategories: state.quickCategories.copyWith(
+          isLoading: false,
+          errorMessage: state.quickCategories.data.isNotEmpty ? null : msg,
+        ),
+        exploreCategories: state.exploreCategories.copyWith(
+          isLoading: false,
+          errorMessage: state.exploreCategories.data.isNotEmpty ? null : msg,
+        ),
       );
+    } finally {
+      _inFlightSections.remove('categories');
     }
   }
 
   Future<void> retryNewLaunches({CancelToken? cancelToken}) async {
+    if (!_inFlightSections.add('newLaunches')) return;
     state = state.copyWith(
-      newLaunches:
-          state.newLaunches.copyWith(isLoading: true, clearError: true),
+      newLaunches: state.newLaunches.copyWith(
+        isLoading: state.newLaunches.data.isEmpty,
+        clearError: true,
+      ),
     );
     try {
       final res = await ref
@@ -263,23 +382,34 @@ class HomeNotifier extends Notifier<HomeState> {
       state = state.copyWith(
         newLaunches: HomeSectionSlice(data: res.collections, isLoading: false),
         selectedCollectionIndex: 0,
+        clearGlobalNetworkError: true,
       );
     } catch (e) {
       if (e is RequestCancelledException) return;
       state = state.copyWith(
         newLaunches: state.newLaunches.copyWith(
           isLoading: false,
-          errorMessage: _friendlyMessage(e, 'Unable to load New Launches.'),
+          errorMessage: state.newLaunches.data.isNotEmpty
+              ? null
+              : _friendlyMessage(e, 'Unable to load New Launches.'),
         ),
       );
+    } finally {
+      _inFlightSections.remove('newLaunches');
     }
   }
 
   Future<void> retryDeals({CancelToken? cancelToken}) async {
+    if (!_inFlightSections.add('deals')) return;
     state = state.copyWith(
-      dealOffers: state.dealOffers.copyWith(isLoading: true, clearError: true),
-      dealProducts:
-          state.dealProducts.copyWith(isLoading: true, clearError: true),
+      dealOffers: state.dealOffers.copyWith(
+        isLoading: state.dealOffers.data.isEmpty,
+        clearError: true,
+      ),
+      dealProducts: state.dealProducts.copyWith(
+        isLoading: state.dealProducts.data.isEmpty,
+        clearError: true,
+      ),
     );
     try {
       final res = await ref
@@ -294,20 +424,31 @@ class HomeNotifier extends Notifier<HomeState> {
       if (e is RequestCancelledException) return;
       final msg = _friendlyMessage(e, 'Unable to load offers right now.');
       state = state.copyWith(
-        dealOffers:
-            state.dealOffers.copyWith(isLoading: false, errorMessage: msg),
-        dealProducts:
-            state.dealProducts.copyWith(isLoading: false, errorMessage: msg),
+        dealOffers: state.dealOffers.copyWith(
+          isLoading: false,
+          errorMessage: state.dealOffers.data.isNotEmpty ? null : msg,
+        ),
+        dealProducts: state.dealProducts.copyWith(
+          isLoading: false,
+          errorMessage: state.dealProducts.data.isNotEmpty ? null : msg,
+        ),
       );
+    } finally {
+      _inFlightSections.remove('deals');
     }
   }
 
   Future<void> retryProducts({CancelToken? cancelToken}) async {
+    if (!_inFlightSections.add('products')) return;
     state = state.copyWith(
-      featuredProducts:
-          state.featuredProducts.copyWith(isLoading: true, clearError: true),
-      popularProducts:
-          state.popularProducts.copyWith(isLoading: true, clearError: true),
+      featuredProducts: state.featuredProducts.copyWith(
+        isLoading: state.featuredProducts.data.isEmpty,
+        clearError: true,
+      ),
+      popularProducts: state.popularProducts.copyWith(
+        isLoading: state.popularProducts.data.isEmpty,
+        clearError: true,
+      ),
     );
     try {
       final products = await ref.read(homeRepositoryProvider).loadProducts(
@@ -316,31 +457,34 @@ class HomeNotifier extends Notifier<HomeState> {
             cancelToken: cancelToken,
           );
 
-      final popular = products.where((p) => p.isBestSeller).toList();
-      final featured = products
-          .where((p) => !popular.any((pop) => pop.id == p.id))
-          .take(10)
-          .toList();
+      final split = _splitFeaturedAndPopular(products);
 
       state = state.copyWith(
         featuredProducts: HomeSectionSlice(
-          data: featured.isNotEmpty ? featured : products.take(10).toList(),
+          data: split.featured,
           isLoading: false,
         ),
         popularProducts: HomeSectionSlice(
-          data: popular,
+          data: split.popular,
           isLoading: false,
         ),
+        clearGlobalNetworkError: true,
       );
     } catch (e) {
       if (e is RequestCancelledException) return;
       final msg = _friendlyMessage(e, 'Unable to load products right now.');
       state = state.copyWith(
-        featuredProducts: state.featuredProducts
-            .copyWith(isLoading: false, errorMessage: msg),
-        popularProducts:
-            state.popularProducts.copyWith(isLoading: false, errorMessage: msg),
+        featuredProducts: state.featuredProducts.copyWith(
+          isLoading: false,
+          errorMessage: state.featuredProducts.data.isNotEmpty ? null : msg,
+        ),
+        popularProducts: state.popularProducts.copyWith(
+          isLoading: false,
+          errorMessage: state.popularProducts.data.isNotEmpty ? null : msg,
+        ),
       );
+    } finally {
+      _inFlightSections.remove('products');
     }
   }
 

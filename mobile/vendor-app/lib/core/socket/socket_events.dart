@@ -48,6 +48,7 @@ abstract final class SocketEvents {
   static const String walletBalanceUpdated = 'wallet.balance.updated';
   static const String settlementStatusUpdated = 'settlement.status.updated';
   static const String notificationCreated = 'notification.created';
+  static const String supportTicketUpdated = 'support.ticket.updated';
 
   /// All domain event names forwarded by [SocketService.events].
   static const List<String> allDomainEvents = <String>[
@@ -84,6 +85,7 @@ abstract final class SocketEvents {
     walletBalanceUpdated,
     settlementStatusUpdated,
     notificationCreated,
+    supportTicketUpdated,
   ];
 }
 

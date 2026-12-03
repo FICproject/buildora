@@ -18,10 +18,15 @@ class NetworkException extends ApiException {
   ]) : super(statusCode: null);
 }
 
+enum TimeoutKind { connection, send, receive }
+
 class TimeoutException extends ApiException {
+  final TimeoutKind kind;
+
   const TimeoutException([
     super.message =
-        'Request timed out. Please check your connection and retry.',
+        'Connection timed out. Please check your internet connection and retry.',
+    this.kind = TimeoutKind.connection,
   ]) : super(statusCode: 408);
 }
 
@@ -89,12 +94,26 @@ ApiException mapDioException(DioException error) {
     case DioExceptionType.cancel:
       return const RequestCancelledException();
     case DioExceptionType.connectionTimeout:
+      return const TimeoutException(
+        'Connection timed out while reaching the server. Please check your internet connection and retry.',
+        TimeoutKind.connection,
+      );
     case DioExceptionType.sendTimeout:
+      return const TimeoutException(
+        'Upload timed out. Please check your connection and retry.',
+        TimeoutKind.send,
+      );
     case DioExceptionType.receiveTimeout:
-      return const TimeoutException();
+      return const TimeoutException(
+        'Server is taking longer than expected. Please try again.',
+        TimeoutKind.receive,
+      );
     case DioExceptionType.connectionError:
       return const NetworkException();
     case DioExceptionType.badCertificate:
+      return const NetworkException(
+        'Unable to verify a secure connection to the server.',
+      );
     case DioExceptionType.badResponse:
     case DioExceptionType.unknown:
     default:

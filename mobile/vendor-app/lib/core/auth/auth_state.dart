@@ -113,6 +113,31 @@ abstract final class VendorJwtInspector {
       return false;
     }
   }
+
+  /// Extracts JWT `exp` claim timestamp as UTC [DateTime] when present.
+  static DateTime? tryReadExpiry(String token) {
+    final clean = token
+        .replaceFirst(RegExp(r'^Bearer\s+', caseSensitive: false), '')
+        .trim();
+    final parts = clean.split('.');
+    if (parts.length != 3) return null;
+    try {
+      final normalizedPayload = base64Url.normalize(parts[1]);
+      final jsonStr = utf8.decode(base64Url.decode(normalizedPayload));
+      final decoded = jsonDecode(jsonStr);
+      if (decoded is! Map) return null;
+      final exp = decoded['exp'];
+      if (exp is num) {
+        return DateTime.fromMillisecondsSinceEpoch(
+          exp.toInt() * 1000,
+          isUtc: true,
+        );
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 /// Authenticated vendor profile summary hydrated from backend login / `/vendor/auth/me`.

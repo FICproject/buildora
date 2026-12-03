@@ -2,9 +2,17 @@ import { Logger } from '@nestjs/common';
 import mongoose, { Model, Schema } from 'mongoose';
 
 const PlatformProductSchema = new Schema(
-  { id: { type: String, required: true, unique: true, index: true } },
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    tenantId: { type: String, index: true },
+    isActive: { type: Boolean, index: true },
+    approvalStatus: { type: String, index: true },
+    childCategoryId: { type: String, index: true },
+  },
   { collection: 'platform_products', strict: false }
 );
+PlatformProductSchema.index({ tenantId: 1, isActive: 1, approvalStatus: 1 });
+PlatformProductSchema.index({ tenantId: 1, childCategoryId: 1, isActive: 1 });
 const PlatformOrderSchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true }, orderNumber: { type: String, index: true } },
   { collection: 'platform_orders', strict: false }
@@ -102,18 +110,22 @@ const MainCategorySchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true }, slug: { type: String, index: true }, tenantId: { type: String, index: true } },
   { collection: 'main_categories', strict: false }
 );
+MainCategorySchema.index({ tenantId: 1, isActive: 1, sortOrder: 1 });
 const ChildCategorySchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true }, mainCategoryId: { type: String, index: true }, slug: { type: String, index: true }, tenantId: { type: String, index: true } },
   { collection: 'child_categories', strict: false }
 );
+ChildCategorySchema.index({ tenantId: 1, mainCategoryId: 1, isActive: 1, sortOrder: 1 });
 const ProductTypeSchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true }, mainCategoryId: { type: String, index: true }, childCategoryId: { type: String, index: true }, slug: { type: String, index: true }, tenantId: { type: String, index: true } },
   { collection: 'product_types', strict: false }
 );
+ProductTypeSchema.index({ tenantId: 1, childCategoryId: 1, isActive: 1, sortOrder: 1 });
 const NewLaunchCollectionSchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true }, slug: { type: String, index: true }, tenantId: { type: String, index: true } },
   { collection: 'new_launch_collections', strict: false }
 );
+NewLaunchCollectionSchema.index({ tenantId: 1, isActive: 1, displayOrder: 1 });
 const CategoryFieldSchemaDef = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },

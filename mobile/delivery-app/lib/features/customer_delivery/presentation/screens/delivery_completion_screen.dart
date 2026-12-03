@@ -97,6 +97,16 @@ class _DeliveryCompletionScreenState
         ),
         title: const Text('Customer Delivery & POD'),
         actions: [
+          if (a != null)
+            IconButton(
+              key: const Key('delivery_open_map_btn'),
+              tooltip: 'Live Map',
+              onPressed: () => context.pushNamed(
+                RouteNames.activeDelivery,
+                queryParameters: {'id': a.vendorOrderId},
+              ),
+              icon: const Icon(Icons.map_outlined),
+            ),
           IconButton(
             key: const Key('delivery_refresh_btn'),
             tooltip: 'Refresh Delivery',

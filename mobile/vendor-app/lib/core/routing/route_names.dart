@@ -32,18 +32,28 @@ abstract final class RouteNames {
   static const String warehouseEdit = 'warehouseEdit';
   static const String orders = 'orders';
   static const String orderDetail = 'orderDetail';
+  static const String orderPrepare = 'orderPrepare';
   static const String pricingOffers = 'pricingOffers';
   static const String newLaunches = 'newLaunches';
   static const String delivery = 'delivery';
   static const String returns = 'returns';
   static const String earnings = 'earnings';
+  static const String settlementDetail = 'settlementDetail';
   static const String invoices = 'invoices';
   static const String reports = 'reports';
   static const String customers = 'customers';
   static const String notifications = 'notifications';
+  static const String notificationPreferences = 'notificationPreferences';
+  static const String notificationDetail = 'notificationDetail';
   static const String businessProfile = 'businessProfile';
+  static const String businessProfileEdit = 'businessProfileEdit';
+  static const String businessProfileKyc = 'businessProfileKyc';
   static const String settings = 'settings';
+  static const String securitySettings = 'securitySettings';
   static const String support = 'support';
+  static const String supportFaqs = 'supportFaqs';
+  static const String supportCreateTicket = 'supportCreateTicket';
+  static const String supportTicketDetail = 'supportTicketDetail';
 }
 
 abstract final class RoutePaths {
@@ -76,18 +86,28 @@ abstract final class RoutePaths {
   static const String warehouseEdit = '/warehouses/:warehouseId/edit';
   static const String orders = '/orders';
   static const String orderDetail = '/orders/:orderId';
+  static const String orderPrepare = '/orders/:orderId/prepare';
   static const String pricingOffers = '/pricing-offers';
   static const String newLaunches = '/new-launches';
   static const String delivery = '/delivery';
   static const String returns = '/returns';
   static const String earnings = '/earnings';
+  static const String settlementDetail = '/earnings/settlements/:settlementId';
   static const String invoices = '/invoices';
   static const String reports = '/reports';
   static const String customers = '/customers';
   static const String notifications = '/notifications';
+  static const String notificationPreferences = '/notifications/preferences';
+  static const String notificationDetail = '/notifications/:notificationId';
   static const String businessProfile = '/business-profile';
+  static const String businessProfileEdit = '/business-profile/edit';
+  static const String businessProfileKyc = '/business-profile/kyc';
   static const String settings = '/settings';
+  static const String securitySettings = '/settings/security';
   static const String support = '/support';
+  static const String supportFaqs = '/support/faqs';
+  static const String supportCreateTicket = '/support/new';
+  static const String supportTicketDetail = '/support/:ticketId';
 
   static const Set<String> publicAuthPaths = <String>{
     login,

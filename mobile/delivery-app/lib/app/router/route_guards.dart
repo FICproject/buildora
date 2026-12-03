@@ -35,6 +35,11 @@ class RouteGuards {
     RoutePaths.earnings,
     RoutePaths.notifications,
     RoutePaths.profile,
+    RoutePaths.profilePersonalInfo,
+    RoutePaths.profileEdit,
+    RoutePaths.profileVehicle,
+    RoutePaths.profileBankAccount,
+    RoutePaths.profileSecurity,
     RoutePaths.settings,
     RoutePaths.support,
   };
@@ -53,6 +58,8 @@ class RouteGuards {
           (isProtected &&
               matchedPath != RoutePaths.accountStatus &&
               matchedPath != RoutePaths.kycStatus &&
+              matchedPath != RoutePaths.profileSecurity &&
+              matchedPath != RoutePaths.settings &&
               matchedPath != RoutePaths.support)) {
         return RoutePaths.accountStatus;
       }
@@ -66,6 +73,8 @@ class RouteGuards {
               matchedPath != RoutePaths.accountStatus &&
               matchedPath != RoutePaths.kycStatus &&
               matchedPath != RoutePaths.kyc &&
+              matchedPath != RoutePaths.profileSecurity &&
+              matchedPath != RoutePaths.settings &&
               matchedPath != RoutePaths.support)) {
         return RoutePaths.accountStatus;
       }
@@ -79,6 +88,12 @@ class RouteGuards {
           (isProtected &&
               matchedPath != RoutePaths.accountStatus &&
               matchedPath != RoutePaths.kycStatus &&
+              matchedPath != RoutePaths.profile &&
+              matchedPath != RoutePaths.profilePersonalInfo &&
+              matchedPath != RoutePaths.profileVehicle &&
+              matchedPath != RoutePaths.profileBankAccount &&
+              matchedPath != RoutePaths.profileSecurity &&
+              matchedPath != RoutePaths.settings &&
               matchedPath != RoutePaths.support)) {
         return RoutePaths.accountStatus;
       }
@@ -91,6 +106,12 @@ class RouteGuards {
           matchedPath != RoutePaths.kyc &&
           matchedPath != RoutePaths.kycStatus &&
           matchedPath != RoutePaths.profile &&
+          matchedPath != RoutePaths.profilePersonalInfo &&
+          matchedPath != RoutePaths.profileEdit &&
+          matchedPath != RoutePaths.profileVehicle &&
+          matchedPath != RoutePaths.profileBankAccount &&
+          matchedPath != RoutePaths.profileSecurity &&
+          matchedPath != RoutePaths.settings &&
           matchedPath != RoutePaths.support) {
         return RoutePaths.kyc;
       }

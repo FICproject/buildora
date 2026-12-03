@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Patch,
   Post,
@@ -88,6 +89,7 @@ export class NotificationsController {
     @Query('unreadOnly') unreadOnly?: string,
     @Query('readStatus') readStatus?: string,
     @Query('type') type?: string,
+    @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string
   ) {
@@ -100,6 +102,7 @@ export class NotificationsController {
         unreadOnly: unreadOnly === 'true',
         readStatus,
         type,
+        search,
         page: page ? Number(page) : undefined,
         limit: limit ? Number(limit) : undefined,
       }
@@ -300,5 +303,28 @@ export class NotificationsController {
       body || {}
     );
     return { success: true, data };
+  }
+
+  @Get(':id')
+  getById(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-portal') portalHint?: string
+  ) {
+    const caller = this.resolveCaller(authHeader, tenantId, portalHint);
+    const res = platformNotificationService.getByIdForRecipient(
+      id,
+      caller.tenantId,
+      caller.role,
+      caller.recipientId
+    );
+    if (res.status === 'FORBIDDEN') {
+      throw new ForbiddenException('Access denied: notification belongs to another account.');
+    }
+    if (res.status === 'NOT_FOUND' || !res.record) {
+      throw new NotFoundException('Notification not found for current account.');
+    }
+    return { success: true, data: res.record };
   }
 }

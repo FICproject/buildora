@@ -7,7 +7,14 @@ import '../../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../../features/auth/presentation/screens/vendor_login_screen.dart';
 import '../../features/auth/presentation/screens/vendor_register_screen.dart';
 import '../../features/auth/presentation/screens/vendor_status_screens.dart';
+import '../../features/commerce/presentation/screens/vendor_customers_screen.dart';
+import '../../features/commerce/presentation/screens/vendor_invoices_screen.dart';
+import '../../features/commerce/presentation/screens/vendor_new_launches_screen.dart';
+import '../../features/commerce/presentation/screens/vendor_pricing_offers_screen.dart';
+import '../../features/commerce/presentation/screens/vendor_returns_screen.dart';
 import '../../features/dashboard/presentation/screens/vendor_dashboard_screen.dart';
+import '../../features/earnings/presentation/screens/vendor_earnings_screen.dart';
+import '../../features/earnings/presentation/screens/vendor_settlement_detail_screen.dart';
 import '../../features/inventory/presentation/screens/vendor_inventory_detail_screen.dart';
 import '../../features/inventory/presentation/screens/vendor_inventory_screen.dart';
 import '../../features/inventory/presentation/screens/vendor_stock_history_screen.dart';
@@ -15,16 +22,32 @@ import '../../features/inventory/presentation/screens/vendor_warehouse_stock_scr
 import '../../features/kyc/presentation/screens/kyc_intro_screen.dart';
 import '../../features/kyc/presentation/screens/kyc_wizard_screen.dart';
 import '../../features/kyc/presentation/screens/registration_review_screen.dart';
+import '../../features/notifications/presentation/screens/vendor_notification_detail_screen.dart';
+import '../../features/notifications/presentation/screens/vendor_notification_preferences_screen.dart';
+import '../../features/notifications/presentation/screens/vendor_notifications_screen.dart';
 import '../../features/onboarding/domain/onboarding_state.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
+import '../../features/orders/presentation/screens/vendor_fulfilment_screen.dart';
+import '../../features/orders/presentation/screens/vendor_order_detail_screen.dart';
+import '../../features/orders/presentation/screens/vendor_order_preparation_screen.dart';
+import '../../features/orders/presentation/screens/vendor_orders_screen.dart';
 import '../../features/products/presentation/screens/vendor_product_detail_screen.dart';
 import '../../features/products/presentation/screens/vendor_product_wizard_screen.dart';
 import '../../features/products/presentation/screens/vendor_products_screen.dart';
+import '../../features/profile/presentation/screens/vendor_kyc_documents_screen.dart';
+import '../../features/profile/presentation/screens/vendor_profile_edit_screen.dart';
+import '../../features/profile/presentation/screens/vendor_profile_hub_screen.dart';
+import '../../features/reports/presentation/screens/vendor_reports_screen.dart';
+import '../../features/settings/presentation/screens/vendor_security_settings_screen.dart';
+import '../../features/settings/presentation/screens/vendor_settings_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
+import '../../features/support/presentation/screens/vendor_create_ticket_screen.dart';
+import '../../features/support/presentation/screens/vendor_help_faqs_screen.dart';
+import '../../features/support/presentation/screens/vendor_support_centre_screen.dart';
+import '../../features/support/presentation/screens/vendor_ticket_detail_screen.dart';
 import '../../features/warehouses/presentation/screens/vendor_warehouse_detail_screen.dart';
 import '../../features/warehouses/presentation/screens/vendor_warehouse_form_screen.dart';
 import '../../features/warehouses/presentation/screens/vendor_warehouses_screen.dart';
-import '../../shared/widgets/placeholder_feature_screen.dart';
 import '../../shared/widgets/route_error_screen.dart';
 import '../auth/auth_state.dart';
 import '../startup/startup_state.dart';
@@ -135,11 +158,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.onboarding,
         name: RouteNames.onboarding,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Vendor Onboarding Checklist',
-          routePath: RoutePaths.onboarding,
-          plannedPhase: 'Phase 4 · Post-Approval Setup',
-        ),
+        builder: (_, __) => const VendorProfileHubScreen(),
       ),
       GoRoute(
         path: RoutePaths.dashboard,
@@ -247,131 +266,147 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.orders,
         name: RouteNames.orders,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Orders',
-          routePath: RoutePaths.orders,
-          plannedPhase: 'Phase 9 · Order Management',
-        ),
+        builder: (_, GoRouterState state) {
+          final qp = state.uri.queryParameters;
+          return VendorOrdersScreen(
+            initialStatusParam: qp['status'],
+            initialSearchParam: qp['search'],
+          );
+        },
       ),
       GoRoute(
         path: RoutePaths.orderDetail,
         name: RouteNames.orderDetail,
         builder: (_, GoRouterState state) {
           final orderId = state.pathParameters['orderId'] ?? '';
-          return PlaceholderFeatureScreen(
-            title: 'Order $orderId',
-            routePath: state.uri.path,
-            plannedPhase: 'Phase 9 · Order Detail',
-          );
+          return VendorOrderDetailScreen(orderId: orderId);
+        },
+      ),
+      GoRoute(
+        path: RoutePaths.orderPrepare,
+        name: RouteNames.orderPrepare,
+        builder: (_, GoRouterState state) {
+          final orderId = state.pathParameters['orderId'] ?? '';
+          return VendorOrderPreparationScreen(orderId: orderId);
         },
       ),
       GoRoute(
         path: RoutePaths.pricingOffers,
         name: RouteNames.pricingOffers,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Pricing & Offers',
-          routePath: RoutePaths.pricingOffers,
-          plannedPhase: 'Phase 6 · Pricing',
-        ),
+        builder: (_, __) => const VendorPricingOffersScreen(),
       ),
       GoRoute(
         path: RoutePaths.newLaunches,
         name: RoutePaths.newLaunches,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'New Launches',
-          routePath: RoutePaths.newLaunches,
-          plannedPhase: 'Phase 6 · New Launches',
-        ),
+        builder: (_, __) => const VendorNewLaunchesScreen(),
       ),
       GoRoute(
         path: RoutePaths.delivery,
-        name: RoutePaths.delivery,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Delivery & Pickup',
-          routePath: RoutePaths.delivery,
-          plannedPhase: 'Phase 10 · Logistics',
+        name: RouteNames.delivery,
+        builder: (_, GoRouterState state) => VendorFulfilmentScreen(
+          initialStatusParam: state.uri.queryParameters['status'],
         ),
       ),
       GoRoute(
         path: RoutePaths.returns,
         name: RouteNames.returns,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Returns & Exchanges',
-          routePath: RoutePaths.returns,
-          plannedPhase: 'Phase 11 · Returns',
-        ),
+        builder: (_, __) => const VendorReturnsScreen(),
       ),
       GoRoute(
         path: RoutePaths.earnings,
         name: RouteNames.earnings,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Earnings & Settlements',
-          routePath: RoutePaths.earnings,
-          plannedPhase: 'Phase 11 · Finance & Payouts',
-        ),
+        builder: (_, __) => const VendorEarningsScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.settlementDetail,
+        name: RouteNames.settlementDetail,
+        builder: (_, GoRouterState state) {
+          final id = state.pathParameters['settlementId'] ?? '';
+          return VendorSettlementDetailScreen(settlementId: id);
+        },
       ),
       GoRoute(
         path: RoutePaths.invoices,
         name: RouteNames.invoices,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Invoices',
-          routePath: RoutePaths.invoices,
-          plannedPhase: 'Phase 11 · Finance & Payouts',
-        ),
+        builder: (_, __) => const VendorInvoicesScreen(),
       ),
       GoRoute(
         path: RoutePaths.reports,
         name: RouteNames.reports,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Reports',
-          routePath: RoutePaths.reports,
-          plannedPhase: 'Phase 12 · Reports',
+        builder: (_, GoRouterState state) => VendorReportsScreen(
+          initialTabParam: state.uri.queryParameters['tab'],
         ),
       ),
       GoRoute(
         path: RoutePaths.customers,
         name: RouteNames.customers,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Customers',
-          routePath: RoutePaths.customers,
-          plannedPhase: 'Phase 15 · Customers',
-        ),
+        builder: (_, __) => const VendorCustomersScreen(),
       ),
       GoRoute(
         path: RoutePaths.notifications,
         name: RouteNames.notifications,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Notifications',
-          routePath: RoutePaths.notifications,
-          plannedPhase: 'Phase 13 · Notifications',
-        ),
+        builder: (_, __) => const VendorNotificationsScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.notificationPreferences,
+        name: RouteNames.notificationPreferences,
+        builder: (_, __) => const VendorNotificationPreferencesScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.notificationDetail,
+        name: RouteNames.notificationDetail,
+        builder: (_, GoRouterState state) {
+          final id = state.pathParameters['notificationId'] ?? '';
+          return VendorNotificationDetailScreen(notificationId: id);
+        },
       ),
       GoRoute(
         path: RoutePaths.businessProfile,
         name: RouteNames.businessProfile,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Business Profile & KYC',
-          routePath: RoutePaths.businessProfile,
-          plannedPhase: 'Phase 14 · Profile',
-        ),
+        builder: (_, __) => const VendorProfileHubScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.businessProfileEdit,
+        name: RouteNames.businessProfileEdit,
+        builder: (_, __) => const VendorProfileEditScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.businessProfileKyc,
+        name: RouteNames.businessProfileKyc,
+        builder: (_, __) => const VendorKycDocumentsScreen(),
       ),
       GoRoute(
         path: RoutePaths.settings,
         name: RouteNames.settings,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Settings',
-          routePath: RoutePaths.settings,
-          plannedPhase: 'Phase 14 · Settings',
-        ),
+        builder: (_, __) => const VendorSettingsScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.securitySettings,
+        name: RouteNames.securitySettings,
+        builder: (_, __) => const VendorSecuritySettingsScreen(),
       ),
       GoRoute(
         path: RoutePaths.support,
         name: RouteNames.support,
-        builder: (_, __) => const PlaceholderFeatureScreen(
-          title: 'Support & Help Center',
-          routePath: RoutePaths.support,
-          plannedPhase: 'Phase 15 · Support',
-        ),
+        builder: (_, __) => const VendorSupportCentreScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.supportFaqs,
+        name: RouteNames.supportFaqs,
+        builder: (_, __) => const VendorHelpFaqsScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.supportCreateTicket,
+        name: RouteNames.supportCreateTicket,
+        builder: (_, __) => const VendorCreateTicketScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.supportTicketDetail,
+        name: RouteNames.supportTicketDetail,
+        builder: (_, GoRouterState state) {
+          final ticketId = state.pathParameters['ticketId'] ?? '';
+          return VendorTicketDetailScreen(ticketId: ticketId);
+        },
       ),
     ],
   );

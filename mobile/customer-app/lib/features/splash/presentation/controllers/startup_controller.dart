@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/animations/basic_animations.dart';
 import '../../../../core/auth/auth_foundation_notifier.dart';
@@ -85,7 +86,22 @@ class StartupController extends Notifier<StartupState> {
   Future<void> _restoreAndCheck() async {
     final checkHook = ref.read(startupBootstrapCheckProvider);
     await checkHook(ref);
-    await ref.read(authFoundationProvider.notifier).restoreSession();
+    final authNotifier = ref.read(authFoundationProvider.notifier);
+    final hasCachedToken = await authNotifier.hydrateLocalSession();
+    if (!hasCachedToken) return;
+
+    // Validate `/auth/session` promptly; if the backend is slow (>1.2s), let the user
+    // proceed to Home immediately while validation finishes asynchronously in background.
+    final gate = Completer<void>();
+    final timer = Timer(const Duration(milliseconds: 1200), () {
+      if (!gate.isCompleted) gate.complete();
+    });
+    final validation = authNotifier.restoreSession().whenComplete(() {
+      timer.cancel();
+      if (!gate.isCompleted) gate.complete();
+    });
+    unawaited(validation);
+    await gate.future;
   }
 }
 

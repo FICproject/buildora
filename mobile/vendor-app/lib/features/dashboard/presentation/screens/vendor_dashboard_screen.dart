@@ -15,6 +15,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/vendor_app_bar.dart';
 import '../../../../shared/widgets/vendor_shell_scaffold.dart';
+import '../../../notifications/presentation/providers/notifications_providers.dart';
 import '../../data/models/dashboard_models.dart';
 import '../providers/dashboard_controller.dart';
 import '../widgets/dashboard_activity_and_actions.dart';
@@ -174,7 +175,13 @@ class _VendorDashboardScreenState extends ConsumerState<VendorDashboardScreen> {
                 children: <Widget>[
                   DashboardHeaderCard(
                     vendor: vendor,
-                    unreadNotifications: bundle?.unreadNotificationsCount ?? 0,
+                    unreadNotifications: ref.watch(
+                      notificationsControllerProvider.select(
+                        (s) => s.hasInitialized
+                            ? s.unreadCount
+                            : (bundle?.unreadNotificationsCount ?? 0),
+                      ),
+                    ),
                     lastUpdatedAt: bundle?.fetchedAt,
                     onNotificationsTap: () =>
                         context.go(RoutePaths.notifications),

@@ -13,6 +13,8 @@ import type { Server, Socket } from 'socket.io';
 import { verifyCustomerToken } from '../../common/customer-auth.util';
 import { companyAdminSecurityService } from '../company-admin/services/company-admin-security.service';
 import { verifyDeliveryPartnerAccessToken } from '../delivery-partners/delivery-partner-auth.util';
+import { deliveryLocationService } from '../delivery-partners/services/delivery-location.service';
+import { deliveryPartnerPersistenceService } from '../delivery-partners/services/delivery-partner-persistence.service';
 import { vendorSecurityService } from '../vendors/services/vendor-security.service';
 import { realtimeBus } from './realtime-bus';
 
@@ -183,5 +185,37 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   @SubscribeMessage('ping')
   handlePing(@ConnectedSocket() client: Socket, @MessageBody() payload: any) {
     client.emit('pong', { ts: Date.now(), echo: payload || null });
+  }
+
+  @SubscribeMessage('delivery.location.ping')
+  async handleLocationPing(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: any
+  ) {
+    if (client.data?.role !== 'DELIVERY_PARTNER' || !client.data?.partnerId) {
+      client.emit('realtime:error', {
+        message: 'Unauthorized: only authenticated Delivery Partners can transmit live GPS pings.',
+      });
+      return { accepted: false, error: 'UNAUTHORIZED' };
+    }
+    try {
+      const partner = await deliveryPartnerPersistenceService.findById(
+        String(client.data.partnerId)
+      );
+      if (!partner) {
+        client.emit('realtime:error', { message: 'Delivery Partner account not found.' });
+        return { accepted: false, error: 'NOT_FOUND' };
+      }
+      const res = await deliveryLocationService.updatePartnerLocation(
+        partner,
+        payload || {}
+      );
+      return res;
+    } catch (err: any) {
+      client.emit('realtime:error', {
+        message: err?.message || 'Unable to process location ping.',
+      });
+      return { accepted: false, error: err?.message || 'REJECTED' };
+    }
   }
 }

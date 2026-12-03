@@ -25,9 +25,9 @@ class AppConfig {
     required this.tenantId,
     required this.appName,
     this.firebaseConfigured = false,
-    this.connectTimeout = const Duration(seconds: 20),
-    this.receiveTimeout = const Duration(seconds: 30),
-    this.sendTimeout = const Duration(seconds: 20),
+    this.connectTimeout = const Duration(seconds: 12),
+    this.receiveTimeout = const Duration(seconds: 25),
+    this.sendTimeout = const Duration(seconds: 15),
   });
 
   String get environment => env.name;
@@ -46,10 +46,15 @@ class AppConfig {
     const definedTenant = String.fromEnvironment('TENANT_ID');
     const definedFirebase = bool.fromEnvironment('FIREBASE_CONFIGURED');
 
+    // When launching on physical hardware or from an IDE without `--dart-define=ENV`,
+    // avoid falling into Android Emulator loopback (`10.0.2.2:3000`) which always times out;
+    // explicit `--dart-define=ENV=development` or `API_URL=...` still targets local backend.
     final rawEnv = envOverride ??
         (definedEnv.isNotEmpty
             ? definedEnv
-            : (kReleaseMode ? 'production' : 'development'));
+            : (kReleaseMode
+                ? 'production'
+                : (definedUrl.isNotEmpty ? 'development' : 'staging')));
     final resolvedEnv = AppEnvironment.parse(rawEnv);
 
     final defaultDevUrl =

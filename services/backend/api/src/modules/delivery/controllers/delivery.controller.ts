@@ -10,6 +10,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
   Res,
   UploadedFile,
   UseInterceptors,
@@ -23,6 +24,7 @@ import {
 } from '../services/delivery-dispatch-offer.service';
 import { deliveryPickupService } from '../services/delivery-pickup.service';
 import { deliveryCustomerService } from '../services/delivery-customer.service';
+import { deliveryHistoryService } from '../services/delivery-history.service';
 import {
   PlatformShipmentModel,
   platformPersistenceService,
@@ -35,6 +37,7 @@ import {
   DeliveryPartnerProfileRecord,
   deliveryPartnerPersistenceService,
 } from '../../delivery-partners/services/delivery-partner-persistence.service';
+import { deliveryLocationService } from '../../delivery-partners/services/delivery-location.service';
 import {
   estimateItemWeightKg,
   fulfilmentLifecycleService,
@@ -509,6 +512,12 @@ export class DeliveryController {
         partnerEarning: null,
         partnerEarningConfigured: false,
       },
+      liveLocation:
+        isAssignedToPartner &&
+        ACTIVE_SHIPMENT_STATUSES.has(shipStatus) &&
+        (shipment as any)?.lastKnownCoordinates
+          ? (shipment as any).lastKnownCoordinates
+          : null,
     };
   }
 
@@ -744,6 +753,58 @@ export class DeliveryController {
       count: activeItems.length,
       data: activeItems,
     };
+  }
+
+  @Get('assignments/history')
+  async listDeliveryHistory(
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('sort') sort?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-partner-id') partnerIdHeader?: string,
+    @Headers('x-tenant-id') tenantHeader?: string
+  ) {
+    const actor = await this.resolveAuthorizedDeliveryActor(
+      authHeader,
+      partnerIdHeader,
+      tenantHeader
+    );
+    return deliveryHistoryService.listHistory(
+      {
+        role: actor.role,
+        id: actor.id,
+        name: actor.name,
+        tenantId: actor.tenantId,
+      },
+      { status, search, from, to, sort, page, limit }
+    );
+  }
+
+  @Get('assignments/history/:id')
+  async getDeliveryHistoryDetail(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-partner-id') partnerIdHeader?: string,
+    @Headers('x-tenant-id') tenantHeader?: string
+  ) {
+    const actor = await this.resolveAuthorizedDeliveryActor(
+      authHeader,
+      partnerIdHeader,
+      tenantHeader
+    );
+    return deliveryHistoryService.getHistoryDetail(
+      {
+        role: actor.role,
+        id: actor.id,
+        name: actor.name,
+        tenantId: actor.tenantId,
+      },
+      id
+    );
   }
 
   @Get('available-orders')
@@ -1616,6 +1677,12 @@ export class DeliveryController {
       await platformPersistenceService.upsert(PlatformShipmentModel, shipment);
     }
 
+    await deliveryLocationService.stopTrackingForAssignment(actor.id, actor.tenantId, {
+      vendorOrderId: vo.id,
+      orderNumber: vo.orderNumber,
+      reason: 'DELIVERED',
+    });
+
     const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
     const eventPayload = {
       orderNumber: vo.orderNumber,
@@ -1685,6 +1752,11 @@ export class DeliveryController {
     });
 
     const updatedShipment = transitRes.shipments[0] || shipment;
+    await deliveryLocationService.stopTrackingForAssignment(actor.id, actor.tenantId, {
+      vendorOrderId: vo.id,
+      orderNumber: vo.orderNumber,
+      reason: 'FAILED_DELIVERY',
+    });
     const offer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
     return {
       success: true,

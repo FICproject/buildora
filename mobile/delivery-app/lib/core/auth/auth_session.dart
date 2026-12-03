@@ -147,11 +147,24 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
   }
 
   void markSessionExpired() {
+    try {
+      ref.read(socketServiceProvider).clearSession();
+    } catch (_) {}
     state = const AuthSessionState(status: AuthStatus.unauthenticated);
   }
 
   Future<void> logout() async {
     state = state.copyWith(isBusy: true);
+    final hooks = List<Future<void> Function()>.from(
+      ref.read(beforeLogoutHooksProvider),
+    );
+    for (final hook in hooks) {
+      try {
+        await hook();
+      } catch (e) {
+        AppLogger.warn('AuthSession', 'Pre-logout hook failed', e);
+      }
+    }
     try {
       await ref.read(authRepositoryProvider).logout();
     } catch (e) {
@@ -161,6 +174,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
   }
 
   Future<void> signOutLocally() async {
+    try {
+      ref.read(socketServiceProvider).clearSession();
+    } catch (_) {}
     try {
       await ref.read(tokenStorageProvider).clearSession();
     } catch (e) {

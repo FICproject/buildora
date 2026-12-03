@@ -7,7 +7,12 @@ import {
 } from '@buildora/constants';
 import { verifyCustomerToken } from '../../../common/customer-auth.util';
 import { dbStore } from '../../../database/store';
-import { isProductCustomerVisible, matchesProductSearch } from '../../products/controllers/products.controller';
+import {
+  buildVendorProductLookup,
+  isProductCustomerVisible,
+  matchesProductSearch,
+  toCompactProductSummary,
+} from '../../products/controllers/products.controller';
 import { taxonomyService } from '../services/taxonomy.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { vendorPromotions } from '../../vendors/controllers/vendor.controller';
@@ -54,7 +59,8 @@ function selectExploreCategories(mainCategories: any[], maxCards = 24) {
 function buildTaxonomyData(tenantId?: string, includeHidden = false) {
   const cleanTenant = tenantId || 'tenant-buildora-blr';
   const pool = taxonomyService.getTenantPool(cleanTenant);
-  const visibleProducts = dbStore.products.filter((p) => isProductCustomerVisible(p, cleanTenant));
+  const vpLookup = buildVendorProductLookup();
+  const visibleProducts = dbStore.products.filter((p) => isProductCustomerVisible(p, cleanTenant, vpLookup));
 
   const mainCounts = new Map<string, number>();
   const childCounts = new Map<string, number>();
@@ -130,7 +136,8 @@ function buildTaxonomyData(tenantId?: string, includeHidden = false) {
 
 function resolveCustomerProductsWithTaxonomy(tenantId?: string) {
   const cleanTenant = tenantId || 'tenant-buildora-blr';
-  const visibleProducts = dbStore.products.filter((p) => isProductCustomerVisible(p, cleanTenant));
+  const vpLookup = buildVendorProductLookup();
+  const visibleProducts = dbStore.products.filter((p) => isProductCustomerVisible(p, cleanTenant, vpLookup));
   return visibleProducts.map((p) => {
     const taxonomy = taxonomyService.resolveAndValidateProductTaxonomy(p, {
       strictChildMatch: false,
@@ -176,10 +183,49 @@ function buildHydratedNewLaunchCollections(tenantId?: string, preResolvedProduct
 export class CatalogueController {
   @Get('taxonomy')
   @Header('Cache-Control', 'no-store, no-cache, must-revalidate')
-  getTaxonomyTree(@Headers('x-tenant-id') tenantId?: string) {
+  getTaxonomyTree(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Query('view') view?: string,
+    @Headers('x-buildora-view') clientView?: string
+  ) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
+    const isMobileHome = view === 'mobile-home' || clientView === 'mobile-home';
     const { mainCategories, allChildren, exploreCategories } = buildTaxonomyData(cleanTenant, false);
     const navMainCategories = mainCategories.filter((m) => m.showInNavigation !== false);
+    if (isMobileHome) {
+      return {
+        success: true,
+        data: {
+          mainCategories: navMainCategories.map((m) => ({
+            id: m.id,
+            name: m.name,
+            slug: m.slug,
+            image: (m as any).image,
+            imageUrl: (m as any).imageUrl,
+            sortOrder: m.sortOrder,
+            showInNavigation: m.showInNavigation,
+            isActive: m.isActive,
+            productCount: m.productCount,
+            childCount: m.childCount,
+          })),
+          exploreCategories: exploreCategories.map((c) => ({
+            id: c.id,
+            name: c.name,
+            slug: c.slug,
+            image: c.image,
+            imageUrl: c.imageUrl,
+            sortOrder: c.sortOrder,
+            isActive: c.isActive,
+            mainCategoryId: c.mainCategoryId,
+            mainCategorySlug: c.mainCategorySlug,
+            productCount: c.productCount,
+            subcategories: Array.isArray(c.productTypes)
+              ? c.productTypes.map((pt: any) => ({ id: pt.id, isActive: pt.isActive }))
+              : [],
+          })),
+        },
+      };
+    }
     const desktopNavigation = taxonomyService.getPublishedDesktopNavigation(cleanTenant, false);
     const publishMetadata = taxonomyService.getPublishMetadata(cleanTenant);
     const allProductTypes = allChildren.flatMap((c) => c.productTypes || []);
@@ -302,9 +348,12 @@ export class CatalogueController {
     @Headers('x-tenant-id') tenantId?: string,
     @Query('collection') collectionSlug?: string,
     @Query('child') childNeedle?: string,
-    @Query('search') search?: string
+    @Query('search') search?: string,
+    @Query('view') view?: string,
+    @Headers('x-buildora-view') clientView?: string
   ) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
+    const isMobileHome = view === 'mobile-home' || clientView === 'mobile-home';
     const resolvedProducts = resolveCustomerProductsWithTaxonomy(cleanTenant);
     const collections = buildHydratedNewLaunchCollections(cleanTenant, resolvedProducts);
 
@@ -383,11 +432,30 @@ export class CatalogueController {
     return {
       success: true,
       data: {
-        collections,
+        collections: isMobileHome
+          ? collections.map((c: any) => ({
+              id: c.id,
+              title: c.title,
+              name: c.name,
+              slug: c.slug,
+              imageUrl: c.imageUrl,
+              bannerImage: c.bannerImage,
+              isActive: c.isActive,
+              publishStatus: c.publishStatus,
+              productCount: c.productCount,
+              displayOrder: c.displayOrder,
+              productIds: c.productIds,
+              categoryMappings: (c.categoryMappings || []).map((m: any) => ({
+                childCategoryId: m.childCategoryId,
+              })),
+            }))
+          : collections,
         activeCollection,
         shortcuts: activeCollection ? activeCollection.categoryMappings || [] : [],
         activeShortcut: matchedShortcut,
-        products: matched,
+        products: (isMobileHome
+          ? matched.map(toCompactProductSummary)
+          : matched) as typeof matched,
       },
     };
   }
@@ -873,9 +941,12 @@ export class CatalogueController {
   @Get('deals')
   getPublicDeals(
     @Headers('x-tenant-id') tenantId?: string,
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Query('view') view?: string,
+    @Headers('x-buildora-view') clientView?: string
   ) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
+    const isMobileHome = view === 'mobile-home' || clientView === 'mobile-home';
     const customerId = this.resolveOptionalCustomerId(authHeader);
     const coupons = companyAdminDataService
       .getActiveCoupons(cleanTenant)
@@ -887,16 +958,20 @@ export class CatalogueController {
         return !normalized.isExpired;
       })
       .map((p: any) => this.normalizePromotionForCustomer(p, customerId));
-    const visibleProducts = dbStore.products.filter((p) => isProductCustomerVisible(p, cleanTenant));
+    const vpLookup = buildVendorProductLookup();
+    const visibleProducts = dbStore.products.filter((p) => isProductCustomerVisible(p, cleanTenant, vpLookup));
     const discountedProducts = visibleProducts.filter(
       (p) => Number(p.mrp || 0) > Number(p.price || 0)
     );
+    const dealProductsPayload = isMobileHome
+      ? discountedProducts.slice(0, 24).map(toCompactProductSummary)
+      : discountedProducts;
     return {
       success: true,
       data: {
         coupons,
         promotions: activePromos,
-        products: discountedProducts,
+        products: dealProductsPayload,
       },
     };
   }

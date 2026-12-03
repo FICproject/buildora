@@ -38,4 +38,21 @@ class SocketConfig {
       'delivery.partner.assigned';
   static const String eventOrderStatusUpdated = 'order.status.updated';
   static const String eventNotificationCreated = 'notification.created';
+  static const String eventSupportTicketUpdated = 'support.ticket.updated';
+  static const String eventDeliveryAssignmentUpdated =
+      'delivery.assignment.updated';
+  static const String eventDeliveryRequestCancelled =
+      'delivery.request.cancelled';
+  static const String eventDeliveryRequestExpired = 'delivery.request.expired';
+  static const String eventDeliveryRequestRejected =
+      'delivery.request.rejected';
+  static const String eventDeliveryLocationPing = 'delivery.location.ping';
+  static const String eventDeliveryLocationUpdated =
+      'delivery.location.updated';
+  static const String eventDeliveryTrackingStopped =
+      'delivery.tracking.stopped';
+  static const String eventDeliveryPartnerKycUpdated =
+      'delivery_partner.kyc.updated';
+  static const String eventDeliveryPartnerAvailabilityUpdated =
+      'delivery_partner.availability.updated';
 }

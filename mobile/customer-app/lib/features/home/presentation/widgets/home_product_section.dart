@@ -144,8 +144,16 @@ class ProductHorizontalList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final cartState = ref.watch(cartProvider);
-    final wishlistState = ref.watch(wishlistProvider);
+    final cartSnapshot = ref.watch(cartProvider.select((s) => s.snapshot));
+    final pendingCartLines =
+        ref.watch(cartProvider.select((s) => s.pendingLineKeys));
+    final wishlistItems = ref.watch(wishlistProvider.select((s) => s.items));
+    final pendingWishlist =
+        ref.watch(wishlistProvider.select((s) => s.pendingProductIds));
+    final errorWishlist =
+        ref.watch(wishlistProvider.select((s) => s.errorProductIds));
+
+    final wishlistedIds = <String>{for (final w in wishlistItems) w.id};
 
     return SizedBox(
       height: 314,
@@ -158,10 +166,18 @@ class ProductHorizontalList extends ConsumerWidget {
           final effectiveStock =
               product.inStock ? product.availableStock.clamp(1, 99999) : 0;
           final variantId = product.defaultVariantId;
-          final cartQty = product.hasMultipleVariants
-              ? cartState.totalQuantityForProduct(product.id)
-              : cartState.quantityFor(product.id, variantId);
-          final isCartLoading = cartState.isLineBusy(product.id, variantId);
+          var cartQty = 0;
+          for (final item in cartSnapshot.items) {
+            if (item.productId == product.id &&
+                (product.hasMultipleVariants ||
+                    (variantId == null
+                        ? (item.variantId == null || item.variantId!.isEmpty)
+                        : item.variantId == variantId))) {
+              cartQty += item.quantity;
+            }
+          }
+          final lineKey = '${product.id}::${variantId ?? ''}';
+          final isCartLoading = pendingCartLines.contains(lineKey);
 
           return BuildoraFadeIn(
             duration: BuildoraMotion.fast,
@@ -183,9 +199,9 @@ class ProductHorizontalList extends ConsumerWidget {
                       unit: product.unit,
                       availableStock: effectiveStock,
                       isAsap60: product.isAsap60,
-                      isWishlisted: wishlistState.contains(product.id),
-                      isWishlistLoading: wishlistState.isPending(product.id),
-                      hasWishlistError: wishlistState.hasError(product.id),
+                      isWishlisted: wishlistedIds.contains(product.id),
+                      isWishlistLoading: pendingWishlist.contains(product.id),
+                      hasWishlistError: errorWishlist.contains(product.id),
                       cartQuantity: cartQty,
                       isCartLoading: isCartLoading,
                       minOrderQuantity: product.moq,

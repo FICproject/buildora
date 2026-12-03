@@ -194,6 +194,23 @@ class DeliveryRequestPayloadParser {
       ),
       failedDeliverySupported: map['failedDeliverySupported'] != false,
       deliveryIssues: _parseIssues(rawDeliveryIssues),
+      liveLocation: _parseLiveLocation(map['liveLocation']),
+    );
+  }
+
+  static PartnerLiveLocation? _parseLiveLocation(dynamic raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    final lat = _toDouble(raw['latitude'] ?? raw['lat']);
+    final lng = _toDouble(raw['longitude'] ?? raw['lng']);
+    if (lat == null || lng == null) return null;
+    return PartnerLiveLocation(
+      latitude: lat,
+      longitude: lng,
+      accuracyMeters: _toDouble(raw['accuracyMeters']),
+      heading: _toDouble(raw['heading']),
+      speedMps: _toDouble(raw['speedMps']),
+      recordedAt: raw['recordedAt']?.toString(),
+      serverReceivedAt: raw['serverReceivedAt']?.toString(),
     );
   }
 

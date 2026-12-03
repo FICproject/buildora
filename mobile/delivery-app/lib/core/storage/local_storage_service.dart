@@ -27,6 +27,9 @@ class LocalStorageService {
   String get themeModePreference =>
       _prefs.getString(AppConstants.prefThemeModeKey) ?? 'system';
 
+  String? get explicitThemeModePreference =>
+      _prefs.getString(AppConstants.prefThemeModeKey);
+
   Future<void> setThemeModePreference(String mode) async {
     try {
       await _prefs.setString(AppConstants.prefThemeModeKey, mode);

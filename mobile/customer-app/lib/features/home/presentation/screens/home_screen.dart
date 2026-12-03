@@ -96,7 +96,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
 
-              if (homeState.globalNetworkError != null)
+              if (homeState.globalNetworkError != null && !isOffline)
                 SliverToBoxAdapter(
                   child: ResponsiveContainer(
                     padding: const EdgeInsets.fromLTRB(
@@ -106,6 +106,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       0,
                     ),
                     child: Container(
+                      key: const Key('home_global_error_banner'),
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       decoration: BoxDecoration(
                         color: AppColors.errorBg,
@@ -132,8 +133,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                           ),
                           TextButton(
-                            onPressed: notifier.refreshAll,
-                            child: const Text('Retry'),
+                            onPressed: homeState.isRefreshing
+                                ? null
+                                : notifier.refreshAll,
+                            child: const Text('Retry All'),
                           ),
                         ],
                       ),
@@ -146,100 +149,104 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
-                    // 1. Promotional Banner Carousel
-                    ResponsiveContainer(
-                      child: HomeBannerCarousel(
-                        slice: homeState.banners,
-                        onRetry: notifier.retryBanners,
+                    // Avoid repeating identical timeout cards when a unified top banner is shown.
+                    if (homeState.globalNetworkError == null) ...[
+                      // 1. Promotional Banner Carousel
+                      ResponsiveContainer(
+                        child: HomeBannerCarousel(
+                          slice: homeState.banners,
+                          onRetry: notifier.retryBanners,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-
-                    // 2. Quick Category Navigation Strip
-                    ResponsiveContainer(
-                      child:
-                          QuickCategoryStrip(slice: homeState.quickCategories),
-                    ),
-                    if (homeState.quickCategories.data.isNotEmpty ||
-                        homeState.quickCategories.isLoading)
                       const SizedBox(height: AppSpacing.xl),
 
-                    // 3. Explore Categories Grid
-                    ResponsiveContainer(
-                      child: ExploreCategoriesSection(
-                        slice: homeState.exploreCategories,
-                        onRetry: notifier.retryCategories,
+                      // 2. Quick Category Navigation Strip
+                      ResponsiveContainer(
+                        child: QuickCategoryStrip(
+                            slice: homeState.quickCategories),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.xxl),
+                      if (homeState.quickCategories.data.isNotEmpty ||
+                          homeState.quickCategories.isLoading)
+                        const SizedBox(height: AppSpacing.xl),
 
-                    // 4. New Launches Collections & Collection Products
-                    ResponsiveContainer(
-                      child: NewLaunchesSection(
-                        slice: homeState.newLaunches,
-                        selectedIndex: homeState.selectedCollectionIndex,
-                        onSelectCollection: notifier.selectNewLaunchCollection,
-                        onRetry: notifier.retryNewLaunches,
-                        onProductTap: context.openProductDetail,
+                      // 3. Explore Categories Grid
+                      ResponsiveContainer(
+                        child: ExploreCategoriesSection(
+                          slice: homeState.exploreCategories,
+                          onRetry: notifier.retryCategories,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.xxl),
-
-                    // 5. Featured Products
-                    ResponsiveContainer(
-                      child: HomeProductSection(
-                        title: 'Featured Products',
-                        subtitle:
-                            'Certified building materials for active jobsites',
-                        onViewAll: () =>
-                            context.push(RouteNames.productListing),
-                        slice: homeState.featuredProducts,
-                        onRetry: notifier.retryProducts,
-                        onProductTap: context.openProductDetail,
-                        hideWhenEmpty: false,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xxl),
-
-                    // 6. Popular Products (Best Sellers)
-                    ResponsiveContainer(
-                      child: HomeProductSection(
-                        title: 'Popular Products',
-                        subtitle: 'Most ordered by contractors and builders',
-                        onViewAll: () =>
-                            context.push(RouteNames.productListing),
-                        slice: homeState.popularProducts,
-                        onRetry: notifier.retryProducts,
-                        onProductTap: context.openProductDetail,
-                        hideWhenEmpty: true,
-                      ),
-                    ),
-                    if (homeState.popularProducts.data.isNotEmpty)
                       const SizedBox(height: AppSpacing.xxl),
 
-                    // 7. Promotional Offers & Deals
-                    ResponsiveContainer(
-                      child: PromotionalOffersSection(
-                        offersSlice: homeState.dealOffers,
+                      // 4. New Launches Collections & Collection Products
+                      ResponsiveContainer(
+                        child: NewLaunchesSection(
+                          slice: homeState.newLaunches,
+                          selectedIndex: homeState.selectedCollectionIndex,
+                          onSelectCollection:
+                              notifier.selectNewLaunchCollection,
+                          onRetry: notifier.retryNewLaunches,
+                          onProductTap: context.openProductDetail,
+                        ),
                       ),
-                    ),
-                    if (homeState.dealOffers.data.isNotEmpty)
-                      const SizedBox(height: AppSpacing.xl),
+                      const SizedBox(height: AppSpacing.xxl),
 
-                    if (homeState.dealProducts.data.isNotEmpty) ...[
+                      // 5. Featured Products
                       ResponsiveContainer(
                         child: HomeProductSection(
-                          title: 'Deals & Site Savings',
-                          subtitle: 'Verified discounted catalogue items',
-                          actionLabel: 'See All Deals',
-                          onViewAll: () => context.push(RouteNames.deals),
-                          slice: homeState.dealProducts,
-                          onRetry: notifier.retryDeals,
+                          title: 'Featured Products',
+                          subtitle:
+                              'Certified building materials for active jobsites',
+                          onViewAll: () =>
+                              context.push(RouteNames.productListing),
+                          slice: homeState.featuredProducts,
+                          onRetry: notifier.retryProducts,
+                          onProductTap: context.openProductDetail,
+                          hideWhenEmpty: false,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxl),
+
+                      // 6. Popular Products (Best Sellers)
+                      ResponsiveContainer(
+                        child: HomeProductSection(
+                          title: 'Popular Products',
+                          subtitle: 'Most ordered by contractors and builders',
+                          onViewAll: () =>
+                              context.push(RouteNames.productListing),
+                          slice: homeState.popularProducts,
+                          onRetry: notifier.retryProducts,
                           onProductTap: context.openProductDetail,
                           hideWhenEmpty: true,
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.xxl),
+                      if (homeState.popularProducts.data.isNotEmpty)
+                        const SizedBox(height: AppSpacing.xxl),
+
+                      // 7. Promotional Offers & Deals
+                      ResponsiveContainer(
+                        child: PromotionalOffersSection(
+                          offersSlice: homeState.dealOffers,
+                        ),
+                      ),
+                      if (homeState.dealOffers.data.isNotEmpty)
+                        const SizedBox(height: AppSpacing.xl),
+
+                      if (homeState.dealProducts.data.isNotEmpty) ...[
+                        ResponsiveContainer(
+                          child: HomeProductSection(
+                            title: 'Deals & Site Savings',
+                            subtitle: 'Verified discounted catalogue items',
+                            actionLabel: 'See All Deals',
+                            onViewAll: () => context.push(RouteNames.deals),
+                            slice: homeState.dealProducts,
+                            onRetry: notifier.retryDeals,
+                            onProductTap: context.openProductDetail,
+                            hideWhenEmpty: true,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xxl),
+                      ],
                     ],
 
                     // 8. Branded Navigation Footer Area

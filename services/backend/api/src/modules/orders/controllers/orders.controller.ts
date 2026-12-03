@@ -17,6 +17,7 @@ import { VendorReturnRequest } from '@buildora/types';
 import { gstInvoiceService } from '../services/gst-invoice.service';
 import { fulfilmentLifecycleService } from '../services/fulfilment-lifecycle.service';
 import { deliveryDispatchOfferService } from '../../delivery/services/delivery-dispatch-offer.service';
+import { deliveryLocationService } from '../../delivery-partners/services/delivery-location.service';
 import {
   DEFAULT_TENANT_ID,
   DEFAULT_VENDOR_ID,
@@ -167,9 +168,13 @@ export class OrdersController {
     const isLiveLocationStale =
       !Number.isFinite(lastUpdatedMs) || Date.now() - lastUpdatedMs > LIVE_LOCATION_TTL_MS;
 
-    const liveCoordinates = !isTerminalDeliveryStage(shipmentStatus)
-      ? extractValidCoordinates(shipment?.lastKnownCoordinates)
-      : null;
+    const isCustomerVisibleStage = ['PICKED_UP', 'DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(
+      shipmentStatus
+    );
+    const liveCoordinates =
+      isCustomerVisibleStage && !isTerminalDeliveryStage(shipmentStatus)
+        ? extractValidCoordinates(shipment?.lastKnownCoordinates)
+        : null;
 
     const pickupCoordinates = this.lookupWarehouseCoords(
       shipment?.vendorId,
@@ -944,9 +949,21 @@ export class OrdersController {
     // Mark open shipments cancelled
     for (const s of dbStore.shipments) {
       if (s.orderNumber === order.orderNumber && !isTerminalDeliveryStage(s.status)) {
+        const assignedPartnerId = s.partnerId;
         (s as any).status = 'CANCELLED';
         s.updatedAt = nowIso;
         await platformPersistenceService.upsert(PlatformShipmentModel, s);
+        if (assignedPartnerId) {
+          await deliveryLocationService.stopTrackingForAssignment(
+            assignedPartnerId,
+            tenantId,
+            {
+              vendorOrderId: s.vendorOrderId,
+              orderNumber: order.orderNumber,
+              reason: 'ORDER_CANCELLED',
+            }
+          );
+        }
       }
     }
 

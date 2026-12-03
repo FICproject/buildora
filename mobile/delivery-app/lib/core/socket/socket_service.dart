@@ -134,6 +134,20 @@ class SocketService {
     });
   }
 
+  void updateAuthToken(String authToken) {
+    final trimmed = authToken.trim();
+    if (trimmed.isEmpty) return;
+    _lastAuthToken = trimmed;
+    if (_socket != null) {
+      connect(authToken: trimmed);
+    }
+  }
+
+  void clearSession() {
+    _lastAuthToken = null;
+    disconnect();
+  }
+
   void disconnect() {
     final socket = _socket;
     if (socket != null) {

@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.buildora.buildora_delivery_partner"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

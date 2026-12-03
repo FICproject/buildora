@@ -1,24 +1,102 @@
 import 'package:dio/dio.dart';
 import '../../../../core/api/api_endpoints.dart';
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/storage/local_cache_service.dart';
 import '../../domain/entities/home_entities.dart';
 import '../models/home_models.dart';
 
 /// Remote data source reading public storefront sections and optional
-/// authenticated notification/address metadata from the NestJS backend.
+/// authenticated notification/address metadata from the NestJS backend,
+/// backed by TTL-limited [LocalCacheService] caching for instant Home startup.
 class HomeRemoteDataSource {
-  final BuildoraApiClient _apiClient;
+  static const Map<String, dynamic> _compactHeaders = <String, dynamic>{
+    'x-buildora-view': 'mobile-home',
+  };
 
-  const HomeRemoteDataSource({required BuildoraApiClient apiClient})
-      : _apiClient = apiClient;
+  static const String _bannersCacheKey = 'banners';
+  static const String _categoriesCacheKey = 'categories';
+  static const String _newLaunchesCacheKey = 'new_launches';
+  static const String _productsCacheKey = 'products';
+  static const String _dealsCacheKey = 'deals';
+
+  final BuildoraApiClient _apiClient;
+  final LocalCacheService? _cache;
+
+  const HomeRemoteDataSource({
+    required BuildoraApiClient apiClient,
+    LocalCacheService? cache,
+  })  : _apiClient = apiClient,
+        _cache = cache;
+
+  ({List<HomeBanner> banners, String? storeCity})? readCachedBanners() {
+    final cached = _cache?.getHomeSectionJson(
+      _bannersCacheKey,
+      maxAge: const Duration(minutes: 30),
+    );
+    if (cached == null) return null;
+    return parseBannersPayload(cached);
+  }
+
+  ({
+    List<HomeCategory> quickCategories,
+    List<HomeCategory> exploreCategories,
+  })? readCachedCategories() {
+    final cached = _cache?.getHomeSectionJson(
+      _categoriesCacheKey,
+      maxAge: const Duration(minutes: 30),
+    );
+    if (cached == null) return null;
+    return parseCategoriesPayload(cached);
+  }
+
+  ({
+    List<HomeNewLaunchCollection> collections,
+    List<HomeProduct> newLaunchProducts,
+  })? readCachedNewLaunches() {
+    final cached = _cache?.getHomeSectionJson(
+      _newLaunchesCacheKey,
+      maxAge: const Duration(minutes: 15),
+    );
+    if (cached == null) return null;
+    return parseNewLaunchesPayload(cached);
+  }
+
+  List<HomeProduct>? readCachedProducts() {
+    final cached = _cache?.getHomeSectionJson(
+      _productsCacheKey,
+      maxAge: const Duration(minutes: 15),
+    );
+    if (cached == null) return null;
+    return parseProductsPayload(cached);
+  }
+
+  ({List<HomeDealOffer> offers, List<HomeProduct> dealProducts})?
+      readCachedDeals() {
+    final cached = _cache?.getHomeSectionJson(
+      _dealsCacheKey,
+      maxAge: const Duration(minutes: 15),
+    );
+    if (cached == null) return null;
+    return parseDealsPayload(cached);
+  }
 
   Future<({List<HomeBanner> banners, String? storeCity})> fetchBanners({
     CancelToken? cancelToken,
   }) async {
     final data = await _apiClient.get<dynamic>(
       ApiEndpoints.storeConfig,
+      headers: _compactHeaders,
       cancelToken: cancelToken,
     );
+    if (data is Map<String, dynamic>) {
+      await _cache?.saveHomeSectionJson(_bannersCacheKey, data);
+    }
+    return parseBannersPayload(data);
+  }
+
+  ({List<HomeBanner> banners, String? storeCity}) parseBannersPayload(
+    dynamic data,
+  ) {
     if (data is! Map<String, dynamic>) {
       return (banners: const <HomeBanner>[], storeCity: null);
     }
@@ -48,8 +126,19 @@ class HomeRemoteDataSource {
       })> fetchCategories({CancelToken? cancelToken}) async {
     final data = await _apiClient.get<dynamic>(
       ApiEndpoints.taxonomy,
+      headers: _compactHeaders,
       cancelToken: cancelToken,
     );
+    if (data is Map<String, dynamic>) {
+      await _cache?.saveHomeSectionJson(_categoriesCacheKey, data);
+    }
+    return parseCategoriesPayload(data);
+  }
+
+  ({
+    List<HomeCategory> quickCategories,
+    List<HomeCategory> exploreCategories,
+  }) parseCategoriesPayload(dynamic data) {
     if (data is! Map<String, dynamic>) {
       return (
         quickCategories: const <HomeCategory>[],
@@ -117,8 +206,19 @@ class HomeRemoteDataSource {
       })> fetchNewLaunches({CancelToken? cancelToken}) async {
     final data = await _apiClient.get<dynamic>(
       ApiEndpoints.newLaunches,
+      headers: _compactHeaders,
       cancelToken: cancelToken,
     );
+    if (data is Map<String, dynamic>) {
+      await _cache?.saveHomeSectionJson(_newLaunchesCacheKey, data);
+    }
+    return parseNewLaunchesPayload(data);
+  }
+
+  ({
+    List<HomeNewLaunchCollection> collections,
+    List<HomeProduct> newLaunchProducts,
+  }) parseNewLaunchesPayload(dynamic data) {
     if (data is! Map<String, dynamic>) {
       return (
         collections: const <HomeNewLaunchCollection>[],
@@ -196,8 +296,16 @@ class HomeRemoteDataSource {
         'limit': limit,
         if (sortBy != null) 'sortBy': sortBy,
       },
+      headers: _compactHeaders,
       cancelToken: cancelToken,
     );
+    if (page == 1 && sortBy == null && data is List) {
+      await _cache?.saveHomeSectionJson(_productsCacheKey, data);
+    }
+    return parseProductsPayload(data);
+  }
+
+  List<HomeProduct> parseProductsPayload(dynamic data) {
     if (data is! List) return const <HomeProduct>[];
 
     final parsed = <HomeProduct>[];
@@ -217,8 +325,17 @@ class HomeRemoteDataSource {
       fetchDeals({CancelToken? cancelToken}) async {
     final data = await _apiClient.get<dynamic>(
       ApiEndpoints.deals,
+      headers: _compactHeaders,
       cancelToken: cancelToken,
     );
+    if (data is Map<String, dynamic>) {
+      await _cache?.saveHomeSectionJson(_dealsCacheKey, data);
+    }
+    return parseDealsPayload(data);
+  }
+
+  ({List<HomeDealOffer> offers, List<HomeProduct> dealProducts})
+      parseDealsPayload(dynamic data) {
     if (data is! Map<String, dynamic>) {
       return (
         offers: const <HomeDealOffer>[],

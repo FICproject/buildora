@@ -92,6 +92,16 @@ class _PickupScreenState extends ConsumerState<PickupScreen>
         ),
         title: const Text('Vendor Pickup'),
         actions: [
+          if (a != null)
+            IconButton(
+              key: const Key('pickup_open_map_btn'),
+              tooltip: 'Live Map',
+              onPressed: () => context.pushNamed(
+                RouteNames.activeDelivery,
+                queryParameters: {'id': a.vendorOrderId},
+              ),
+              icon: const Icon(Icons.map_outlined),
+            ),
           IconButton(
             key: const Key('pickup_refresh_btn'),
             tooltip: 'Refresh Pickup',

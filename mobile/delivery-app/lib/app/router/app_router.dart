@@ -11,13 +11,31 @@ import '../../features/customer_delivery/presentation/screens/delivery_completio
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
 import '../../features/delivery_requests/presentation/screens/delivery_request_detail_screen.dart';
 import '../../features/delivery_requests/presentation/screens/delivery_requests_screen.dart';
+import '../../features/earnings/presentation/screens/earnings_dashboard_screen.dart';
+import '../../features/earnings/presentation/screens/settlement_detail_screen.dart';
+import '../../features/earnings/presentation/screens/settlement_history_screen.dart';
+import '../../features/history/presentation/screens/delivery_history_detail_screen.dart';
+import '../../features/history/presentation/screens/delivery_history_screen.dart';
 import '../../features/kyc/presentation/screens/kyc_status_screen.dart';
 import '../../features/kyc/presentation/screens/kyc_wizard_screen.dart';
+import '../../features/live_tracking/presentation/screens/live_map_screen.dart';
+import '../../features/notifications/presentation/screens/notification_preferences_screen.dart';
+import '../../features/notifications/presentation/screens/notifications_centre_screen.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/pickup/presentation/screens/pickup_screen.dart';
+import '../../features/profile/presentation/screens/app_settings_screen.dart';
+import '../../features/profile/presentation/screens/bank_account_details_screen.dart';
+import '../../features/profile/presentation/screens/edit_profile_screen.dart';
+import '../../features/profile/presentation/screens/personal_information_screen.dart';
+import '../../features/profile/presentation/screens/privacy_security_screen.dart';
+import '../../features/profile/presentation/screens/profile_dashboard_screen.dart';
+import '../../features/profile/presentation/screens/vehicle_details_screen.dart';
 import '../../features/splash/presentation/screens/splash_screen.dart';
+import '../../features/support/presentation/screens/create_support_ticket_screen.dart';
+import '../../features/support/presentation/screens/help_centre_screen.dart';
+import '../../features/support/presentation/screens/support_home_screen.dart';
+import '../../features/support/presentation/screens/support_ticket_detail_screen.dart';
 import '../../shared/providers/core_providers.dart';
-import '../../shared/widgets/module_placeholder_screen.dart';
 import 'route_guards.dart';
 import 'route_names.dart';
 import 'route_paths.dart';
@@ -129,15 +147,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: RoutePaths.earnings,
                 name: RouteNames.earnings,
-                builder: (context, state) => const ModulePlaceholderScreen(
-                  title: 'Earnings & Settlements',
-                  subtitle:
-                      'Trip payout ledger and settlement tracking will be built in Phase 11.',
-                  phaseLabel: 'Phase 11 Placeholder',
-                  icon: Icons.account_balance_wallet_outlined,
-                  backendDependencyNote:
-                      'Backend Dependency (Phase 0): `DeliveryEarningLedgerModel` pending Phase 11.',
-                ),
+                builder: (context, state) => const EarningsDashboardScreen(),
               ),
             ],
           ),
@@ -146,13 +156,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: RoutePaths.history,
                 name: RouteNames.history,
-                builder: (context, state) => const ModulePlaceholderScreen(
-                  title: 'Delivery History',
-                  subtitle:
-                      'Completed, cancelled, failed, and rejected assignment logs will be built in Phase 10.',
-                  phaseLabel: 'Phase 10 Placeholder',
-                  icon: Icons.history_outlined,
-                ),
+                builder: (context, state) => const DeliveryHistoryScreen(),
               ),
             ],
           ),
@@ -161,13 +165,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: RoutePaths.profile,
                 name: RouteNames.profile,
-                builder: (context, state) => const ModulePlaceholderScreen(
-                  title: 'Partner Profile',
-                  subtitle:
-                      'Personal profile, vehicle info, and verification badge will be built in Phase 13.',
-                  phaseLabel: 'Phase 13 Placeholder',
-                  icon: Icons.person_outline_rounded,
-                ),
+                builder: (context, state) => const ProfileDashboardScreen(),
               ),
             ],
           ),
@@ -184,12 +182,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.activeDelivery,
         name: RouteNames.activeDelivery,
-        builder: (context, state) => const ModulePlaceholderScreen(
-          title: 'Active Delivery Operations',
-          subtitle:
-              'Unified active delivery workspace will be built across Phases 7–9.',
-          phaseLabel: 'Phases 7–9 Placeholder',
-          icon: Icons.route_outlined,
+        builder: (context, state) => LiveMapScreen(
+          vendorOrderId: state.uri.queryParameters['id'],
         ),
       ),
       GoRoute(
@@ -207,36 +201,88 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: RoutePaths.historyDetail,
+        name: RouteNames.historyDetail,
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return DeliveryHistoryDetailScreen(historyId: id);
+        },
+      ),
+      GoRoute(
+        path: RoutePaths.settlementHistory,
+        name: RouteNames.settlementHistory,
+        builder: (context, state) => const SettlementHistoryScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.settlementDetail,
+        name: RouteNames.settlementDetail,
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return SettlementDetailScreen(settlementId: id);
+        },
+      ),
+      GoRoute(
         path: RoutePaths.notifications,
         name: RouteNames.notifications,
-        builder: (context, state) => const ModulePlaceholderScreen(
-          title: 'Notifications',
-          subtitle: 'Delivery partner alerts center will be built in Phase 12.',
-          phaseLabel: 'Phase 12 Placeholder',
-          icon: Icons.notifications_none_rounded,
-        ),
+        builder: (context, state) => const NotificationsCentreScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.notificationPreferences,
+        name: RouteNames.notificationPreferences,
+        builder: (context, state) => const NotificationPreferencesScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.profilePersonalInfo,
+        name: RouteNames.profilePersonalInfo,
+        builder: (context, state) => const PersonalInformationScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.profileEdit,
+        name: RouteNames.profileEdit,
+        builder: (context, state) => const EditProfileScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.profileVehicle,
+        name: RouteNames.profileVehicle,
+        builder: (context, state) => const VehicleDetailsScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.profileBankAccount,
+        name: RouteNames.profileBankAccount,
+        builder: (context, state) => const BankAccountDetailsScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.profileSecurity,
+        name: RouteNames.profileSecurity,
+        builder: (context, state) => const PrivacySecurityScreen(),
       ),
       GoRoute(
         path: RoutePaths.settings,
         name: RouteNames.settings,
-        builder: (context, state) => const ModulePlaceholderScreen(
-          title: 'Settings & Preferences',
-          subtitle:
-              'Theme, availability, notification preferences, and security settings will be built in Phase 13.',
-          phaseLabel: 'Phase 13 Placeholder',
-          icon: Icons.settings_outlined,
-        ),
+        builder: (context, state) => const AppSettingsScreen(),
       ),
       GoRoute(
         path: RoutePaths.support,
         name: RouteNames.support,
-        builder: (context, state) => const ModulePlaceholderScreen(
-          title: 'Support & Issue Reporting',
-          subtitle:
-              'Order-linked delivery incident reporting will be built in Phase 12.',
-          phaseLabel: 'Phase 12 Placeholder',
-          icon: Icons.support_agent_outlined,
-        ),
+        builder: (context, state) => const SupportHomeScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.helpCentre,
+        name: RouteNames.helpCentre,
+        builder: (context, state) => const HelpCentreScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.createSupportTicket,
+        name: RouteNames.createSupportTicket,
+        builder: (context, state) => const CreateSupportTicketScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.supportTicketDetail,
+        name: RouteNames.supportTicketDetail,
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return SupportTicketDetailScreen(ticketId: id);
+        },
       ),
     ],
   );

@@ -217,6 +217,17 @@ class _DeliveryRequestDetailScreenState
                               ),
                             ],
                           ),
+                          const SizedBox(height: AppSpacing.md),
+                          AppButton(
+                            key: const Key('detail_open_live_map_btn'),
+                            label: 'Open Live Map',
+                            variant: AppButtonVariant.outlined,
+                            leadingIcon: Icons.map_outlined,
+                            onPressed: () => context.pushNamed(
+                              RouteNames.activeDelivery,
+                              queryParameters: {'id': detail.vendorOrderId},
+                            ),
+                          ),
                           if (!detail.isPickedUp) ...[
                             const SizedBox(height: AppSpacing.md),
                             AppButton(

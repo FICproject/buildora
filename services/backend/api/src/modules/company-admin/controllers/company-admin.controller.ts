@@ -22,6 +22,7 @@ import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { storageService } from '../../vendors/services/storage.service';
 import { deliveryDispatchOfferService } from '../../delivery/services/delivery-dispatch-offer.service';
+import { deliveryLocationService } from '../../delivery-partners/services/delivery-location.service';
 import { dbStore } from '../../../database/store';
 import { taxonomyService } from '../../catalogue/services/taxonomy.service';
 import {
@@ -5860,6 +5861,20 @@ export class CompanyAdminController {
 
   // ==================== 10. DELIVERY & LOGISTICS ====================
 
+  @Get('delivery/live-tracking')
+  getLiveDeliveryTracking(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
+  ) {
+    const { tenantId } = this.requireAdmin(authHeader, 'delivery:read', headerTenantId);
+    const activeDeliveries = deliveryLocationService.listAdminLiveDeliveries(tenantId);
+    return {
+      success: true,
+      count: activeDeliveries.length,
+      data: activeDeliveries,
+    };
+  }
+
   @Get('delivery/overview')
   getDeliveryOverview(
     @Headers('authorization') authHeader?: string,
@@ -6778,12 +6793,30 @@ export class CompanyAdminController {
     const ticket = custTicket || vndTicket;
     if (!ticket) throw new NotFoundException('Support ticket not found.');
 
+    const nowIso = new Date().toISOString();
     ticket.status = body?.status || 'IN_PROGRESS';
     ticket.resolutionNote = body?.resolutionNote || '';
-    ticket.updatedAt = new Date().toISOString();
+    ticket.updatedAt = nowIso;
+    if (ticket.resolutionNote && Array.isArray(ticket.messages)) {
+      ticket.messages.push({
+        id: `msg-${Date.now()}`,
+        sender: admin.name || 'Support Team',
+        senderName: admin.name || 'Support Team',
+        senderRole: 'ADMIN',
+        text: ticket.resolutionNote,
+        message: ticket.resolutionNote,
+        timestamp: nowIso,
+      });
+    }
     void platformPersistenceService.upsert(PlatformSupportTicketModel, ticket);
 
     if (vndTicket) {
+      realtimeBus.emitToVendor(
+        vndTicket.vendorId,
+        'support.ticket.updated',
+        { ticketId: vndTicket.id, status: ticket.status },
+        tenantId
+      );
       void platformNotificationService.dispatch({
         tenantId,
         recipientRole: 'VENDOR',
@@ -6792,8 +6825,41 @@ export class CompanyAdminController {
         title: `Ticket ${ticket.ticketNumber || ticket.id}: ${ticket.status}`,
         message: ticket.resolutionNote || `Support ticket updated to ${ticket.status}.`,
         severity: 'INFO',
-        actionUrl: '/support',
+        actionUrl: `/support/${ticket.id}`,
+        metadata: { ticketId: ticket.id, status: ticket.status },
       });
+    } else if (
+      (custTicket?.source === 'DELIVERY_PARTNER' || custTicket?.partnerId) &&
+      custTicket?.partnerId
+    ) {
+      void platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'DELIVERY_PARTNER',
+        recipientId: custTicket.partnerId,
+        type: 'SUPPORT',
+        title: `Ticket ${ticket.ticketNumber || ticket.id}: ${ticket.status}`,
+        message: ticket.resolutionNote || `Your support ticket status changed to ${ticket.status}.`,
+        severity: 'INFO',
+        actionUrl: `/support/tickets/${encodeURIComponent(ticket.id)}`,
+        metadata: {
+          ticketId: ticket.id,
+          ticketNumber: ticket.ticketNumber,
+          status: ticket.status,
+          partnerId: custTicket.partnerId,
+        },
+      });
+      realtimeBus.emitToDeliveryPartner(
+        custTicket.partnerId,
+        'support.ticket.updated',
+        {
+          ticketId: ticket.id,
+          ticketNumber: ticket.ticketNumber,
+          status: ticket.status,
+          resolutionNote: ticket.resolutionNote || null,
+          updatedAt: nowIso,
+        },
+        tenantId
+      );
     } else if (custTicket?.customerId) {
       void platformNotificationService.dispatch({
         tenantId,

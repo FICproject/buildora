@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import '../../config/app_config.dart';
 import '../api/api_endpoints.dart';
@@ -5,14 +6,16 @@ import '../logging/app_logger.dart';
 import '../storage/secure_storage_service.dart';
 import '../network/dio_client.dart';
 
-/// Serialized Dio interceptor handling tenant isolation, auth tokens,
-/// 401 refresh-and-retry, and secret-safe dev logging.
-class BuildoraAuthRefreshInterceptor extends QueuedInterceptorsWrapper {
+/// Concurrent Dio interceptor handling tenant isolation, auth tokens,
+/// single-flight 401 refresh-and-retry, and secret-safe dev logging.
+class BuildoraAuthRefreshInterceptor extends InterceptorsWrapper {
   final AppConfig config;
   final SecureStorageService secureStorage;
   final Dio mainDio;
   final Dio refreshDio;
   final SessionExpiredCallback? onSessionExpired;
+
+  Completer<String?>? _refreshCompleter;
 
   BuildoraAuthRefreshInterceptor({
     required this.config,
@@ -95,12 +98,23 @@ class BuildoraAuthRefreshInterceptor extends QueuedInterceptorsWrapper {
     handler.next(err);
   }
 
+  /// Ensures concurrent 401 failures share one in-flight `/auth/refresh` call.
   Future<String?> _tryRefreshToken() async {
-    final refreshToken = await secureStorage.getRefreshToken();
-    if (refreshToken == null || refreshToken.isEmpty) {
-      return null;
+    final existing = _refreshCompleter;
+    if (existing != null) {
+      return existing.future;
     }
+
+    final completer = Completer<String?>();
+    _refreshCompleter = completer;
+
     try {
+      final refreshToken = await secureStorage.getRefreshToken();
+      if (refreshToken == null || refreshToken.isEmpty) {
+        completer.complete(null);
+        return null;
+      }
+
       final response = await refreshDio.post<Map<String, dynamic>>(
         ApiEndpoints.refreshToken,
         data: <String, dynamic>{'refreshToken': refreshToken},
@@ -112,11 +126,16 @@ class BuildoraAuthRefreshInterceptor extends QueuedInterceptorsWrapper {
           (body?['token'] ?? (body?['data'] as Map?)?['token']) as String?;
       if (token != null && token.isNotEmpty) {
         await secureStorage.saveAccessToken(token);
+        completer.complete(token);
         return token;
       }
+      completer.complete(null);
       return null;
     } catch (_) {
+      completer.complete(null);
       return null;
+    } finally {
+      _refreshCompleter = null;
     }
   }
 }

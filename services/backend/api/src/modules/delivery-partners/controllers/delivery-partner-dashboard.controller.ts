@@ -20,6 +20,7 @@ import { estimateItemWeightKg, fulfilmentLifecycleService } from '../../orders/s
 import { realtimeBus } from '../../realtime/realtime-bus';
 import { DEFAULT_TENANT_ID, vendorOrders } from '../../vendors/controllers/vendor.controller';
 import { DELIVERY_PARTNER_ROLE, requireDeliveryPartner } from '../delivery-partner-auth.util';
+import { deliveryLocationService } from '../services/delivery-location.service';
 import {
   DeliveryPartnerAvailabilityStatus,
   DeliveryPartnerProfileRecord,
@@ -408,6 +409,14 @@ export class DeliveryPartnerDashboardController {
         availabilityStatus: nextAvailability,
         availabilityUpdatedAt: nowIso
       };
+
+    if (!wantOnline) {
+      await deliveryLocationService.stopTrackingForAssignment(
+        partner.id,
+        partner.tenantId,
+        { reason: 'PARTNER_OFFLINE' }
+      );
+    }
 
     companyAdminDataService.recordAuditLog({
       tenantId: updated.tenantId,

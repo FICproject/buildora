@@ -14,6 +14,7 @@ export type UnifiedNotificationType =
   | 'ORDER'
   | 'PRODUCT'
   | 'STOCK'
+  | 'WAREHOUSE'
   | 'VENDOR_ONBOARDING'
   | 'SETTLEMENT'
   | 'PAYMENT'
@@ -60,8 +61,11 @@ export interface NotificationPreferenceRecord {
   orderUpdates: boolean;
   paymentUpdates?: boolean;
   membershipUpdates?: boolean;
+  productUpdates?: boolean;
   stockAlerts: boolean;
+  warehouseUpdates?: boolean;
   settlementUpdates: boolean;
+  supportUpdates?: boolean;
   promotions: boolean;
   announcements?: boolean;
   mandatoryFields?: string[];
@@ -178,15 +182,26 @@ export class PlatformNotificationService implements OnModuleInit {
     role: NotificationRecipientRole
   ): NotificationPreferenceRecord {
     const isCustomer = role === 'CUSTOMER';
+    const isPartner = role === 'DELIVERY_PARTNER';
+    const isVendor = role === 'VENDOR';
     return {
       ...raw,
-      inApp: isCustomer ? true : raw.inApp,
+      inApp: isCustomer || isPartner || isVendor ? true : raw.inApp,
       push: raw.push ?? true,
-      orderUpdates: isCustomer ? true : raw.orderUpdates,
+      orderUpdates: isCustomer || isPartner ? true : raw.orderUpdates,
       paymentUpdates: isCustomer ? true : (raw.paymentUpdates ?? true),
       membershipUpdates: raw.membershipUpdates ?? true,
+      productUpdates: raw.productUpdates ?? true,
+      warehouseUpdates: raw.warehouseUpdates ?? true,
+      supportUpdates: raw.supportUpdates ?? true,
       announcements: raw.announcements ?? true,
-      mandatoryFields: isCustomer ? ['inApp', 'orderUpdates', 'paymentUpdates'] : [],
+      mandatoryFields: isCustomer
+        ? ['inApp', 'orderUpdates', 'paymentUpdates']
+        : isPartner
+          ? ['inApp', 'orderUpdates']
+          : isVendor
+            ? ['inApp']
+            : [],
     };
   }
 
@@ -211,8 +226,11 @@ export class PlatformNotificationService implements OnModuleInit {
         orderUpdates: true,
         paymentUpdates: true,
         membershipUpdates: true,
+        productUpdates: true,
         stockAlerts: true,
+        warehouseUpdates: true,
         settlementUpdates: true,
+        supportUpdates: true,
         promotions: false,
         announcements: true,
         updatedAt: new Date().toISOString(),
@@ -231,18 +249,23 @@ export class PlatformNotificationService implements OnModuleInit {
   ): Promise<NotificationPreferenceRecord> {
     const current = this.getPreferences(tenantId, role, userId);
     const isCustomer = role === 'CUSTOMER';
+    const isPartner = role === 'DELIVERY_PARTNER';
+    const isVendor = role === 'VENDOR';
     const updated = this.normalizePreferenceRecord(
       {
         ...current,
-        inApp: isCustomer ? true : (patch.inApp ?? current.inApp),
+        inApp: isCustomer || isPartner || isVendor ? true : (patch.inApp ?? current.inApp),
         push: patch.push ?? current.push ?? true,
         email: patch.email ?? current.email,
         sms: patch.sms ?? current.sms,
-        orderUpdates: isCustomer ? true : (patch.orderUpdates ?? current.orderUpdates),
+        orderUpdates: isCustomer || isPartner ? true : (patch.orderUpdates ?? current.orderUpdates),
         paymentUpdates: isCustomer ? true : (patch.paymentUpdates ?? current.paymentUpdates ?? true),
         membershipUpdates: patch.membershipUpdates ?? current.membershipUpdates ?? true,
+        productUpdates: patch.productUpdates ?? current.productUpdates ?? true,
         stockAlerts: patch.stockAlerts ?? current.stockAlerts,
+        warehouseUpdates: patch.warehouseUpdates ?? current.warehouseUpdates ?? true,
         settlementUpdates: patch.settlementUpdates ?? current.settlementUpdates,
+        supportUpdates: patch.supportUpdates ?? current.supportUpdates ?? true,
         promotions: patch.promotions ?? current.promotions,
         announcements: patch.announcements ?? current.announcements ?? true,
         updatedAt: new Date().toISOString(),
@@ -385,6 +408,7 @@ export class PlatformNotificationService implements OnModuleInit {
       }
     }
 
+    const safeMeta = this.sanitizeMetadata(input.metadata);
     const record: UnifiedNotificationRecord = {
       id: `unotif-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
       tenantId,
@@ -398,7 +422,7 @@ export class PlatformNotificationService implements OnModuleInit {
       isRead: false,
       isCleared: false,
       actionUrl: input.actionUrl,
-      metadata: input.metadata,
+      metadata: safeMeta,
       deliveryStatus,
       createdAt: new Date().toISOString(),
     };
@@ -416,6 +440,8 @@ export class PlatformNotificationService implements OnModuleInit {
       realtimeBus.emitToVendor(record.recipientId, 'notification.created', { notification: record }, tenantId);
     } else if (record.recipientRole === 'CUSTOMER') {
       realtimeBus.emitToCustomer(record.recipientId, 'notification.created', { notification: record }, tenantId);
+    } else if (record.recipientRole === 'DELIVERY_PARTNER') {
+      realtimeBus.emitToDeliveryPartner(record.recipientId, 'notification.created', { notification: record }, tenantId);
     }
 
     return record;
@@ -441,8 +467,59 @@ export class PlatformNotificationService implements OnModuleInit {
     return n.isCleared === true || Boolean(n.archivedAt);
   }
 
+  private sanitizeMetadata(metadata?: Record<string, any>): Record<string, any> | undefined {
+    if (!metadata || typeof metadata !== 'object') return metadata;
+    const forbidden = new Set([
+      'accountnumber',
+      'bankaccountnumber',
+      'password',
+      'passwordhash',
+      'token',
+      'accesstoken',
+      'refreshtoken',
+      'otp',
+      'secret',
+    ]);
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(metadata)) {
+      const lower = k.toLowerCase();
+      if (forbidden.has(lower)) continue;
+      if (lower === 'customerphone' || lower === 'phone') {
+        const s = String(v || '');
+        out[k] = s.length >= 4 ? `•••• ${s.slice(-4)}` : 'Masked';
+      } else {
+        out[k] = v;
+      }
+    }
+    return out;
+  }
+
   hasId(id: string): boolean {
     return this.notifications.some((n) => n.id === id);
+  }
+
+  getByIdForRecipient(
+    id: string,
+    tenantId: string,
+    role: NotificationRecipientRole,
+    recipientId: string
+  ): {
+    status: 'OWNED' | 'FORBIDDEN' | 'NOT_FOUND';
+    record?: UnifiedNotificationRecord;
+  } {
+    const match = this.notifications.find((n) => n.id === id);
+    if (!match) return { status: 'NOT_FOUND' };
+    if (!this.matchesRecipient(match, tenantId, role, recipientId)) {
+      return { status: 'FORBIDDEN' };
+    }
+    return {
+      status: 'OWNED',
+      record: {
+        ...match,
+        read: this.isRecordRead(match),
+        isRead: this.isRecordRead(match),
+      },
+    };
   }
 
   checkAccess(
@@ -510,6 +587,7 @@ export class PlatformNotificationService implements OnModuleInit {
           unreadOnly?: boolean;
           readStatus?: string;
           type?: string;
+          search?: string;
           includeCleared?: boolean;
           page?: number;
           limit?: number;
@@ -541,14 +619,46 @@ export class PlatformNotificationService implements OnModuleInit {
     if (typeFilter && typeFilter !== 'ALL') {
       filtered = filtered.filter((n) => {
         const t = String(n.type || '').toUpperCase();
+        const url = String(n.actionUrl || '');
         if (typeFilter === 'STOCK') return t === 'STOCK' || t === 'INVENTORY';
+        if (typeFilter === 'WAREHOUSE') {
+          return (
+            t === 'WAREHOUSE' ||
+            url.startsWith('/warehouses') ||
+            Boolean(n.metadata?.warehouseId)
+          );
+        }
+        if (typeFilter === 'SETTLEMENT' || typeFilter === 'FINANCE') {
+          return t === 'SETTLEMENT' || t === 'PAYMENT';
+        }
+        if (typeFilter === 'ANNOUNCEMENT' || typeFilter === 'SYSTEM') {
+          return (
+            t === 'SYSTEM' ||
+            t === 'VENDOR_ONBOARDING' ||
+            t === 'ACCOUNT' ||
+            t === 'MEMBERSHIP' ||
+            t === 'DEAL'
+          );
+        }
         if (typeFilter === 'MEMBERSHIP') {
-          return t === 'MEMBERSHIP' || String(n.actionUrl || '').startsWith('/membership');
+          return t === 'MEMBERSHIP' || url.startsWith('/membership');
         }
         if (typeFilter === 'DEAL' || typeFilter === 'OFFER') {
-          return t === 'DEAL' || String(n.actionUrl || '').startsWith('/deals') || String(n.actionUrl || '').startsWith('/new-launches');
+          return t === 'DEAL' || url.startsWith('/deals') || url.startsWith('/new-launches');
         }
         return t === typeFilter;
+      });
+    }
+
+    const searchNeedle = String(opts.search || '').trim().toLowerCase();
+    if (searchNeedle) {
+      filtered = filtered.filter((n) => {
+        const meta = n.metadata ? JSON.stringify(n.metadata) : '';
+        return (
+          String(n.title || '').toLowerCase().includes(searchNeedle) ||
+          String(n.message || '').toLowerCase().includes(searchNeedle) ||
+          meta.toLowerCase().includes(searchNeedle)
+        );
       });
     }
 

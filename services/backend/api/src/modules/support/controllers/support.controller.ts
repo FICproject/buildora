@@ -79,8 +79,8 @@ export class SupportController implements OnModuleInit {
       );
       const seen = new Set(dbStore.tickets.map((t: any) => t.id));
       for (const row of persisted) {
-        // PlatformSupportTicketModel is shared with VendorSupportTicket; load only customer tickets here.
-        if (!row?.id || row.vendorId) continue;
+        // PlatformSupportTicketModel is shared with VendorSupportTicket; load customer & delivery partner tickets here.
+        if (!row?.id || (row.vendorId && row.source !== 'DELIVERY_PARTNER')) continue;
         if (!seen.has(row.id)) {
           dbStore.tickets.push(row);
           seen.add(row.id);

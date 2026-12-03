@@ -168,7 +168,7 @@ class VendorShellScaffold extends ConsumerWidget {
         RoutePaths.businessProfile,
       ),
       const _MoreMenuItem(
-        'Settings & Team',
+        'Settings & Security',
         Icons.settings_outlined,
         RoutePaths.settings,
       ),

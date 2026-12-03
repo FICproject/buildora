@@ -167,10 +167,15 @@ class SocketService {
     if (eventId != null && eventId.isNotEmpty) {
       return '$eventName:$eventId';
     }
+    final notifMap = payload['notification'];
+    final nestedNotifId = notifMap is Map ? notifMap['id']?.toString() : null;
     final entityId = payload['orderId']?.toString() ??
         payload['productId']?.toString() ??
+        payload['warehouseId']?.toString() ??
         payload['settlementId']?.toString() ??
-        payload['notificationId']?.toString();
+        payload['ticketId']?.toString() ??
+        payload['notificationId']?.toString() ??
+        nestedNotifId;
     if (entityId != null && entityId.isNotEmpty) {
       return '$eventName:$entityId';
     }

@@ -374,10 +374,40 @@ class FulfilmentLifecycleService {
       );
     }
 
+    const hasPreservedSnapshot = Boolean((vendorOrder as any).pickupAddressSnapshot);
+    const shouldPreserveHistoricalAddress =
+      hasPreservedSnapshot &&
+      (!preferredWarehouseId ||
+        preferredWarehouseId === (vendorOrder as any).pickupWarehouseId ||
+        !options?.requireActive);
+
     const wh = baseInfo.warehouse;
-    const city = wh?.city || vendorAddr.city || 'Bengaluru';
-    const state = wh?.state || vendorAddr.state || 'Karnataka';
-    const pincode = wh?.pincode || vendorAddr.pincode || '560001';
+    const savedLoc = (vendorOrder as any).pickupLocation || {};
+    const city =
+      (shouldPreserveHistoricalAddress ? savedLoc.city : undefined) ||
+      wh?.city ||
+      vendorAddr.city ||
+      'Bengaluru';
+    const state =
+      (shouldPreserveHistoricalAddress ? savedLoc.state : undefined) ||
+      wh?.state ||
+      vendorAddr.state ||
+      'Karnataka';
+    const pincode =
+      (shouldPreserveHistoricalAddress ? savedLoc.pincode : undefined) ||
+      wh?.pincode ||
+      vendorAddr.pincode ||
+      '560001';
+    const pickupWarehouseId = shouldPreserveHistoricalAddress
+      ? (vendorOrder as any).pickupWarehouseId || baseInfo.pickupWarehouseId
+      : baseInfo.pickupWarehouseId;
+    const pickupWarehouseName = shouldPreserveHistoricalAddress
+      ? (vendorOrder as any).pickupWarehouseName || baseInfo.pickupWarehouseName
+      : baseInfo.pickupWarehouseName;
+    const pickupAddress = shouldPreserveHistoricalAddress
+      ? (vendorOrder as any).pickupAddressSnapshot || baseInfo.pickupAddress
+      : baseInfo.pickupAddress;
+
     const locationStockMapped = candidateWhIds.length <= 1 || anyMultiMapped;
     const warning =
       candidateWhIds.length > 1 && !anyMultiMapped
@@ -386,6 +416,9 @@ class FulfilmentLifecycleService {
 
     return {
       ...baseInfo,
+      pickupWarehouseId,
+      pickupWarehouseName,
+      pickupAddress,
       city,
       state,
       pincode,
@@ -1368,7 +1401,11 @@ class FulfilmentLifecycleService {
   ) {
     const vo = this.getOwnedVendorOrder(vendorId, vendorOrderId);
     const cur = String(vo.status || '').toUpperCase();
-    if (!['VENDOR_ACCEPTED', 'ACCEPTED', 'NEW', 'PICKING_IN_PROGRESS'].includes(cur)) {
+    if (
+      !['VENDOR_ACCEPTED', 'ACCEPTED', 'PREPARING', 'PICKING_IN_PROGRESS', 'PROCESSING'].includes(
+        cur
+      )
+    ) {
       throw new BadRequestException(
         `Picking is only valid after acceptance (current status: ${vo.status}).`
       );
@@ -1437,11 +1474,18 @@ class FulfilmentLifecycleService {
       remarks: noteMsg,
       timestamp: nowIso,
     });
+    this.appendTimeline(vo, {
+      status: 'PICKING_IN_PROGRESS',
+      title: 'Material Picking Verified',
+      description: noteMsg,
+      timestamp: nowIso,
+    });
     await platformPersistenceService.upsert(PlatformOrderModel, vo);
 
+    const tenantId = vo.tenantId || 'tenant-buildora-blr';
     if (shortages.length > 0) {
       await platformNotificationService.dispatch({
-        tenantId: vo.tenantId || 'tenant-buildora-blr',
+        tenantId,
         recipientRole: 'ADMIN',
         recipientId: 'TENANT_ADMIN',
         type: 'ORDER',
@@ -1458,6 +1502,12 @@ class FulfilmentLifecycleService {
       { role: 'VENDOR', name: actorName },
       noteMsg
     );
+    realtimeBus.emitToVendor(vendorId, 'order.status.updated', {
+      orderId: vo.id,
+      orderNumber: vo.orderNumber,
+      status: vo.status,
+      order: vo,
+    }, tenantId);
     return vo;
   }
 
@@ -1482,6 +1532,7 @@ class FulfilmentLifecycleService {
       loadingNotes?: string;
       loadingRequirements?: string;
       notes?: string;
+      markPacked?: boolean;
       markReadyForDispatch?: boolean;
       warehouseId?: string;
     },
@@ -1493,6 +1544,7 @@ class FulfilmentLifecycleService {
       ![
         'VENDOR_ACCEPTED',
         'ACCEPTED',
+        'PREPARING',
         'PICKING_IN_PROGRESS',
         'PROCESSING',
         'PACKING_IN_PROGRESS',
@@ -1540,7 +1592,9 @@ class FulfilmentLifecycleService {
     vo.packingDetails = cleanPacking;
     vo.status = packing.markReadyForDispatch
       ? 'READY_FOR_DISPATCH'
-      : 'PACKING_IN_PROGRESS';
+      : packing.markPacked
+        ? 'PACKED'
+        : 'PACKING_IN_PROGRESS';
     vo.packedAt = nowIso;
     vo.updatedAt = nowIso;
 
@@ -1563,6 +1617,12 @@ class FulfilmentLifecycleService {
       updatedBy: actorName,
       role: 'VENDOR',
       remarks: noteMsg,
+      timestamp: nowIso,
+    });
+    this.appendTimeline(vo, {
+      status: vo.status,
+      title: packing.markPacked ? 'Preparation Complete (Packed)' : 'Packing Details Recorded',
+      description: noteMsg,
       timestamp: nowIso,
     });
     await platformPersistenceService.upsert(PlatformOrderModel, vo);
@@ -1591,6 +1651,12 @@ class FulfilmentLifecycleService {
       { role: 'VENDOR', name: actorName },
       noteMsg
     );
+    realtimeBus.emitToVendor(vendorId, 'order.status.updated', {
+      orderId: vo.id,
+      orderNumber: vo.orderNumber,
+      status: vo.status,
+      order: vo,
+    }, vo.tenantId || 'tenant-buildora-blr');
     return vo;
   }
 

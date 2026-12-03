@@ -666,6 +666,26 @@ function assertOperationalVendor(vendor: BackendVendorRecord): void {
   });
 }
 
+function assertProfileEditableVendor(vendor: BackendVendorRecord): void {
+  const effectiveStatus = String(
+    vendor.status || (vendor as any).approvalStatus || ''
+  )
+    .trim()
+    .toUpperCase();
+  if (
+    effectiveStatus === 'SUSPENDED' ||
+    effectiveStatus === 'DISABLED' ||
+    effectiveStatus === 'DEACTIVATED'
+  ) {
+    throw new ForbiddenException({
+      code: 'ACCOUNT_SUSPENDED',
+      message:
+        'This vendor account is suspended or deactivated. Profile and security settings cannot be modified.',
+      status: effectiveStatus,
+    });
+  }
+}
+
 function linkIdentificationNumbersToDocuments(
   docs: any[],
   ids: {
@@ -4494,6 +4514,7 @@ export class VendorController implements OnModuleInit {
     @Req() req?: Request
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertProfileEditableVendor(vendor);
     if (!file) {
       throw new BadRequestException('Please attach an image file (JPG, JPEG, PNG, or WEBP).');
     }
@@ -4836,53 +4857,74 @@ export class VendorController implements OnModuleInit {
   @Get('dashboard/metrics')
   async getDashboardMetrics(
     @Headers('authorization') authHeader?: string,
-    @Query('period') period?: string
+    @Query('period') period?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string
   ): Promise<{ success: boolean; data: any }> {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     const myProducts = vendorProducts.filter((p) => p.vendorId === vendor.id);
-    const myOrders = vendorOrders.filter((o) => o.vendorId === vendor.id);
+    const myOrders = this.getDeduplicatedVendorOrders(vendor.id, tenantId);
     const mySettlements = vendorSettlements.filter((s) => s.vendorId === vendor.id);
     const myReturns = vendorReturns.filter((r) => r.vendorId === vendor.id);
     const myReviews = vendorReviews.filter((r: any) => !r.vendorId || r.vendorId === vendor.id);
 
-    const nowMs = Date.now();
-    const periodOrders = myOrders.filter((o) => {
-      if (!period || period === 'all' || period === '30d') return true;
-      const created = new Date(o.createdAt || 0).getTime();
-      if (period === 'today') return nowMs - created <= 24 * 3600 * 1000;
-      if (period === 'yesterday') return nowMs - created <= 48 * 3600 * 1000 && nowMs - created > 24 * 3600 * 1000;
-      if (period === '7d') return nowMs - created <= 7 * 24 * 3600 * 1000;
-      return true;
-    });
+    const win = this.resolveReportDateWindow(period, dateFrom, dateTo);
+    const periodOrders = myOrders.filter((o) =>
+      this.matchesReportDateWindow(o.createdAt, win.startDay, win.endDay)
+    );
+    const prevOrders = win.isBounded
+      ? myOrders.filter((o) =>
+          this.matchesReportDateWindow(o.createdAt, win.prevStartDay, win.prevEndDay)
+        )
+      : [];
 
     const totalProducts = myProducts.length;
     const activeProducts = myProducts.filter((p) => p.isActive && p.approvalStatus === 'APPROVED').length;
+    const approvedProducts = myProducts.filter((p) => p.approvalStatus === 'APPROVED').length;
     const pendingApprovalProducts = myProducts.filter(
       (p) => p.approvalStatus === 'PENDING_APPROVAL' || (p as any).revisionStatus === 'PENDING_APPROVAL'
     ).length;
     const rejectedProducts = myProducts.filter((p) => p.approvalStatus === 'REJECTED').length;
-    const lowStockCount = myProducts.filter((p) => p.stockCount <= p.lowStockThreshold && p.stockCount > 0).length;
-    const outOfStockCount = myProducts.filter((p) => p.stockCount === 0 || !p.inStock).length;
+    const draftProducts = myProducts.filter((p) => (p.approvalStatus || 'DRAFT') === 'DRAFT').length;
+    const lowStockCount = myProducts.filter((p) => {
+      const avail = Math.max(0, Number(p.stockCount || 0) - Number((p as any).reservedStock || 0));
+      return avail <= Number(p.lowStockThreshold ?? 10) && avail > 0;
+    }).length;
+    const outOfStockCount = myProducts.filter((p) => {
+      const avail = Math.max(0, Number(p.stockCount || 0) - Number((p as any).reservedStock || 0));
+      return avail === 0 || !p.inStock;
+    }).length;
 
     const totalOrders = periodOrders.length;
-    const newOrders = periodOrders.filter((o) => o.status === 'NEW').length;
-    const processingOrders = periodOrders.filter((o) =>
-      ['ACCEPTED', 'PROCESSING', 'PACKED', 'READY_FOR_DISPATCH'].includes(o.status)
+    const bucketed = periodOrders.map((o) => this.enrichVendorOrder(o, vendor, tenantId));
+    const newOrders = bucketed.filter((o) => o.statusBucket === 'NEW').length;
+    const acceptedOrders = bucketed.filter((o) => o.statusBucket === 'ACCEPTED').length;
+    const preparingOrders = bucketed.filter((o) => o.statusBucket === 'PREPARING').length;
+    const readyForPickupOrders = bucketed.filter((o) => o.statusBucket === 'READY_FOR_PICKUP').length;
+    const processingOrders = acceptedOrders + preparingOrders + readyForPickupOrders;
+    const shippedOrders = bucketed.filter((o) =>
+      ['PICKED_UP', 'OUT_FOR_DELIVERY'].includes(o.statusBucket)
     ).length;
-    const shippedOrders = periodOrders.filter((o) => o.status === 'DISPATCHED').length;
-    const deliveredOrders = periodOrders.filter((o) => o.status === 'DELIVERED').length;
-    const cancelledOrders = periodOrders.filter((o) => o.status === 'CANCELLED' || o.status === 'REJECTED').length;
+    const deliveredOrders = bucketed.filter((o) => o.statusBucket === 'DELIVERED').length;
+    const rejectedOrders = bucketed.filter((o) => String(o.status || '').toUpperCase() === 'REJECTED').length;
+    const cancelledOrders = bucketed.filter((o) => o.statusBucket === 'REJECTED_CANCELLED').length;
 
-    const validOrders = periodOrders.filter((o) => o.status !== 'CANCELLED' && o.status !== 'REJECTED');
-    const grossRevenue = Math.round(validOrders.reduce((sum, o) => sum + Number(o.subtotal || 0), 0));
-    const netEarnings = Math.round(validOrders.reduce((sum, o) => sum + Number(o.netPayout || 0), 0));
-    const pendingSettlement = mySettlements
-      .filter((s) => s.status !== 'PAID')
-      .reduce((sum, s: any) => sum + Number(s.netPayable ?? s.netAmount ?? 0), 0);
-    const completedPayouts = mySettlements
-      .filter((s) => s.status === 'PAID')
-      .reduce((sum, s: any) => sum + Number(s.netPayable ?? s.netAmount ?? 0), 0);
+    const validOrders = periodOrders.filter(
+      (o) => !['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase())
+    );
+    const fin = this.computeAuthoritativeVendorFinance(vendor, tenantId, {
+      period: win.financePeriod,
+      dateFrom: win.startDay,
+      dateTo: win.endDay,
+    });
+    const grossSales = fin.grossSales;
+    const grossRevenue = fin.grossOrderValue;
+    const netEarnings = fin.netEarnings;
+    const eligibleEarnings = fin.totalEligibleEarnings;
+    const pendingSettlement = fin.pendingPayout;
+    const completedPayouts = fin.completedPayout;
 
     const returnRequests = myReturns.filter((r) =>
       ['REQUESTED', 'INSPECTION_PENDING', 'APPROVED'].includes(r.status)
@@ -4893,22 +4935,37 @@ export class VendorController implements OnModuleInit {
         : 0;
     const reviewCount = myReviews.length;
 
+    const validPrevOrders = prevOrders.filter(
+      (o) => !['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase())
+    );
+    const prevSales = Math.round(validPrevOrders.reduce((sum, o) => sum + Number(o.subtotal || 0), 0));
+    const calcPct = (curr: number, prev: number) =>
+      prev <= 0 ? (curr > 0 ? 100 : 0) : Number((((curr - prev) / prev) * 100).toFixed(1));
+
     return {
       success: true,
       data: {
         totalProducts,
         activeProducts,
+        approvedProducts,
         pendingApprovalProducts,
         rejectedProducts,
+        draftProducts,
         totalOrders,
         newOrders,
+        acceptedOrders,
+        preparingOrders,
+        readyForPickupOrders,
         processingOrders,
         shippedOrders,
         dispatchedOrders: shippedOrders,
         deliveredOrders,
         cancelledOrders,
+        rejectedOrders,
+        grossSales,
         grossRevenue,
         netEarnings,
+        eligibleEarnings,
         pendingSettlement,
         completedPayouts,
         lowStockCount,
@@ -4916,6 +4973,10 @@ export class VendorController implements OnModuleInit {
         returnRequests,
         customerRating,
         reviewCount,
+        ordersGrowthPct: win.isBounded ? calcPct(totalOrders, prevOrders.length) : null,
+        salesGrowthPct: win.isBounded ? calcPct(grossSales, prevSales) : null,
+        lastUpdated: new Date().toISOString(),
+        periodApplied: win.periodKey,
       },
     };
   }
@@ -7410,6 +7471,21 @@ export class VendorController implements OnModuleInit {
       { action: 'CREATED', warehouse: newWh },
       vendor.tenantId || DEFAULT_TENANT_ID
     );
+    await platformNotificationService.dispatch({
+      tenantId: vendor.tenantId || DEFAULT_TENANT_ID,
+      recipientRole: 'VENDOR',
+      recipientId: vendor.id,
+      type: 'WAREHOUSE',
+      title: `Warehouse Added: ${newWh.warehouseName}`,
+      message: `Dispatch location ${newWh.warehouseName} (${newWh.city} ${newWh.pincode}) is registered (${newWh.verificationStatus}).`,
+      severity: 'INFO',
+      actionUrl: `/warehouses/${newWh.id}`,
+      metadata: {
+        warehouseId: newWh.id,
+        warehouseName: newWh.warehouseName,
+        verificationStatus: newWh.verificationStatus,
+      },
+    });
 
     return {
       success: true,
@@ -7553,6 +7629,22 @@ export class VendorController implements OnModuleInit {
       { action: 'UPDATED', warehouse: anyWh },
       vendor.tenantId || DEFAULT_TENANT_ID
     );
+    await platformNotificationService.dispatch({
+      tenantId: vendor.tenantId || DEFAULT_TENANT_ID,
+      recipientRole: 'VENDOR',
+      recipientId: vendor.id,
+      type: 'WAREHOUSE',
+      title: `Warehouse Updated: ${anyWh.warehouseName || anyWh.name}`,
+      message: `Dispatch hub is ${anyWh.isActive ? 'ACTIVE' : 'INACTIVE'} (${anyWh.verificationStatus || 'APPROVED'}).`,
+      severity: anyWh.isActive ? 'INFO' : 'WARNING',
+      actionUrl: `/warehouses/${anyWh.id}`,
+      metadata: {
+        warehouseId: anyWh.id,
+        warehouseName: anyWh.warehouseName || anyWh.name,
+        status: anyWh.isActive ? 'ACTIVE' : 'INACTIVE',
+        verificationStatus: anyWh.verificationStatus,
+      },
+    });
 
     return {
       success: true,
@@ -7656,6 +7748,35 @@ export class VendorController implements OnModuleInit {
     return st;
   }
 
+  private extractIdempotencyKey(idempotencyHeader?: string, body?: any): string {
+    return String(idempotencyHeader || body?.idempotencyKey || '').trim();
+  }
+
+  private findOrderIdempotencyReplay(
+    vendor: any,
+    tenantId: string,
+    id: string,
+    fieldName: string,
+    idempotencyKey: string
+  ) {
+    if (!idempotencyKey) return null;
+    return (
+      (vendorOrders.find(
+        (o) =>
+          (o.id === id || o.orderNumber === id) &&
+          o.vendorId === vendor.id &&
+          (o.tenantId || DEFAULT_TENANT_ID) === tenantId &&
+          String((o as any)[fieldName] || '') === idempotencyKey
+      ) as any) || null
+    );
+  }
+
+  private async persistOrderIdempotencyKey(order: any, fieldName: string, idempotencyKey: string) {
+    if (!idempotencyKey || !order) return;
+    order[fieldName] = idempotencyKey;
+    await platformPersistenceService.upsert(PlatformOrderModel, order);
+  }
+
   private enrichVendorOrder(o: any, vendor: any, tenantId: string) {
     const master = dbStore.orders.find((m: any) => m.orderNumber === o.orderNumber) as any;
     const shipment = fulfilmentLifecycleService.getOrderShipments(o.orderNumber, o.id)[0] || null;
@@ -7743,10 +7864,42 @@ export class VendorController implements OnModuleInit {
               .map(([whId]) => whId)
           : pickupCtx.eligibleWarehouseIds;
 
+      const itemSpecs = vp?.specifications || cp?.specifications || item.specifications;
+      const itemWeightKg =
+        typeof (item.weightKg ?? vp?.weightKg ?? cp?.weightKg) === 'number'
+          ? Number(item.weightKg ?? vp?.weightKg ?? cp?.weightKg)
+          : undefined;
+      const itemDimensions =
+        item.dimensions ||
+        vp?.dimensions ||
+        cp?.dimensions ||
+        itemSpecs?.Dimensions ||
+        itemSpecs?.dimensions ||
+        undefined;
+      const itemHandling =
+        item.handlingInstructions ||
+        vp?.handlingInstructions ||
+        cp?.handlingInstructions ||
+        itemSpecs?.['Handling Instructions'] ||
+        itemSpecs?.handlingInstructions ||
+        undefined;
+      const itemLoading =
+        item.loadingInstructions ||
+        vp?.loadingInstructions ||
+        cp?.loadingInstructions ||
+        itemSpecs?.['Loading Instructions'] ||
+        itemSpecs?.loadingInstructions ||
+        undefined;
+      const itemFragile =
+        typeof (item.fragile ?? vp?.fragile ?? cp?.fragile) === 'boolean'
+          ? Boolean(item.fragile ?? vp?.fragile ?? cp?.fragile)
+          : undefined;
+
       return {
         ...item,
         brand: item.brand || vp?.brand || cp?.brand || 'Verified Brand',
         unit: item.unit || vp?.unit || cp?.unit || 'Unit',
+        packSize: item.packSize || vp?.packSize || cp?.packSize || undefined,
         hsnCode: item.hsnCode || vp?.hsnCode || cp?.hsnCode || '—',
         gstRate,
         unitPrice,
@@ -7754,6 +7907,12 @@ export class VendorController implements OnModuleInit {
         gstAmount,
         totalAmount: lineTotal,
         image: item.image || vp?.images?.[0] || cp?.images?.[0] || '',
+        weightKg: itemWeightKg,
+        dimensions: itemDimensions,
+        fragile: itemFragile,
+        handlingInstructions: itemHandling,
+        loadingInstructions: itemLoading,
+        specifications: itemSpecs,
         stockCount,
         reservedStock,
         availableStock,
@@ -7813,14 +7972,98 @@ export class VendorController implements OnModuleInit {
         Number(shipment?.totalWeightKg || 50)
       ).length;
 
+    const parentVendorCount = new Set(
+      vendorOrders
+        .filter((x) => x.orderNumber === o.orderNumber)
+        .map((x) => x.vendorId)
+    ).size;
+
+    const configuredWeightKg = Number(
+      shipment?.totalWeightKg || o.packingDetails?.totalWeightKg || 0
+    );
+    const recommendedVehicle =
+      shipment?.vehicleType ||
+      (configuredWeightKg > 0
+        ? VEHICLE_CAPACITY_SPECS.find((v) => v.maxWeightKg >= configuredWeightKg)?.label ||
+          'Heavy Goods Vehicle'
+        : undefined);
+
+    const rawUpper = String(o.status || 'NEW').toUpperCase();
+    const hasStockIssue = enrichedItems.some(
+      (it: any) =>
+        it.stockReservationStatus === 'INSUFFICIENT' ||
+        it.stockReservationStatus === 'UNAVAILABLE'
+    );
+    const isPaymentBlocking =
+      paymentMethod !== 'COD' && ['FAILED', 'CANCELLED', 'PENDING'].includes(paymentStatus);
+    const cannotAcceptReason =
+      rawUpper === 'CANCELLED'
+        ? 'Cancelled orders cannot be accepted.'
+        : rawUpper === 'REJECTED'
+          ? 'Rejected orders cannot be accepted.'
+          : !['NEW', 'ORDER_PLACED', 'PAYMENT_VERIFIED'].includes(rawUpper) ||
+              Boolean(o.stockReservationConfirmed)
+            ? 'Order is already accepted or beyond acceptance stage.'
+            : isPaymentBlocking
+              ? `Online payment status is ${paymentStatus}. Acceptance is locked until payment succeeds.`
+              : hasStockIssue
+                ? 'Insufficient live stock for one or more ordered items.'
+                : undefined;
+
+    const allowedActions = {
+      canAccept: !cannotAcceptReason,
+      canReject: ['NEW', 'ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP'].includes(bucket),
+      canStartPreparing: ['VENDOR_ACCEPTED', 'ACCEPTED'].includes(rawUpper),
+      canConfirmPicking: ['VENDOR_ACCEPTED', 'ACCEPTED', 'PREPARING', 'PICKING_IN_PROGRESS'].includes(rawUpper),
+      canConfirmPacking: [
+        'VENDOR_ACCEPTED',
+        'ACCEPTED',
+        'PREPARING',
+        'PICKING_IN_PROGRESS',
+        'PROCESSING',
+        'PACKING_IN_PROGRESS',
+        'PACKED',
+      ].includes(rawUpper),
+      canMarkReadyForPickup: [
+        'PREPARING',
+        'VENDOR_ACCEPTED',
+        'ACCEPTED',
+        'PICKING_IN_PROGRESS',
+        'PACKING_IN_PROGRESS',
+        'PROCESSING',
+        'PACKED',
+      ].includes(rawUpper),
+      canViewPackingSlip: true,
+      cannotAcceptReason,
+    };
+
     return {
       ...o,
       statusBucket: bucket,
       subtotal: computedSubtotal,
       gstTotal: computedGst,
       gstAmount: computedGst,
+      discountAmount: Number(o.discount || 0),
+      shippingCharges: Number(o.shippingCharges || 0),
       totalAmount: computedTotal,
+      parentOrderTotal: Number(master?.totalAmount ?? computedTotal),
+      isMultiVendorOrder: parentVendorCount > 1,
+      deliveryInstructions:
+        master?.deliveryInstructions ||
+        o.deliveryInstructions ||
+        deliveryAddress?.instructions ||
+        '',
+      cancellationReason: master?.cancellationReason || o.cancellationReason,
+      cancelledAt: master?.cancelledAt || o.cancelledAt,
       items: enrichedItems,
+      packingDetails: o.packingDetails || null,
+      pickingStartedAt: o.pickingStartedAt || null,
+      pickingCompletedAt: o.pickingCompletedAt || null,
+      packedAt: o.packedAt || o.packingDetails?.packedAt || null,
+      hasShortage: Boolean(o.hasShortage),
+      shortageReport: Array.isArray(o.shortageReport) ? o.shortageReport : [],
+      recommendedVehicle,
+      allowedActions,
       paymentMethod,
       paymentStatus,
       refundStatus: master?.refundStatus || o.refundStatus,
@@ -7851,6 +8094,7 @@ export class VendorController implements OnModuleInit {
     @Query('date') date?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @Query('sort') sort?: string,
     @Query('page') pageParam?: string,
     @Query('limit') limitParam?: string
   ) {
@@ -7859,35 +8103,43 @@ export class VendorController implements OnModuleInit {
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
 
     // Deduplicate vendor splits belonging strictly to this vendor + tenant
-    const dedupMap = new Map<string, any>();
-    for (const o of vendorOrders) {
-      if (o.vendorId !== vendor.id) continue;
-      if ((o.tenantId || DEFAULT_TENANT_ID) !== tenantId) continue;
-      const key = `${o.orderNumber}::${o.vendorId}`;
-      const existing = dedupMap.get(key);
-      if (!existing || String(o.updatedAt || o.createdAt || '') >= String(existing.updatedAt || existing.createdAt || '')) {
-        dedupMap.set(key, o);
-      }
-    }
-
-    const allEnriched = Array.from(dedupMap.values())
+    const sortDir = String(sort || 'newest').trim().toLowerCase() === 'oldest' ? 1 : -1;
+    const allEnriched = this.getDeduplicatedVendorOrders(vendor.id, tenantId)
       .map((o) => this.enrichVendorOrder(o, vendor, tenantId))
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      .sort(
+        (a, b) =>
+          sortDir * String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+      );
 
     // Compute live backend summary counts across all vendor orders before filtering
-    const summaryCounts = {
-      totalOrders: allEnriched.length,
-      newOrders: allEnriched.filter((o) => o.statusBucket === 'NEW').length,
-      accepted: allEnriched.filter((o) => o.statusBucket === 'ACCEPTED').length,
-      preparing: allEnriched.filter((o) => o.statusBucket === 'PREPARING').length,
-      readyForPickup: allEnriched.filter((o) => o.statusBucket === 'READY_FOR_PICKUP').length,
-      pickedUp: allEnriched.filter((o) => o.statusBucket === 'PICKED_UP').length,
-      outForDelivery: allEnriched.filter((o) => o.statusBucket === 'OUT_FOR_DELIVERY').length,
-      delivered: allEnriched.filter((o) => o.statusBucket === 'DELIVERED').length,
-      rejectedCancelled: allEnriched.filter((o) => o.statusBucket === 'REJECTED_CANCELLED').length,
-    };
+    const countOrderBuckets = (list: any[]) => ({
+      totalOrders: list.length,
+      newOrders: list.filter((o) => o.statusBucket === 'NEW').length,
+      accepted: list.filter((o) => o.statusBucket === 'ACCEPTED').length,
+      preparing: list.filter((o) => o.statusBucket === 'PREPARING').length,
+      readyForPickup: list.filter((o) => o.statusBucket === 'READY_FOR_PICKUP').length,
+      pickedUp: list.filter((o) => o.statusBucket === 'PICKED_UP').length,
+      outForDelivery: list.filter((o) => o.statusBucket === 'OUT_FOR_DELIVERY').length,
+      delivered: list.filter((o) => o.statusBucket === 'DELIVERED').length,
+      rejectedCount: list.filter((o) => String(o.status || '').toUpperCase() === 'REJECTED').length,
+      cancelledCount: list.filter((o) => String(o.status || '').toUpperCase() === 'CANCELLED').length,
+      rejectedCancelled: list.filter((o) => o.statusBucket === 'REJECTED_CANCELLED').length,
+    });
 
-    let orders = [...allEnriched];
+    const summaryCounts = countOrderBuckets(allEnriched);
+
+    let dateFiltered = [...allEnriched];
+    if (date && date.trim()) {
+      const targetDay = date.trim().slice(0, 10);
+      dateFiltered = dateFiltered.filter((o) => String(o.createdAt || '').slice(0, 10) === targetDay);
+    } else if (dateFrom || dateTo) {
+      dateFiltered = dateFiltered.filter((o) =>
+        this.matchesReportDateWindow(o.createdAt, dateFrom, dateTo)
+      );
+    }
+    const periodSummaryCounts = countOrderBuckets(dateFiltered);
+
+    let orders = [...dateFiltered];
     if (status && status.toUpperCase() !== 'ALL') {
       const target = status.trim().toUpperCase();
       orders = orders.filter(
@@ -7905,18 +8157,6 @@ export class VendorController implements OnModuleInit {
     if (paymentMethod && paymentMethod.toUpperCase() !== 'ALL') {
       const pm = paymentMethod.trim().toUpperCase();
       orders = orders.filter((o) => String(o.paymentMethod || '').toUpperCase() === pm);
-    }
-
-    if (date && date.trim()) {
-      const targetDay = date.trim().slice(0, 10);
-      orders = orders.filter((o) => String(o.createdAt || '').slice(0, 10) === targetDay);
-    } else if (dateFrom || dateTo) {
-      orders = orders.filter((o) => {
-        const day = String(o.createdAt || '').slice(0, 10);
-        if (dateFrom && day < dateFrom.slice(0, 10)) return false;
-        if (dateTo && day > dateTo.slice(0, 10)) return false;
-        return true;
-      });
     }
 
     if (search && search.trim()) {
@@ -7949,6 +8189,7 @@ export class VendorController implements OnModuleInit {
       limit,
       totalPages,
       summaryCounts,
+      periodSummaryCounts,
       data: paginated,
     };
   }
@@ -7959,6 +8200,7 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     const anyOrder = vendorOrders.find((o) => o.id === id || o.orderNumber === id) as any;
     const owned = vendorOrders.find(
@@ -8026,20 +8268,46 @@ export class VendorController implements OnModuleInit {
   async acceptOrder(
     @Param('id') id: string,
     @Body() body?: { note?: string },
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const idempotencyKey = String(idempotencyHeader || (body as any)?.idempotencyKey || '').trim();
+    if (idempotencyKey) {
+      const existing = vendorOrders.find(
+        (o) =>
+          (o.id === id || o.orderNumber === id) &&
+          o.vendorId === vendor.id &&
+          (o.tenantId || DEFAULT_TENANT_ID) === tenantId &&
+          String((o as any).acceptIdempotencyKey || '') === idempotencyKey
+      ) as any;
+      if (existing) {
+        return {
+          success: true,
+          idempotentReplay: true,
+          message: 'Order already accepted.',
+          data: this.enrichVendorOrder(existing, vendor, tenantId),
+        };
+      }
+    }
+
     const order = await fulfilmentLifecycleService.vendorAcceptOrder(
       vendor.id,
       id,
       vendor.name || vendor.storeName,
       body?.note
-    );
+    ) as any;
+    if (idempotencyKey) {
+      order.acceptIdempotencyKey = idempotencyKey;
+      await platformPersistenceService.upsert(PlatformOrderModel, order);
+    }
 
     return {
       success: true,
       message: 'Order accepted and stock confirmed.',
-      data: this.enrichVendorOrder(order, vendor, vendor.tenantId || DEFAULT_TENANT_ID),
+      data: this.enrichVendorOrder(order, vendor, tenantId),
     };
   }
 
@@ -8047,20 +8315,46 @@ export class VendorController implements OnModuleInit {
   async rejectOrder(
     @Param('id') id: string,
     @Body() body: { reason: string },
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const idempotencyKey = String(idempotencyHeader || (body as any)?.idempotencyKey || '').trim();
+    if (idempotencyKey) {
+      const existing = vendorOrders.find(
+        (o) =>
+          (o.id === id || o.orderNumber === id) &&
+          o.vendorId === vendor.id &&
+          (o.tenantId || DEFAULT_TENANT_ID) === tenantId &&
+          String((o as any).rejectIdempotencyKey || '') === idempotencyKey
+      ) as any;
+      if (existing) {
+        return {
+          success: true,
+          idempotentReplay: true,
+          message: 'Order already rejected.',
+          data: this.enrichVendorOrder(existing, vendor, tenantId),
+        };
+      }
+    }
+
     const order = await fulfilmentLifecycleService.vendorRejectOrder(
       vendor.id,
       id,
       body?.reason,
       vendor.name || vendor.storeName
-    );
+    ) as any;
+    if (idempotencyKey) {
+      order.rejectIdempotencyKey = idempotencyKey;
+      await platformPersistenceService.upsert(PlatformOrderModel, order);
+    }
 
     return {
       success: true,
       message: 'Order rejected and stock reservation released.',
-      data: this.enrichVendorOrder(order, vendor, vendor.tenantId || DEFAULT_TENANT_ID),
+      data: this.enrichVendorOrder(order, vendor, tenantId),
     };
   }
 
@@ -8068,20 +8362,41 @@ export class VendorController implements OnModuleInit {
   async startPreparingOrder(
     @Param('id') id: string,
     @Body() body?: { note?: string },
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const idempotencyKey = this.extractIdempotencyKey(idempotencyHeader, body);
+    const replay = this.findOrderIdempotencyReplay(
+      vendor,
+      tenantId,
+      id,
+      'startPreparingIdempotencyKey',
+      idempotencyKey
+    );
+    if (replay) {
+      return {
+        success: true,
+        idempotentReplay: true,
+        message: 'Order preparation already started.',
+        data: this.enrichVendorOrder(replay, vendor, tenantId),
+      };
+    }
+
     const order = await fulfilmentLifecycleService.vendorStartPreparing(
       vendor.id,
       id,
       vendor.name || vendor.storeName,
       body?.note
     );
+    await this.persistOrderIdempotencyKey(order, 'startPreparingIdempotencyKey', idempotencyKey);
 
     return {
       success: true,
       message: 'Order preparation started.',
-      data: this.enrichVendorOrder(order, vendor, vendor.tenantId || DEFAULT_TENANT_ID),
+      data: this.enrichVendorOrder(order, vendor, tenantId),
     };
   }
 
@@ -8091,18 +8406,23 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     const order = vendorOrders.find(
-      (o) => (o.id === id || o.orderNumber === id) && o.vendorId === vendor.id
+      (o) =>
+        (o.id === id || o.orderNumber === id) &&
+        o.vendorId === vendor.id &&
+        (o.tenantId || DEFAULT_TENANT_ID) === tenantId
     );
     if (!order) throw new NotFoundException('Order not found for your vendor account');
 
-    const tenantStores = companyAdminDataService.getTenantWarehouses(vendor.tenantId || DEFAULT_TENANT_ID);
+    const tenantStores = companyAdminDataService.getTenantWarehouses(tenantId);
     const darkStoreId = vendor.businessInfo?.assignedDarkStoreId || 'WH-BLR-04';
     return {
       success: true,
       slipNumber: `PS-${order.orderNumber}`,
       generatedAt: new Date().toISOString(),
-      order,
+      order: this.enrichVendorOrder(order, vendor, tenantId),
       vendor: vendor.businessInfo,
       assignedDarkStore:
         tenantStores.find((w: any) => w.id === darkStoreId) ||
@@ -8335,8 +8655,11 @@ export class VendorController implements OnModuleInit {
   // 11. NEW LAUNCHES SPOTLIGHT & SYNC
   // ==========================================
   @Get('new-launches')
-  getNewLaunches() {
-    const list = vendorProducts.filter((p) => p.isNewLaunch);
+  async getNewLaunches(@Headers('authorization') authHeader?: string) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const list = vendorProducts.filter(
+      (p) => p.vendorId === vendor.id && p.isNewLaunch
+    );
     return {
       success: true,
       count: list.length,
@@ -8345,12 +8668,19 @@ export class VendorController implements OnModuleInit {
   }
 
   @Post('new-launches/:id')
-  addNewLaunch(@Param('id') id: string) {
-    const prod = vendorProducts.find((p) => p.id === id);
+  async addNewLaunch(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const prod = vendorProducts.find(
+      (p) => p.id === id && p.vendorId === vendor.id
+    );
     if (!prod) throw new NotFoundException('Product not found');
     prod.isNewLaunch = true;
     prod.updatedAt = new Date().toISOString();
     syncVendorProductToCustomerCatalog(prod);
+    await platformPersistenceService.upsert(PlatformProductModel, prod);
 
     return {
       success: true,
@@ -8360,12 +8690,19 @@ export class VendorController implements OnModuleInit {
   }
 
   @Delete('new-launches/:id')
-  removeNewLaunch(@Param('id') id: string) {
-    const prod = vendorProducts.find((p) => p.id === id);
+  async removeNewLaunch(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const prod = vendorProducts.find(
+      (p) => p.id === id && p.vendorId === vendor.id
+    );
     if (!prod) throw new NotFoundException('Product not found');
     prod.isNewLaunch = false;
     prod.updatedAt = new Date().toISOString();
     syncVendorProductToCustomerCatalog(prod);
+    await platformPersistenceService.upsert(PlatformProductModel, prod);
 
     return {
       success: true,
@@ -8429,103 +8766,784 @@ export class VendorController implements OnModuleInit {
   // ==========================================
   // 13. SETTLEMENTS & FINANCIAL LEDGER
   // ==========================================
+  private getVendorFinancialRates(vendor: any, tenantId: string) {
+    const tenantCfg = companyAdminDataService.getTenantConfig(tenantId);
+    const commissionRatePercent = Number(
+      vendor?.commissionRate ?? tenantCfg?.paymentConfig?.platformCommissionPercent ?? 6
+    );
+    const tdsRatePercent = Number(tenantCfg?.taxConfig?.tdsRate ?? 1);
+    return { commissionRatePercent, tdsRatePercent };
+  }
+
+  private buildMaskedVendorBank(vendor: any) {
+    const serializedBank = serializeVendorProfile(vendor).businessInfo?.bankDetails || ({} as any);
+    return {
+      accountHolderName: serializedBank.accountHolderName || '',
+      bankName: serializedBank.bankName || '',
+      accountNumberMasked: serializedBank.accountNumberMasked || '',
+      ifsc: serializedBank.ifsc || '',
+      accountType: serializedBank.accountType || 'CURRENT',
+      branch: serializedBank.branch || '',
+      isVerified: Boolean(serializedBank.isVerified),
+      verificationStatus:
+        serializedBank.verificationStatus ||
+        (serializedBank.isVerified ? 'VERIFIED' : 'PENDING'),
+      rejectionReason: serializedBank.rejectionReason,
+      reviewedAt: serializedBank.reviewedAt,
+      reviewedBy: serializedBank.reviewedBy,
+    };
+  }
+
+  private enrichVendorSettlement(s: any, maskedBank: any) {
+    const grossRevenue = Math.round(Number(s.grossRevenue ?? s.grossAmount ?? 0));
+    const platformCommission = Math.round(
+      Number(s.platformCommission ?? s.commissionAmount ?? s.commission ?? 0)
+    );
+    const taxDeductions = Math.round(
+      Number(s.taxDeductions ?? s.tdsAmount ?? s.deductions ?? 0)
+    );
+    const refundDeductions = Math.round(Number(s.refundDeductions ?? 0));
+    const netPayable = Math.round(
+      Number(
+        s.netPayable ??
+          s.netAmount ??
+          Math.max(0, grossRevenue - platformCommission - taxDeductions - refundDeductions)
+      )
+    );
+    return {
+      ...s,
+      grossRevenue,
+      grossAmount: grossRevenue,
+      platformCommission,
+      commissionAmount: platformCommission,
+      commission: platformCommission,
+      taxDeductions,
+      tdsAmount: taxDeductions,
+      deductions: taxDeductions + refundDeductions,
+      refundDeductions,
+      netPayable,
+      netAmount: netPayable,
+      paymentReference: s.paymentReference || s.utrNumber || s.utr || undefined,
+      utr: s.utrNumber || s.utr || s.paymentReference || undefined,
+      failureReason: s.failureReason || s.remarks || undefined,
+      maskedDestinationBank: maskedBank.accountNumberMasked
+        ? {
+            bankName: maskedBank.bankName,
+            accountNumberMasked: maskedBank.accountNumberMasked,
+            ifsc: maskedBank.ifsc,
+          }
+        : undefined,
+    };
+  }
+
+  private getDeduplicatedVendorOrders(vendorId: string, tenantId: string) {
+    const dedupMap = new Map<string, any>();
+    for (const o of vendorOrders) {
+      if (o.vendorId !== vendorId) continue;
+      if ((o.tenantId || DEFAULT_TENANT_ID) !== tenantId) continue;
+      const key = `${o.orderNumber}::${o.vendorId}`;
+      const existing = dedupMap.get(key);
+      if (
+        !existing ||
+        String(o.updatedAt || o.createdAt || '') >=
+          String(existing.updatedAt || existing.createdAt || '')
+      ) {
+        dedupMap.set(key, o);
+      }
+    }
+    return Array.from(dedupMap.values()).sort((a, b) =>
+      String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    );
+  }
+
+  private resolveReportDateWindow(
+    period?: string,
+    dateFrom?: string,
+    dateTo?: string
+  ): {
+    periodKey: string;
+    label: string;
+    isBounded: boolean;
+    financePeriod: string;
+    startDay?: string;
+    endDay?: string;
+    prevStartDay?: string;
+    prevEndDay?: string;
+  } {
+    const toDay = (d: Date) => d.toISOString().slice(0, 10);
+    const addDays = (d: Date, delta: number) =>
+      new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + delta));
+    const now = new Date();
+    const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const rawP = String(period || 'all').trim().toLowerCase();
+
+    if ((rawP === 'custom' || dateFrom || dateTo) && (dateFrom || dateTo)) {
+      const startDay = (dateFrom || dateTo || toDay(todayUtc)).slice(0, 10);
+      const endDay = (dateTo || dateFrom || toDay(todayUtc)).slice(0, 10);
+      const sDate = new Date(`${startDay}T00:00:00Z`);
+      const eDate = new Date(`${endDay}T00:00:00Z`);
+      const spanDays = Number.isFinite(sDate.getTime()) && Number.isFinite(eDate.getTime())
+        ? Math.max(1, Math.round((eDate.getTime() - sDate.getTime()) / 86400000) + 1)
+        : 7;
+      return {
+        periodKey: 'custom',
+        label: `${startDay} to ${endDay}`,
+        isBounded: true,
+        financePeriod: 'custom',
+        startDay,
+        endDay,
+        prevStartDay: toDay(addDays(sDate, -spanDays)),
+        prevEndDay: toDay(addDays(sDate, -1)),
+      };
+    }
+
+    if (rawP === 'today') {
+      const today = toDay(todayUtc);
+      const yest = toDay(addDays(todayUtc, -1));
+      return {
+        periodKey: 'today',
+        label: 'Today',
+        isBounded: true,
+        financePeriod: 'custom',
+        startDay: today,
+        endDay: today,
+        prevStartDay: yest,
+        prevEndDay: yest,
+      };
+    }
+
+    if (rawP === 'yesterday') {
+      const yest = toDay(addDays(todayUtc, -1));
+      const dayBefore = toDay(addDays(todayUtc, -2));
+      return {
+        periodKey: 'yesterday',
+        label: 'Yesterday',
+        isBounded: true,
+        financePeriod: 'custom',
+        startDay: yest,
+        endDay: yest,
+        prevStartDay: dayBefore,
+        prevEndDay: dayBefore,
+      };
+    }
+
+    if (rawP === '7d' || rawP === 'week' || rawP === 'last_7d') {
+      return {
+        periodKey: '7d',
+        label: 'Last 7 Days',
+        isBounded: true,
+        financePeriod: 'custom',
+        startDay: toDay(addDays(todayUtc, -6)),
+        endDay: toDay(todayUtc),
+        prevStartDay: toDay(addDays(todayUtc, -13)),
+        prevEndDay: toDay(addDays(todayUtc, -7)),
+      };
+    }
+
+    if (rawP === '30d' || rawP === 'last_30d') {
+      return {
+        periodKey: '30d',
+        label: 'Last 30 Days',
+        isBounded: true,
+        financePeriod: 'custom',
+        startDay: toDay(addDays(todayUtc, -29)),
+        endDay: toDay(todayUtc),
+        prevStartDay: toDay(addDays(todayUtc, -59)),
+        prevEndDay: toDay(addDays(todayUtc, -30)),
+      };
+    }
+
+    if (rawP === 'this_month' || rawP === 'month' || rawP === 'monthly') {
+      const firstOfMonth = new Date(Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth(), 1));
+      const prevMonthEnd = addDays(firstOfMonth, -1);
+      const prevMonthStart = new Date(
+        Date.UTC(prevMonthEnd.getUTCFullYear(), prevMonthEnd.getUTCMonth(), 1)
+      );
+      return {
+        periodKey: 'this_month',
+        label: 'This Month',
+        isBounded: true,
+        financePeriod: 'custom',
+        startDay: toDay(firstOfMonth),
+        endDay: toDay(todayUtc),
+        prevStartDay: toDay(prevMonthStart),
+        prevEndDay: toDay(prevMonthEnd),
+      };
+    }
+
+    if (rawP === 'prev_month' || rawP === 'last_month') {
+      const firstOfMonth = new Date(Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth(), 1));
+      const prevMonthEnd = addDays(firstOfMonth, -1);
+      const prevMonthStart = new Date(
+        Date.UTC(prevMonthEnd.getUTCFullYear(), prevMonthEnd.getUTCMonth(), 1)
+      );
+      const prev2MonthEnd = addDays(prevMonthStart, -1);
+      const prev2MonthStart = new Date(
+        Date.UTC(prev2MonthEnd.getUTCFullYear(), prev2MonthEnd.getUTCMonth(), 1)
+      );
+      return {
+        periodKey: 'prev_month',
+        label: 'Previous Month',
+        isBounded: true,
+        financePeriod: 'custom',
+        startDay: toDay(prevMonthStart),
+        endDay: toDay(prevMonthEnd),
+        prevStartDay: toDay(prev2MonthStart),
+        prevEndDay: toDay(prev2MonthEnd),
+      };
+    }
+
+    return {
+      periodKey: 'all',
+      label: 'All Time',
+      isBounded: false,
+      financePeriod: 'all',
+    };
+  }
+
+  private matchesReportDateWindow(
+    iso: string | undefined,
+    startDay?: string,
+    endDay?: string
+  ): boolean {
+    if (!startDay && !endDay) return true;
+    const day = String(iso || '').slice(0, 10);
+    if (!day) return false;
+    if (startDay && day < startDay.slice(0, 10)) return false;
+    if (endDay && day > endDay.slice(0, 10)) return false;
+    return true;
+  }
+
+  private computeAuthoritativeVendorFinance(
+    vendor: any,
+    tenantId: string,
+    filters?: { period?: string; dateFrom?: string; dateTo?: string }
+  ) {
+    const { commissionRatePercent, tdsRatePercent } = this.getVendorFinancialRates(
+      vendor,
+      tenantId
+    );
+    const maskedBank = this.buildMaskedVendorBank(vendor);
+
+    const allVendorOrders = this.getDeduplicatedVendorOrders(vendor.id, tenantId);
+
+    const mineSettlements = vendorSettlements
+      .filter((s) => s.vendorId === vendor.id)
+      .map((s) => this.enrichVendorSettlement(s, maskedBank))
+      .sort((a, b) =>
+        String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+      );
+
+    const mineReturns = vendorReturns.filter((r) => r.vendorId === vendor.id);
+    const completedReturnDeductions = Math.round(
+      mineReturns
+        .filter((r) => ['APPROVED', 'COMPLETED', 'REFUNDED'].includes(String(r.status || '').toUpperCase()))
+        .reduce((sum, r: any) => sum + Number(r.totalRefundAmount || 0), 0)
+    );
+
+    const now = new Date();
+    const todayKey = now.toISOString().slice(0, 10);
+    const monthKey = now.toISOString().slice(0, 7);
+    const finWin = this.resolveReportDateWindow(
+      filters?.period,
+      filters?.dateFrom,
+      filters?.dateTo
+    );
+
+    const activeOrdersAll = allVendorOrders.filter(
+      (o) => !['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase())
+    );
+    const periodOrders = allVendorOrders.filter((o) =>
+      this.matchesReportDateWindow(o.createdAt, finWin.startDay, finWin.endDay)
+    );
+    const activePeriodOrders = periodOrders.filter(
+      (o) => !['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase())
+    );
+
+    const sumOrderFinancials = (orders: any[]) => {
+      let sales = 0;
+      let orderValue = 0;
+      let commission = 0;
+      let tds = 0;
+      for (const o of orders) {
+        const sub = Number(o.subtotal || 0);
+        const tot = Number(o.totalAmount || sub + Number(o.gstAmount ?? o.gstTotal ?? 0));
+        const comm = Number(
+          o.platformFee ?? o.commissionTotal ?? Math.round((sub * commissionRatePercent) / 100)
+        );
+        const orderTds = Math.round((sub * tdsRatePercent) / 100);
+        sales += sub;
+        orderValue += tot;
+        commission += comm;
+        tds += orderTds;
+      }
+      const roundedSales = Math.round(sales);
+      const roundedOrderValue = Math.round(orderValue);
+      const roundedComm = Math.round(commission);
+      const roundedTds = Math.round(tds);
+      return {
+        sales: roundedSales,
+        orderValue: roundedOrderValue,
+        commission: roundedComm,
+        tds: roundedTds,
+        net: Math.max(0, roundedSales - roundedComm - roundedTds),
+      };
+    };
+
+    const periodAgg = sumOrderFinancials(activePeriodOrders);
+    const todaySales = Math.round(
+      activeOrdersAll
+        .filter((o) => String(o.createdAt || '').slice(0, 10) === todayKey)
+        .reduce((s, o) => s + Number(o.subtotal || 0), 0)
+    );
+    const thisMonthSales = Math.round(
+      activeOrdersAll
+        .filter((o) => String(o.createdAt || '').slice(0, 7) === monthKey)
+        .reduce((s, o) => s + Number(o.subtotal || 0), 0)
+    );
+
+    const deliveredOrders = activeOrdersAll.filter((o) =>
+      ['DELIVERED', 'COMPLETED'].includes(String(o.status || '').toUpperCase())
+    );
+    const deliveredAgg = sumOrderFinancials(deliveredOrders);
+    const totalEligibleEarnings = Math.max(0, deliveredAgg.net - completedReturnDeductions);
+
+    const holdingOrders = activeOrdersAll.filter(
+      (o) => !['DELIVERED', 'COMPLETED'].includes(String(o.status || '').toUpperCase())
+    );
+    const holdingPendingDeliveryEarnings = sumOrderFinancials(holdingOrders).net;
+
+    const pendingPayout = Math.round(
+      mineSettlements
+        .filter((s) => ['PENDING', 'PROCESSING'].includes(String(s.status || '').toUpperCase()))
+        .reduce((s, x) => s + Number(x.netPayable || 0), 0)
+    );
+    const completedPayout = Math.round(
+      mineSettlements
+        .filter((s) => String(s.status || '').toUpperCase() === 'PAID')
+        .reduce((s, x) => s + Number(x.netPayable || 0), 0)
+    );
+    const failedSettlements = mineSettlements.filter(
+      (s) => String(s.status || '').toUpperCase() === 'FAILED'
+    );
+    const reversedSettlements = mineSettlements.filter(
+      (s) => String(s.status || '').toUpperCase() === 'REVERSED'
+    );
+
+    const availableBalance = Math.max(
+      0,
+      totalEligibleEarnings - pendingPayout - completedPayout
+    );
+    const availableGrossEquiv =
+      availableBalance > 0 && 100 - commissionRatePercent - tdsRatePercent > 0
+        ? Math.round(
+            (availableBalance * 100) / (100 - commissionRatePercent - tdsRatePercent)
+          )
+        : 0;
+
+    const settledOrderNumbers = new Set<string>(
+      mineSettlements
+        .filter((s) => s.orderNumber && String(s.status || '').toUpperCase() === 'PAID')
+        .map((s) => String(s.orderNumber))
+    );
+    const processingOrderNumbers = new Set<string>(
+      mineSettlements
+        .filter((s) =>
+          s.orderNumber &&
+          ['PENDING', 'PROCESSING'].includes(String(s.status || '').toUpperCase())
+        )
+        .map((s) => String(s.orderNumber))
+    );
+
+    const orderBreakdowns = periodOrders.map((o) => {
+      const master = dbStore.orders.find((m: any) => m.orderNumber === o.orderNumber) as any;
+      const parentVendorCount = new Set(
+        vendorOrders.filter((x) => x.orderNumber === o.orderNumber).map((x) => x.vendorId)
+      ).size;
+      const stUpper = String(o.status || 'NEW').toUpperCase();
+      const isNegative = stUpper === 'CANCELLED' || stUpper === 'REJECTED';
+      const sub = Math.round(Number(o.subtotal || 0));
+      const gst = Math.round(Number(o.gstAmount ?? o.gstTotal ?? 0));
+      const shipping = Math.round(Number(o.shippingCharges ?? 0));
+      const discount = Math.round(Number(o.discount ?? 0));
+      const totalAmt = Math.round(Number(o.totalAmount || sub + gst + shipping - discount));
+      const comm = isNegative
+        ? 0
+        : Math.round(
+            Number(
+              o.platformFee ??
+                o.commissionTotal ??
+                Math.round((sub * commissionRatePercent) / 100)
+            )
+          );
+      const tdsAmt = isNegative ? 0 : Math.round((sub * tdsRatePercent) / 100);
+      const matchedReturn = mineReturns.find((r) => r.orderNumber === o.orderNumber);
+      const refundAmt = isNegative
+        ? totalAmt
+        : Number(matchedReturn?.totalRefundAmount || 0);
+      const netEligible = isNegative
+        ? 0
+        : Math.max(0, sub - comm - tdsAmt - Number(matchedReturn?.totalRefundAmount || 0));
+
+      const settlementStatus = isNegative
+        ? 'CANCELLED_ADJUSTED'
+        : settledOrderNumbers.has(o.orderNumber)
+          ? 'SETTLED'
+          : processingOrderNumbers.has(o.orderNumber)
+            ? 'SETTLEMENT_PENDING'
+            : ['DELIVERED', 'COMPLETED'].includes(stUpper)
+              ? 'ELIGIBLE'
+              : 'HELD_PENDING_DELIVERY';
+
+      return {
+        orderId: o.id,
+        orderNumber: o.orderNumber,
+        parentOrderId: o.parentOrderId || o.customerOrderId || o.orderNumber,
+        isMultiVendorOrder: parentVendorCount > 1,
+        parentOrderTotal: Math.round(Number(master?.totalAmount ?? totalAmt)),
+        orderDate: o.createdAt,
+        subtotal: sub,
+        gstAmount: gst,
+        shippingCharges: shipping,
+        discountAmount: discount,
+        grossTotal: totalAmt,
+        commissionAmount: comm,
+        tdsAmount: tdsAmt,
+        refundAmount: refundAmt,
+        netEligibleAmount: netEligible,
+        paymentMethod: String(master?.paymentMethod || o.paymentMethod || 'COD').toUpperCase(),
+        paymentStatus: String(master?.paymentStatus || o.paymentStatus || 'PENDING').toUpperCase(),
+        refundStatus: master?.refundStatus || o.refundStatus || null,
+        fulfilmentStatus: stUpper,
+        settlementStatus,
+        items: (o.items || []).map((it: any) => ({
+          productId: it.productId,
+          name: it.name,
+          sku: it.sku || '',
+          quantity: Number(it.quantity || 1),
+          unit: it.unit || 'Unit',
+          unitPrice: Number(it.unitPrice ?? it.price ?? 0),
+          totalAmount: Number(it.totalAmount ?? it.totalPrice ?? 0),
+        })),
+      };
+    });
+
+    const refundAdjustments = [
+      ...allVendorOrders
+        .filter(
+          (o) =>
+            ['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase()) ||
+            Boolean((o as any).refundStatus)
+        )
+        .map((o) => ({
+          id: `adj-${o.id}`,
+          orderId: o.id,
+          orderNumber: o.orderNumber,
+          type: String(o.status || '').toUpperCase() === 'REJECTED' ? 'VENDOR_REJECTION' : 'ORDER_CANCELLATION',
+          amount: Math.round(Number(o.totalAmount || o.subtotal || 0)),
+          reason:
+            (o as any).rejectionReason ||
+            (o as any).cancellationReason ||
+            'Order cancelled/rejected prior to settlement',
+          status: String((o as any).refundStatus || o.status || 'ADJUSTED'),
+          timestamp: (o as any).rejectedAt || (o as any).cancelledAt || o.updatedAt || o.createdAt,
+        })),
+      ...mineReturns.map((r: any) => ({
+        id: `ret-adj-${r.id}`,
+        orderId: r.orderNumber,
+        orderNumber: r.orderNumber,
+        type: 'RETURN_REFUND',
+        amount: Math.round(Number(r.totalRefundAmount || 0)),
+        reason: r.reason || 'Customer return refund adjustment',
+        status: String(r.status || 'REQUESTED'),
+        timestamp: r.updatedAt || r.createdAt,
+      })),
+    ].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+
+    return {
+      commissionRatePercent,
+      tdsRatePercent,
+      maskedBank,
+      mineSettlements,
+      todaySales,
+      thisMonthSales,
+      grossSales: periodAgg.sales,
+      totalSales: periodAgg.sales,
+      grossOrderValue: periodAgg.orderValue,
+      platformCommission: periodAgg.commission,
+      taxDeducted: periodAgg.tds,
+      refundDeductions: completedReturnDeductions,
+      totalDeductions: periodAgg.commission + periodAgg.tds + completedReturnDeductions,
+      netEarnings: Math.max(0, periodAgg.net - completedReturnDeductions),
+      totalEligibleEarnings,
+      holdingPendingDeliveryEarnings,
+      availableBalance,
+      availableGrossEquiv,
+      pendingPayout,
+      completedPayout,
+      failedPayoutCount: failedSettlements.length,
+      failedPayoutAmount: failedSettlements.reduce((s, x) => s + Number(x.netPayable || 0), 0),
+      reversedPayoutAmount: reversedSettlements.reduce((s, x) => s + Number(x.netPayable || 0), 0),
+      payoutSchedule: 'Automated Weekly Cycle / On-Demand NEFT/RTGS',
+      lastUpdated: new Date().toISOString(),
+      walletCapability: {
+        vendorWalletSupported: false,
+        message:
+          'Dedicated Vendor Wallet ledger service is not enabled on backend; balances are tracked from authoritative order and settlement records.',
+      },
+      orderBreakdowns,
+      refundAdjustments,
+    };
+  }
+
   @Get('settlements')
-  async getSettlements(@Headers('authorization') authHeader?: string) {
+  async getSettlements(
+    @Headers('authorization') authHeader?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string
+  ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     assertOperationalVendor(vendor);
-    const mine = vendorSettlements.filter((s) => s.vendorId === vendor.id);
+    const maskedBank = this.buildMaskedVendorBank(vendor);
+    let mine = vendorSettlements
+      .filter((s) => s.vendorId === vendor.id)
+      .map((s) => this.enrichVendorSettlement(s, maskedBank))
+      .sort((a, b) =>
+        String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+      );
+
+    if (status && status.toUpperCase() !== 'ALL') {
+      const st = status.trim().toUpperCase();
+      mine = mine.filter((s) => String(s.status || '').toUpperCase() === st);
+    }
+    if (dateFrom || dateTo) {
+      mine = mine.filter((s) => {
+        const day = String(s.createdAt || '').slice(0, 10);
+        if (dateFrom && day < dateFrom.slice(0, 10)) return false;
+        if (dateTo && day > dateTo.slice(0, 10)) return false;
+        return true;
+      });
+    }
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      mine = mine.filter(
+        (s) =>
+          String(s.settlementNumber || '').toLowerCase().includes(q) ||
+          String(s.id || '').toLowerCase().includes(q) ||
+          String(s.paymentReference || '').toLowerCase().includes(q) ||
+          String(s.utr || '').toLowerCase().includes(q) ||
+          String(s.orderNumber || '').toLowerCase().includes(q)
+      );
+    }
+
+    const total = mine.length;
+    const limit = Math.max(1, Math.min(100, Number(limitParam || 50)));
+    const page = Math.max(1, Number(pageParam || 1));
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const startIdx = (Math.min(page, totalPages) - 1) * limit;
+
     return {
       success: true,
-      data: mine
+      total,
+      page: Math.min(page, totalPages),
+      limit,
+      totalPages,
+      data: mine.slice(startIdx, startIdx + limit),
     };
   }
 
   @Get('settlements/summary')
-  async getSettlementsSummary(@Headers('authorization') authHeader?: string) {
+  async getSettlementsSummary(
+    @Headers('authorization') authHeader?: string,
+    @Query('period') period?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string
+  ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const myOrders = vendorOrders.filter(
-      (o) => o.vendorId === vendor.id && o.status !== 'CANCELLED' && o.status !== 'REJECTED'
-    );
-    const mine = vendorSettlements.filter((s) => s.vendorId === vendor.id);
-    const grossSales = Math.round(myOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0));
-    const platformCommission = Math.round(myOrders.reduce((s, o: any) => s + Number(o.platformFee ?? o.commissionTotal ?? 0), 0));
-    const taxDeducted = Math.round(grossSales * 0.01);
-    const netEarnings = Math.max(0, grossSales - platformCommission - taxDeducted);
-    const pendingPayout = mine
-      .filter((s) => s.status !== 'PAID')
-      .reduce((s, x: any) => s + Number(x.netPayable ?? x.netAmount ?? 0), 0);
-    const completedPayout = mine
-      .filter((s) => s.status === 'PAID')
-      .reduce((s, x: any) => s + Number(x.netPayable ?? x.netAmount ?? 0), 0);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const fin = this.computeAuthoritativeVendorFinance(vendor, tenantId, {
+      period,
+      dateFrom,
+      dateTo,
+    });
 
     return {
       success: true,
-      grossSales,
-      platformCommission,
-      taxDeducted,
-      netEarnings,
-      pendingPayout,
-      completedPayout,
-      bankAccount: vendor.businessInfo?.bankDetails || {}
+      grossSales: fin.grossSales,
+      totalSales: fin.totalSales,
+      todaySales: fin.todaySales,
+      thisMonthSales: fin.thisMonthSales,
+      grossOrderValue: fin.grossOrderValue,
+      platformCommission: fin.platformCommission,
+      taxDeducted: fin.taxDeducted,
+      refundDeductions: fin.refundDeductions,
+      totalDeductions: fin.totalDeductions,
+      netEarnings: fin.netEarnings,
+      totalEligibleEarnings: fin.totalEligibleEarnings,
+      holdingPendingDeliveryEarnings: fin.holdingPendingDeliveryEarnings,
+      availableBalance: fin.availableBalance,
+      pendingPayout: fin.pendingPayout,
+      completedPayout: fin.completedPayout,
+      failedPayoutCount: fin.failedPayoutCount,
+      failedPayoutAmount: fin.failedPayoutAmount,
+      reversedPayoutAmount: fin.reversedPayoutAmount,
+      commissionRatePercent: fin.commissionRatePercent,
+      tdsRatePercent: fin.tdsRatePercent,
+      payoutSchedule: fin.payoutSchedule,
+      lastUpdated: fin.lastUpdated,
+      walletCapability: fin.walletCapability,
+      bankAccount: fin.maskedBank,
+      orderBreakdowns: fin.orderBreakdowns,
+      refundAdjustments: fin.refundAdjustments,
+    };
+  }
+
+  @Get('settlements/:id')
+  async getSettlementById(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const anyMatch = vendorSettlements.find(
+      (s) => s.id === id || s.settlementNumber === id
+    ) as any;
+    if (!anyMatch) {
+      throw new NotFoundException('Settlement record not found.');
+    }
+    if (anyMatch.vendorId !== vendor.id) {
+      throw new ForbiddenException('Access denied: you cannot view another vendor settlement.');
+    }
+    const maskedBank = this.buildMaskedVendorBank(vendor);
+    return {
+      success: true,
+      data: this.enrichVendorSettlement(anyMatch, maskedBank),
     };
   }
 
   @Post('settlements/request-payout')
   async requestSettlementPayout(
     @Body() body: { amount?: number },
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const myOrders = vendorOrders.filter((o) => o.vendorId === vendor.id && o.status === 'DELIVERED');
-    const deliveredSum = myOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
-    const gross = Number(body.amount || deliveredSum || 0);
-    if (gross <= 0) {
-      throw new BadRequestException('No eligible delivered balance available for payout request.');
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const maskedBank = this.buildMaskedVendorBank(vendor);
+
+    const idempotencyKey = this.extractIdempotencyKey(idempotencyHeader, body);
+    if (idempotencyKey) {
+      const existing = vendorSettlements.find(
+        (s: any) =>
+          s.vendorId === vendor.id &&
+          String(s.payoutIdempotencyKey || '') === idempotencyKey
+      ) as any;
+      if (existing) {
+        return {
+          success: true,
+          idempotentReplay: true,
+          message: 'Payout request already submitted.',
+          data: this.enrichVendorSettlement(existing, maskedBank),
+        };
+      }
     }
 
-    const commission = Math.round(gross * 0.06);
-    const tds = Math.round(gross * 0.01);
-    const net = Math.max(0, gross - commission - tds);
+    if (!maskedBank.accountNumberMasked || !maskedBank.ifsc) {
+      throw new BadRequestException(
+        'Register a valid bank account before requesting a settlement payout.'
+      );
+    }
+    if (!maskedBank.isVerified) {
+      throw new BadRequestException(
+        'Your bank account must be verified by Company Admin before requesting payouts.'
+      );
+    }
+
+    const fin = this.computeAuthoritativeVendorFinance(vendor, tenantId);
+    if (fin.availableBalance <= 0) {
+      throw new BadRequestException(
+        'No eligible delivered balance available for payout request.'
+      );
+    }
+
+    const requestedNet =
+      typeof body?.amount === 'number' && Number.isFinite(body.amount)
+        ? Math.round(body.amount)
+        : fin.availableBalance;
+    if (requestedNet <= 0) {
+      throw new BadRequestException('Payout request amount must be greater than zero.');
+    }
+    if (requestedNet > fin.availableBalance) {
+      throw new BadRequestException(
+        `Requested amount (Rs ${requestedNet.toLocaleString('en-IN')}) exceeds eligible available balance (Rs ${fin.availableBalance.toLocaleString('en-IN')}).`
+      );
+    }
+
+    const { commissionRatePercent, tdsRatePercent } = this.getVendorFinancialRates(
+      vendor,
+      tenantId
+    );
+    const netFactor = Math.max(0.01, (100 - commissionRatePercent - tdsRatePercent) / 100);
+    const gross = Math.round(requestedNet / netFactor);
+    const commission = Math.round((gross * commissionRatePercent) / 100);
+    const tds = Math.max(0, gross - requestedNet - commission);
+
+    const deliveredCount = fin.orderBreakdowns.filter((o) =>
+      ['DELIVERED', 'COMPLETED'].includes(o.fulfilmentStatus)
+    ).length;
+
     const newSettlement: VendorSettlement & Record<string, any> = {
       id: `stl-${Date.now()}`,
       settlementNumber: `SETTL-BLD-${Math.floor(10000 + Math.random() * 90000)}`,
       vendorId: vendor.id,
-      period: 'Current On-Demand Payout',
-      orderCount: myOrders.length || 1,
-      ordersCount: myOrders.length || 1,
+      period: 'On-Demand Settlement Request',
+      orderCount: deliveredCount || 1,
+      ordersCount: deliveredCount || 1,
       grossRevenue: gross,
       grossAmount: gross,
       platformCommission: commission,
       commissionAmount: commission,
       taxDeductions: tds,
       tdsAmount: tds,
-      netPayable: net,
-      netAmount: net,
+      netPayable: requestedNet,
+      netAmount: requestedNet,
+      paymentMode: 'NEFT',
       status: 'PROCESSING',
-      createdAt: new Date().toISOString()
+      ...(idempotencyKey ? { payoutIdempotencyKey: idempotencyKey } : {}),
+      createdAt: new Date().toISOString(),
     };
 
     vendorSettlements.unshift(newSettlement);
     await platformPersistenceService.upsert(PlatformSettlementModel, newSettlement);
 
-    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
     await platformNotificationService.dispatch({
       tenantId,
       recipientRole: 'ADMIN',
       recipientId: 'TENANT_ADMIN',
       type: 'SETTLEMENT',
       title: `Payout Requested: ${newSettlement.settlementNumber}`,
-      message: `${vendor.storeName} requested payout of ₹${net.toLocaleString()}.`,
+      message: `${vendor.storeName} requested payout of ₹${requestedNet.toLocaleString('en-IN')}.`,
       severity: 'INFO',
       actionUrl: '/finance',
       metadata: { settlementId: newSettlement.id, vendorId: vendor.id },
     });
-    realtimeBus.emitVendorAndAdmin(vendor.id, 'settlement.status.updated', { settlement: newSettlement }, tenantId);
+    realtimeBus.emitVendorAndAdmin(
+      vendor.id,
+      'settlement.status.updated',
+      { settlement: newSettlement },
+      tenantId
+    );
 
     return {
       success: true,
       message: 'On-demand bank payout request submitted for NEFT/RTGS transfer.',
-      data: newSettlement
+      data: this.enrichVendorSettlement(newSettlement, maskedBank),
     };
   }
 
@@ -8582,19 +9600,40 @@ export class VendorController implements OnModuleInit {
   async confirmOrderPicking(
     @Param('id') id: string,
     @Body() body: { pickedItems?: Array<{ productId: string; sku?: string; pickedQuantity: number; shortageReason?: string }>; notes?: string },
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const idempotencyKey = this.extractIdempotencyKey(idempotencyHeader, body);
+    const replay = this.findOrderIdempotencyReplay(
+      vendor,
+      tenantId,
+      id,
+      'pickingIdempotencyKey',
+      idempotencyKey
+    );
+    if (replay) {
+      return {
+        success: true,
+        idempotentReplay: true,
+        message: 'Material picking already recorded.',
+        data: this.enrichVendorOrder(replay, vendor, tenantId),
+      };
+    }
+
     const order = await fulfilmentLifecycleService.vendorConfirmPicking(
       vendor.id,
       id,
       body || {},
       vendor.name || vendor.storeName
     );
+    await this.persistOrderIdempotencyKey(order, 'pickingIdempotencyKey', idempotencyKey);
     return {
       success: true,
       message: 'Material picking recorded.',
-      data: order,
+      data: this.enrichVendorOrder(order, vendor, tenantId),
     };
   }
 
@@ -8602,19 +9641,42 @@ export class VendorController implements OnModuleInit {
   async confirmOrderPacking(
     @Param('id') id: string,
     @Body() body: any,
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const idempotencyKey = this.extractIdempotencyKey(idempotencyHeader, body);
+    const replay = this.findOrderIdempotencyReplay(
+      vendor,
+      tenantId,
+      id,
+      'packingIdempotencyKey',
+      idempotencyKey
+    );
+    if (replay) {
+      return {
+        success: true,
+        idempotentReplay: true,
+        message: 'Construction packing specifications already recorded.',
+        data: this.enrichVendorOrder(replay, vendor, tenantId),
+      };
+    }
+
     const order = await fulfilmentLifecycleService.vendorConfirmPacking(
       vendor.id,
       id,
       body || {},
       vendor.name || vendor.storeName
     );
+    await this.persistOrderIdempotencyKey(order, 'packingIdempotencyKey', idempotencyKey);
     return {
       success: true,
-      message: 'Construction packing specifications recorded.',
-      data: order,
+      message: body?.markPacked
+        ? 'Order preparation completed and packed.'
+        : 'Construction packing specifications recorded.',
+      data: this.enrichVendorOrder(order, vendor, tenantId),
     };
   }
 
@@ -8622,10 +9684,35 @@ export class VendorController implements OnModuleInit {
   async markOrderReadyForPickup(
     @Param('id') id: string,
     @Body() body?: { warehouseId?: string; confirmItemsPrepared?: boolean; confirmQuantitiesVerified?: boolean; notes?: string },
-    @Headers('authorization') authHeader?: string
+    @Headers('authorization') authHeader?: string,
+    @Headers('idempotency-key') idempotencyHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const idempotencyKey = this.extractIdempotencyKey(idempotencyHeader, body);
+    const replay = this.findOrderIdempotencyReplay(
+      vendor,
+      tenantId,
+      id,
+      'readyForPickupIdempotencyKey',
+      idempotencyKey
+    );
+    if (replay) {
+      const existingShipment =
+        fulfilmentLifecycleService.getOrderShipments(replay.orderNumber, replay.id)[0] || null;
+      return {
+        success: true,
+        idempotentReplay: true,
+        message: 'Order already marked Ready for Pickup.',
+        data: {
+          vendorOrder: this.enrichVendorOrder(replay, vendor, tenantId),
+          shipment: existingShipment,
+          eligiblePartnersCount: (existingShipment as any)?.eligiblePartnersCount ?? 0,
+        },
+      };
+    }
+
     const resData = await fulfilmentLifecycleService.vendorMarkReadyForPickup(
       vendor.id,
       id,
@@ -8636,6 +9723,11 @@ export class VendorController implements OnModuleInit {
         confirmQuantitiesVerified: body?.confirmQuantitiesVerified,
         notes: body?.notes,
       }
+    );
+    await this.persistOrderIdempotencyKey(
+      resData.vendorOrder,
+      'readyForPickupIdempotencyKey',
+      idempotencyKey
     );
     return {
       success: true,
@@ -8671,31 +9763,907 @@ export class VendorController implements OnModuleInit {
   // ==========================================
   // 15. BUSINESS REPORTS & ANALYTICS
   // ==========================================
-  @Get('reports/sales')
-  async getSalesReport(
+  private buildVendorProductLookup(vendorId: string) {
+    const myProducts = vendorProducts.filter((p) => p.vendorId === vendorId);
+    const lookup = new Map<string, any>();
+    for (const p of myProducts) {
+      if (p.id) {
+        lookup.set(p.id, p);
+        if (String(p.id).startsWith('vp-')) {
+          lookup.set(String(p.id).replace(/^vp-/, ''), p);
+        }
+      }
+      if (p.sku) lookup.set(String(p.sku), p);
+    }
+    return { myProducts, lookup };
+  }
+
+  private aggregateVendorProductSales(
+    validOrders: any[],
+    myProducts: any[],
+    prodLookup: Map<string, any>
+  ) {
+    const perfMap = new Map<
+      string,
+      {
+        productId: string;
+        name: string;
+        sku: string;
+        image: string;
+        category: string;
+        approvalStatus: string;
+        isActive: boolean;
+        status: string;
+        unitsSold: number;
+        orderIds: Set<string>;
+        salesAmount: number;
+      }
+    >();
+
+    for (const p of myProducts) {
+      const thumb =
+        (Array.isArray(p.imageItems) && p.imageItems[0]?.url) ||
+        (Array.isArray(p.images) && p.images[0]) ||
+        '';
+      perfMap.set(p.id, {
+        productId: p.id,
+        name: p.name || '',
+        sku: p.sku || '',
+        image: thumb,
+        category: p.childCategoryName || p.category || 'Uncategorized',
+        approvalStatus: String(p.approvalStatus || 'DRAFT').toUpperCase(),
+        isActive: p.isActive !== false && !(p as any).isSuspended,
+        status: resolveVendorProductDisplayStatus(p),
+        unitsSold: 0,
+        orderIds: new Set<string>(),
+        salesAmount: 0,
+      });
+    }
+
+    for (const o of validOrders) {
+      const items = Array.isArray(o.items) ? o.items : [];
+      if (items.length === 0) continue;
+      const orderSub = Number(o.subtotal || 0);
+      const rawLineSum = items.reduce(
+        (s: number, it: any) =>
+          s + Number(it.totalPrice ?? it.totalAmount ?? (it.unitPrice || 0) * (it.quantity || 1)),
+        0
+      );
+
+      for (const it of items) {
+        const matchedProd =
+          prodLookup.get(it.productId) ||
+          prodLookup.get(String(it.productId || '').replace(/^vp-/, '')) ||
+          prodLookup.get(it.sku);
+        const pid = matchedProd?.id || it.productId || it.sku || it.name || `item-${items.indexOf(it)}`;
+        const entry = perfMap.get(pid) || {
+          productId: pid,
+          name: matchedProd?.name || it.name || 'Catalog Item',
+          sku: matchedProd?.sku || it.sku || '',
+          image:
+            it.image ||
+            (Array.isArray(matchedProd?.imageItems) && matchedProd.imageItems[0]?.url) ||
+            (Array.isArray(matchedProd?.images) && matchedProd.images[0]) ||
+            '',
+          category:
+            matchedProd?.childCategoryName ||
+            matchedProd?.category ||
+            it.category ||
+            'Uncategorized',
+          approvalStatus: String(matchedProd?.approvalStatus || 'APPROVED').toUpperCase(),
+          isActive: matchedProd ? matchedProd.isActive !== false : true,
+          status: matchedProd ? resolveVendorProductDisplayStatus(matchedProd) : 'ACTIVE',
+          unitsSold: 0,
+          orderIds: new Set<string>(),
+          salesAmount: 0,
+        };
+        const rawLine = Number(
+          it.totalPrice ?? it.totalAmount ?? (it.unitPrice || 0) * (it.quantity || 1)
+        );
+        const allocatedRevenue =
+          rawLineSum > 0 && orderSub > 0
+            ? Math.round((rawLine / rawLineSum) * orderSub)
+            : Math.round(rawLine);
+
+        entry.unitsSold += Number(it.quantity || 1);
+        entry.salesAmount += allocatedRevenue;
+        if (o.orderNumber || o.id) entry.orderIds.add(String(o.orderNumber || o.id));
+        perfMap.set(pid, entry);
+      }
+    }
+
+    return Array.from(perfMap.values()).map((entry) => ({
+      productId: entry.productId,
+      name: entry.name,
+      sku: entry.sku,
+      image: entry.image,
+      category: entry.category,
+      approvalStatus: entry.approvalStatus,
+      isActive: entry.isActive,
+      status: entry.status,
+      unitsSold: entry.unitsSold,
+      orderCount: entry.orderIds.size,
+      salesAmount: Math.round(entry.salesAmount),
+    }));
+  }
+
+  @Get('reports/overview')
+  async getReportsOverview(
     @Headers('authorization') authHeader?: string,
-    @Query('period') period?: string
+    @Query('period') period?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const myOrders = vendorOrders.filter(
-      (o) => o.vendorId === vendor.id && o.status !== 'CANCELLED' && o.status !== 'REJECTED'
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const win = this.resolveReportDateWindow(period, dateFrom, dateTo);
+    const allOrders = this.getDeduplicatedVendorOrders(vendor.id, tenantId);
+    const periodOrders = allOrders
+      .filter((o) => this.matchesReportDateWindow(o.createdAt, win.startDay, win.endDay))
+      .map((o) => this.enrichVendorOrder(o, vendor, tenantId));
+
+    const validPeriodOrders = periodOrders.filter(
+      (o) => !['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase())
     );
-    const totalRevenue = Math.round(myOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0));
-    const totalOrders = myOrders.length;
-    const averageOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
+    const fin = this.computeAuthoritativeVendorFinance(vendor, tenantId, {
+      period: win.financePeriod,
+      dateFrom: win.startDay,
+      dateTo: win.endDay,
+    });
+
+    const { myProducts, lookup } = this.buildVendorProductLookup(vendor.id);
+    const productStats = this.aggregateVendorProductSales(validPeriodOrders, myProducts, lookup);
+    const bestPerformingProducts = productStats
+      .filter((p) => p.salesAmount > 0 || p.unitsSold > 0)
+      .sort((a, b) => b.salesAmount - a.salesAmount || b.unitsSold - a.unitsSold)
+      .slice(0, 5);
+
+    const lowStockProducts = myProducts
+      .map((p: any) => {
+        const stockCount = Math.max(0, Number(p.stockCount || 0));
+        const reserved = Math.max(0, Number(p.reservedStock || 0));
+        const available = Math.max(0, stockCount - reserved);
+        const threshold = Number(p.lowStockThreshold ?? 10);
+        return {
+          productId: p.id,
+          name: p.name || '',
+          sku: p.sku || '',
+          stockCount,
+          reservedStock: reserved,
+          availableStock: available,
+          lowStockThreshold: threshold,
+          status: available === 0 ? 'OUT_OF_STOCK' : available <= threshold ? 'LOW_STOCK' : 'IN_STOCK',
+        };
+      })
+      .filter((p) => p.status !== 'IN_STOCK')
+      .sort((a, b) => a.availableStock - b.availableStock)
+      .slice(0, 8);
+
+    const prevOrders = win.isBounded
+      ? allOrders.filter((o) =>
+          this.matchesReportDateWindow(o.createdAt, win.prevStartDay, win.prevEndDay)
+        )
+      : [];
+    const validPrevOrders = prevOrders.filter(
+      (o) => !['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase())
+    );
+    const prevSales = Math.round(
+      validPrevOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0)
+    );
+    const calcPct = (curr: number, prev: number) =>
+      prev <= 0 ? (curr > 0 ? 100 : 0) : Number((((curr - prev) / prev) * 100).toFixed(1));
+
+    const newOrders = periodOrders.filter((o) => o.statusBucket === 'NEW').length;
+    const acceptedOrders = periodOrders.filter((o) => o.statusBucket === 'ACCEPTED').length;
+    const preparingOrders = periodOrders.filter((o) => o.statusBucket === 'PREPARING').length;
+    const readyForPickupOrders = periodOrders.filter((o) => o.statusBucket === 'READY_FOR_PICKUP').length;
+    const pickedUpOrders = periodOrders.filter((o) => o.statusBucket === 'PICKED_UP').length;
+    const outForDeliveryOrders = periodOrders.filter((o) => o.statusBucket === 'OUT_FOR_DELIVERY').length;
+    const completedOrders = periodOrders.filter((o) => o.statusBucket === 'DELIVERED').length;
+    const rejectedOrders = periodOrders.filter(
+      (o) => String(o.status || '').toUpperCase() === 'REJECTED'
+    ).length;
+    const cancelledOrders = periodOrders.filter(
+      (o) => o.statusBucket === 'REJECTED_CANCELLED'
+    ).length;
+    const pendingOrders =
+      newOrders + acceptedOrders + preparingOrders + readyForPickupOrders + pickedUpOrders + outForDeliveryOrders;
+
+    // Customer order trends derived from vendor-scoped splits without exposing full personal phone PII
+    const buyerCounts = new Map<string, { maskedPhone: string; orderCount: number; sales: number }>();
+    for (const o of validPeriodOrders) {
+      const rawPhone = String(o.customerPhone || '');
+      const buyerKey = (rawPhone || o.customerName || 'buyer').toLowerCase();
+      const maskedPhone = rawPhone.length >= 4 ? `•••• ${rawPhone.slice(-4)}` : 'Buyer';
+      const prev = buyerCounts.get(buyerKey) || { maskedPhone, orderCount: 0, sales: 0 };
+      prev.orderCount += 1;
+      prev.sales += Math.round(Number(o.subtotal || 0));
+      buyerCounts.set(buyerKey, prev);
+    }
+    const buyers = Array.from(buyerCounts.values());
+    const repeatCustomers = buyers.filter((b) => b.orderCount > 1).length;
 
     return {
       success: true,
-      period: period || 'Last 30 Days',
+      data: {
+        period: win.periodKey,
+        periodLabel: win.label,
+        dateFrom: win.startDay || null,
+        dateTo: win.endDay || null,
+        lastUpdated: new Date().toISOString(),
+        totalSales: fin.totalSales,
+        grossOrderValue: fin.grossOrderValue,
+        grossRevenue: fin.grossOrderValue,
+        eligibleVendorEarnings: fin.totalEligibleEarnings,
+        holdingPendingDeliveryEarnings: fin.holdingPendingDeliveryEarnings,
+        pendingSettlement: fin.pendingPayout,
+        completedSettlements: fin.completedPayout,
+        platformCommission: fin.platformCommission,
+        taxDeducted: fin.taxDeducted,
+        refundDeductions: fin.refundDeductions,
+        availableBalance: fin.availableBalance,
+        totalOrders: periodOrders.length,
+        completedOrders,
+        pendingOrders,
+        cancelledOrders,
+        rejectedOrders,
+        newOrders,
+        acceptedOrders,
+        preparingOrders,
+        readyForPickupOrders,
+        pickedUpOrders,
+        outForDeliveryOrders,
+        activeProducts: myProducts.filter(
+          (p) => p.isActive && p.approvalStatus === 'APPROVED' && !(p as any).isSuspended
+        ).length,
+        approvedProducts: myProducts.filter((p) => p.approvalStatus === 'APPROVED').length,
+        pendingApprovalProducts: myProducts.filter(
+          (p) => p.approvalStatus === 'PENDING_APPROVAL' || (p as any).revisionStatus === 'PENDING_APPROVAL'
+        ).length,
+        rejectedProducts: myProducts.filter((p) => p.approvalStatus === 'REJECTED').length,
+        lowStockProductsCount: lowStockProducts.filter((p) => p.status === 'LOW_STOCK').length,
+        outOfStockProductsCount: lowStockProducts.filter((p) => p.status === 'OUT_OF_STOCK').length,
+        comparison: win.isBounded
+          ? {
+              supported: true,
+              previousPeriodOrders: prevOrders.length,
+              previousPeriodSales: prevSales,
+              ordersGrowthPct: calcPct(periodOrders.length, prevOrders.length),
+              salesGrowthPct: calcPct(fin.totalSales, prevSales),
+            }
+          : {
+              supported: false,
+              previousPeriodOrders: null,
+              previousPeriodSales: null,
+              ordersGrowthPct: null,
+              salesGrowthPct: null,
+            },
+        bestPerformingProducts,
+        lowStockProducts,
+        customerTrends: {
+          supported: true,
+          uniqueCustomers: buyers.length,
+          repeatCustomers,
+          repeatOrderRatePercent:
+            buyers.length > 0 ? Number(((repeatCustomers / buyers.length) * 100).toFixed(1)) : 0,
+        },
+        exportCapability: {
+          csvSupported: true,
+          pdfSupported: false,
+          excelSupported: false,
+          backendExportEndpointSupported: false,
+          message:
+            'CSV export is available using authenticated vendor sales data. Backend PDF and Excel multi-sheet export endpoints are not yet configured.',
+        },
+      },
+    };
+  }
+
+  @Get('reports/sales')
+  async getSalesReport(
+    @Headers('authorization') authHeader?: string,
+    @Query('period') period?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('granularity') granularity: 'daily' | 'weekly' | 'monthly' = 'daily',
+    @Query('category') category?: string,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const win = this.resolveReportDateWindow(period, dateFrom, dateTo);
+    const { myProducts, lookup } = this.buildVendorProductLookup(vendor.id);
+
+    const allOrders = this.getDeduplicatedVendorOrders(vendor.id, tenantId).map((o) =>
+      this.enrichVendorOrder(o, vendor, tenantId)
+    );
+    let validOrders = allOrders.filter(
+      (o) =>
+        !['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase()) &&
+        this.matchesReportDateWindow(o.createdAt, win.startDay, win.endDay)
+    );
+
+    if (warehouseId && warehouseId.trim() && warehouseId.trim().toUpperCase() !== 'ALL') {
+      const targetWh = warehouseId.trim();
+      validOrders = validOrders.filter((o) => o.pickupWarehouseId === targetWh);
+    }
+
+    const catFilter = (category || '').trim().toLowerCase();
+    const orderRevenueForFilter = (o: any): number => {
+      if (!catFilter || catFilter === 'all') return Math.round(Number(o.subtotal || 0));
+      const items = Array.isArray(o.items) ? o.items : [];
+      const orderSub = Number(o.subtotal || 0);
+      const rawLineSum = items.reduce(
+        (s: number, it: any) =>
+          s + Number(it.totalPrice ?? it.totalAmount ?? (it.unitPrice || 0) * (it.quantity || 1)),
+        0
+      );
+      let matchedSum = 0;
+      for (const it of items) {
+        const prod =
+          lookup.get(it.productId) ||
+          lookup.get(String(it.productId || '').replace(/^vp-/, '')) ||
+          lookup.get(it.sku);
+        const itemCat = String(
+          prod?.childCategoryName || prod?.category || it.category || ''
+        ).toLowerCase();
+        if (itemCat === catFilter) {
+          const line = Number(
+            it.totalPrice ?? it.totalAmount ?? (it.unitPrice || 0) * (it.quantity || 1)
+          );
+          matchedSum += rawLineSum > 0 && orderSub > 0 ? (line / rawLineSum) * orderSub : line;
+        }
+      }
+      return Math.round(matchedSum);
+    };
+
+    if (catFilter && catFilter !== 'all') {
+      validOrders = validOrders.filter((o) => orderRevenueForFilter(o) > 0);
+    }
+
+    const totalRevenue = Math.round(
+      validOrders.reduce((s, o) => s + orderRevenueForFilter(o), 0)
+    );
+    const grossOrderValue = Math.round(
+      validOrders.reduce((s, o) => s + Number(o.totalAmount || o.subtotal || 0), 0)
+    );
+    const totalOrders = validOrders.length;
+    const averageOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
+
+    // Time-series grouping (daily / weekly / monthly)
+    const bucketMap = new Map<
+      string,
+      { date: string; label: string; sales: number; grossOrderValue: number; orders: number }
+    >();
+    const safeGranularity = ['weekly', 'monthly'].includes(String(granularity || '').toLowerCase())
+      ? String(granularity).toLowerCase()
+      : 'daily';
+
+    for (const o of validOrders) {
+      const created = new Date(o.createdAt || Date.now());
+      let key = String(o.createdAt || '').slice(0, 10) || created.toISOString().slice(0, 10);
+      let label = created.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+      if (safeGranularity === 'weekly') {
+        const day = created.getUTCDay();
+        const monday = new Date(
+          Date.UTC(created.getUTCFullYear(), created.getUTCMonth(), created.getUTCDate() - ((day + 6) % 7))
+        );
+        key = monday.toISOString().slice(0, 10);
+        label = `Wk ${monday.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`;
+      } else if (safeGranularity === 'monthly') {
+        key = `${created.getUTCFullYear()}-${String(created.getUTCMonth() + 1).padStart(2, '0')}`;
+        label = created.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+      }
+      const prev = bucketMap.get(key) || {
+        date: key,
+        label,
+        sales: 0,
+        grossOrderValue: 0,
+        orders: 0,
+      };
+      prev.sales += orderRevenueForFilter(o);
+      prev.grossOrderValue += Math.round(Number(o.totalAmount || o.subtotal || 0));
+      prev.orders += 1;
+      bucketMap.set(key, prev);
+    }
+    const dailySummary = Array.from(bucketMap.values()).sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+
+    // Category aggregation
+    const catMap = new Map<
+      string,
+      { name: string; revenue: number; orderIds: Set<string>; unitsSold: number }
+    >();
+    for (const o of validOrders) {
+      const items = Array.isArray(o.items) ? o.items : [];
+      const orderSub = Number(o.subtotal || 0);
+      const rawLineSum = items.reduce(
+        (s: number, it: any) =>
+          s + Number(it.totalPrice ?? it.totalAmount ?? (it.unitPrice || 0) * (it.quantity || 1)),
+        0
+      );
+      for (const it of items) {
+        const prod =
+          lookup.get(it.productId) ||
+          lookup.get(String(it.productId || '').replace(/^vp-/, '')) ||
+          lookup.get(it.sku);
+        const catName = prod?.childCategoryName || prod?.category || it.category || 'Uncategorized';
+        if (catFilter && catFilter !== 'all' && catName.toLowerCase() !== catFilter) continue;
+        const line = Number(
+          it.totalPrice ?? it.totalAmount ?? (it.unitPrice || 0) * (it.quantity || 1)
+        );
+        const allocated = rawLineSum > 0 && orderSub > 0 ? Math.round((line / rawLineSum) * orderSub) : Math.round(line);
+        const prev = catMap.get(catName) || {
+          name: catName,
+          revenue: 0,
+          orderIds: new Set<string>(),
+          unitsSold: 0,
+        };
+        prev.revenue += allocated;
+        prev.unitsSold += Number(it.quantity || 1);
+        if (o.orderNumber || o.id) prev.orderIds.add(String(o.orderNumber || o.id));
+        catMap.set(catName, prev);
+      }
+    }
+    const catTotal = Array.from(catMap.values()).reduce((s, c) => s + c.revenue, 0) || 1;
+    const topCategories = Array.from(catMap.values())
+      .map((c) => ({
+        name: c.name,
+        revenue: Math.round(c.revenue),
+        orderCount: c.orderIds.size,
+        unitsSold: c.unitsSold,
+        percentage: c.revenue > 0 ? Number(((c.revenue / catTotal) * 100).toFixed(1)) : 0,
+      }))
+      .sort((a, b) => b.revenue - a.revenue);
+
+    // Warehouse sales attribution strictly from vendor order splits
+    const whMap = new Map<
+      string,
+      { warehouseId: string; warehouseName: string; salesAmount: number; orderCount: number }
+    >();
+    for (const o of validOrders) {
+      const whId = o.pickupWarehouseId || 'unassigned';
+      const whName = o.pickupWarehouseName || 'Registered Primary Dispatch';
+      const prev = whMap.get(whId) || {
+        warehouseId: whId,
+        warehouseName: whName,
+        salesAmount: 0,
+        orderCount: 0,
+      };
+      prev.salesAmount += orderRevenueForFilter(o);
+      prev.orderCount += 1;
+      whMap.set(whId, prev);
+    }
+    const salesByWarehouse = Array.from(whMap.values()).sort(
+      (a, b) => b.salesAmount - a.salesAmount
+    );
+
+    const salesByProduct = this.aggregateVendorProductSales(validOrders, myProducts, lookup)
+      .filter((p) => p.salesAmount > 0 || p.unitsSold > 0)
+      .sort((a, b) => b.salesAmount - a.salesAmount || b.unitsSold - a.unitsSold);
+
+    const safeLimit = Math.max(1, Math.min(100, Number(limitParam || 20)));
+    const totalRecords = validOrders.length;
+    const totalPages = Math.max(1, Math.ceil(totalRecords / safeLimit));
+    const safePage = Math.min(Math.max(1, Number(pageParam || 1)), totalPages);
+    const records = validOrders
+      .slice((safePage - 1) * safeLimit, safePage * safeLimit)
+      .map((o) => ({
+        orderId: o.id,
+        orderNumber: o.orderNumber,
+        createdAt: o.createdAt,
+        status: o.status,
+        statusBucket: o.statusBucket,
+        paymentMethod: o.paymentMethod,
+        paymentStatus: o.paymentStatus,
+        warehouseId: o.pickupWarehouseId || '',
+        warehouseName: o.pickupWarehouseName || 'Primary Dispatch',
+        subtotal: orderRevenueForFilter(o),
+        gstAmount: Math.round(Number(o.gstAmount ?? o.gstTotal ?? 0)),
+        totalAmount: Math.round(Number(o.totalAmount || o.subtotal || 0)),
+        isMultiVendorOrder: Boolean(o.isMultiVendorOrder),
+        itemCount: Array.isArray(o.items) ? o.items.length : 0,
+      }));
+
+    return {
+      success: true,
+      period: win.periodKey,
+      periodLabel: win.label,
+      granularity: safeGranularity,
+      lastUpdated: new Date().toISOString(),
       totalRevenue,
+      totalSales: totalRevenue,
+      grossOrderValue,
       totalOrders,
       averageOrderValue,
-      topCategories: [],
-      dailySummary: myOrders.slice(0, 10).map((o) => ({
-        date: String(o.createdAt || '').split('T')[0],
-        sales: Number(o.subtotal || 0),
-        orders: 1,
-      }))
+      topCategories,
+      dailySummary,
+      salesByProduct,
+      salesByWarehouse,
+      page: safePage,
+      limit: safeLimit,
+      total: totalRecords,
+      totalPages,
+      records,
+    };
+  }
+
+  @Get('reports/products')
+  async getProductsPerformanceReport(
+    @Headers('authorization') authHeader?: string,
+    @Query('period') period?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('category') category?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('sort') sort = 'sales',
+    @Query('page') pageParam = '1',
+    @Query('limit') limitParam = '20'
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const win = this.resolveReportDateWindow(period, dateFrom, dateTo);
+    const { myProducts, lookup } = this.buildVendorProductLookup(vendor.id);
+
+    const validOrders = this.getDeduplicatedVendorOrders(vendor.id, tenantId).filter(
+      (o) =>
+        !['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase()) &&
+        this.matchesReportDateWindow(o.createdAt, win.startDay, win.endDay)
+    );
+
+    const summary = {
+      totalProducts: myProducts.length,
+      activeProducts: myProducts.filter(
+        (p) => p.isActive !== false && p.approvalStatus === 'APPROVED' && !(p as any).isSuspended
+      ).length,
+      approvedProducts: myProducts.filter((p) => p.approvalStatus === 'APPROVED').length,
+      pendingApprovalProducts: myProducts.filter(
+        (p) => p.approvalStatus === 'PENDING_APPROVAL' || (p as any).revisionStatus === 'PENDING_APPROVAL'
+      ).length,
+      rejectedProducts: myProducts.filter((p) => p.approvalStatus === 'REJECTED').length,
+      draftProducts: myProducts.filter((p) => (p.approvalStatus || 'DRAFT') === 'DRAFT').length,
+    };
+
+    let rows = this.aggregateVendorProductSales(validOrders, myProducts, lookup);
+    const categories = Array.from(new Set(rows.map((r) => r.category).filter(Boolean))).sort();
+
+    if (category && category.trim() && category.trim().toUpperCase() !== 'ALL') {
+      const catLow = category.trim().toLowerCase();
+      rows = rows.filter((r) => r.category.toLowerCase() === catLow);
+    }
+
+    if (status && status.trim() && status.trim().toUpperCase() !== 'ALL') {
+      const st = status.trim().toUpperCase();
+      if (st === 'ACTIVE') rows = rows.filter((r) => r.isActive && r.approvalStatus === 'APPROVED');
+      else if (st === 'APPROVED') rows = rows.filter((r) => r.approvalStatus === 'APPROVED');
+      else rows = rows.filter((r) => r.approvalStatus === st || r.status === st);
+    }
+
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      rows = rows.filter(
+        (r) =>
+          r.name.toLowerCase().includes(q) ||
+          r.sku.toLowerCase().includes(q) ||
+          r.category.toLowerCase().includes(q)
+      );
+    }
+
+    const sortKey = String(sort || 'sales').trim().toLowerCase();
+    rows.sort((a, b) => {
+      if (sortKey === 'units') return b.unitsSold - a.unitsSold || b.salesAmount - a.salesAmount;
+      if (sortKey === 'orders') return b.orderCount - a.orderCount || b.salesAmount - a.salesAmount;
+      return b.salesAmount - a.salesAmount || b.unitsSold - a.unitsSold;
+    });
+
+    const total = rows.length;
+    const limit = Math.max(1, Math.min(100, Number(limitParam || 20)));
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(Math.max(1, Number(pageParam || 1)), totalPages);
+
+    return {
+      success: true,
+      period: win.periodKey,
+      lastUpdated: new Date().toISOString(),
+      summary,
+      categories,
+      total,
+      page,
+      limit,
+      totalPages,
+      data: rows.slice((page - 1) * limit, page * limit),
+    };
+  }
+
+  @Get('reports/warehouses')
+  async getWarehousesReport(
+    @Headers('authorization') authHeader?: string,
+    @Query('period') period?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('page') pageParam = '1',
+    @Query('limit') limitParam = '20'
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const win = this.resolveReportDateWindow(period, dateFrom, dateTo);
+    const mineWarehouses = vendorWarehouses.filter((w: any) => w.vendorId === vendor.id);
+    const myProds = vendorProducts.filter((p) => p.vendorId === vendor.id) as any[];
+    const tenantWarehouses = companyAdminDataService.getTenantWarehouses(tenantId);
+    const fallbackDarkStore =
+      tenantWarehouses.find((w: any) => w.id === vendor.businessInfo?.assignedDarkStoreId) ||
+      tenantWarehouses[0];
+
+    const validOrders = this.getDeduplicatedVendorOrders(vendor.id, tenantId)
+      .map((o) => this.enrichVendorOrder(o, vendor, tenantId))
+      .filter(
+        (o) =>
+          !['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase()) &&
+          this.matchesReportDateWindow(o.createdAt, win.startDay, win.endDay)
+      );
+
+    const whStats = mineWarehouses.map((wh: any) => {
+      let totalProducts = 0;
+      let totalStockQuantity = 0;
+      let reservedQuantity = 0;
+      let lowStockProducts = 0;
+      let outOfStockProducts = 0;
+
+      for (const p of myProds) {
+        const allocs = this.buildVendorWarehouseAllocations(p, mineWarehouses, fallbackDarkStore);
+        const alloc = allocs.find((a) => a.warehouseId === wh.id);
+        if (!alloc) continue;
+        const threshold = Number(p.lowStockThreshold ?? 10);
+        totalProducts += 1;
+        totalStockQuantity += alloc.physicalQty;
+        reservedQuantity += alloc.reservedQty;
+        if (alloc.availableQty === 0) outOfStockProducts += 1;
+        else if (alloc.availableQty <= threshold) lowStockProducts += 1;
+      }
+
+      const whOrders = validOrders.filter((o) => o.pickupWarehouseId === wh.id);
+      const salesAmount = Math.round(
+        whOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0)
+      );
+
+      const isActive = wh.isActive !== false && wh.status !== 'INACTIVE';
+      return {
+        warehouseId: wh.id,
+        warehouseName: wh.warehouseName || wh.name,
+        city: wh.city || '',
+        state: wh.state || '',
+        pincode: wh.pincode || '',
+        address: wh.address || '',
+        status: isActive ? 'ACTIVE' : 'INACTIVE',
+        verificationStatus: String(
+          wh.verificationStatus || (wh.needsManualReview ? 'PENDING_VERIFICATION' : 'APPROVED')
+        ).toUpperCase(),
+        pickupAvailable: wh.pickupAvailable !== false,
+        isPrimary: Boolean(wh.isPrimary),
+        totalProducts,
+        totalStockQuantity,
+        reservedQuantity,
+        availableQuantity: Math.max(0, totalStockQuantity - reservedQuantity),
+        lowStockProducts,
+        outOfStockProducts,
+        orderCount: whOrders.length,
+        salesAmount,
+      };
+    });
+
+    const summary = {
+      totalWarehouses: whStats.length,
+      activeWarehouses: whStats.filter((w) => w.status === 'ACTIVE').length,
+      totalStockQuantity: whStats.reduce((s, w) => s + w.totalStockQuantity, 0),
+      totalAvailableQuantity: whStats.reduce((s, w) => s + w.availableQuantity, 0),
+      lowStockProducts: whStats.reduce((s, w) => s + w.lowStockProducts, 0),
+      outOfStockProducts: whStats.reduce((s, w) => s + w.outOfStockProducts, 0),
+    };
+
+    let filtered = [...whStats];
+    if (status && status.trim() && status.trim().toUpperCase() !== 'ALL') {
+      const st = status.trim().toUpperCase();
+      filtered = filtered.filter((w) => w.status === st || w.verificationStatus === st);
+    }
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (w) =>
+          w.warehouseName.toLowerCase().includes(q) ||
+          w.city.toLowerCase().includes(q) ||
+          w.pincode.toLowerCase().includes(q)
+      );
+    }
+
+    const total = filtered.length;
+    const limit = Math.max(1, Math.min(100, Number(limitParam || 20)));
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(Math.max(1, Number(pageParam || 1)), totalPages);
+
+    return {
+      success: true,
+      period: win.periodKey,
+      lastUpdated: new Date().toISOString(),
+      summary,
+      total,
+      page,
+      limit,
+      totalPages,
+      data: filtered.slice((page - 1) * limit, page * limit),
+    };
+  }
+
+  @Get('reports/cancellations-refunds')
+  async getCancellationsRefundsReport(
+    @Headers('authorization') authHeader?: string,
+    @Query('period') period?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('type') type?: string,
+    @Query('refundStatus') refundStatus?: string,
+    @Query('search') search?: string,
+    @Query('page') pageParam = '1',
+    @Query('limit') limitParam = '20'
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const win = this.resolveReportDateWindow(period, dateFrom, dateTo);
+
+    const allEnrichedOrders = this.getDeduplicatedVendorOrders(vendor.id, tenantId).map((o) =>
+      this.enrichVendorOrder(o, vendor, tenantId)
+    );
+    const negativeOrders = allEnrichedOrders.filter((o) => {
+      const ts = o.rejectedAt || o.cancelledAt || o.updatedAt || o.createdAt;
+      const stUpper = String(o.status || '').toUpperCase();
+      const isCancelledOrRejected = stUpper === 'CANCELLED' || stUpper === 'REJECTED';
+      const hasRefundLifecycle = Boolean(o.refundStatus);
+      return (
+        (isCancelledOrRejected || hasRefundLifecycle) &&
+        this.matchesReportDateWindow(ts, win.startDay, win.endDay)
+      );
+    });
+
+    const mineReturns = vendorReturns.filter(
+      (r) =>
+        r.vendorId === vendor.id &&
+        this.matchesReportDateWindow(
+          r.resolvedAt || r.requestedAt || (r as any).updatedAt || (r as any).createdAt,
+          win.startDay,
+          win.endDay
+        )
+    );
+
+    const normalizeOrderRefundStatus = (o: any): string => {
+      const explicit = String(o.refundStatus || '').trim().toUpperCase();
+      if (['INITIATED', 'REQUESTED', 'PENDING'].includes(explicit)) return 'INITIATED';
+      if (['PROCESSING', 'IN_PROGRESS'].includes(explicit)) return 'PROCESSING';
+      if (['REFUNDED', 'COMPLETED', 'SUCCESS'].includes(explicit)) return 'COMPLETED';
+      if (['FAILED', 'ERROR'].includes(explicit)) return 'FAILED';
+      const payMethod = String(o.paymentMethod || 'COD').toUpperCase();
+      const payStatus = String(o.paymentStatus || 'PENDING').toUpperCase();
+      if (payMethod !== 'COD' && payStatus === 'PAID') return 'INITIATED';
+      return 'NOT_APPLICABLE';
+    };
+
+    const normalizeReturnRefundStatus = (r: any): string => {
+      const st = String(r.status || 'REQUESTED').toUpperCase();
+      if (st === 'REFUNDED' || st === 'COMPLETED') return 'COMPLETED';
+      if (st === 'APPROVED' || st === 'INSPECTION_PENDING') return 'PROCESSING';
+      if (st === 'FAILED') return 'FAILED';
+      if (st === 'REJECTED') return 'NOT_APPLICABLE';
+      return 'INITIATED';
+    };
+
+    const records = [
+      ...negativeOrders.map((o) => {
+        const stUpper = String(o.status || '').toUpperCase();
+        const recType = stUpper === 'REJECTED' ? 'REJECTION' : 'CANCELLATION';
+        const normRefund = normalizeOrderRefundStatus(o);
+        return {
+          id: `cr-ord-${o.id}`,
+          recordType: recType,
+          orderId: o.id,
+          orderNumber: o.orderNumber,
+          orderStatus: stUpper,
+          paymentMethod: o.paymentMethod || 'COD',
+          paymentStatus: o.paymentStatus || 'PENDING',
+          refundStatus: normRefund,
+          refundAmount:
+            normRefund === 'NOT_APPLICABLE'
+              ? 0
+              : Math.round(Number(o.totalAmount || o.subtotal || 0)),
+          orderAmount: Math.round(Number(o.totalAmount || o.subtotal || 0)),
+          reason:
+            (o as any).rejectionReason ||
+            o.cancellationReason ||
+            'Cancelled prior to site delivery',
+          timestamp: (o as any).rejectedAt || o.cancelledAt || o.updatedAt || o.createdAt,
+        };
+      }),
+      ...mineReturns.map((r: any) => {
+        const normRefund = normalizeReturnRefundStatus(r);
+        return {
+          id: `cr-ret-${r.id}`,
+          recordType: 'RETURN',
+          orderId: r.orderNumber,
+          orderNumber: r.orderNumber,
+          orderStatus: String(r.status || 'REQUESTED').toUpperCase(),
+          paymentMethod: 'ORDER_RETURN',
+          paymentStatus: r.status === 'REFUNDED' ? 'REFUNDED' : 'PENDING',
+          refundStatus: normRefund,
+          refundAmount:
+            normRefund === 'NOT_APPLICABLE' ? 0 : Math.round(Number(r.totalRefundAmount || 0)),
+          orderAmount: Math.round(Number(r.totalRefundAmount || 0)),
+          reason: r.rejectionReason || r.reason || 'Customer return / inspection request',
+          timestamp: r.resolvedAt || r.requestedAt || r.updatedAt || r.createdAt,
+        };
+      }),
+    ].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+
+    const summary = {
+      cancelledOrders: records.filter((r) => r.recordType === 'CANCELLATION').length,
+      rejectedOrders: records.filter((r) => r.recordType === 'REJECTION').length,
+      returnRequests: records.filter((r) => r.recordType === 'RETURN').length,
+      refundInitiated: records.filter((r) => r.refundStatus === 'INITIATED').length,
+      refundProcessing: records.filter((r) => r.refundStatus === 'PROCESSING').length,
+      refundCompleted: records.filter((r) => r.refundStatus === 'COMPLETED').length,
+      refundFailed: records.filter((r) => r.refundStatus === 'FAILED').length,
+      totalRefundAmount: Math.round(
+        records
+          .filter((r) => r.refundStatus === 'COMPLETED' || r.refundStatus === 'PROCESSING' || r.refundStatus === 'INITIATED')
+          .reduce((s, r) => s + r.refundAmount, 0)
+      ),
+      cancelledOrderValue: Math.round(
+        records
+          .filter((r) => r.recordType === 'CANCELLATION' || r.recordType === 'REJECTION')
+          .reduce((s, r) => s + r.orderAmount, 0)
+      ),
+    };
+
+    let filtered = [...records];
+    if (type && type.trim() && type.trim().toUpperCase() !== 'ALL') {
+      const t = type.trim().toUpperCase();
+      filtered = filtered.filter((r) => r.recordType === t);
+    }
+    if (refundStatus && refundStatus.trim() && refundStatus.trim().toUpperCase() !== 'ALL') {
+      const rs = refundStatus.trim().toUpperCase();
+      filtered = filtered.filter((r) => r.refundStatus === rs);
+    }
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (r) =>
+          String(r.orderNumber || '').toLowerCase().includes(q) ||
+          String(r.reason || '').toLowerCase().includes(q)
+      );
+    }
+
+    const total = filtered.length;
+    const limit = Math.max(1, Math.min(100, Number(limitParam || 20)));
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(Math.max(1, Number(pageParam || 1)), totalPages);
+
+    return {
+      success: true,
+      period: win.periodKey,
+      lastUpdated: new Date().toISOString(),
+      summary,
+      total,
+      page,
+      limit,
+      totalPages,
+      data: filtered.slice((page - 1) * limit, page * limit),
     };
   }
 
@@ -8765,9 +10733,36 @@ export class VendorController implements OnModuleInit {
   // 17. SUPPORT TICKETS & HELPDESK
   // ==========================================
   @Get('support/tickets')
-  async getSupportTickets(@Headers('authorization') authHeader?: string) {
+  async getSupportTickets(
+    @Headers('authorization') authHeader?: string,
+    @Query('status') status?: string,
+    @Query('category') category?: string,
+    @Query('search') search?: string
+  ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const mine = vendorSupportTickets.filter((t) => t.vendorId === vendor.id);
+    let mine = vendorSupportTickets.filter((t) => t.vendorId === vendor.id);
+    if (status && status.trim().toUpperCase() !== 'ALL') {
+      const targetStatus = status.trim().toUpperCase();
+      mine = mine.filter((t) => String(t.status || '').toUpperCase() === targetStatus);
+    }
+    if (category && category.trim().toUpperCase() !== 'ALL') {
+      const targetCat = category.trim().toUpperCase();
+      mine = mine.filter((t) => String(t.category || '').toUpperCase() === targetCat);
+    }
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      mine = mine.filter(
+        (t) =>
+          String(t.ticketNumber || '').toLowerCase().includes(q) ||
+          String(t.id || '').toLowerCase().includes(q) ||
+          String(t.subject || '').toLowerCase().includes(q)
+      );
+    }
+    mine.sort((a, b) =>
+      String(b.updatedAt || b.createdAt || '').localeCompare(
+        String(a.updatedAt || a.createdAt || '')
+      )
+    );
     return {
       success: true,
       count: mine.length,
@@ -8775,34 +10770,201 @@ export class VendorController implements OnModuleInit {
     };
   }
 
-  @Post('support/tickets')
-  async createSupportTicket(
-    @Body() body: { subject: string; category: any; priority: any; description: string },
+  @Get('support/tickets/:id')
+  async getSupportTicketById(
+    @Param('id') id: string,
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    if (!body.subject || !body.description) {
+    const anyTicket = vendorSupportTickets.find(
+      (t) => t.id === id || t.ticketNumber === id
+    );
+    if (anyTicket && anyTicket.vendorId !== vendor.id) {
+      throw new ForbiddenException('Access denied: support ticket belongs to another vendor.');
+    }
+    if (!anyTicket) {
+      throw new NotFoundException('Support ticket not found.');
+    }
+    return {
+      success: true,
+      data: anyTicket,
+    };
+  }
+
+  @Post('support/attachments')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_KYC_DOC_SIZE_BYTES }
+    })
+  )
+  async uploadSupportAttachment(
+    @UploadedFile() file: Express.Multer.File,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    if (!file) {
+      throw new BadRequestException('Please attach a valid PDF or image file (<= 5 MB).');
+    }
+    const stored = await storageService.uploadKycDocument(
+      file.buffer,
+      file.originalname,
+      file.mimetype,
+      'OTHER',
+      `Support Attachment - ${file.originalname}`
+    );
+    return {
+      success: true,
+      data: {
+        id: stored.id,
+        vendorId: vendor.id,
+        fileName: stored.fileName,
+        mimeType: stored.mimeType,
+        fileSize: stored.fileSize,
+        storageKey: stored.storageKey,
+        url: `/api/v1/vendor/support/attachments/${encodeURIComponent(stored.storageKey)}`,
+        uploadedAt: stored.uploadedAt,
+      },
+    };
+  }
+
+  @Get('support/attachments/:storageKey')
+  async getSupportAttachmentFile(
+    @Param('storageKey') storageKey: string,
+    @Res() res: Response,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const ownTickets = vendorSupportTickets.filter((t) => t.vendorId === vendor.id);
+    const belongsToVendor = ownTickets.some((t: any) => {
+      const topAttachments = Array.isArray(t.attachments) ? t.attachments : [];
+      if (topAttachments.some((a: any) => a?.storageKey === storageKey)) return true;
+      const msgs = Array.isArray(t.messages) ? t.messages : [];
+      return msgs.some(
+        (m: any) =>
+          Array.isArray(m?.attachments) &&
+          m.attachments.some((a: any) => a?.storageKey === storageKey)
+      );
+    });
+    const ownedByAnyOtherVendor = vendorSupportTickets
+      .filter((t) => t.vendorId !== vendor.id)
+      .some((t: any) => {
+        const topAttachments = Array.isArray(t.attachments) ? t.attachments : [];
+        if (topAttachments.some((a: any) => a?.storageKey === storageKey)) return true;
+        const msgs = Array.isArray(t.messages) ? t.messages : [];
+        return msgs.some(
+          (m: any) =>
+            Array.isArray(m?.attachments) &&
+            m.attachments.some((a: any) => a?.storageKey === storageKey)
+        );
+      });
+    if (ownedByAnyOtherVendor && !belongsToVendor) {
+      throw new ForbiddenException('Access denied: attachment belongs to another vendor.');
+    }
+    const resolved = storageService.getDocumentFilePath(storageKey);
+    res.setHeader('Content-Type', resolved.mimeType);
+    res.setHeader('Content-Disposition', `inline; filename="${storageKey}"`);
+    res.setHeader('Content-Length', String(resolved.fileSize));
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.sendFile(resolved.filePath);
+  }
+
+  @Post('support/tickets')
+  async createSupportTicket(
+    @Body()
+    body: {
+      subject: string;
+      category: any;
+      priority: any;
+      description: string;
+      relatedOrderId?: string;
+      relatedProductId?: string;
+      relatedWarehouseId?: string;
+      relatedSettlementId?: string;
+      attachments?: Array<{
+        id?: string;
+        fileName: string;
+        mimeType?: string;
+        fileSize?: number;
+        storageKey: string;
+        url?: string;
+      }>;
+    },
+    @Headers('authorization') authHeader?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const cleanSubject = String(body.subject || '').trim();
+    const cleanDescription = String(body.description || '').trim();
+    if (!cleanSubject || !cleanDescription) {
       throw new BadRequestException('Ticket subject and description are required.');
     }
+    const cleanCategory = String(body.category || 'TECHNICAL')
+      .trim()
+      .toUpperCase() as VendorSupportTicket['category'];
+    const allowedPriorities = new Set(['LOW', 'MEDIUM', 'HIGH', 'URGENT']);
+    const cleanPriority = (
+      allowedPriorities.has(String(body.priority || '').trim().toUpperCase())
+        ? String(body.priority).trim().toUpperCase()
+        : 'MEDIUM'
+    ) as VendorSupportTicket['priority'];
 
-    const tkt: VendorSupportTicket = {
+    const nowMs = Date.now();
+    const recentDuplicate = vendorSupportTickets.find((t) => {
+      if (t.vendorId !== vendor.id) return false;
+      const ageMs = nowMs - new Date(t.createdAt || 0).getTime();
+      return (
+        ageMs >= 0 &&
+        ageMs <= 120000 &&
+        String(t.subject || '').trim().toLowerCase() === cleanSubject.toLowerCase() &&
+        String(t.category || '').trim().toUpperCase() === cleanCategory
+      );
+    });
+    if (recentDuplicate) {
+      throw new ConflictException(
+        `A similar support ticket (${recentDuplicate.ticketNumber}) was just submitted. Please reply inside it instead.`
+      );
+    }
+
+    const sanitizedAttachments = Array.isArray(body.attachments)
+      ? body.attachments
+          .filter((a) => a && typeof a.storageKey === 'string' && a.storageKey.trim())
+          .slice(0, 5)
+          .map((a) => ({
+            id: a.id || `att-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            fileName: String(a.fileName || a.storageKey).trim(),
+            mimeType: String(a.mimeType || 'application/octet-stream'),
+            fileSize: Number(a.fileSize || 0),
+            storageKey: String(a.storageKey).trim(),
+            url: a.url || `/api/v1/vendor/support/attachments/${encodeURIComponent(String(a.storageKey).trim())}`,
+          }))
+      : [];
+
+    const nowIso = new Date().toISOString();
+    const tkt: VendorSupportTicket & Record<string, any> = {
       id: `tkt-${Date.now()}`,
       ticketNumber: `TKT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
       vendorId: vendor.id,
-      subject: body.subject,
-      category: body.category || 'TECHNICAL',
-      priority: body.priority || 'MEDIUM',
-      description: body.description,
+      tenantId: vendor.tenantId || DEFAULT_TENANT_ID,
+      subject: cleanSubject,
+      category: cleanCategory,
+      priority: cleanPriority,
+      description: cleanDescription,
       status: 'OPEN',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      ...(body.relatedOrderId ? { relatedOrderId: String(body.relatedOrderId).trim() } : {}),
+      ...(body.relatedProductId ? { relatedProductId: String(body.relatedProductId).trim() } : {}),
+      ...(body.relatedWarehouseId ? { relatedWarehouseId: String(body.relatedWarehouseId).trim() } : {}),
+      ...(body.relatedSettlementId ? { relatedSettlementId: String(body.relatedSettlementId).trim() } : {}),
+      ...(sanitizedAttachments.length > 0 ? { attachments: sanitizedAttachments } : {}),
+      createdAt: nowIso,
+      updatedAt: nowIso,
       messages: [
         {
           id: `msg-${Date.now()}`,
           sender: vendor.name || vendor.storeName,
           senderRole: 'VENDOR',
-          text: body.description,
-          timestamp: new Date().toISOString()
+          text: cleanDescription,
+          ...(sanitizedAttachments.length > 0 ? { attachments: sanitizedAttachments } : {}),
+          timestamp: nowIso
         }
       ]
     };
@@ -8817,9 +10979,21 @@ export class VendorController implements OnModuleInit {
       type: 'SUPPORT',
       title: `Vendor Ticket ${tkt.ticketNumber}: ${vendor.storeName}`,
       message: tkt.subject,
-      severity: tkt.priority === 'HIGH' ? 'WARNING' : 'INFO',
+      severity: tkt.priority === 'HIGH' || tkt.priority === 'URGENT' ? 'WARNING' : 'INFO',
       actionUrl: '/notifications',
       metadata: { ticketId: tkt.id, vendorId: vendor.id },
+    });
+
+    await platformNotificationService.dispatch({
+      tenantId: vendor.tenantId || DEFAULT_TENANT_ID,
+      recipientRole: 'VENDOR',
+      recipientId: vendor.id,
+      type: 'SUPPORT',
+      title: `Ticket ${tkt.ticketNumber} Created`,
+      message: `${tkt.subject} has been received by BUILDORA Partner Support.`,
+      severity: 'INFO',
+      actionUrl: '/support',
+      metadata: { ticketId: tkt.id, ticketNumber: tkt.ticketNumber },
     });
 
     return {
@@ -8832,25 +11006,70 @@ export class VendorController implements OnModuleInit {
   @Post('support/tickets/:id/messages')
   async addSupportTicketMessage(
     @Param('id') id: string,
-    @Body() body: { text: string },
+    @Body()
+    body: {
+      text: string;
+      attachments?: Array<{
+        id?: string;
+        fileName: string;
+        mimeType?: string;
+        fileSize?: number;
+        storageKey: string;
+        url?: string;
+      }>;
+    },
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const tkt = vendorSupportTickets.find((t) => t.id === id && t.vendorId === vendor.id);
-    if (!tkt) throw new NotFoundException('Support ticket not found');
-    if (!body.text) throw new BadRequestException('Message cannot be empty');
+    const anyTicket = vendorSupportTickets.find(
+      (t) => t.id === id || t.ticketNumber === id
+    ) as any;
+    if (anyTicket && anyTicket.vendorId !== vendor.id) {
+      throw new ForbiddenException('Access denied: support ticket belongs to another vendor.');
+    }
+    if (!anyTicket) throw new NotFoundException('Support ticket not found');
+    if (String(anyTicket.status || '').toUpperCase() === 'CLOSED') {
+      throw new BadRequestException('Closed support tickets cannot receive new replies.');
+    }
+    const cleanText = String(body.text || '').trim();
+    if (!cleanText) throw new BadRequestException('Message cannot be empty');
 
-    const msg = {
+    const sanitizedAttachments = Array.isArray(body.attachments)
+      ? body.attachments
+          .filter((a) => a && typeof a.storageKey === 'string' && a.storageKey.trim())
+          .slice(0, 5)
+          .map((a) => ({
+            id: a.id || `att-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            fileName: String(a.fileName || a.storageKey).trim(),
+            mimeType: String(a.mimeType || 'application/octet-stream'),
+            fileSize: Number(a.fileSize || 0),
+            storageKey: String(a.storageKey).trim(),
+            url: a.url || `/api/v1/vendor/support/attachments/${encodeURIComponent(String(a.storageKey).trim())}`,
+          }))
+      : [];
+
+    const nowIso = new Date().toISOString();
+    const msg: any = {
       id: `msg-${Date.now()}`,
       sender: vendor.name || vendor.storeName,
       senderRole: 'VENDOR' as const,
-      text: body.text,
-      timestamp: new Date().toISOString()
+      text: cleanText,
+      ...(sanitizedAttachments.length > 0 ? { attachments: sanitizedAttachments } : {}),
+      timestamp: nowIso
     };
-    tkt.messages.push(msg);
-    tkt.updatedAt = new Date().toISOString();
-    await platformPersistenceService.upsert(PlatformSupportTicketModel, tkt);
-    realtimeBus.emitToAdmin('notification.created', { ticketId: tkt.id, vendorId: vendor.id }, vendor.tenantId || DEFAULT_TENANT_ID);
+    anyTicket.messages.push(msg);
+    anyTicket.updatedAt = nowIso;
+    await platformPersistenceService.upsert(PlatformSupportTicketModel, anyTicket);
+    realtimeBus.emitToAdmin(
+      'notification.created',
+      { ticketId: anyTicket.id, vendorId: vendor.id },
+      vendor.tenantId || DEFAULT_TENANT_ID
+    );
+    realtimeBus.emitToAdmin(
+      'support.ticket.updated',
+      { ticketId: anyTicket.id, vendorId: vendor.id, status: anyTicket.status },
+      vendor.tenantId || DEFAULT_TENANT_ID
+    );
 
     return {
       success: true,
@@ -8876,11 +11095,20 @@ export class VendorController implements OnModuleInit {
   @Put('profile')
   async updateVendorProfile(@Body() body: any, @Headers('authorization') authHeader?: string) {
     const target = await resolveStrictAuthenticatedVendor(authHeader);
+    assertProfileEditableVendor(target);
     const incomingInfo = body?.businessInfo || {};
 
     if (typeof body?.storeName === 'string' && body.storeName.trim()) {
+      const storeCheck = validateStoreName(body.storeName.trim());
+      if (!storeCheck.isValid) {
+        throw new BadRequestException(storeCheck.error || 'Invalid store display name.');
+      }
       target.storeName = body.storeName.trim();
     } else if (typeof incomingInfo.storeName === 'string' && incomingInfo.storeName.trim()) {
+      const storeCheck = validateStoreName(incomingInfo.storeName.trim());
+      if (!storeCheck.isValid) {
+        throw new BadRequestException(storeCheck.error || 'Invalid store display name.');
+      }
       target.storeName = incomingInfo.storeName.trim();
     }
 
@@ -8889,7 +11117,39 @@ export class VendorController implements OnModuleInit {
       (typeof incomingInfo.contactPerson === 'string' && incomingInfo.contactPerson.trim()) ||
       undefined;
     if (updatedOwner) {
+      const ownerCheck = validateName(updatedOwner, 'Owner / Authorized Contact Name');
+      if (!ownerCheck.isValid) {
+        throw new BadRequestException(ownerCheck.error || 'Invalid owner name.');
+      }
       target.name = updatedOwner;
+    }
+
+    if (typeof incomingInfo.businessName === 'string' && incomingInfo.businessName.trim()) {
+      const legalCheck = validateLegalBusinessName(incomingInfo.businessName.trim());
+      if (!legalCheck.isValid) {
+        throw new BadRequestException(legalCheck.error || 'Invalid legal business name.');
+      }
+    }
+    if (
+      typeof incomingInfo.yearOfEstablishment === 'string' &&
+      incomingInfo.yearOfEstablishment.trim()
+    ) {
+      const yearCheck = validateYearOfEstablishment(incomingInfo.yearOfEstablishment.trim());
+      if (!yearCheck.isValid) {
+        throw new BadRequestException(yearCheck.error || 'Enter a valid 4-digit establishment year.');
+      }
+    }
+    if (typeof incomingInfo.website === 'string' && incomingInfo.website.trim()) {
+      const webCheck = validateWebsite(incomingInfo.website.trim());
+      if (!webCheck.isValid) {
+        throw new BadRequestException(webCheck.error || 'Enter a valid http:// or https:// website URL.');
+      }
+    }
+    if (typeof incomingInfo.description === 'string' && incomingInfo.description.trim()) {
+      const descCheck = validateBusinessDescription(incomingInfo.description.trim());
+      if (!descCheck.isValid) {
+        throw new BadRequestException(descCheck.error || 'Invalid business description.');
+      }
     }
 
     const updatedEmail =
@@ -8985,6 +11245,14 @@ export class VendorController implements OnModuleInit {
     };
 
     target.updatedAt = new Date().toISOString();
+    if (!target.auditLogs) target.auditLogs = [];
+    target.auditLogs.unshift({
+      id: `audit-${Date.now()}`,
+      action: 'PROFILE_UPDATED',
+      performedBy: target.email,
+      performedAt: target.updatedAt,
+      details: 'Business profile details updated by authenticated vendor.',
+    });
     await syncVendorWarehousesForVendor(target, {
       incomingWarehouses:
         (target.warehouses && target.warehouses.length > 0)
@@ -9007,6 +11275,7 @@ export class VendorController implements OnModuleInit {
   @Put('profile/bank')
   async updateVendorBankDetails(@Body() body: any, @Headers('authorization') authHeader?: string) {
     const target = await resolveStrictAuthenticatedVendor(authHeader);
+    assertProfileEditableVendor(target);
 
     const holder = String(body?.accountHolderName || '').trim();
     const bankName = String(body?.bankName || '').trim();
@@ -9120,13 +11389,23 @@ export class VendorController implements OnModuleInit {
 
   @Put('settings/security')
   async updateSecuritySettings(
-    @Body() body: { currentPassword?: string; newPassword?: string; enable2FA?: boolean },
+    @Body() body: { currentPassword?: string; newPassword?: string; confirmPassword?: string; enable2FA?: boolean },
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertProfileEditableVendor(vendor);
     if (body.newPassword) {
+      if (!vendor.passwordHash) {
+        throw new BadRequestException('No password is set on this account. Use Forgot Password to configure one.');
+      }
       if (!body.currentPassword || !vendorSecurityService.verifyPassword(body.currentPassword, vendor.passwordHash)) {
         throw new BadRequestException('Current password is incorrect.');
+      }
+      if (body.confirmPassword !== undefined && body.newPassword !== body.confirmPassword) {
+        throw new BadRequestException('New password and confirmation password do not match.');
+      }
+      if (body.currentPassword === body.newPassword) {
+        throw new BadRequestException('New password must be different from your current password.');
       }
       const pwCheck = validatePassword(body.newPassword);
       if (!pwCheck.isValid) throw new BadRequestException(pwCheck.error);
@@ -9136,6 +11415,16 @@ export class VendorController implements OnModuleInit {
       (vendor.businessInfo as any).twoFactorEnabled = body.enable2FA;
     }
     vendor.updatedAt = new Date().toISOString();
+    if (!vendor.auditLogs) vendor.auditLogs = [];
+    vendor.auditLogs.unshift({
+      id: `audit-${Date.now()}`,
+      action: body.newPassword ? 'PASSWORD_CHANGED' : 'SECURITY_SETTINGS_UPDATED',
+      performedBy: vendor.email,
+      performedAt: vendor.updatedAt,
+      details: body.newPassword
+        ? 'Account password updated from Security Settings.'
+        : `Two-factor authentication set to ${Boolean((vendor.businessInfo as any)?.twoFactorEnabled)}.`,
+    });
     await vendorPersistenceService.saveVendorRecord(vendor);
     return {
       success: true,
@@ -9147,6 +11436,7 @@ export class VendorController implements OnModuleInit {
   @Put('settings/notifications')
   async updateNotificationSettings(@Body() body: any, @Headers('authorization') authHeader?: string) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertProfileEditableVendor(vendor);
     const updated = {
       ...((vendor.businessInfo as any)?.notificationPreferences || {}),
       ...(body || {}),
@@ -9183,9 +11473,31 @@ export class VendorController implements OnModuleInit {
   @Put('delivery/settings')
   async updateDeliverySettings(@Body() body: any, @Headers('authorization') authHeader?: string) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertProfileEditableVendor(vendor);
+    if (body?.pickupPincode !== undefined && String(body.pickupPincode).trim() !== '') {
+      const pinCheck = validatePincode(String(body.pickupPincode).trim());
+      if (!pinCheck.isValid) {
+        throw new BadRequestException(pinCheck.error || 'Enter a valid 6-digit Indian pincode.');
+      }
+    }
+    if (body?.dispatchCutoff !== undefined && String(body.dispatchCutoff).trim() !== '') {
+      if (!/^\d{2}:\d{2}$/.test(String(body.dispatchCutoff).trim())) {
+        throw new BadRequestException('Dispatch cutoff must use HH:mm format (e.g. 18:00).');
+      }
+    }
+    if (body?.preparationTimeMins !== undefined) {
+      const mins = Number(body.preparationTimeMins);
+      if (!Number.isFinite(mins) || mins < 5 || mins > 1440) {
+        throw new BadRequestException('Preparation time must be between 5 and 1440 minutes.');
+      }
+    }
     vendor.businessInfo = {
       ...vendor.businessInfo,
-      ...body
+      ...(body?.warehouseAddress !== undefined ? { warehouseAddress: String(body.warehouseAddress).trim() } : {}),
+      ...(body?.pickupPincode !== undefined ? { pickupPincode: String(body.pickupPincode).trim() } : {}),
+      ...(body?.assignedDarkStoreId !== undefined ? { assignedDarkStoreId: String(body.assignedDarkStoreId).trim() } : {}),
+      ...(body?.dispatchCutoff !== undefined ? { dispatchCutoff: String(body.dispatchCutoff).trim() } : {}),
+      ...(body?.preparationTimeMins !== undefined ? { preparationTimeMins: Number(body.preparationTimeMins) } : {}),
     };
     vendor.updatedAt = new Date().toISOString();
     await vendorPersistenceService.saveVendorRecord(vendor);

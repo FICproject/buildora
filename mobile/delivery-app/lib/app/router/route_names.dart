@@ -17,9 +17,21 @@ class RouteNames {
   static const String pickup = 'pickup';
   static const String deliveryCompletion = 'delivery-completion';
   static const String history = 'history';
+  static const String historyDetail = 'history-detail';
   static const String earnings = 'earnings';
+  static const String settlementHistory = 'settlement-history';
+  static const String settlementDetail = 'settlement-detail';
   static const String notifications = 'notifications';
+  static const String notificationPreferences = 'notification-preferences';
   static const String profile = 'profile';
+  static const String profilePersonalInfo = 'profile-personal-info';
+  static const String profileEdit = 'profile-edit';
+  static const String profileVehicle = 'profile-vehicle';
+  static const String profileBankAccount = 'profile-bank-account';
+  static const String profileSecurity = 'profile-security';
   static const String settings = 'settings';
   static const String support = 'support';
+  static const String helpCentre = 'help-centre';
+  static const String createSupportTicket = 'create-support-ticket';
+  static const String supportTicketDetail = 'support-ticket-detail';
 }

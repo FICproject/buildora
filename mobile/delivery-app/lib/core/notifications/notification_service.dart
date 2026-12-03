@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import '../../app/config/app_config.dart';
@@ -10,13 +11,67 @@ enum PushNotificationStatus {
   error,
 }
 
+/// Sanitized push message representation; omits raw tokens/OTPs/secrets.
+class PushNotificationPayload {
+  final String? messageId;
+  final String? title;
+  final String? body;
+  final String? type;
+  final String? actionUrl;
+  final Map<String, String> safeData;
+
+  const PushNotificationPayload({
+    this.messageId,
+    this.title,
+    this.body,
+    this.type,
+    this.actionUrl,
+    this.safeData = const <String, String>{},
+  });
+
+  factory PushNotificationPayload.fromRemoteMessage(RemoteMessage msg) {
+    final cleaned = <String, String>{};
+    const forbiddenKeys = {
+      'otp',
+      'deliveryotp',
+      'token',
+      'accesstoken',
+      'refreshtoken',
+      'accountnumber',
+      'password',
+      'secret',
+    };
+    msg.data.forEach((k, v) {
+      final lower = k.trim().toLowerCase();
+      if (!forbiddenKeys.contains(lower) && v != null) {
+        cleaned[k] = v.toString();
+      }
+    });
+
+    return PushNotificationPayload(
+      messageId: msg.messageId,
+      title: msg.notification?.title ?? cleaned['title'],
+      body: msg.notification?.body ?? cleaned['message'] ?? cleaned['body'],
+      type: cleaned['type'],
+      actionUrl: cleaned['actionUrl'] ?? cleaned['route'],
+      safeData: cleaned,
+    );
+  }
+}
+
+@pragma('vm:entry-point')
+Future<void> buildoraBackgroundPushHandler(RemoteMessage message) async {
+  AppLogger.info(
+    'PushBackground',
+    'Received background notification id=${message.messageId ?? 'unknown'}',
+  );
+}
+
 /// Push notification & Firebase Cloud Messaging foundation.
 ///
-/// Phase 0 verified:
-/// - Firebase project native credential files (`google-services.json` / `GoogleService-Info.plist`)
-///   are not yet provisioned for `mobile/delivery-app`.
-/// - Backend device token registration (`PUT /api/v1/delivery-partner/device-token`) and
-///   `'DELIVERY_PARTNER'` recipient role in `PlatformNotificationService` are Phase 12 dependencies.
+/// Handles Android 13+ notification permissions, foreground/background/terminated
+/// push callbacks, token registration, token refresh, and safe skipping when
+/// `FIREBASE_CONFIGURED=false` (native credentials unprovisioned).
 class NotificationService {
   final AppConfig config;
   PushNotificationStatus _status = PushNotificationStatus.unconfigured;
@@ -25,7 +80,8 @@ class NotificationService {
 
   PushNotificationStatus get status => _status;
 
-  /// Initializes Firebase Core only when `--dart-define=FIREBASE_CONFIGURED=true`.
+  bool get isConfigured => _status == PushNotificationStatus.initialized;
+
   Future<PushNotificationStatus> initializeIfConfigured() async {
     if (!config.firebaseConfigured) {
       _status = PushNotificationStatus.unconfigured;
@@ -40,8 +96,9 @@ class NotificationService {
       if (Firebase.apps.isEmpty) {
         await Firebase.initializeApp();
       }
+      FirebaseMessaging.onBackgroundMessage(buildoraBackgroundPushHandler);
       _status = PushNotificationStatus.initialized;
-      AppLogger.info('NotificationService', 'Firebase Core initialized.');
+      AppLogger.info('NotificationService', 'Firebase Core & FCM initialized.');
       return _status;
     } catch (e, st) {
       _status = PushNotificationStatus.error;
@@ -54,7 +111,7 @@ class NotificationService {
     }
   }
 
-  /// Requests OS notification permissions when invoked by future Phase 2/12 onboarding/settings flows.
+  /// Requests OS notification permissions (including Android 13+ & iOS).
   Future<bool> requestPermission() async {
     if (_status != PushNotificationStatus.initialized) {
       return false;
@@ -78,7 +135,7 @@ class NotificationService {
     }
   }
 
-  /// Registers the device with FCM and resolves the registration identifier once ready.
+  /// Registers the device with FCM and resolves the device push token.
   Future<String?> registerAndFetchToken() async {
     if (_status != PushNotificationStatus.initialized) {
       return null;
@@ -94,11 +151,41 @@ class NotificationService {
     }
   }
 
-  /// Stream of push registration token updates when Firebase is initialized.
   Stream<String> get onDeviceRegistered {
     if (_status != PushNotificationStatus.initialized) {
       return const Stream<String>.empty();
     }
     return FirebaseMessaging.instance.onRegistered;
+  }
+
+  Stream<PushNotificationPayload> get onForegroundMessage {
+    if (_status != PushNotificationStatus.initialized) {
+      return const Stream<PushNotificationPayload>.empty();
+    }
+    return FirebaseMessaging.onMessage
+        .map(PushNotificationPayload.fromRemoteMessage);
+  }
+
+  Stream<PushNotificationPayload> get onNotificationOpenedApp {
+    if (_status != PushNotificationStatus.initialized) {
+      return const Stream<PushNotificationPayload>.empty();
+    }
+    return FirebaseMessaging.onMessageOpenedApp
+        .map(PushNotificationPayload.fromRemoteMessage);
+  }
+
+  Future<PushNotificationPayload?> getInitialNotification() async {
+    if (_status != PushNotificationStatus.initialized) {
+      return null;
+    }
+    try {
+      final initial = await FirebaseMessaging.instance.getInitialMessage();
+      if (initial == null) return null;
+      return PushNotificationPayload.fromRemoteMessage(initial);
+    } catch (e) {
+      AppLogger.warn(
+          'NotificationService', 'Initial push message lookup failed', e);
+      return null;
+    }
   }
 }

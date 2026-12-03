@@ -61,14 +61,77 @@ export function matchesProductSearch(p: any, needle: string): boolean {
   return fields.some((val) => val !== undefined && val !== null && String(val).toLowerCase().includes(needle));
 }
 
-export function isProductCustomerVisible(p: any, tenantId = 'tenant-buildora-blr'): boolean {
+export function buildVendorProductLookup() {
+  const byKey = new Map<string, any>();
+  for (const v of vendorProducts as any[]) {
+    if (v?.id) byKey.set(`id:${v.id}`, v);
+    if (v?.sku) byKey.set(`sku:${v.sku}`, v);
+  }
+  return byKey;
+}
+
+export function findVendorProduct(p: any, lookup?: Map<string, any>): any {
+  if (lookup) {
+    return (p?.id ? lookup.get(`id:${p.id}`) : undefined) || (p?.sku ? lookup.get(`sku:${p.sku}`) : undefined);
+  }
+  return vendorProducts.find((v) => v.id === p.id || v.sku === p.sku) as any;
+}
+
+export function toCompactProductSummary(p: any) {
+  const images = Array.isArray(p.images) ? p.images.slice(0, 1) : [];
+  const rawVariants = Array.isArray(p.variants)
+    ? p.variants.slice(0, 2).map((v: any) => ({ id: v?.id }))
+    : undefined;
+  return {
+    id: p.id,
+    name: p.name,
+    slug: p.slug,
+    brand: p.brand,
+    images,
+    imageUrl: p.imageUrl,
+    price: p.price,
+    mrp: p.mrp,
+    discount: p.discount,
+    rating: p.rating,
+    reviewCount: p.reviewCount,
+    unit: p.unit,
+    packSize: p.packSize,
+    availableStock: p.availableStock,
+    stockCount: p.stockCount,
+    inStock: p.inStock,
+    deliverySpeedAvailable: p.deliverySpeedAvailable,
+    isBestSeller: p.isBestSeller,
+    isDealOfTheDay: p.isDealOfTheDay,
+    isNewLaunch: p.isNewLaunch,
+    newLaunchCollectionId: p.newLaunchCollectionId,
+    productTypeId: p.productTypeId,
+    childCategoryName: p.childCategoryName,
+    childCategorySlug: p.childCategorySlug,
+    category: p.category,
+    categorySlug: p.categorySlug,
+    moq: p.moq,
+    maxOrderQuantity: p.maxOrderQuantity,
+    variants: rawVariants,
+    vendorId: p.vendorId,
+    vendorName: p.vendorName,
+    isActive: p.isActive,
+    isSuspended: p.isSuspended,
+    approvalStatus: p.approvalStatus,
+  };
+}
+
+export function isProductCustomerVisible(
+  p: any,
+  tenantId = 'tenant-buildora-blr',
+  vpLookup?: Map<string, any>
+): boolean {
   if (!p) return false;
   if (p.tenantId && tenantId && p.tenantId !== tenantId) return false;
   if (p.isActive === false) return false;
   if (p.isSuspended === true) return false;
   if (p.approvalStatus && p.approvalStatus !== 'APPROVED') return false;
 
-  const vp = vendorProducts.find((v) => v.id === p.id || v.sku === p.sku) as any;
+  const vp = findVendorProduct(p, vpLookup);
   if (vp) {
     if (vp.isActive === false || vp.isSuspended === true) return false;
     if (vp.approvalStatus && vp.approvalStatus !== 'APPROVED') return false;
@@ -88,8 +151,12 @@ export function isProductCustomerVisible(p: any, tenantId = 'tenant-buildora-blr
   return true;
 }
 
-export function enrichStorefrontProduct(p: any, tenantId = 'tenant-buildora-blr') {
-  const vp = vendorProducts.find((v) => v.id === p.id || v.sku === p.sku) as any;
+export function enrichStorefrontProduct(
+  p: any,
+  tenantId = 'tenant-buildora-blr',
+  vpLookup?: Map<string, any>
+) {
+  const vp = findVendorProduct(p, vpLookup);
   const vendorId = p.vendorId || vp?.vendorId || 'vnd-apex-01';
   const vendor = vendorRecords.get(vendorId);
   const totalStock = Number(p.stockCount ?? vp?.stockCount ?? 0);
@@ -230,9 +297,12 @@ export class ProductsController {
     @Query('size') size?: string,
     @Query('sortBy') sortBy?: string,
     @Query('page') page?: string,
-    @Query('limit') limit?: string
+    @Query('limit') limit?: string,
+    @Query('view') view?: string,
+    @Headers('x-buildora-view') clientView?: string
   ) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
+    const isMobileHome = view === 'mobile-home' || clientView === 'mobile-home';
     const validatedMinPrice = parseValidatedNonNegativePrice(minPrice, 'minPrice');
     const validatedMaxPrice = parseValidatedNonNegativePrice(maxPrice, 'maxPrice');
     if (
@@ -245,11 +315,12 @@ export class ProductsController {
     const validatedSearch = normalizeValidatedSearch(search);
 
     const pool = taxonomyService.getTenantPool(cleanTenant);
+    const vpLookup = buildVendorProductLookup();
 
     const seenIds = new Set<string>();
     let result = dbStore.products
-      .filter((p) => isProductCustomerVisible(p, cleanTenant))
-      .map((p) => enrichStorefrontProduct(p, cleanTenant))
+      .filter((p) => isProductCustomerVisible(p, cleanTenant, vpLookup))
+      .map((p) => enrichStorefrontProduct(p, cleanTenant, vpLookup))
       .filter((p) => {
         if (!p.id || seenIds.has(p.id)) return false;
         seenIds.add(p.id);
@@ -519,10 +590,11 @@ export class ProductsController {
     const limitNum = limit === 'all' ? Math.max(1, result.length) : Math.max(1, Number(limit) || 200);
     const startIndex = (pageNum - 1) * limitNum;
     const paginated = result.slice(startIndex, startIndex + limitNum);
+    const payload = isMobileHome ? paginated.map(toCompactProductSummary) : paginated;
 
     return {
       success: true,
-      data: paginated,
+      data: payload,
       meta: {
         total: result.length,
         page: pageNum,

@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as zlib from 'zlib';
 import * as dotenv from 'dotenv';
 
 const candidateEnvPaths = [
@@ -62,6 +63,41 @@ async function bootstrap() {
     const expressApp = httpAdapter.getInstance();
     if (expressApp && typeof expressApp.set === 'function') {
       expressApp.set('trust proxy', 1);
+    }
+    if (expressApp && typeof expressApp.use === 'function') {
+      expressApp.use((req: any, res: any, next: () => void) => {
+        const acceptEncoding = String(req.headers['accept-encoding'] || '');
+        if (!acceptEncoding.includes('gzip')) {
+          return next();
+        }
+        const originalJson = res.json.bind(res);
+        res.json = (body: any) => {
+          if (res.headersSent) {
+            return originalJson(body);
+          }
+          let jsonStr: string;
+          try {
+            jsonStr = JSON.stringify(body);
+          } catch {
+            return originalJson(body);
+          }
+          if (!jsonStr || Buffer.byteLength(jsonStr) < 1024) {
+            return originalJson(body);
+          }
+          zlib.gzip(Buffer.from(jsonStr), (err, compressed) => {
+            if (err || res.headersSent) {
+              return originalJson(body);
+            }
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Content-Encoding', 'gzip');
+            res.setHeader('Vary', 'Accept-Encoding');
+            res.setHeader('Content-Length', String(compressed.length));
+            res.end(compressed);
+          });
+          return res;
+        };
+        next();
+      });
     }
   }
 

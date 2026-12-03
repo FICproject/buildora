@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/auth/auth_repository.dart';
 import '../core/auth/auth_state.dart';
 import '../core/config/app_config.dart';
+import '../core/constants/api_endpoints.dart';
+import '../core/constants/app_constants.dart';
 import '../core/errors/app_exception.dart';
 import '../core/network/api_client.dart';
 import '../core/network/network_info.dart';
@@ -303,6 +307,7 @@ class AuthSessionNotifier extends Notifier<AuthState> {
               accessToken: freshAccessToken,
               tenantId: vendor.tenantId,
             );
+        unawaited(_registerDevicePushTokenSafely());
       }
     } catch (error, stackTrace) {
       logger.warn(
@@ -328,12 +333,14 @@ class AuthSessionNotifier extends Notifier<AuthState> {
             accessToken: accessToken,
             tenantId: vendor.tenantId,
           );
+      unawaited(_registerDevicePushTokenSafely());
     }
   }
 
   /// Transitions session directly to unauthenticated without a server call.
   Future<void> handleSessionExpired() async {
     ref.read(socketServiceProvider).disconnect();
+    unawaited(_deregisterDevicePushTokenSafely());
     unawaited(ref.read(authRepositoryProvider).clearLocalSession());
     state = const AuthState.unauthenticated(
       errorMessage: 'Session expired. Please sign in again.',
@@ -370,12 +377,57 @@ class AuthSessionNotifier extends Notifier<AuthState> {
   /// Signs out cleanly, revoking server session and clearing secure tokens.
   Future<void> signOut() async {
     ref.read(socketServiceProvider).disconnect();
+    await _deregisterDevicePushTokenSafely();
     try {
       await ref.read(authRepositoryProvider).logout();
     } catch (_) {
       // `logout()` always clears local tokens in its finally block.
     }
     state = const AuthState.unauthenticated();
+  }
+
+  Future<void> _registerDevicePushTokenSafely() async {
+    try {
+      final push = ref.read(pushNotificationServiceProvider);
+      final token = await push.getDeviceToken();
+      if (token == null || token.trim().length < 10) return;
+      final platform = Platform.isIOS ? 'IOS' : 'ANDROID';
+      await ref.read(apiClientProvider).rawDio.post<dynamic>(
+        ApiEndpoints.notificationsDeviceToken,
+        options: Options(
+          headers: <String, String>{
+            'X-Portal': AppConstants.portalHeaderValue,
+          },
+        ),
+        data: <String, dynamic>{
+          'token': token.trim(),
+          'platform': platform,
+        },
+      );
+    } catch (_) {
+      // Non-blocking when Firebase push is unconfigured or offline.
+    }
+  }
+
+  Future<void> _deregisterDevicePushTokenSafely() async {
+    try {
+      final push = ref.read(pushNotificationServiceProvider);
+      final token = await push.getDeviceToken();
+      if (token != null && token.trim().length >= 10) {
+        await ref.read(apiClientProvider).rawDio.delete<dynamic>(
+          ApiEndpoints.notificationsDeviceToken,
+          options: Options(
+            headers: <String, String>{
+              'X-Portal': AppConstants.portalHeaderValue,
+            },
+          ),
+          queryParameters: <String, dynamic>{'token': token.trim()},
+        );
+      }
+      await push.clearTokenOnLogout();
+    } catch (_) {
+      // Best-effort token cleanup on logout/session expiry.
+    }
   }
 }
 
