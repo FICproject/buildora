@@ -37,9 +37,6 @@ export interface StoreConfigState {
     content?: {
       announcements: any[];
       banners: any[];
-      deals: any[];
-      newLaunches: any[];
-      sections: any[];
     };
     serviceablePincodesCount?: number;
     updatedAt?: string;

@@ -3,34 +3,23 @@ import { Sparkles, Zap, Copy, Check } from 'lucide-react';
 import { Product } from '@buildora/types';
 import { api } from '../services/api';
 import { ProductCard } from '../components/common/ProductCard';
-import { FeaturedDealBlocksSection } from '../components/common/CmsContentBlocks';
-import { useStoreConfigStore } from '../store/useStoreConfigStore';
-import { filterPublishedCmsItems } from '../utils/storefrontContent';
 
 export const DealsPage: React.FC = () => {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [coupons, setCoupons] = useState<any[]>([]);
-  const [dealsContentRaw, setDealsContentRaw] = useState<any[]>([]);
   const [discountedProducts, setDiscountedProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const configDealsRaw = useStoreConfigStore((s) => s.config?.content?.deals);
 
   const loadDeals = async () => {
     setLoading(true);
     try {
       const res = await api.getDeals();
       setCoupons(res?.coupons || []);
-      setDealsContentRaw(res?.dealsContent || []);
       setDiscountedProducts(res?.products || []);
     } finally {
       setLoading(false);
     }
   };
-
-  const featuredDeals = React.useMemo(() => {
-    const primary = dealsContentRaw.length > 0 ? dealsContentRaw : configDealsRaw || [];
-    return filterPublishedCmsItems(primary, 'DEAL');
-  }, [dealsContentRaw, configDealsRaw]);
 
   useEffect(() => {
     loadDeals();
@@ -50,7 +39,7 @@ export const DealsPage: React.FC = () => {
   };
 
   return (
-    <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 space-y-10">
+    <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 sm:py-8 pb-24 sm:pb-20 space-y-8">
       <div className="text-center max-w-xl mx-auto space-y-2">
         <div className="inline-flex items-center gap-1.5 bg-brand-orange-100 text-brand-orange-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
           <Sparkles className="w-3.5 h-3.5 text-brand-orange-500" /> Deals &amp; Vouchers
@@ -62,8 +51,6 @@ export const DealsPage: React.FC = () => {
           Active discount codes, first order site coupons, and bulk pricing promotions.
         </p>
       </div>
-
-      <FeaturedDealBlocksSection deals={featuredDeals} />
 
       {/* Coupons Section */}
       {loading && coupons.length === 0 ? (

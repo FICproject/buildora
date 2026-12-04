@@ -163,8 +163,8 @@ export const api = {
     return request<any>('/config/store', { cache: 'no-store' }, null);
   },
 
-  async getDeals(): Promise<{ coupons: any[]; promotions: any[]; dealsContent: any[]; products: Product[] }> {
-    return request<any>('/deals', { cache: 'no-store' }, { coupons: [], promotions: [], dealsContent: [], products: [] });
+  async getDeals(): Promise<{ coupons: any[]; promotions: any[]; products: Product[] }> {
+    return request<any>('/deals', { cache: 'no-store' }, { coupons: [], promotions: [], products: [] });
   },
 
   async getFilters(category?: string, subcategory?: string, collection?: string): Promise<any> {

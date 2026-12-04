@@ -36,13 +36,6 @@ import { CategoryCard } from '../components/common/CategoryCard';
 import { Button } from '../components/ui/Button';
 import { HeroCarousel } from '../components/common/HeroCarousel';
 import { AnnouncementTicker } from '../components/common/AnnouncementTicker';
-import {
-  CustomHomepageSections,
-  FeaturedDealBlocksSection,
-  NewLaunchHighlightsSection,
-} from '../components/common/CmsContentBlocks';
-import { useStoreConfigStore } from '../store/useStoreConfigStore';
-import { filterPublishedCmsItems } from '../utils/storefrontContent';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -142,25 +135,12 @@ export const HomePage: React.FC = () => {
   const civilSpotlight = products.filter((p) => p.categorySlug === 'cement-concrete');
   const electricalSpotlight = products.filter((p) => p.categorySlug === 'wires-mcb-distribution-boards');
 
-  const storeContent = useStoreConfigStore((s) => s.config?.content);
-  const featuredDealBlocks = React.useMemo(
-    () => filterPublishedCmsItems(storeContent?.deals, 'DEAL'),
-    [storeContent?.deals]
-  );
-  const newLaunchHighlights = React.useMemo(
-    () => filterPublishedCmsItems(storeContent?.newLaunches, 'NEW_LAUNCH'),
-    [storeContent?.newLaunches]
-  );
-  const customSections = React.useMemo(
-    () => filterPublishedCmsItems(storeContent?.sections, 'HOMEPAGE_SECTION'),
-    [storeContent?.sections]
-  );
-
   return (
-    <div className="space-y-8 sm:space-y-12 pt-4 sm:pt-6 pb-16">
-      {/* 1. HERO BANNER SECTION - BALANCED SPACING & 4-CORNER ROUNDED CARD */}
-      <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
-        <section className="relative bg-gradient-to-br from-brand-blue-950 via-brand-blue-900 to-slate-900 text-white rounded-3xl sm:rounded-[2rem] overflow-hidden shadow-xl border border-brand-blue-800/40 py-6 sm:py-8 lg:py-10 xl:py-12 px-6 sm:px-10 lg:px-12 xl:px-16">
+    <div className="space-y-8 sm:space-y-12 pt-3 sm:pt-4 pb-24 sm:pb-20">
+      {/* 1. HERO BANNER + COMPACT ANNOUNCEMENT TICKER */}
+      <div className="space-y-2.5 sm:space-y-3">
+        <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
+          <section className="relative bg-gradient-to-br from-brand-blue-950 via-brand-blue-900 to-slate-900 text-white rounded-3xl sm:rounded-[2rem] overflow-hidden shadow-xl border border-brand-blue-800/40 py-6 sm:py-8 lg:py-10 xl:py-12 px-6 sm:px-10 lg:px-12 xl:px-16">
           <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#f97316_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
 
           <div className="relative z-10">
@@ -241,11 +221,13 @@ export const HomePage: React.FC = () => {
         </section>
       </div>
 
-      {/* 2. SCROLLING STORE ANNOUNCEMENT TICKER */}
-      <AnnouncementTicker />
+        {/* 2. COMPACT SCROLLING STORE ANNOUNCEMENT TICKER */}
+        <AnnouncementTicker />
+      </div>
 
       {/* 3. TOP DEALS OF THE DAY */}
-      <section className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
+      {dealsOfTheDay.length > 0 && (
+      <section className="!mt-4 sm:!mt-5 w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
         <div className="bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-transparent rounded-3xl border border-brand-orange-200/80 p-4 sm:p-8">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
             <div>
@@ -272,8 +254,6 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
-          <FeaturedDealBlocksSection deals={featuredDealBlocks} />
-
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4">
             {dealsOfTheDay.slice(0, 6).map((product) => (
               <ProductCard key={product.id} product={product} />
@@ -281,6 +261,7 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
+      )}
 
       {/* 5. EXPLORE CATEGORIES */}
       <section
@@ -385,17 +366,12 @@ export const HomePage: React.FC = () => {
           </Link>
         </div>
 
-        <NewLaunchHighlightsSection highlights={newLaunchHighlights} />
-
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4">
           {newArrivals.slice(0, 6).map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>
       </section>
-
-      {/* DYNAMIC ADMIN CUSTOM HOMEPAGE SECTIONS */}
-      <CustomHomepageSections sections={customSections} />
 
       {/* 7. CONTRACTOR BEST SELLERS SECTION */}
       <section className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-4 sm:space-y-6">
