@@ -121,6 +121,7 @@ export class CompanyAdminSecurityService {
     string,
     { userId: string; tenantId: string; email: string; expiresAt: number }
   > = new Map();
+  private revokedRefreshTokens: Set<string> = new Set();
   private rateLimitStore: Map<string, number[]> = new Map();
 
   private getJwtSecret(): string {
@@ -237,12 +238,28 @@ export class CompanyAdminSecurityService {
       .digest('base64url');
 
     const accessToken = `${header}.${payload}.${sig}`;
-    const refreshToken = `ca_rf_${crypto.randomBytes(32).toString('hex')}`;
+    const refreshExpiresAtMs = Date.now() + 7 * 24 * 3600 * 1000;
+    const refreshPayload = Buffer.from(
+      JSON.stringify({
+        sub: user.id,
+        tenantId: user.tenantId,
+        email: user.email,
+        tokenType: 'COMPANY_ADMIN_REFRESH',
+        jti: crypto.randomBytes(16).toString('hex'),
+        iat: now,
+        exp: Math.floor(refreshExpiresAtMs / 1000),
+      })
+    ).toString('base64url');
+    const refreshSig = crypto
+      .createHmac('sha256', this.getJwtSecret())
+      .update(`rf2.${refreshPayload}`)
+      .digest('base64url');
+    const refreshToken = `ca_rf2_${refreshPayload}.${refreshSig}`;
     this.refreshTokenStore.set(refreshToken, {
       userId: user.id,
       tenantId: user.tenantId,
       email: user.email,
-      expiresAt: Date.now() + 7 * 24 * 3600 * 1000,
+      expiresAt: refreshExpiresAtMs,
     });
 
     return { accessToken, refreshToken, expiresIn: 8 * 3600 };
@@ -288,18 +305,85 @@ export class CompanyAdminSecurityService {
     return decoded as CompanyAdminTokenPayload;
   }
 
+  private verifySignedRefreshToken(refreshToken: string) {
+    if (!refreshToken.startsWith('ca_rf2_')) return null;
+    const raw = refreshToken.slice(7);
+    const dotIndex = raw.indexOf('.');
+    if (dotIndex <= 0) return null;
+    const payload = raw.slice(0, dotIndex);
+    const sig = raw.slice(dotIndex + 1);
+    const expectedSig = crypto
+      .createHmac('sha256', this.getJwtSecret())
+      .update(`rf2.${payload}`)
+      .digest('base64url');
+    if (sig.length !== expectedSig.length) return null;
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) return null;
+    try {
+      const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      if (
+        decoded?.tokenType !== 'COMPANY_ADMIN_REFRESH' ||
+        !decoded?.sub ||
+        !decoded?.tenantId ||
+        !decoded?.jti
+      ) {
+        return null;
+      }
+      if (decoded.exp && decoded.exp * 1000 <= Date.now()) {
+        return null;
+      }
+      return decoded as {
+        sub: string;
+        tenantId: string;
+        email: string;
+        jti: string;
+        exp: number;
+      };
+    } catch {
+      return null;
+    }
+  }
+
   consumeRefreshToken(refreshToken: string) {
-    const entry = this.refreshTokenStore.get(refreshToken);
-    if (!entry || Date.now() > entry.expiresAt) {
-      if (entry) this.refreshTokenStore.delete(refreshToken);
+    if (!refreshToken || this.revokedRefreshTokens.has(refreshToken)) {
       throw new UnauthorizedException('Invalid or expired refresh token.');
     }
-    this.refreshTokenStore.delete(refreshToken);
-    return entry;
+
+    const entry = this.refreshTokenStore.get(refreshToken);
+    if (entry) {
+      this.refreshTokenStore.delete(refreshToken);
+      this.revokedRefreshTokens.add(refreshToken);
+      if (Date.now() > entry.expiresAt) {
+        throw new UnauthorizedException('Invalid or expired refresh token.');
+      }
+      const signed = this.verifySignedRefreshToken(refreshToken);
+      if (signed?.jti) {
+        this.revokedRefreshTokens.add(signed.jti);
+      }
+      return entry;
+    }
+
+    const signed = this.verifySignedRefreshToken(refreshToken);
+    if (!signed || this.revokedRefreshTokens.has(signed.jti)) {
+      throw new UnauthorizedException('Invalid or expired refresh token.');
+    }
+    this.revokedRefreshTokens.add(signed.jti);
+    this.revokedRefreshTokens.add(refreshToken);
+    return {
+      userId: signed.sub,
+      tenantId: signed.tenantId,
+      email: signed.email,
+      expiresAt: signed.exp * 1000,
+    };
   }
 
   revokeRefreshToken(refreshToken?: string): void {
-    if (refreshToken) this.refreshTokenStore.delete(refreshToken);
+    if (!refreshToken) return;
+    this.refreshTokenStore.delete(refreshToken);
+    this.revokedRefreshTokens.add(refreshToken);
+    const signed = this.verifySignedRefreshToken(refreshToken);
+    if (signed?.jti) {
+      this.revokedRefreshTokens.add(signed.jti);
+    }
   }
 
   assertPermission(admin: CompanyAdminTokenPayload, permission: string): void {

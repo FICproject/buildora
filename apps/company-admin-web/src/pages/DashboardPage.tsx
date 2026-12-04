@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { adminApi, formatINR, formatDate, formatDateTime } from '../services/adminApi';
+import { useAdminAuthStore } from '../store/useAdminAuthStore';
 import { PageHeader, Card, Badge, Button, statusBadgeVariant } from '../components/ui';
 
 const DATE_PRESETS = [
@@ -86,6 +87,7 @@ export const DashboardPage: React.FC = () => {
   const [data, setData] = useState<any>(null);
 
   const loadDashboard = async (selectedPeriod = period, background = false) => {
+    if (!useAdminAuthStore.getState().accessToken) return;
     if (!background) {
       setLoading(true);
       setError(null);

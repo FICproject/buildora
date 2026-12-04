@@ -3,6 +3,82 @@ import { ADMIN_APP_CONFIG } from '../config';
 
 const API_BASE = ADMIN_APP_CONFIG.apiBaseUrl;
 
+const PUBLIC_ADMIN_AUTH_PATHS = new Set([
+  '/company-admin/auth/login',
+  '/company-admin/auth/refresh',
+  '/company-admin/auth/forgot-password',
+  '/company-admin/auth/reset-password',
+]);
+
+let inFlightRefreshPromise: Promise<boolean> | null = null;
+
+function decodeJwtPayload(token: string): Record<string, any> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const json = atob(padded);
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+export function isAdminTokenExpired(token?: string | null, skewSeconds = 10): boolean {
+  if (!token) return true;
+  const payload = decodeJwtPayload(token);
+  if (!payload || typeof payload.exp !== 'number') return false;
+  return payload.exp <= Math.floor(Date.now() / 1000) + skewSeconds;
+}
+
+export async function refreshAdminSession(): Promise<boolean> {
+  if (inFlightRefreshPromise) {
+    return inFlightRefreshPromise;
+  }
+
+  const refreshToken = useAdminAuthStore.getState().refreshToken;
+  if (!refreshToken) {
+    useAdminAuthStore.getState().clearSession();
+    return false;
+  }
+
+  inFlightRefreshPromise = (async () => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), ADMIN_APP_CONFIG.requestTimeoutMs);
+    try {
+      const refreshRes = await fetch(`${API_BASE}/company-admin/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+        signal: controller.signal,
+      });
+      if (refreshRes.ok) {
+        const refreshJson = await refreshRes.json().catch(() => null);
+        if (refreshJson?.data?.accessToken) {
+          useAdminAuthStore.getState().setSession({
+            user: refreshJson.data.user,
+            tenant: refreshJson.data.tenant,
+            accessToken: refreshJson.data.accessToken,
+            refreshToken: refreshJson.data.refreshToken || refreshToken,
+          });
+          return true;
+        }
+      }
+      useAdminAuthStore.getState().clearSession();
+      return false;
+    } catch {
+      useAdminAuthStore.getState().clearSession();
+      return false;
+    } finally {
+      clearTimeout(timeoutId);
+      inFlightRefreshPromise = null;
+    }
+  })();
+
+  return inFlightRefreshPromise;
+}
+
 export const formatINR = (val: number | string | undefined) => {
   const n = Number(val || 0);
   return `₹${n.toLocaleString('en-IN')}`;
@@ -32,6 +108,25 @@ async function rawRequest<T = any>(
   options: RequestInit = {},
   retryRefresh = true
 ): Promise<T> {
+  const cleanPath = path.split('?')[0];
+  const isPublicAuth = PUBLIC_ADMIN_AUTH_PATHS.has(cleanPath);
+
+  if (!isPublicAuth) {
+    let current = useAdminAuthStore.getState();
+    if (!current.accessToken) {
+      if (retryRefresh && current.refreshToken) {
+        const ok = await refreshAdminSession();
+        if (!ok) throw new Error('Session expired. Please sign in again.');
+        current = useAdminAuthStore.getState();
+      } else {
+        throw new Error('Authentication required. Please sign in again.');
+      }
+    } else if (retryRefresh && isAdminTokenExpired(current.accessToken, 10) && current.refreshToken) {
+      const ok = await refreshAdminSession();
+      if (!ok) throw new Error('Session expired. Please sign in again.');
+    }
+  }
+
   const store = useAdminAuthStore.getState();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -63,27 +158,13 @@ async function rawRequest<T = any>(
     clearTimeout(timeoutId);
   }
 
-  if (res.status === 401 && retryRefresh && store.refreshToken) {
-    try {
-      const refreshRes = await fetch(`${API_BASE}/company-admin/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: store.refreshToken }),
-      });
-      if (refreshRes.ok) {
-        const refreshJson = await refreshRes.json();
-        if (refreshJson?.data?.accessToken) {
-          useAdminAuthStore.getState().setSession({
-            user: refreshJson.data.user,
-            tenant: refreshJson.data.tenant,
-            accessToken: refreshJson.data.accessToken,
-            refreshToken: refreshJson.data.refreshToken,
-          });
-          return rawRequest<T>(path, options, false);
-        }
+  if (res.status === 401 && !isPublicAuth) {
+    if (retryRefresh && store.refreshToken) {
+      const refreshed = await refreshAdminSession();
+      if (refreshed) {
+        return rawRequest<T>(path, options, false);
       }
-      useAdminAuthStore.getState().clearSession();
-    } catch {
+    } else {
       useAdminAuthStore.getState().clearSession();
     }
   }

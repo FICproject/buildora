@@ -93,6 +93,7 @@ export const Header: React.FC = () => {
 
   const headerContainerRef = useRef<HTMLElement>(null);
   const megaMenuRef = useRef<HTMLDivElement>(null);
+  const closeMenuTimerRef = useRef<number | null>(null);
 
   // Load live backend taxonomy + desktop navigation (syncs automatically on Admin publish or focus)
   useEffect(() => {
@@ -254,20 +255,33 @@ export const Header: React.FC = () => {
     });
   };
 
-  // Click-controlled mega menu toggle (no hover-triggered opening)
-  const handleToggleDepartment = (deptSlug: string) => {
-    if (activeDepartment === deptSlug) {
-      setActiveDepartment(null);
-      return;
+  const clearMenuTimers = () => {
+    if (closeMenuTimerRef.current !== null) {
+      window.clearTimeout(closeMenuTimerRef.current);
+      closeMenuTimerRef.current = null;
     }
+  };
+
+  const openDepartmentMenu = (deptSlug: string) => {
+    clearMenuTimers();
+    if (activeDepartment === deptSlug) return;
     setActiveDepartment(deptSlug);
     const isNL = deptSlug === 'new-launches';
     const cats = isNL ? liveNewLaunchCollections : getMainChildCategories(deptSlug);
     setSelectedParentCategorySlug(cats[0]?.slug || 'all');
   };
 
+  const scheduleCloseDepartmentMenu = () => {
+    clearMenuTimers();
+    closeMenuTimerRef.current = window.setTimeout(() => {
+      setActiveDepartment(null);
+      closeMenuTimerRef.current = null;
+    }, 150);
+  };
+
   // Close menus on route change, outside click, or escape
   useEffect(() => {
+    clearMenuTimers();
     setActiveDepartment(null);
     setIsMobileMenuOpen(false);
     setMobileExpandedDept(null);
@@ -277,6 +291,7 @@ export const Header: React.FC = () => {
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (headerContainerRef.current && !headerContainerRef.current.contains(event.target as Node)) {
+        clearMenuTimers();
         setActiveDepartment(null);
         setIsAllCategoriesOpen(false);
         setIsMobileMenuOpen(false);
@@ -285,6 +300,7 @@ export const Header: React.FC = () => {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        clearMenuTimers();
         setActiveDepartment(null);
         setIsAllCategoriesOpen(false);
         setIsMobileMenuOpen(false);
@@ -294,6 +310,7 @@ export const Header: React.FC = () => {
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
+      clearMenuTimers();
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
@@ -802,8 +819,13 @@ export const Header: React.FC = () => {
           </div>
         </div>
 
-        {/* 3. DESKTOP ROW 2: API-DRIVEN COMPACT NAVIGATION (CLICK-BASED DROPDOWNS) */}
-        <div ref={megaMenuRef} className="bg-slate-50 border-t border-slate-200/80 px-4 sm:px-6 lg:px-8 hidden lg:block relative">
+        {/* 3. DESKTOP ROW 2: API-DRIVEN COMPACT NAVIGATION (HOVER-OPEN MEGA MENU, CLICK CHILD TO NAVIGATE) */}
+        <div
+          ref={megaMenuRef}
+          onMouseEnter={clearMenuTimers}
+          onMouseLeave={scheduleCloseDepartmentMenu}
+          className="bg-slate-50 border-t border-slate-200/80 px-4 sm:px-6 lg:px-8 hidden lg:block relative"
+        >
           <div className="w-full max-w-[1680px] mx-auto flex items-center justify-center">
             <div className="flex items-center justify-center gap-1 xl:gap-1.5 text-xs font-bold text-slate-700 py-1 flex-wrap">
               {visibleDesktopNavigation.map((nav) => {
@@ -812,7 +834,11 @@ export const Header: React.FC = () => {
                     <Link
                       key={nav.id}
                       to={nav.route || '/'}
-                      onClick={() => setActiveDepartment(null)}
+                      onMouseEnter={scheduleCloseDepartmentMenu}
+                      onClick={() => {
+                        clearMenuTimers();
+                        setActiveDepartment(null);
+                      }}
                       className={`flex items-center gap-1.5 py-1.5 px-3 rounded-xl font-black text-xs transition-all mr-0.5 shadow-2xs ${
                         isHomeActive
                           ? 'bg-brand-blue-900 text-white'
@@ -844,7 +870,12 @@ export const Header: React.FC = () => {
                         type="button"
                         aria-expanded={isOpen}
                         aria-haspopup="true"
-                        onClick={() => handleToggleDepartment(nlKey)}
+                        onMouseEnter={() => openDepartmentMenu(nlKey)}
+                        onFocus={() => openDepartmentMenu(nlKey)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openDepartmentMenu(nlKey);
+                        }}
                         className={btnClass}
                       >
                         <Rocket
@@ -866,7 +897,11 @@ export const Header: React.FC = () => {
                     <Link
                       key={nav.id}
                       to={nav.route || '/new-launches'}
-                      onClick={() => setActiveDepartment(null)}
+                      onMouseEnter={scheduleCloseDepartmentMenu}
+                      onClick={() => {
+                        clearMenuTimers();
+                        setActiveDepartment(null);
+                      }}
                       className={btnClass}
                     >
                       <Rocket
@@ -888,7 +923,11 @@ export const Header: React.FC = () => {
                     <Link
                       key={nav.id}
                       to={nav.route || '/deals'}
-                      onClick={() => setActiveDepartment(null)}
+                      onMouseEnter={scheduleCloseDepartmentMenu}
+                      onClick={() => {
+                        clearMenuTimers();
+                        setActiveDepartment(null);
+                      }}
                       className={`py-1.5 px-2.5 xl:px-3 rounded-xl font-black text-xs flex items-center gap-1 transition-all ${
                         dealsHighlight
                           ? 'bg-brand-blue-900 text-white shadow-sm'
@@ -926,23 +965,34 @@ export const Header: React.FC = () => {
                     : 'text-slate-700 hover:text-brand-blue-900 hover:bg-slate-200/70'
                 }`;
 
-                if (hasDrop) {
+                if (hasDrop || nav.itemType === 'MAIN_CATEGORY') {
                   return (
                     <button
                       key={nav.id}
                       type="button"
-                      aria-expanded={isOpen}
-                      aria-haspopup="true"
-                      onClick={() => handleToggleDepartment(dropdownKey)}
+                      aria-expanded={hasDrop ? isOpen : undefined}
+                      aria-haspopup={hasDrop ? 'true' : undefined}
+                      onMouseEnter={() => {
+                        if (hasDrop) openDepartmentMenu(dropdownKey);
+                      }}
+                      onFocus={() => {
+                        if (hasDrop) openDepartmentMenu(dropdownKey);
+                      }}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        if (hasDrop) openDepartmentMenu(dropdownKey);
+                      }}
                       className={navLinkClass}
                     >
                       <Icon className={`w-3.5 h-3.5 ${isActive || isOpen ? 'text-white' : 'text-brand-orange-500'}`} />
                       <span>{nav.label}</span>
-                      <ChevronDown
-                        className={`w-3 h-3 transition-transform duration-150 ${
-                          isActive || isOpen ? 'text-white/80' : 'text-slate-400'
-                        } ${isOpen ? 'rotate-180' : ''}`}
-                      />
+                      {hasDrop && (
+                        <ChevronDown
+                          className={`w-3 h-3 transition-transform duration-150 ${
+                            isActive || isOpen ? 'text-white/80' : 'text-slate-400'
+                          } ${isOpen ? 'rotate-180' : ''}`}
+                        />
+                      )}
                     </button>
                   );
                 }
@@ -953,7 +1003,11 @@ export const Header: React.FC = () => {
                     href={resolvedHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={() => setActiveDepartment(null)}
+                    onMouseEnter={scheduleCloseDepartmentMenu}
+                    onClick={() => {
+                      clearMenuTimers();
+                      setActiveDepartment(null);
+                    }}
                     className={navLinkClass}
                   >
                     <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-brand-orange-500'}`} />
@@ -963,7 +1017,11 @@ export const Header: React.FC = () => {
                   <Link
                     key={nav.id}
                     to={resolvedHref}
-                    onClick={() => setActiveDepartment(null)}
+                    onMouseEnter={scheduleCloseDepartmentMenu}
+                    onClick={() => {
+                      clearMenuTimers();
+                      setActiveDepartment(null);
+                    }}
                     className={navLinkClass}
                   >
                     <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-brand-orange-500'}`} />
@@ -1069,21 +1127,30 @@ export const Header: React.FC = () => {
 
             return (
               <div className="absolute top-full left-0 right-0 pt-1.5 z-50 flex justify-center px-4 sm:px-6 lg:px-8 pointer-events-none">
-                <div className="w-full max-w-[1160px] bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden transition-all duration-150 animate-in fade-in-0 slide-in-from-top-1 pointer-events-auto">
-                  <div className="flex min-h-[260px] max-h-[min(410px,calc(100vh-130px))]">
-                    {/* LEFT PANEL: MAIN CATEGORIES (Hover to preview Child Categories, Click to view Main Category PLP) */}
+                <div
+                  onMouseEnter={clearMenuTimers}
+                  className="relative w-full max-w-[1160px] bg-white rounded-2xl shadow-xl border border-slate-200 overflow-visible transition-all duration-150 animate-in fade-in-0 slide-in-from-top-1 pointer-events-auto"
+                >
+                  {/* Seamless hover bridge across pt-1.5 gap between nav bar and mega menu */}
+                  <div aria-hidden="true" className="absolute -top-2 left-0 right-0 h-2" />
+                  <div className="flex min-h-[260px] max-h-[min(410px,calc(100vh-130px))] rounded-2xl overflow-hidden">
+                    {/* LEFT PANEL: MAIN CATEGORIES (Hover-only trigger: displays Child Categories on right, never navigates on click) */}
                     <div className="w-[260px] xl:w-[295px] flex-shrink-0 border-r border-slate-100 bg-white p-3.5 overflow-y-auto">
                       <div className="text-[11px] font-black uppercase tracking-wider text-slate-400 mb-2 px-2.5">
                         {isNewLaunches ? 'FEATURED COLLECTIONS' : 'MAIN CATEGORIES'}
                       </div>
                       <div className="space-y-1">
                         {/* ALL option */}
-                        <Link
-                          to={isNewLaunches ? '/new-launches' : `/categories/${activeDept?.slug}`}
+                        <button
+                          type="button"
                           onMouseEnter={() => setSelectedParentCategorySlug('all')}
                           onFocus={() => setSelectedParentCategorySlug('all')}
-                          onClick={() => setActiveDepartment(null)}
-                          className={`w-full group flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all text-left cursor-pointer ${
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setSelectedParentCategorySlug('all');
+                          }}
+                          className={`w-full group flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all text-left cursor-default ${
                             selectedParentCategorySlug === 'all'
                               ? 'bg-slate-900 text-white font-black shadow-xs'
                               : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 font-bold'
@@ -1099,27 +1166,27 @@ export const Header: React.FC = () => {
                                 : 'text-slate-300 group-hover:text-slate-500'
                             }`}
                           />
-                        </Link>
+                        </button>
 
-                        {/* Main Category / Collection Items */}
+                        {/* Main Category / Collection Items (Hover Only - Click Never Navigates) */}
                         {menuCategories.map((cat: any) => {
                           const isSelected = selectedParentCategorySlug === cat.slug;
-                          const mainCatUrl = isNewLaunches
-                            ? `/new-launches/${cat.slug}`
-                            : `/categories/${cat.slug}`;
                           return (
-                            <Link
+                            <button
                               key={cat.id}
-                              to={mainCatUrl}
+                              type="button"
                               onMouseEnter={() => setSelectedParentCategorySlug(cat.slug)}
                               onFocus={() => setSelectedParentCategorySlug(cat.slug)}
-                              onClick={() => setActiveDepartment(null)}
-                              className={`w-full group flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all text-left cursor-pointer ${
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setSelectedParentCategorySlug(cat.slug);
+                              }}
+                              className={`w-full group flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all text-left cursor-default ${
                                 isSelected
                                   ? 'bg-slate-900 text-white font-black shadow-xs'
                                   : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 font-bold'
                               }`}
-                              title={`Browse all products in ${cat.name}`}
                             >
                               <span className="truncate flex-1 min-w-0 pr-2">{cat.name}</span>
                               <ChevronRight
@@ -1129,7 +1196,7 @@ export const Header: React.FC = () => {
                                     : 'text-slate-300 group-hover:text-slate-500'
                                 }`}
                               />
-                            </Link>
+                            </button>
                           );
                         })}
                       </div>
@@ -1145,14 +1212,19 @@ export const Header: React.FC = () => {
                             ? 'All New Launches → Child Categories'
                             : `All in ${activeDept?.name} → Child Categories`}
                         </span>
-                        <Link
-                          to={viewAllUrl}
-                          onClick={() => setActiveDepartment(null)}
-                          className="inline-flex items-center gap-1 text-xs font-bold text-brand-blue-800 hover:text-brand-blue-950 hover:underline flex-shrink-0"
-                        >
-                          <span>View all</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
+                        {isNewLaunches && (
+                          <Link
+                            to={viewAllUrl}
+                            onClick={() => {
+                              clearMenuTimers();
+                              setActiveDepartment(null);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-brand-blue-800 hover:text-brand-blue-950 hover:underline flex-shrink-0"
+                          >
+                            <span>View all</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
+                        )}
                       </div>
 
                       {displayedChildCategories.length > 0 ? (
@@ -1163,7 +1235,10 @@ export const Header: React.FC = () => {
                               <Link
                                 key={`${sub.targetMasterSlug}-${sub.id}`}
                                 to={subUrl}
-                                onClick={() => setActiveDepartment(null)}
+                                onClick={() => {
+                                  clearMenuTimers();
+                                  setActiveDepartment(null);
+                                }}
                                 className="group flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 bg-white/80 hover:bg-white border border-slate-200/60 hover:border-brand-blue-300 hover:text-brand-blue-900 hover:shadow-xs transition-all cursor-pointer"
                               >
                                 <div className="min-w-0 flex-1 pr-2">

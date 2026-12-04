@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -11,6 +11,7 @@ import {
   PackageCheck,
 } from 'lucide-react';
 import { adminApi, formatDateTime, formatINR } from '../services/adminApi';
+import { useAdminAuthStore } from '../store/useAdminAuthStore';
 import {
   PageHeader,
   Card,
@@ -90,8 +91,16 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
     return taxonomy.childCategories.filter((c) => c.mainCategoryId === mainCategoryId);
   }, [taxonomy.childCategories, mainCategoryId]);
 
-  const loadApprovals = async (overridePage?: number) => {
-    setLoading(true);
+  const loadingRef = useRef(false);
+  const lastFetchedAtRef = useRef(0);
+
+  const loadApprovals = async (overridePage?: number, silent = false) => {
+    if (!useAdminAuthStore.getState().accessToken) return;
+    if (silent && (loadingRef.current || Date.now() - lastFetchedAtRef.current < 8_000)) {
+      return;
+    }
+    loadingRef.current = true;
+    if (!silent) setLoading(true);
     try {
       const res = await adminApi.getProductApprovals({
         status: activeTab,
@@ -122,14 +131,18 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
           }));
         }
       }
+      lastFetchedAtRef.current = Date.now();
     } catch (err: any) {
-      pushToast({
-        title: 'Failed to load approvals',
-        message: err?.message || 'Unable to fetch vendor product submissions.',
-        variant: 'error',
-      });
+      if (!silent) {
+        pushToast({
+          title: 'Failed to load approvals',
+          message: err?.message || 'Unable to fetch vendor product submissions.',
+          variant: 'error',
+        });
+      }
     } finally {
-      setLoading(false);
+      loadingRef.current = false;
+      if (!silent) setLoading(false);
     }
   };
 
@@ -148,11 +161,11 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
         detail.event === 'product.updated' ||
         detail.event === 'product.suspended'
       ) {
-        void loadApprovals();
+        void loadApprovals(undefined, true);
       }
     };
     const onFocusOrVisibility = () => {
-      if (document.visibilityState === 'visible') void loadApprovals();
+      if (document.visibilityState === 'visible') void loadApprovals(undefined, true);
     };
     window.addEventListener('buildora:admin:realtime', onRealtime);
     window.addEventListener('focus', onFocusOrVisibility);

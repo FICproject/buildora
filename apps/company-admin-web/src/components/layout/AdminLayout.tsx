@@ -99,8 +99,14 @@ export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ childr
   return <>{children}</>;
 };
 
+let lastBadgeRefreshAt = 0;
+let lastBadgeAccessToken = '';
+let badgeRefreshInFlight: Promise<void> | null = null;
+let approvalsRouteMissingUntil = 0;
+
 export const AdminLayout: React.FC = () => {
-  const { user, tenant, refreshToken, clearSession, hasPermission } = useAdminAuthStore();
+  const { user, tenant, accessToken, refreshToken, clearSession, hasPermission } =
+    useAdminAuthStore();
   const pushToast = useToastStore((s) => s.push);
   const location = useLocation();
   const navigate = useNavigate();
@@ -116,10 +122,28 @@ export const AdminLayout: React.FC = () => {
   const [unreadAlerts, setUnreadAlerts] = useState(0);
   const [pendingProductApprovals, setPendingProductApprovals] = useState(0);
 
+  const canReadProducts = hasPermission('products:read');
+
   useEffect(() => {
+    if (!accessToken) return;
     let active = true;
-    const loadUnread = () => {
-      adminApi
+
+    const loadUnread = (force = false) => {
+      const currentToken = useAdminAuthStore.getState().accessToken;
+      if (!currentToken) return;
+      const now = Date.now();
+      const tokenChanged = currentToken !== lastBadgeAccessToken;
+      if (
+        !force &&
+        !tokenChanged &&
+        (badgeRefreshInFlight || now - lastBadgeRefreshAt < 10_000)
+      ) {
+        return;
+      }
+
+      lastBadgeAccessToken = currentToken;
+      lastBadgeRefreshAt = now;
+      const alertsPromise = adminApi
         .getSupportNotifications()
         .then((res) => {
           if (!active) return;
@@ -129,27 +153,56 @@ export const AdminLayout: React.FC = () => {
           setUnreadAlerts(unread);
         })
         .catch(() => {});
-      adminApi
-        .getProductApprovals({ limit: 1 })
-        .then((res) => {
-          if (!active) return;
-          const count =
-            res?.approvalSummary?.pendingCount ??
-            res?.summary?.pendingCount ??
-            res?.meta?.total ??
-            0;
-          setPendingProductApprovals(Number(count) || 0);
-        })
-        .catch(() => {});
+
+      const shouldFetchApprovals = canReadProducts && now >= approvalsRouteMissingUntil;
+      const approvalsPromise = shouldFetchApprovals
+        ? adminApi
+            .getProductApprovals({ limit: 1 })
+            .then((res) => {
+              if (!active) return;
+              const count =
+                res?.approvalSummary?.pendingCount ??
+                res?.summary?.pendingCount ??
+                res?.meta?.total ??
+                0;
+              setPendingProductApprovals(Number(count) || 0);
+            })
+            .catch((err: any) => {
+              const msg = String(err?.message || '').toLowerCase();
+              if (msg.includes('404') || msg.includes('not found') || msg.includes('cannot get')) {
+                approvalsRouteMissingUntil = Date.now() + 5 * 60_000;
+              }
+            })
+        : Promise.resolve();
+
+      badgeRefreshInFlight = Promise.all([alertsPromise, approvalsPromise])
+        .then(() => undefined)
+        .finally(() => {
+          badgeRefreshInFlight = null;
+        });
     };
-    loadUnread();
-    const onRealtime = () => loadUnread();
+
+    loadUnread(false);
+
+    const onRealtime = (evt: Event) => {
+      const eventName = String((evt as CustomEvent)?.detail?.event || '');
+      if (
+        !eventName ||
+        eventName.startsWith('product.') ||
+        eventName.startsWith('vendor.') ||
+        eventName.startsWith('order.') ||
+        eventName.startsWith('notification.') ||
+        eventName.startsWith('inventory.')
+      ) {
+        loadUnread(true);
+      }
+    };
     window.addEventListener('buildora:admin:realtime', onRealtime);
     return () => {
       active = false;
       window.removeEventListener('buildora:admin:realtime', onRealtime);
     };
-  }, [location.pathname]);
+  }, [accessToken, canReadProducts, location.pathname]);
 
   const isNavItemActive = (item: NavItem) => {
     if (item.path === '/') return location.pathname === '/';

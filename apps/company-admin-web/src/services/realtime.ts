@@ -1,14 +1,29 @@
 import { io, Socket } from 'socket.io-client';
 import { ADMIN_APP_CONFIG } from '../config';
 import { useAdminAuthStore } from '../store/useAdminAuthStore';
+import { isAdminTokenExpired, refreshAdminSession } from './adminApi';
 
 const SOCKET_ORIGIN = ADMIN_APP_CONFIG.apiBaseUrl.replace(/\/api\/v1\/?$/, '');
 let socket: Socket | null = null;
+let authRefreshAttempted = false;
 
 export function initAdminRealtime(): Socket | null {
   const store = useAdminAuthStore.getState();
   const token = store.accessToken || '';
   if (!token) return null;
+
+  if (isAdminTokenExpired(token, 5)) {
+    if (!authRefreshAttempted && store.refreshToken) {
+      authRefreshAttempted = true;
+      void refreshAdminSession().finally(() => {
+        authRefreshAttempted = false;
+      });
+    } else if (!store.refreshToken) {
+      store.clearSession();
+    }
+    return null;
+  }
+
   if (socket?.connected) return socket;
 
   if (socket) {
@@ -17,7 +32,7 @@ export function initAdminRealtime(): Socket | null {
   }
 
   socket = io(`${SOCKET_ORIGIN}/realtime`, {
-    transports: ['websocket', 'polling'],
+    transports: ['polling', 'websocket'],
     auth: {
       token,
       tenantId: store.tenant?.id || ADMIN_APP_CONFIG.defaultTenantId,
@@ -25,7 +40,29 @@ export function initAdminRealtime(): Socket | null {
     },
     reconnection: true,
     reconnectionDelay: 2000,
-    reconnectionAttempts: 10,
+    reconnectionDelayMax: 15000,
+    reconnectionAttempts: 5,
+  });
+
+  socket.on('realtime:error', (err: any) => {
+    const msg = String(err?.message || '').toLowerCase();
+    disconnectAdminRealtime();
+    if (msg.includes('token') || msg.includes('expired') || msg.includes('unauthorized')) {
+      if (!authRefreshAttempted && useAdminAuthStore.getState().refreshToken) {
+        authRefreshAttempted = true;
+        void refreshAdminSession().finally(() => {
+          authRefreshAttempted = false;
+        });
+      } else {
+        useAdminAuthStore.getState().clearSession();
+      }
+    }
+  });
+
+  socket.on('connect_error', () => {
+    if (!useAdminAuthStore.getState().accessToken) {
+      disconnectAdminRealtime();
+    }
   });
 
   const emitAdminEvent = (event: string, payload?: any) => {
