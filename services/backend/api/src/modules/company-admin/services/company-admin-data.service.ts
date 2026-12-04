@@ -4070,20 +4070,27 @@ export class CompanyAdminDataService implements OnModuleInit {
   getPublishedStorefrontContent(tenantId: string) {
     const cleanTenant = tenantId || DEFAULT_TENANT_ID;
     const now = Date.now();
+    const parseDateBoundary = (raw: string, endOfDay: boolean) => {
+      const clean = String(raw || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+        return new Date(`${clean}${endOfDay ? 'T23:59:59.999Z' : 'T00:00:00.000Z'}`).getTime();
+      }
+      return new Date(clean).getTime();
+    };
     const items = Array.from(this.contentItems.values())
-      .filter((c) => c.tenantId === cleanTenant && c.status === 'PUBLISHED')
+      .filter((c) => c.tenantId === cleanTenant && c.status === 'PUBLISHED' && (c as any).isActive !== false)
       .filter((c) => {
         if (c.startDate) {
-          const s = new Date(c.startDate).getTime();
+          const s = parseDateBoundary(c.startDate, false);
           if (!Number.isNaN(s) && now < s) return false;
         }
         if (c.endDate) {
-          const e = new Date(c.endDate).getTime();
+          const e = parseDateBoundary(c.endDate, true);
           if (!Number.isNaN(e) && now > e) return false;
         }
         return true;
       })
-      .sort((a, b) => a.position - b.position);
+      .sort((a, b) => Number(a.position ?? 999) - Number(b.position ?? 999));
 
     return {
       tenantId: cleanTenant,

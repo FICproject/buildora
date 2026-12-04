@@ -41,12 +41,21 @@ export function filterPublishedCmsItems(
       continue;
     }
 
+    const parseBoundaryMs = (raw: unknown, endOfDay: boolean) => {
+      const clean = String(raw || '').trim();
+      if (!clean) return Number.NaN;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+        return new Date(`${clean}${endOfDay ? 'T23:59:59.999' : 'T00:00:00.000'}`).getTime();
+      }
+      return new Date(clean).getTime();
+    };
+
     if (item.startDate) {
-      const startMs = new Date(item.startDate).getTime();
+      const startMs = parseBoundaryMs(item.startDate, false);
       if (!Number.isNaN(startMs) && now < startMs) continue;
     }
     if (item.endDate) {
-      const endMs = new Date(item.endDate).getTime();
+      const endMs = parseBoundaryMs(item.endDate, true);
       if (!Number.isNaN(endMs) && now > endMs) continue;
     }
 

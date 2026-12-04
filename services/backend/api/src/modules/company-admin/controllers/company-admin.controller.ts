@@ -5434,6 +5434,10 @@ export class CompanyAdminController {
     if (!body?.title?.trim() || !body?.contentType) {
       throw new BadRequestException('Content title and contentType are required.');
     }
+    const cleanCtaLabel = String(body.ctaLabel || '').trim();
+    const cleanCtaUrl = String(body.ctaUrl || '').trim();
+    const cleanStartDate = body.startDate ? String(body.startDate).trim() : undefined;
+    const cleanEndDate = body.endDate ? String(body.endDate).trim() : undefined;
     const nowIso = new Date().toISOString();
     const record: CompanyContentRecord = {
       id: `cnt-${Date.now()}`,
@@ -5441,18 +5445,26 @@ export class CompanyAdminController {
       contentType: body.contentType,
       title: body.title.trim(),
       subtitle: body.subtitle || '',
-      badge: body.badge || '',
-      ctaLabel: body.ctaLabel || 'Explore',
-      ctaUrl: body.ctaUrl || '/products',
+      badge: String(body.badge || '').trim(),
+      ctaLabel: cleanCtaLabel,
+      ctaUrl: cleanCtaUrl,
       imageUrl: body.imageUrl || '',
-      position: Number(body.position || 1),
+      position:
+        body.position !== undefined &&
+        body.position !== null &&
+        String(body.position).trim() !== '' &&
+        Number.isFinite(Number(body.position))
+          ? Number(body.position)
+          : 1,
       status: 'DRAFT',
+      startDate: cleanStartDate || undefined,
+      endDate: cleanEndDate || undefined,
       draftPayload: {
         headline: body.title.trim(),
         subheadline: body.subtitle || '',
-        badge: body.badge || '',
-        ctaLabel: body.ctaLabel || 'Explore',
-        ctaUrl: body.ctaUrl || '/products',
+        badge: String(body.badge || '').trim(),
+        ctaLabel: cleanCtaLabel,
+        ctaUrl: cleanCtaUrl,
       },
       updatedBy: admin.email,
       updatedAt: nowIso,
@@ -5487,13 +5499,22 @@ export class CompanyAdminController {
     const item = companyAdminDataService.contentItems.get(id);
     if (!item || item.tenantId !== tenantId) throw new NotFoundException('Content item not found.');
 
-    if (body?.title !== undefined) item.title = body.title;
+    if (body?.contentType !== undefined) item.contentType = body.contentType;
+    if (body?.title !== undefined) item.title = String(body.title).trim();
     if (body?.subtitle !== undefined) item.subtitle = body.subtitle;
-    if (body?.badge !== undefined) item.badge = body.badge;
-    if (body?.ctaLabel !== undefined) item.ctaLabel = body.ctaLabel;
-    if (body?.ctaUrl !== undefined) item.ctaUrl = body.ctaUrl;
+    if (body?.badge !== undefined) item.badge = String(body.badge).trim();
+    if (body?.ctaLabel !== undefined) item.ctaLabel = String(body.ctaLabel).trim();
+    if (body?.ctaUrl !== undefined) item.ctaUrl = String(body.ctaUrl).trim();
     if (body?.imageUrl !== undefined) item.imageUrl = body.imageUrl;
-    if (typeof body?.position === 'number') item.position = body.position;
+    if (body?.startDate !== undefined) {
+      item.startDate = body.startDate ? String(body.startDate).trim() : undefined;
+    }
+    if (body?.endDate !== undefined) {
+      item.endDate = body.endDate ? String(body.endDate).trim() : undefined;
+    }
+    if (body?.position !== undefined && Number.isFinite(Number(body.position))) {
+      item.position = Number(body.position);
+    }
     item.draftPayload = {
       ...(item.draftPayload || {}),
       headline: item.title,
@@ -5502,9 +5523,15 @@ export class CompanyAdminController {
       ctaLabel: item.ctaLabel,
       ctaUrl: item.ctaUrl,
     };
+    if (item.status === 'PUBLISHED') {
+      item.publishedPayload = { ...item.draftPayload };
+    }
     item.updatedBy = admin.email;
     item.updatedAt = new Date().toISOString();
     void companyAdminPersistenceService.upsert(CompanyContentModel, item);
+    if (item.status === 'PUBLISHED') {
+      realtimeBus.emitPublic('content.published', { contentId: item.id, status: 'PUBLISHED' }, tenantId);
+    }
 
     return { success: true, data: item };
   }

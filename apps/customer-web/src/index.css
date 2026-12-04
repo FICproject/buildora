@@ -42,6 +42,42 @@
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
+@keyframes buildora-ticker-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.announcement-ticker-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: buildora-ticker-scroll var(--ticker-duration, 32s) linear infinite;
+}
+
+.announcement-ticker-group:hover .announcement-ticker-track,
+.announcement-ticker-group:focus-within .announcement-ticker-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .announcement-ticker-track {
+    animation: none !important;
+    transform: none !important;
+    width: 100% !important;
+    flex-wrap: wrap;
+    row-gap: 0.375rem;
+  }
+
+  .announcement-ticker-duplicate,
+  .announcement-ticker-extra-copy {
+    display: none !important;
+  }
+}
+
 /* Custom scrollbars */
 ::-webkit-scrollbar {
   width: 8px;

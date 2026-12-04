@@ -598,6 +598,7 @@ export class CatalogueController {
   }
 
   @Get('config/store')
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate')
   getPublicStoreConfig(@Headers('x-tenant-id') tenantId?: string) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
     return {
@@ -607,6 +608,7 @@ export class CatalogueController {
   }
 
   @Get('storefront/config')
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate')
   getStorefrontConfigAlias(@Headers('x-tenant-id') tenantId?: string) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
     return {

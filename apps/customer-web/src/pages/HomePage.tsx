@@ -35,6 +35,7 @@ import { ProductCard } from '../components/common/ProductCard';
 import { CategoryCard } from '../components/common/CategoryCard';
 import { Button } from '../components/ui/Button';
 import { HeroCarousel } from '../components/common/HeroCarousel';
+import { AnnouncementTicker } from '../components/common/AnnouncementTicker';
 import {
   CustomHomepageSections,
   FeaturedDealBlocksSection,
@@ -240,7 +241,10 @@ export const HomePage: React.FC = () => {
         </section>
       </div>
 
-      {/* 2. TOP DEALS OF THE DAY */}
+      {/* 2. SCROLLING STORE ANNOUNCEMENT TICKER */}
+      <AnnouncementTicker />
+
+      {/* 3. TOP DEALS OF THE DAY */}
       <section className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
         <div className="bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-transparent rounded-3xl border border-brand-orange-200/80 p-4 sm:p-8">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">

@@ -3,6 +3,21 @@ import { Globe, Eye, UploadCloud, BookOpen, Plus } from 'lucide-react';
 import { adminApi, formatDateTime } from '../services/adminApi';
 import { PageHeader, Card, Badge, Button, Modal, statusBadgeVariant, useToastStore } from '../components/ui';
 
+const ALLOWED_WEBSITE_CONTENT_TYPES = new Set(['ANNOUNCEMENT', 'BANNER']);
+
+const INITIAL_CONTENT_FORM = {
+  contentType: 'ANNOUNCEMENT',
+  title: '',
+  subtitle: '',
+  badge: '',
+  ctaLabel: '',
+  ctaUrl: '',
+  imageUrl: '',
+  startDate: '',
+  endDate: '',
+  position: 1,
+};
+
 export const WebsiteContentPage: React.FC = () => {
   const pushToast = useToastStore((s) => s.push);
   const [tab, setTab] = useState<'CMS' | 'KNOWLEDGE' | 'FAQS'>('CMS');
@@ -14,18 +29,7 @@ export const WebsiteContentPage: React.FC = () => {
   const [previewItem, setPreviewItem] = useState<any>(null);
   const [createModal, setCreateModal] = useState(false);
   const [editingContentId, setEditingContentId] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    contentType: 'ANNOUNCEMENT',
-    title: '',
-    subtitle: '',
-    badge: 'NEW',
-    ctaLabel: 'Browse Deals',
-    ctaUrl: '/deals',
-    imageUrl: '',
-    startDate: '',
-    endDate: '',
-    position: 1,
-  });
+  const [form, setForm] = useState(INITIAL_CONTENT_FORM);
 
   const [khModal, setKhModal] = useState(false);
   const [editingKhId, setEditingKhId] = useState<string | null>(null);
@@ -69,16 +73,24 @@ export const WebsiteContentPage: React.FC = () => {
   };
 
   const handleUnpublish = async (id: string) => {
-    await adminApi.unpublishContent(id);
-    pushToast({ title: 'Unpublished from Storefront', variant: 'info' });
-    loadData();
+    try {
+      await adminApi.unpublishContent(id);
+      pushToast({ title: 'Unpublished from Storefront', variant: 'info' });
+      loadData();
+    } catch (err: any) {
+      pushToast({ title: 'Unpublish Failed', message: err.message, variant: 'error' });
+    }
   };
+
+  const visibleContentItems = items.filter((item) =>
+    ALLOWED_WEBSITE_CONTENT_TYPES.has(String(item?.contentType || '').toUpperCase())
+  );
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Website Content & Storefront CMS"
-        description="Draft, preview, publish & sync banners, announcements, featured deals, guides & FAQs to Customer Website."
+        description="Draft, preview, publish & sync top announcement bars, homepage hero banners, guides & FAQs to Customer Website."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant={tab === 'CMS' ? 'primary' : 'outline'} onClick={() => setTab('CMS')}>
@@ -96,7 +108,7 @@ export const WebsiteContentPage: React.FC = () => {
               onClick={() => {
                 if (tab === 'CMS') {
                   setEditingContentId(null);
-                  setForm({ contentType: 'ANNOUNCEMENT', title: '', subtitle: '', badge: 'NEW', ctaLabel: 'Browse Deals', ctaUrl: '/deals', imageUrl: '', startDate: '', endDate: '', position: 1 });
+                  setForm({ ...INITIAL_CONTENT_FORM });
                   setCreateModal(true);
                 } else if (tab === 'KNOWLEDGE') {
                   setEditingKhId(null);
@@ -117,20 +129,24 @@ export const WebsiteContentPage: React.FC = () => {
 
       {tab === 'CMS' ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {items.map((item) => (
+          {visibleContentItems.map((item) => (
             <Card
               key={item.id}
               title={item.title}
-              subtitle={`${item.contentType} • Slot #${item.position} • Updated ${formatDateTime(item.updatedAt)}`}
+              subtitle={`${item.contentType === 'ANNOUNCEMENT' ? 'Top Announcement Bar' : 'Homepage Hero Banner'} • Slot #${item.position} • Updated ${formatDateTime(item.updatedAt)}`}
               action={<Badge variant={statusBadgeVariant(item.status)}>{item.status}</Badge>}
             >
-              {item.imageUrl && (
+              {item.contentType === 'BANNER' && item.imageUrl && (
                 <img src={item.imageUrl} alt={item.title} className="w-full h-28 object-cover rounded-lg mb-2.5 border border-[#E8E5D9]" />
               )}
               <p className="text-xs text-[#6F6E65] mb-3">{item.subtitle}</p>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E8E5D9]">
                 <span className="text-[11px] font-mono text-[#6F6E65] break-all min-w-0">
-                  CTA: {item.ctaLabel} → {item.ctaUrl}
+                  {item.ctaLabel || item.ctaUrl
+                    ? `CTA: ${item.ctaLabel || '—'} → ${item.ctaUrl || '—'}`
+                    : item.badge
+                      ? `Label: ${item.badge}`
+                      : 'No CTA configured'}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   <Button size="sm" variant="outline" onClick={() => setPreviewItem(item)}>
@@ -142,16 +158,16 @@ export const WebsiteContentPage: React.FC = () => {
                     onClick={() => {
                       setEditingContentId(item.id);
                       setForm({
-                        contentType: item.contentType || 'BANNER',
+                        contentType: item.contentType === 'BANNER' ? 'BANNER' : 'ANNOUNCEMENT',
                         title: item.title || '',
                         subtitle: item.subtitle || '',
                         badge: item.badge || '',
                         ctaLabel: item.ctaLabel || '',
                         ctaUrl: item.ctaUrl || '',
                         imageUrl: item.imageUrl || '',
-                        startDate: item.startDate || '',
-                        endDate: item.endDate || '',
-                        position: item.position || 1,
+                        startDate: item.startDate ? String(item.startDate).slice(0, 10) : '',
+                        endDate: item.endDate ? String(item.endDate).slice(0, 10) : '',
+                        position: Number(item.position || 1),
                       });
                       setCreateModal(true);
                     }}
@@ -171,9 +187,13 @@ export const WebsiteContentPage: React.FC = () => {
                     size="sm"
                     variant="outline"
                     onClick={async () => {
-                      await adminApi.deleteContent(item.id);
-                      pushToast({ title: 'Block Deleted' });
-                      loadData();
+                      try {
+                        await adminApi.deleteContent(item.id);
+                        pushToast({ title: 'Block Deleted' });
+                        loadData();
+                      } catch (err: any) {
+                        pushToast({ title: 'Delete Failed', message: err.message, variant: 'error' });
+                      }
                     }}
                   >
                     Del
@@ -282,12 +302,14 @@ export const WebsiteContentPage: React.FC = () => {
                 </span>
               )}
               <h3 className="text-lg font-bold text-white">{previewItem.title}</h3>
-              <p className="text-xs text-[#D4D2C7]">{previewItem.subtitle}</p>
-              <div className="pt-2">
-                <span className="inline-block px-4 py-1.5 rounded-lg bg-[#EFD30B] text-[#1A1A19] font-semibold text-xs font-semibold">
-                  {previewItem.ctaLabel}
-                </span>
-              </div>
+              {previewItem.subtitle && <p className="text-xs text-[#D4D2C7]">{previewItem.subtitle}</p>}
+              {previewItem.ctaLabel && (
+                <div className="pt-2">
+                  <span className="inline-block px-4 py-1.5 rounded-lg bg-[#EFD30B] text-[#1A1A19] font-semibold text-xs">
+                    {previewItem.ctaLabel}
+                  </span>
+                </div>
+              )}
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setPreviewItem(null)}>
@@ -321,16 +343,30 @@ export const WebsiteContentPage: React.FC = () => {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            if (editingContentId) {
-              await adminApi.updateContentDraft(editingContentId, form);
-              pushToast({ title: 'Content Block Updated' });
-            } else {
-              await adminApi.createContent(form);
-              pushToast({ title: 'Draft Saved', message: 'Preview or publish when ready.' });
+            try {
+              const payload = {
+                ...form,
+                position: Math.max(1, Number(form.position || 1)),
+                badge: form.badge.trim(),
+                ctaLabel: form.ctaLabel.trim(),
+                ctaUrl: form.ctaUrl.trim(),
+                imageUrl: form.contentType === 'BANNER' ? form.imageUrl.trim() : '',
+                startDate: form.startDate || undefined,
+                endDate: form.endDate || undefined,
+              };
+              if (editingContentId) {
+                await adminApi.updateContentDraft(editingContentId, payload);
+                pushToast({ title: 'Content Block Updated' });
+              } else {
+                await adminApi.createContent(payload);
+                pushToast({ title: 'Draft Saved', message: 'Preview or publish when ready.' });
+              }
+              setCreateModal(false);
+              setEditingContentId(null);
+              loadData();
+            } catch (err: any) {
+              pushToast({ title: 'Save Failed', message: err.message, variant: 'error' });
             }
-            setCreateModal(false);
-            setEditingContentId(null);
-            loadData();
           }}
           className="space-y-3 text-xs"
         >
@@ -341,69 +377,94 @@ export const WebsiteContentPage: React.FC = () => {
           >
             <option value="ANNOUNCEMENT">Top Announcement Bar</option>
             <option value="BANNER">Homepage Hero Banner</option>
-            <option value="DEAL">Featured Deal Block</option>
-            <option value="NEW_LAUNCH">New Launch Highlight</option>
-            <option value="HOMEPAGE_SECTION">Custom Homepage Section</option>
           </select>
           <input
             required
-            placeholder="Headline / Title"
+            placeholder={
+              form.contentType === 'ANNOUNCEMENT'
+                ? 'Announcement message / headline'
+                : 'Banner headline / title'
+            }
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
             className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <textarea
-            placeholder="Subtitle / supporting text"
+            placeholder="Subtitle / supporting text (optional)"
             value={form.subtitle}
             onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
             className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input
-              placeholder="CTA Button Label"
+              placeholder="Promotional label (e.g. LIVE PROMO, optional)"
+              value={form.badge}
+              onChange={(e) => setForm({ ...form, badge: e.target.value })}
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+            />
+            <input
+              type="number"
+              min={1}
+              placeholder="Display order / priority (1 = first)"
+              value={form.position}
+              onChange={(e) => setForm({ ...form, position: Number(e.target.value || 1) })}
+              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input
+              placeholder="CTA Button Label (optional)"
               value={form.ctaLabel}
               onChange={(e) => setForm({ ...form, ctaLabel: e.target.value })}
               className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
             <input
-              placeholder="CTA Target Route (/deals)"
+              placeholder="CTA Target Route (e.g. /deals, optional)"
               value={form.ctaUrl}
               onChange={(e) => setForm({ ...form, ctaUrl: e.target.value })}
               className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
             />
           </div>
+          {form.contentType === 'BANNER' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                placeholder="Banner Image URL (or upload below)"
+                value={form.imageUrl}
+                onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+              />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const uploaded = await adminApi.uploadCatalogImage(file);
+                  setForm((prev) => ({ ...prev, imageUrl: uploaded.url }));
+                }}
+                className="w-full px-2 py-1.5 bg-white border border-[#E8E5D9] rounded-lg text-[11px]"
+              />
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input
-              placeholder="Banner Image URL (or upload below)"
-              value={form.imageUrl}
-              onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-            />
-            <input
-              type="file"
-              accept="image/*"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const uploaded = await adminApi.uploadCatalogImage(file);
-                setForm((prev) => ({ ...prev, imageUrl: uploaded.url }));
-              }}
-              className="w-full px-2 py-1.5 bg-white border border-[#E8E5D9] rounded-lg text-[11px]"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input
-              type="date"
-              value={form.startDate}
-              onChange={(e) => setForm({ ...form, startDate: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-            />
-            <input
-              type="date"
-              value={form.endDate}
-              onChange={(e) => setForm({ ...form, endDate: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-            />
+            <div>
+              <label className="block text-[11px] text-[#6F6E65] mb-1">Start Date (optional)</label>
+              <input
+                type="date"
+                value={form.startDate}
+                onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-[#6F6E65] mb-1">End Date (optional)</label>
+              <input
+                type="date"
+                value={form.endDate}
+                onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+              />
+            </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setCreateModal(false)}>

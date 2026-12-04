@@ -29,11 +29,6 @@ import { useCartStore } from '../../store/useCartStore';
 import { useLocationStore } from '../../store/useLocationStore';
 import { useWishlistStore } from '../../store/useWishlistStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { useStoreConfigStore } from '../../store/useStoreConfigStore';
-import {
-  filterPublishedCmsItems,
-  resolveSafeCmsHref,
-} from '../../utils/storefrontContent';
 import {
   MASTER_CATEGORIES,
   CONSTRUCTION_DEPARTMENTS,
@@ -422,96 +417,9 @@ export const Header: React.FC = () => {
   const isDeptActive = (dept: { slug: string }) => highlightedNavKey === dept.slug;
   const isRouteDeptActive = (dept: { slug: string }) => routeActiveNavKey === dept.slug;
 
-  const storeAnnouncementsRaw = useStoreConfigStore((s) => s.config?.content?.announcements);
-  const [dismissedAnnouncementIds, setDismissedAnnouncementIds] = useState<string[]>([]);
-  const [announcementIdx, setAnnouncementIdx] = useState(0);
-
-  const visibleAnnouncements = React.useMemo(
-    () =>
-      filterPublishedCmsItems(storeAnnouncementsRaw, 'ANNOUNCEMENT').filter(
-        (a) => !dismissedAnnouncementIds.includes(a.id)
-      ),
-    [storeAnnouncementsRaw, dismissedAnnouncementIds]
-  );
-
-  const activeAnnouncement =
-    visibleAnnouncements.length > 0
-      ? visibleAnnouncements[announcementIdx % visibleAnnouncements.length]
-      : null;
-  const activeAnnouncementCta = activeAnnouncement
-    ? resolveSafeCmsHref(activeAnnouncement.ctaUrl)
-    : null;
-
   return (
     <>
       <header ref={headerContainerRef} className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-sm transition-all duration-200">
-        {activeAnnouncement && (
-          <div
-            data-testid="top-announcement-bar"
-            className="bg-brand-blue-950 text-white border-b border-brand-blue-800/60"
-          >
-            <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                {activeAnnouncement.badge && (
-                  <span className="shrink-0 bg-brand-orange-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
-                    {activeAnnouncement.badge}
-                  </span>
-                )}
-                <span className="font-bold truncate">{activeAnnouncement.title}</span>
-                {activeAnnouncement.subtitle && (
-                  <span className="hidden md:inline text-slate-300 truncate">
-                    — {activeAnnouncement.subtitle}
-                  </span>
-                )}
-                {activeAnnouncementCta && (activeAnnouncement.ctaLabel || '').trim() && (
-                  activeAnnouncementCta.isExternal ? (
-                    <a
-                      href={activeAnnouncementCta.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="shrink-0 font-black text-amber-300 hover:text-white underline underline-offset-2 inline-flex items-center gap-0.5"
-                    >
-                      <span>{activeAnnouncement.ctaLabel}</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </a>
-                  ) : (
-                    <Link
-                      to={activeAnnouncementCta.href}
-                      className="shrink-0 font-black text-amber-300 hover:text-white underline underline-offset-2 inline-flex items-center gap-0.5"
-                    >
-                      <span>{activeAnnouncement.ctaLabel}</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </Link>
-                  )
-                )}
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                {visibleAnnouncements.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAnnouncementIdx((prev) => (prev + 1) % visibleAnnouncements.length)
-                    }
-                    className="p-1 rounded hover:bg-white/10 text-slate-200 transition-colors"
-                    aria-label="Next announcement"
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDismissedAnnouncementIds((prev) => [...prev, activeAnnouncement.id])
-                  }
-                  className="p-1 rounded hover:bg-white/10 text-slate-200 transition-colors"
-                  aria-label="Dismiss announcement"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
         {/* MAIN HEADER ROW (Compact Vertical Height, Full Screen Width) */}
         <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-1.5 lg:py-2">
           {/* A. DESKTOP LAYOUT (lg & above)
