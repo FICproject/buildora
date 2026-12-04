@@ -110,6 +110,7 @@ import {
   vendorAnalyticsService,
 } from '../services/vendor-analytics.service';
 import { taxonomyService } from '../../catalogue/services/taxonomy.service';
+import { supportService } from '../../support/services/support.service';
 import {
   validateName,
   validateBusinessName,
@@ -10758,43 +10759,75 @@ export class VendorController implements OnModuleInit {
   }
 
   // ==========================================
-  // 17. SUPPORT TICKETS & HELPDESK
+  // 17. VENDOR SUPPORT TICKETS & HELPDESK
   // ==========================================
+  @Get('support/categories')
+  async getSupportCategories(@Headers('authorization') authHeader?: string) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const categories = await supportService.getCategories('VENDOR', tenantId);
+    return {
+      success: true,
+      data: {
+        categories: categories.map((c) => ({
+          id: c.id,
+          code: c.code,
+          name: c.name,
+          label: c.name,
+          description: c.description || '',
+          issueTypes: (c.issueTypes || []).map((it) => ({
+            ...it,
+            label: it.name,
+          })),
+        })),
+        priorities: [
+          { code: 'LOW', label: 'Low' },
+          { code: 'NORMAL', label: 'Normal' },
+          { code: 'HIGH', label: 'High' },
+          { code: 'URGENT', label: 'Urgent' },
+        ],
+        statuses: [
+          'NEW',
+          'OPEN',
+          'ASSIGNED',
+          'IN_PROGRESS',
+          'WAITING_FOR_VENDOR',
+          'ESCALATED',
+          'RESOLVED',
+          'CLOSED',
+          'REOPENED',
+        ],
+      },
+    };
+  }
+
   @Get('support/tickets')
   async getSupportTickets(
     @Headers('authorization') authHeader?: string,
     @Query('status') status?: string,
     @Query('category') category?: string,
-    @Query('search') search?: string
+    @Query('issueType') issueType?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    let mine = vendorSupportTickets.filter((t) => t.vendorId === vendor.id);
-    if (status && status.trim().toUpperCase() !== 'ALL') {
-      const targetStatus = status.trim().toUpperCase();
-      mine = mine.filter((t) => String(t.status || '').toUpperCase() === targetStatus);
-    }
-    if (category && category.trim().toUpperCase() !== 'ALL') {
-      const targetCat = category.trim().toUpperCase();
-      mine = mine.filter((t) => String(t.category || '').toUpperCase() === targetCat);
-    }
-    if (search && search.trim()) {
-      const q = search.trim().toLowerCase();
-      mine = mine.filter(
-        (t) =>
-          String(t.ticketNumber || '').toLowerCase().includes(q) ||
-          String(t.id || '').toLowerCase().includes(q) ||
-          String(t.subject || '').toLowerCase().includes(q)
-      );
-    }
-    mine.sort((a, b) =>
-      String(b.updatedAt || b.createdAt || '').localeCompare(
-        String(a.updatedAt || a.createdAt || '')
-      )
-    );
+    const res = await supportService.listRequesterTickets({
+      actorRole: 'VENDOR',
+      actorId: vendor.id,
+      status,
+      category,
+      issueType,
+      search,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
     return {
       success: true,
-      count: mine.length,
-      data: mine
+      count: res.meta.total,
+      statusCounts: res.statusCounts,
+      meta: res.meta,
+      data: res.data,
     };
   }
 
@@ -10804,18 +10837,10 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const anyTicket = vendorSupportTickets.find(
-      (t) => t.id === id || t.ticketNumber === id
-    );
-    if (anyTicket && anyTicket.vendorId !== vendor.id) {
-      throw new ForbiddenException('Access denied: support ticket belongs to another vendor.');
-    }
-    if (!anyTicket) {
-      throw new NotFoundException('Support ticket not found.');
-    }
+    const tkt = await supportService.getRequesterTicketById('VENDOR', vendor.id, id);
     return {
       success: true,
-      data: anyTicket,
+      data: tkt,
     };
   }
 
@@ -10861,21 +10886,18 @@ export class VendorController implements OnModuleInit {
     @Res() res: Response,
     @Headers('authorization') authHeader?: string
   ) {
-    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const ownTickets = vendorSupportTickets.filter((t) => t.vendorId === vendor.id);
-    const belongsToVendor = ownTickets.some((t: any) => {
-      const topAttachments = Array.isArray(t.attachments) ? t.attachments : [];
-      if (topAttachments.some((a: any) => a?.storageKey === storageKey)) return true;
-      const msgs = Array.isArray(t.messages) ? t.messages : [];
-      return msgs.some(
-        (m: any) =>
-          Array.isArray(m?.attachments) &&
-          m.attachments.some((a: any) => a?.storageKey === storageKey)
-      );
-    });
-    const ownedByAnyOtherVendor = vendorSupportTickets
-      .filter((t) => t.vendorId !== vendor.id)
-      .some((t: any) => {
+    let isAdmin = false;
+    try {
+      companyAdminSecurityService.verifyAccessToken(authHeader);
+      isAdmin = true;
+    } catch {
+      isAdmin = false;
+    }
+
+    if (!isAdmin) {
+      const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+      const ownTickets = vendorSupportTickets.filter((t) => t.vendorId === vendor.id);
+      const belongsToVendor = ownTickets.some((t: any) => {
         const topAttachments = Array.isArray(t.attachments) ? t.attachments : [];
         if (topAttachments.some((a: any) => a?.storageKey === storageKey)) return true;
         const msgs = Array.isArray(t.messages) ? t.messages : [];
@@ -10885,8 +10907,21 @@ export class VendorController implements OnModuleInit {
             m.attachments.some((a: any) => a?.storageKey === storageKey)
         );
       });
-    if (ownedByAnyOtherVendor && !belongsToVendor) {
-      throw new ForbiddenException('Access denied: attachment belongs to another vendor.');
+      const ownedByAnyOtherVendor = vendorSupportTickets
+        .filter((t) => t.vendorId !== vendor.id)
+        .some((t: any) => {
+          const topAttachments = Array.isArray(t.attachments) ? t.attachments : [];
+          if (topAttachments.some((a: any) => a?.storageKey === storageKey)) return true;
+          const msgs = Array.isArray(t.messages) ? t.messages : [];
+          return msgs.some(
+            (m: any) =>
+              Array.isArray(m?.attachments) &&
+              m.attachments.some((a: any) => a?.storageKey === storageKey)
+          );
+        });
+      if (ownedByAnyOtherVendor && !belongsToVendor) {
+        throw new ForbiddenException('Access denied: attachment belongs to another vendor.');
+      }
     }
     const resolved = storageService.getDocumentFilePath(storageKey);
     res.setHeader('Content-Type', resolved.mimeType);
@@ -10900,134 +10935,15 @@ export class VendorController implements OnModuleInit {
   @Post('support/tickets')
   async createSupportTicket(
     @Body()
-    body: {
-      subject: string;
-      category: any;
-      priority: any;
-      description: string;
-      relatedOrderId?: string;
-      relatedProductId?: string;
-      relatedWarehouseId?: string;
-      relatedSettlementId?: string;
-      attachments?: Array<{
-        id?: string;
-        fileName: string;
-        mimeType?: string;
-        fileSize?: number;
-        storageKey: string;
-        url?: string;
-      }>;
-    },
+    body: any,
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const cleanSubject = String(body.subject || '').trim();
-    const cleanDescription = String(body.description || '').trim();
-    if (!cleanSubject || !cleanDescription) {
-      throw new BadRequestException('Ticket subject and description are required.');
-    }
-    const cleanCategory = String(body.category || 'TECHNICAL')
-      .trim()
-      .toUpperCase() as VendorSupportTicket['category'];
-    const allowedPriorities = new Set(['LOW', 'MEDIUM', 'HIGH', 'URGENT']);
-    const cleanPriority = (
-      allowedPriorities.has(String(body.priority || '').trim().toUpperCase())
-        ? String(body.priority).trim().toUpperCase()
-        : 'MEDIUM'
-    ) as VendorSupportTicket['priority'];
-
-    const nowMs = Date.now();
-    const recentDuplicate = vendorSupportTickets.find((t) => {
-      if (t.vendorId !== vendor.id) return false;
-      const ageMs = nowMs - new Date(t.createdAt || 0).getTime();
-      return (
-        ageMs >= 0 &&
-        ageMs <= 120000 &&
-        String(t.subject || '').trim().toLowerCase() === cleanSubject.toLowerCase() &&
-        String(t.category || '').trim().toUpperCase() === cleanCategory
-      );
-    });
-    if (recentDuplicate) {
-      throw new ConflictException(
-        `A similar support ticket (${recentDuplicate.ticketNumber}) was just submitted. Please reply inside it instead.`
-      );
-    }
-
-    const sanitizedAttachments = Array.isArray(body.attachments)
-      ? body.attachments
-          .filter((a) => a && typeof a.storageKey === 'string' && a.storageKey.trim())
-          .slice(0, 5)
-          .map((a) => ({
-            id: a.id || `att-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-            fileName: String(a.fileName || a.storageKey).trim(),
-            mimeType: String(a.mimeType || 'application/octet-stream'),
-            fileSize: Number(a.fileSize || 0),
-            storageKey: String(a.storageKey).trim(),
-            url: a.url || `/api/v1/vendor/support/attachments/${encodeURIComponent(String(a.storageKey).trim())}`,
-          }))
-      : [];
-
-    const nowIso = new Date().toISOString();
-    const tkt: VendorSupportTicket & Record<string, any> = {
-      id: `tkt-${Date.now()}`,
-      ticketNumber: `TKT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-      vendorId: vendor.id,
-      tenantId: vendor.tenantId || DEFAULT_TENANT_ID,
-      subject: cleanSubject,
-      category: cleanCategory,
-      priority: cleanPriority,
-      description: cleanDescription,
-      status: 'OPEN',
-      ...(body.relatedOrderId ? { relatedOrderId: String(body.relatedOrderId).trim() } : {}),
-      ...(body.relatedProductId ? { relatedProductId: String(body.relatedProductId).trim() } : {}),
-      ...(body.relatedWarehouseId ? { relatedWarehouseId: String(body.relatedWarehouseId).trim() } : {}),
-      ...(body.relatedSettlementId ? { relatedSettlementId: String(body.relatedSettlementId).trim() } : {}),
-      ...(sanitizedAttachments.length > 0 ? { attachments: sanitizedAttachments } : {}),
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      messages: [
-        {
-          id: `msg-${Date.now()}`,
-          sender: vendor.name || vendor.storeName,
-          senderRole: 'VENDOR',
-          text: cleanDescription,
-          ...(sanitizedAttachments.length > 0 ? { attachments: sanitizedAttachments } : {}),
-          timestamp: nowIso
-        }
-      ]
-    };
-
-    vendorSupportTickets.unshift(tkt);
-    await platformPersistenceService.upsert(PlatformSupportTicketModel, tkt);
-
-    await platformNotificationService.dispatch({
-      tenantId: vendor.tenantId || DEFAULT_TENANT_ID,
-      recipientRole: 'ADMIN',
-      recipientId: 'TENANT_ADMIN',
-      type: 'SUPPORT',
-      title: `Vendor Ticket ${tkt.ticketNumber}: ${vendor.storeName}`,
-      message: tkt.subject,
-      severity: tkt.priority === 'HIGH' || tkt.priority === 'URGENT' ? 'WARNING' : 'INFO',
-      actionUrl: '/notifications',
-      metadata: { ticketId: tkt.id, vendorId: vendor.id },
-    });
-
-    await platformNotificationService.dispatch({
-      tenantId: vendor.tenantId || DEFAULT_TENANT_ID,
-      recipientRole: 'VENDOR',
-      recipientId: vendor.id,
-      type: 'SUPPORT',
-      title: `Ticket ${tkt.ticketNumber} Created`,
-      message: `${tkt.subject} has been received by BUILDORA Partner Support.`,
-      severity: 'INFO',
-      actionUrl: '/support',
-      metadata: { ticketId: tkt.id, ticketNumber: tkt.ticketNumber },
-    });
-
+    const tkt = await supportService.createVendorTicket(vendor, body || {});
     return {
       success: true,
-      message: 'Support ticket submitted. Partner response SLA: 4 business hours.',
-      data: tkt
+      message: 'Support ticket submitted. Partner support team notified.',
+      data: tkt,
     };
   }
 
@@ -11036,7 +10952,8 @@ export class VendorController implements OnModuleInit {
     @Param('id') id: string,
     @Body()
     body: {
-      text: string;
+      text?: string;
+      message?: string;
       attachments?: Array<{
         id?: string;
         fileName: string;
@@ -11049,19 +10966,6 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const anyTicket = vendorSupportTickets.find(
-      (t) => t.id === id || t.ticketNumber === id
-    ) as any;
-    if (anyTicket && anyTicket.vendorId !== vendor.id) {
-      throw new ForbiddenException('Access denied: support ticket belongs to another vendor.');
-    }
-    if (!anyTicket) throw new NotFoundException('Support ticket not found');
-    if (String(anyTicket.status || '').toUpperCase() === 'CLOSED') {
-      throw new BadRequestException('Closed support tickets cannot receive new replies.');
-    }
-    const cleanText = String(body.text || '').trim();
-    if (!cleanText) throw new BadRequestException('Message cannot be empty');
-
     const sanitizedAttachments = Array.isArray(body.attachments)
       ? body.attachments
           .filter((a) => a && typeof a.storageKey === 'string' && a.storageKey.trim())
@@ -11072,37 +10976,26 @@ export class VendorController implements OnModuleInit {
             mimeType: String(a.mimeType || 'application/octet-stream'),
             fileSize: Number(a.fileSize || 0),
             storageKey: String(a.storageKey).trim(),
-            url: a.url || `/api/v1/vendor/support/attachments/${encodeURIComponent(String(a.storageKey).trim())}`,
+            url:
+              a.url ||
+              `/api/v1/vendor/support/attachments/${encodeURIComponent(String(a.storageKey).trim())}`,
           }))
       : [];
 
-    const nowIso = new Date().toISOString();
-    const msg: any = {
-      id: `msg-${Date.now()}`,
-      sender: vendor.name || vendor.storeName,
-      senderRole: 'VENDOR' as const,
-      text: cleanText,
-      ...(sanitizedAttachments.length > 0 ? { attachments: sanitizedAttachments } : {}),
-      timestamp: nowIso
-    };
-    anyTicket.messages.push(msg);
-    anyTicket.updatedAt = nowIso;
-    await platformPersistenceService.upsert(PlatformSupportTicketModel, anyTicket);
-    realtimeBus.emitToAdmin(
-      'notification.created',
-      { ticketId: anyTicket.id, vendorId: vendor.id },
-      vendor.tenantId || DEFAULT_TENANT_ID
-    );
-    realtimeBus.emitToAdmin(
-      'support.ticket.updated',
-      { ticketId: anyTicket.id, vendorId: vendor.id, status: anyTicket.status },
-      vendor.tenantId || DEFAULT_TENANT_ID
-    );
+    const res = await supportService.addRequesterReply({
+      idOrNumber: id,
+      actorId: vendor.id,
+      actorName: vendor.name || vendor.storeName || 'Vendor Partner',
+      actorRole: 'VENDOR',
+      message: String(body.text || body.message || ''),
+      attachments: sanitizedAttachments,
+    });
 
     return {
       success: true,
       message: 'Message sent.',
-      data: msg
+      data: res.messageRecord,
+      ticket: res.ticket,
     };
   }
 

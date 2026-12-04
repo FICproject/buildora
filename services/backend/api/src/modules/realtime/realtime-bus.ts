@@ -45,6 +45,7 @@ export type RealtimeEventName =
   | 'delivery_partner.kyc.updated'
   | 'delivery_partner.availability.updated'
   | 'notification.created'
+  | 'support.ticket.created'
   | 'support.ticket.updated'
   | 'customer.registered'
   | 'customer.updated'

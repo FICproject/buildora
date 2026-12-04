@@ -21,6 +21,7 @@ import {
   SupportNotificationsPage,
   CompanySettingsPage,
 } from './pages/TeamSupportSettingsPage';
+import { AdminSupportTicketsPage } from './pages/AdminSupportTicketsPage';
 
 export function App() {
   const accessToken = useAdminAuthStore((s) => s.accessToken);
@@ -89,6 +90,8 @@ export function App() {
           <Route path="team" element={<TeamAccessPage />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="support" element={<SupportNotificationsPage />} />
+          <Route path="support/tickets" element={<AdminSupportTicketsPage />} />
+          <Route path="support/tickets/:ticketId" element={<AdminSupportTicketsPage />} />
           <Route path="settings" element={<CompanySettingsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

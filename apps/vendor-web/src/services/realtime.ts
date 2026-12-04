@@ -179,6 +179,10 @@ export function initVendorRealtime() {
     socket.on(extraEvt, (payload) => refreshAll(extraEvt, payload));
   }
 
+  socket.on('support.ticket.updated', (payload) => {
+    refreshAll('support.ticket.updated', payload);
+  });
+
   socket.on('notification.created', (payload) => {
     void useVendorNotificationStore.getState().fetchNotifications();
     refreshAll('notification.created', payload);

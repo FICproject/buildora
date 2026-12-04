@@ -91,6 +91,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="/reports" element={<VendorReportsPage />} />
           <Route path="/notifications" element={<VendorNotificationsPage />} />
           <Route path="/support" element={<VendorSupportPage />} />
+          <Route path="/support/:ticketId" element={<VendorSupportPage />} />
           <Route path="/business-profile" element={<VendorBusinessProfilePage />} />
           <Route path="/team" element={<VendorSettingsPage initialTab="TEAM" />} />
           <Route path="/settings" element={<VendorSettingsPage initialTab="TEAM" />} />

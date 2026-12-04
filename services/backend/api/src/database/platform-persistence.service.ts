@@ -62,6 +62,24 @@ const PlatformSupportTicketSchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true } },
   { collection: 'platform_support_tickets', strict: false }
 );
+PlatformSupportTicketSchema.index({ tenantId: 1, sourceType: 1, status: 1, updatedAt: -1 });
+PlatformSupportTicketSchema.index({ customerId: 1, updatedAt: -1 });
+PlatformSupportTicketSchema.index({ vendorId: 1, updatedAt: -1 });
+const PlatformSupportCategorySchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    tenantId: { type: String, index: true },
+    sourceType: { type: String, index: true },
+  },
+  { collection: 'platform_support_categories', strict: false }
+);
+const PlatformSupportSlaConfigSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    tenantId: { type: String, index: true },
+  },
+  { collection: 'platform_support_sla_configs', strict: false }
+);
 const PlatformReviewSchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true }, productId: { type: String, index: true } },
   { collection: 'platform_reviews', strict: false }
@@ -242,6 +260,12 @@ export const PlatformDeviceTokenModel: Model<any> =
 export const PlatformSupportTicketModel: Model<any> =
   mongoose.models.PlatformSupportTicket ||
   mongoose.model('PlatformSupportTicket', PlatformSupportTicketSchema);
+export const PlatformSupportCategoryModel: Model<any> =
+  mongoose.models.PlatformSupportCategory ||
+  mongoose.model('PlatformSupportCategory', PlatformSupportCategorySchema);
+export const PlatformSupportSlaConfigModel: Model<any> =
+  mongoose.models.PlatformSupportSlaConfig ||
+  mongoose.model('PlatformSupportSlaConfig', PlatformSupportSlaConfigSchema);
 export const PlatformReviewModel: Model<any> =
   mongoose.models.PlatformReview || mongoose.model('PlatformReview', PlatformReviewSchema);
 export const PlatformSettlementModel: Model<any> =

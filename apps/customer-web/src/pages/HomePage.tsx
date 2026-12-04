@@ -169,7 +169,7 @@ export const HomePage: React.FC = () => {
                   <Button
                     variant="secondary"
                     size="md"
-                    onClick={() => navigate('/products')}
+                    onClick={() => navigate('/order-materials')}
                     className="w-full sm:w-auto font-black shadow-lg px-6 py-2.5 bg-brand-orange-500 hover:bg-brand-orange-600 text-white text-xs sm:text-sm"
                     rightIcon={<ArrowRight className="w-4 h-4" />}
                   >

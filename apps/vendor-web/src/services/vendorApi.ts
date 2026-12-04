@@ -1641,8 +1641,73 @@ export const vendorApi = {
   },
 
   // Support Tickets
-  async getSupportTickets(): Promise<VendorSupportTicket[]> {
-    return request<VendorSupportTicket[]>('/vendor/support/tickets', {}, []);
+  async getSupportCategories(): Promise<any> {
+    return request<any>('/vendor/support/categories', {}, {
+      categories: [],
+      priorities: ['LOW', 'NORMAL', 'HIGH', 'URGENT'],
+      statuses: ['NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_FOR_VENDOR', 'RESOLVED', 'CLOSED', 'REOPENED', 'ESCALATED'],
+    });
+  },
+
+  async getSupportTickets(params?: {
+    status?: string;
+    category?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<VendorSupportTicket[]> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.category) qs.set('category', params.category);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const q = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VendorSupportTicket[]>(`/vendor/support/tickets${q}`, {}, []);
+  },
+
+  async getSupportTicketsPaginated(params?: {
+    status?: string;
+    category?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    data: any[];
+    statusCounts: Record<string, number>;
+    meta: { total: number; page: number; limit: number; totalPages: number };
+  }> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.category) qs.set('category', params.category);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const q = qs.toString() ? `?${qs.toString()}` : '';
+    try {
+      const res = await fetch(`${API_BASE_URL}/vendor/support/tickets${q}`, {
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        return { data: [], statusCounts: {}, meta: { total: 0, page: 1, limit: 25, totalPages: 1 } };
+      }
+      const json = await res.json();
+      return {
+        data: Array.isArray(json.data) ? json.data : [],
+        statusCounts: json.statusCounts || {},
+        meta: json.meta || { total: 0, page: 1, limit: 25, totalPages: 1 },
+      };
+    } catch {
+      return { data: [], statusCounts: {}, meta: { total: 0, page: 1, limit: 25, totalPages: 1 } };
+    }
+  },
+
+  async getSupportTicketById(id: string): Promise<any | null> {
+    return request<any | null>(`/vendor/support/tickets/${encodeURIComponent(id)}`, {}, null);
   },
 
   async createSupportTicket(data: any) {
@@ -1653,12 +1718,51 @@ export const vendorApi = {
     });
   },
 
-  async addSupportTicketMessage(id: string, text: string) {
+  async addSupportTicketMessage(id: string, text: string, attachments?: any[]) {
     return apiRequest(`/vendor/support/tickets/${encodeURIComponent(id)}/messages`, {
       method: 'POST',
-      body: { text },
+      body: { text, message: text, attachments },
       fallbackErrorMessage: 'Failed to send message.'
     });
+  },
+
+  async uploadSupportAttachment(file: File): Promise<{ success: boolean; data?: any; message?: string }> {
+    const form = new FormData();
+    form.append('file', file);
+    try {
+      const res = await fetch(`${API_BASE_URL}/vendor/support/attachments`, {
+        method: 'POST',
+        headers: {
+          ...getAuthHeaders(),
+        },
+        body: form,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: Array.isArray(json.message) ? json.message.join(', ') : json.message || 'Attachment upload failed.',
+        };
+      }
+      return { success: true, data: json.data };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Failed to upload attachment.' };
+    }
+  },
+
+  async fetchSupportAttachmentBlobUrl(storageKey: string): Promise<string | null> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/vendor/support/attachments/${encodeURIComponent(storageKey)}`, {
+        headers: {
+          ...getAuthHeaders(),
+        },
+      });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return URL.createObjectURL(blob);
+    } catch {
+      return null;
+    }
   },
 
   // Vendor Profile, Bank & Settings

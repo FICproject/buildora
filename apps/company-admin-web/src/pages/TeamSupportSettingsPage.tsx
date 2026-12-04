@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { UserCheck, Plus, BellRing, Settings, Shield } from 'lucide-react';
 import { adminApi, formatDateTime } from '../services/adminApi';
 import {
@@ -201,6 +202,7 @@ export const TeamAccessPage: React.FC = () => {
 
 export const SupportNotificationsPage: React.FC = () => {
   const pushToast = useToastStore((s) => s.push);
+  const navigate = useNavigate();
   const [data, setData] = useState<any>({ alerts: [], tickets: [], templates: [] });
   const [tplModal, setTplModal] = useState(false);
   const [editingTplId, setEditingTplId] = useState<string | null>(null);
@@ -229,6 +231,13 @@ export const SupportNotificationsPage: React.FC = () => {
         description="Respond to customer/vendor tickets, review system alerts & customize automated messaging."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => navigate('/support/tickets')}
+            >
+              Open Ticket Workspace
+            </Button>
             <Button
               size="sm"
               variant="outline"
@@ -289,6 +298,13 @@ export const SupportNotificationsPage: React.FC = () => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Badge variant={statusBadgeVariant(t.status)}>{t.status}</Badge>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => navigate(`/support/tickets/${encodeURIComponent(t.id)}`)}
+                  >
+                    Manage
+                  </Button>
                   {t.status !== 'RESOLVED' && (
                     <Button
                       size="sm"

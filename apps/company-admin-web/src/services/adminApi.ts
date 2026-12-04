@@ -1138,6 +1138,116 @@ export const adminApi = {
       body: JSON.stringify(payload),
     }),
 
+  // Centralized Support Ticket Workspace
+  getAdminSupportTickets: (params?: {
+    sourceType?: string;
+    status?: string;
+    priority?: string;
+    category?: string;
+    assignedToId?: string;
+    overdueOnly?: boolean;
+    search?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const q = new URLSearchParams();
+    if (params?.sourceType && params.sourceType !== 'ALL') q.set('sourceType', params.sourceType);
+    if (params?.status && params.status !== 'ALL') q.set('status', params.status);
+    if (params?.priority && params.priority !== 'ALL') q.set('priority', params.priority);
+    if (params?.category && params.category !== 'ALL') q.set('categoryId', params.category);
+    if (params?.assignedToId && params.assignedToId !== 'ALL') q.set('assignedTo', params.assignedToId);
+    if (params?.overdueOnly) q.set('overdueOnly', 'true');
+    if (params?.search) q.set('search', params.search);
+    if (params?.from) q.set('createdDate', params.from);
+    if (params?.to) q.set('updatedDate', params.to);
+    if (params?.page) q.set('page', String(params.page));
+    if (params?.limit) q.set('limit', String(params.limit));
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return rawRequest<any>(`/company-admin/support/tickets${qs}`);
+  },
+  getAdminSupportTicketDetail: (id: string) =>
+    rawRequest<any>(`/company-admin/support/tickets/${encodeURIComponent(id)}`),
+  updateAdminSupportTicket: (
+    id: string,
+    payload: {
+      status?: string;
+      priority?: string;
+      resolutionSummary?: string;
+      resolutionNote?: string;
+      internalNote?: string;
+    }
+  ) =>
+    rawRequest<any>(`/company-admin/support/tickets/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  assignAdminSupportTicket: (
+    id: string,
+    payload: { assignedToId?: string | null; assignedToName?: string }
+  ) =>
+    rawRequest<any>(`/company-admin/support/tickets/${encodeURIComponent(id)}/assign`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  escalateAdminSupportTicket: (id: string, reason: string) =>
+    rawRequest<any>(`/company-admin/support/tickets/${encodeURIComponent(id)}/escalate`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  replyAdminSupportTicket: (
+    id: string,
+    payload: {
+      message: string;
+      visibility: 'EXTERNAL' | 'INTERNAL';
+      nextStatus?: string;
+    }
+  ) =>
+    rawRequest<any>(`/company-admin/support/tickets/${encodeURIComponent(id)}/reply`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getAdminSupportCategories: (partyType?: string) => {
+    const qs = partyType ? `?partyType=${encodeURIComponent(partyType)}` : '';
+    return rawRequest<any>(`/company-admin/support/categories${qs}`);
+  },
+  createAdminSupportCategory: (payload: any) =>
+    rawRequest<any>('/company-admin/support/categories', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateAdminSupportCategory: (id: string, payload: any) =>
+    rawRequest<any>(`/company-admin/support/categories/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  getAdminSupportSlaConfigs: () => rawRequest<any>('/company-admin/support/sla-configs'),
+  updateAdminSupportSlaConfig: (
+    priority: string,
+    payload: { firstResponseHours?: number; resolutionHours?: number }
+  ) =>
+    rawRequest<any>(`/company-admin/support/sla-configs/${encodeURIComponent(priority)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  fetchAdminSupportAttachmentBlobUrl: async (storageKey: string): Promise<string | null> => {
+    const token = useAdminAuthStore.getState().accessToken;
+    try {
+      const res = await fetch(
+        `${API_BASE}/company-admin/support/attachments/${encodeURIComponent(storageKey)}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }
+      );
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return URL.createObjectURL(blob);
+    } catch {
+      return null;
+    }
+  },
+
   // Settings
   getSettings: () => rawRequest<any>('/company-admin/settings'),
   updateSettings: (payload: any) =>

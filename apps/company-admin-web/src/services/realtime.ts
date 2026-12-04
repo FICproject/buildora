@@ -93,6 +93,8 @@ export function initAdminRealtime(): Socket | null {
     'order.status.updated',
     'payment.status.updated',
     'settlement.status.updated',
+    'support.ticket.created',
+    'support.ticket.updated',
     'notification.created',
     'customer.registered',
     'customer.updated',

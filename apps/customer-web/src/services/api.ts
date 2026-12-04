@@ -548,6 +548,103 @@ export const api = {
     return products;
   },
 
+  async getProductsPaginated(params?: {
+    mainCategory?: string;
+    childCategory?: string;
+    category?: string;
+    productType?: string;
+    subcategory?: string;
+    brand?: string;
+    search?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    inStockOnly?: boolean;
+    asapOnly?: boolean;
+    specifications?: Record<string, string[]>;
+    sortBy?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    products: Product[];
+    meta: { total: number; page: number; limit: number; totalPages: number };
+  }> {
+    const q = new URLSearchParams();
+    if (params?.mainCategory) q.set('mainCategory', params.mainCategory);
+    if (params?.childCategory) q.set('childCategory', params.childCategory);
+    if (params?.category) q.set('category', params.category);
+    if (params?.productType) q.set('productType', params.productType);
+    if (params?.subcategory) q.set('subcategory', params.subcategory);
+    if (params?.brand) q.set('brand', params.brand);
+    if (params?.search?.trim()) q.set('search', params.search.trim());
+    if (params?.minPrice !== undefined) q.set('minPrice', String(params.minPrice));
+    if (params?.maxPrice !== undefined) q.set('maxPrice', String(params.maxPrice));
+    if (params?.inStockOnly) q.set('inStockOnly', 'true');
+    if (params?.asapOnly) q.set('asapOnly', 'true');
+    if (params?.specifications && Object.keys(params.specifications).length > 0) {
+      q.set('specifications', JSON.stringify(params.specifications));
+    }
+    if (params?.sortBy && params.sortBy !== 'relevance') {
+      q.set('sortBy', params.sortBy);
+    }
+    const page = Math.max(1, params?.page || 1);
+    const limit = Math.max(1, params?.limit || 24);
+    q.set('page', String(page));
+    q.set('limit', String(limit));
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-tenant-id': DEFAULT_TENANT_ID,
+      'Cache-Control': 'no-cache',
+    };
+    const token = getStoredToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const res = await fetch(`${API_BASE_URL}/products?${q.toString()}`, {
+      cache: 'no-store',
+      headers,
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to load products (HTTP ${res.status})`);
+    }
+    const json = await res.json();
+    const rawList: Product[] = Array.isArray(json?.data) ? json.data : [];
+    const products = rawList.map((p) => {
+      const resolved = resolveFullTaxonomy({
+        mainInput: p.mainCategoryId || p.mainCategorySlug || p.mainCategoryName,
+        childInput: p.childCategoryId || p.childCategorySlug || p.categorySlug || p.category,
+        typeInput: p.productTypeId || p.productTypeSlug || p.subcategorySlug || p.subcategory,
+      });
+      return resolved.childCategory
+        ? {
+            ...p,
+            mainCategoryId: p.mainCategoryId || resolved.mainCategory?.id,
+            mainCategorySlug: p.mainCategorySlug || resolved.mainCategory?.slug,
+            mainCategoryName: p.mainCategoryName || resolved.mainCategory?.name,
+            department: (p as any).department || resolved.mainCategory?.name,
+            childCategoryId: p.childCategoryId || resolved.childCategory.id,
+            childCategorySlug: p.childCategorySlug || resolved.childCategory.slug,
+            childCategoryName: p.childCategoryName || resolved.childCategory.name,
+            categoryId: p.categoryId || resolved.childCategory.id,
+            categorySlug: p.categorySlug || resolved.childCategory.slug,
+            category: p.category || resolved.childCategory.name,
+            productTypeId: p.productTypeId || resolved.productType?.id || p.subcategoryId,
+            productTypeSlug: p.productTypeSlug || resolved.productType?.slug || p.subcategorySlug,
+            productTypeName: p.productTypeName || resolved.productType?.name || p.subcategory,
+            subcategoryId: p.subcategoryId || resolved.productType?.id,
+            subcategorySlug: p.subcategorySlug || resolved.productType?.slug,
+            subcategory: p.subcategory || resolved.productType?.name || '',
+          }
+        : p;
+    });
+    const meta = {
+      total: Number(json?.meta?.total ?? products.length),
+      page: Number(json?.meta?.page ?? page),
+      limit: Number(json?.meta?.limit ?? limit),
+      totalPages: Math.max(1, Number(json?.meta?.totalPages ?? Math.ceil((json?.meta?.total ?? products.length) / limit))),
+    };
+    return { products, meta };
+  },
+
   async getProductBySlug(slug: string): Promise<Product | undefined> {
     const direct = await request<Product | undefined>(
       `/products/${encodeURIComponent(slug)}`,
@@ -1163,25 +1260,133 @@ export const api = {
     } | null>(`/wallet/topup/reconcile/${encodeURIComponent(transactionId)}`, { cache: 'no-store' }, null);
   },
 
-  // Support Tickets
+  // Support Tickets & Help Center
+  async getSupportCategories(): Promise<any> {
+    return request<any>('/support/categories', { cache: 'no-store' }, {
+      categories: [],
+      priorities: ['LOW', 'NORMAL', 'HIGH', 'URGENT'],
+      statuses: ['NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'RESOLVED', 'CLOSED', 'REOPENED', 'ESCALATED'],
+    });
+  },
+
+  async getSupportTicketsPaginated(params?: {
+    status?: string;
+    category?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    data: any[];
+    statusCounts: Record<string, number>;
+    meta: { total: number; page: number; limit: number; totalPages: number };
+  }> {
+    const token = getStoredToken();
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.category) qs.set('category', params.category);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const q = qs.toString() ? `?${qs.toString()}` : '';
+    try {
+      const res = await fetch(`${API_BASE_URL}/support/tickets${q}`, {
+        headers: {
+          'Content-Type': 'application/json',
+          'x-tenant-id': DEFAULT_TENANT_ID,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        return { data: [], statusCounts: {}, meta: { total: 0, page: 1, limit: 20, totalPages: 1 } };
+      }
+      const json = await res.json();
+      return {
+        data: Array.isArray(json.data) ? json.data : [],
+        statusCounts: json.statusCounts || {},
+        meta: json.meta || { total: 0, page: 1, limit: 20, totalPages: 1 },
+      };
+    } catch {
+      return { data: [], statusCounts: {}, meta: { total: 0, page: 1, limit: 20, totalPages: 1 } };
+    }
+  },
+
   async getSupportTickets(): Promise<any[]> {
-    return request<any[]>('/support/tickets', {}, []);
+    return request<any[]>('/support/tickets', { cache: 'no-store' }, []);
+  },
+
+  async getSupportTicketById(ticketId: string): Promise<any | null> {
+    return request<any | null>(`/support/tickets/${encodeURIComponent(ticketId)}`, { cache: 'no-store' }, null);
+  },
+
+  async uploadSupportAttachment(file: File): Promise<{ success: boolean; data?: any; message?: string }> {
+    const token = getStoredToken();
+    const form = new FormData();
+    form.append('file', file);
+    try {
+      const res = await fetch(`${API_BASE_URL}/support/attachments`, {
+        method: 'POST',
+        headers: {
+          'x-tenant-id': DEFAULT_TENANT_ID,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: form,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: Array.isArray(json.message) ? json.message.join(', ') : json.message || 'Attachment upload failed.',
+        };
+      }
+      return { success: true, data: json.data };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Network error while uploading attachment.' };
+    }
+  },
+
+  async fetchSupportAttachmentBlobUrl(storageKey: string): Promise<string | null> {
+    const token = getStoredToken();
+    try {
+      const res = await fetch(`${API_BASE_URL}/support/attachments/${encodeURIComponent(storageKey)}`, {
+        headers: {
+          'x-tenant-id': DEFAULT_TENANT_ID,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return URL.createObjectURL(blob);
+    } catch {
+      return null;
+    }
   },
 
   async createSupportTicket(payload: {
+    categoryId?: string;
     category: string;
+    issueTypeId?: string;
+    issueType?: string;
     priority: string;
     subject: string;
     description: string;
+    preferredContactMethod?: string;
     orderId?: string;
+    relatedOrderId?: string;
+    productId?: string;
+    relatedProductId?: string;
+    affectedQuantity?: number;
+    attachments?: any[];
+    idempotencyKey?: string;
   }) {
-    return postJson<{ success: boolean; data?: any }>('/support/tickets', payload);
+    return postJson<{ success: boolean; data?: any; message?: string }>('/support/tickets', payload);
   },
 
-  async addSupportMessage(ticketId: string, message: string) {
-    return postJson<{ success: boolean; data?: any }>(`/support/tickets/${ticketId}/messages`, {
-      message,
-    });
+  async addSupportMessage(ticketId: string, message: string, attachments?: any[]) {
+    return postJson<{ success: boolean; data?: any; message?: string }>(
+      `/support/tickets/${encodeURIComponent(ticketId)}/messages`,
+      { message, attachments }
+    );
   },
 
   // Unified Notifications

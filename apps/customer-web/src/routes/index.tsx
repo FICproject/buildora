@@ -7,6 +7,7 @@ import { CheckoutLayout } from '../layouts/CheckoutLayout';
 import { ProtectedRouteGate } from '../components/common/ProtectedRouteGate';
 
 import { HomePage } from '../pages/HomePage';
+import { OrderMaterialsPage } from '../pages/OrderMaterialsPage';
 import { ProductListingPage } from '../pages/ProductListingPage';
 import { ProductDetailPage } from '../pages/ProductDetailPage';
 import { CategoryPage } from '../pages/CategoryPage';
@@ -50,6 +51,9 @@ export const router = createBrowserRouter([
         element: <PublicStoreLayout />,
         children: [
       { index: true, element: <HomePage /> },
+      { path: 'order-materials', element: <OrderMaterialsPage /> },
+      { path: 'order-materials/:mainSlug', element: <OrderMaterialsPage /> },
+      { path: 'order-materials/:mainSlug/:childSlug', element: <OrderMaterialsPage /> },
       { path: 'products', element: <ProductListingPage /> },
       { path: 'products/:slug', element: <ProductDetailPage /> },
       { path: 'categories/:slug', element: <CategoryPage /> },
@@ -164,7 +168,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <SupportPage /> },
       { path: 'tickets', element: <SupportPage /> },
-      { path: 'tickets/:ticketId', element: <SupportPage /> }
+      { path: 'tickets/:ticketId', element: <SupportPage /> },
+      { path: ':ticketId', element: <SupportPage /> }
     ]
   }
     ]

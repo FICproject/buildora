@@ -36,6 +36,7 @@ import {
   Sliders,
   Sparkles,
   History,
+  LifeBuoy,
 } from 'lucide-react';
 import { useAdminAuthStore } from '../../store/useAdminAuthStore';
 import { ToastContainer, Modal, Button, useToastStore, inputClassName } from '../ui';
@@ -79,7 +80,18 @@ const NAV_ITEMS: NavItem[] = [
   { path: '/reports', label: 'Reports & Analytics', icon: <BarChart3 className="w-4 h-4" />, permission: 'reports:read', group: 'Customers & Finance' },
   { path: '/content', label: 'Website Content', icon: <Globe className="w-4 h-4" />, permission: 'content:read', group: 'Administration' },
   { path: '/team', label: 'Team & Roles', icon: <UserCheck className="w-4 h-4" />, permission: 'team:read', group: 'Administration' },
-  { path: '/support', label: 'Support & Alerts', icon: <BellRing className="w-4 h-4" />, permission: 'dashboard:read', group: 'Administration' },
+  {
+    path: '/support',
+    label: 'Support & Alerts',
+    icon: <BellRing className="w-4 h-4" />,
+    permission: 'dashboard:read',
+    group: 'Administration',
+    matchPaths: ['/support'],
+    children: [
+      { path: '/support/tickets', label: 'Support Tickets', icon: <LifeBuoy className="w-3.5 h-3.5" /> },
+      { path: '/support', label: 'Alerts & Templates', icon: <BellRing className="w-3.5 h-3.5" />, end: true },
+    ],
+  },
   { path: '/settings', label: 'Company Settings', icon: <Settings className="w-4 h-4" />, permission: 'settings:read', group: 'Administration' },
   { path: '/logs', label: 'Logs', icon: <History className="w-4 h-4" />, permission: 'dashboard:read', group: 'Administration' },
 ];
@@ -185,14 +197,24 @@ export const AdminLayout: React.FC = () => {
     loadUnread(false);
 
     const onRealtime = (evt: Event) => {
-      const eventName = String((evt as CustomEvent)?.detail?.event || '');
+      const detail = (evt as CustomEvent)?.detail;
+      const eventName = String(detail?.event || '');
+      if (eventName === 'support.ticket.created') {
+        const t = detail?.payload?.ticket;
+        pushToast({
+          title: `New ${t?.sourceType || ''} Support Ticket ${t?.ticketNumber || ''}`.trim(),
+          message: t?.subject || 'A new support ticket requires admin review.',
+          variant: 'info',
+        });
+      }
       if (
         !eventName ||
         eventName.startsWith('product.') ||
         eventName.startsWith('vendor.') ||
         eventName.startsWith('order.') ||
         eventName.startsWith('notification.') ||
-        eventName.startsWith('inventory.')
+        eventName.startsWith('inventory.') ||
+        eventName.startsWith('support.')
       ) {
         loadUnread(true);
       }

@@ -3,6 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useOrderStore } from '../store/useOrderStore';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useStoreConfigStore } from '../store/useStoreConfigStore';
+import { useSupportStore } from '../store/useSupportStore';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
 const SOCKET_ORIGIN = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
@@ -126,6 +127,11 @@ export function initCustomerRealtime(queryClient?: QueryClient) {
     window.dispatchEvent(new CustomEvent('buildora:realtime:payment', { detail: payload }));
   });
 
+  socket.on('support.ticket.updated', (payload) => {
+    void useSupportStore.getState().syncTickets();
+    window.dispatchEvent(new CustomEvent('buildora:realtime:support', { detail: payload }));
+  });
+
   socket.on('notification.created', (payload) => {
     const n = payload?.notification;
     if (n) {
@@ -136,6 +142,10 @@ export function initCustomerRealtime(queryClient?: QueryClient) {
         link: n.actionUrl || '/notifications',
         isGuestVisible: false,
       });
+      if (n.type === 'SUPPORT') {
+        void useSupportStore.getState().syncTickets();
+        window.dispatchEvent(new CustomEvent('buildora:realtime:support', { detail: payload }));
+      }
     }
   });
 

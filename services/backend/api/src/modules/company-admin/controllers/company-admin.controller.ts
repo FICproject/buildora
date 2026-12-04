@@ -68,12 +68,8 @@ import {
   fulfilmentLifecycleService,
   VEHICLE_CAPACITY_SPECS,
 } from '../../orders/services/fulfilment-lifecycle.service';
-import {
-  companyAdminSecurityService,
-  CompanyAdminRole,
-  CompanyAdminTokenPayload,
-  COMPANY_ADMIN_PERMISSION_MATRIX,
-} from '../services/company-admin-security.service';
+import { companyAdminSecurityService, CompanyAdminRole, CompanyAdminTokenPayload, COMPANY_ADMIN_PERMISSION_MATRIX } from '../services/company-admin-security.service';
+import { supportService } from '../../support/services/support.service';
 import {
   companyAdminDataService,
   CompanyContentRecord,
@@ -5451,9 +5447,9 @@ export class CompanyAdminController {
       imageUrl: body.imageUrl || '',
       position:
         body.position !== undefined &&
-        body.position !== null &&
-        String(body.position).trim() !== '' &&
-        Number.isFinite(Number(body.position))
+          body.position !== null &&
+          String(body.position).trim() !== '' &&
+          Number.isFinite(Number(body.position))
           ? Number(body.position)
           : 1,
       status: 'DRAFT',
@@ -5934,9 +5930,9 @@ export class CompanyAdminController {
         const resolvedPickup =
           vo?.vendorId
             ? fulfilmentLifecycleService.resolveVendorPickupWarehouse(
-                vo.vendorId,
-                vo.pickupWarehouseId
-              )
+              vo.vendorId,
+              vo.pickupWarehouseId
+            )
             : null;
         return {
           ...o,
@@ -6807,112 +6803,21 @@ export class CompanyAdminController {
   }
 
   @Patch('tickets/:id')
-  updateTicket(
+  async updateTicket(
     @Param('id') id: string,
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
-    @Body() body?: { status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'; resolutionNote?: string },
+    @Body() body?: { status?: string; priority?: string; assignedTo?: string; resolutionNote?: string },
     @Req() req?: any
   ) {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'support:manage', headerTenantId);
-    const custTicket = dbStore.tickets.find((t) => t.id === id) as any;
-    const vndTicket = vendorSupportTickets.find((t) => t.id === id) as any;
-    const ticket = custTicket || vndTicket;
-    if (!ticket) throw new NotFoundException('Support ticket not found.');
-
-    const nowIso = new Date().toISOString();
-    ticket.status = body?.status || 'IN_PROGRESS';
-    ticket.resolutionNote = body?.resolutionNote || '';
-    ticket.updatedAt = nowIso;
-    if (ticket.resolutionNote && Array.isArray(ticket.messages)) {
-      ticket.messages.push({
-        id: `msg-${Date.now()}`,
-        sender: admin.name || 'Support Team',
-        senderName: admin.name || 'Support Team',
-        senderRole: 'ADMIN',
-        text: ticket.resolutionNote,
-        message: ticket.resolutionNote,
-        timestamp: nowIso,
-      });
-    }
-    void platformPersistenceService.upsert(PlatformSupportTicketModel, ticket);
-
-    if (vndTicket) {
-      realtimeBus.emitToVendor(
-        vndTicket.vendorId,
-        'support.ticket.updated',
-        { ticketId: vndTicket.id, status: ticket.status },
-        tenantId
-      );
-      void platformNotificationService.dispatch({
-        tenantId,
-        recipientRole: 'VENDOR',
-        recipientId: vndTicket.vendorId,
-        type: 'SUPPORT',
-        title: `Ticket ${ticket.ticketNumber || ticket.id}: ${ticket.status}`,
-        message: ticket.resolutionNote || `Support ticket updated to ${ticket.status}.`,
-        severity: 'INFO',
-        actionUrl: `/support/${ticket.id}`,
-        metadata: { ticketId: ticket.id, status: ticket.status },
-      });
-    } else if (
-      (custTicket?.source === 'DELIVERY_PARTNER' || custTicket?.partnerId) &&
-      custTicket?.partnerId
-    ) {
-      void platformNotificationService.dispatch({
-        tenantId,
-        recipientRole: 'DELIVERY_PARTNER',
-        recipientId: custTicket.partnerId,
-        type: 'SUPPORT',
-        title: `Ticket ${ticket.ticketNumber || ticket.id}: ${ticket.status}`,
-        message: ticket.resolutionNote || `Your support ticket status changed to ${ticket.status}.`,
-        severity: 'INFO',
-        actionUrl: `/support/tickets/${encodeURIComponent(ticket.id)}`,
-        metadata: {
-          ticketId: ticket.id,
-          ticketNumber: ticket.ticketNumber,
-          status: ticket.status,
-          partnerId: custTicket.partnerId,
-        },
-      });
-      realtimeBus.emitToDeliveryPartner(
-        custTicket.partnerId,
-        'support.ticket.updated',
-        {
-          ticketId: ticket.id,
-          ticketNumber: ticket.ticketNumber,
-          status: ticket.status,
-          resolutionNote: ticket.resolutionNote || null,
-          updatedAt: nowIso,
-        },
-        tenantId
-      );
-    } else if (custTicket?.customerId) {
-      void platformNotificationService.dispatch({
-        tenantId,
-        recipientRole: 'CUSTOMER',
-        recipientId: custTicket.customerId,
-        type: 'SUPPORT',
-        title: `Support Ticket ${ticket.ticketNumber}: ${ticket.status}`,
-        message: ticket.resolutionNote || `Your ticket was updated to ${ticket.status}.`,
-        severity: 'INFO',
-        actionUrl: '/support',
-      });
-    }
-
-    companyAdminDataService.recordAuditLog({
+    const ticket = await supportService.adminUpdateTicket(
       tenantId,
-      actorId: admin.sub,
-      actorName: admin.name,
-      actorRole: admin.role,
-      action: 'SUPPORT_TICKET_UPDATED',
-      module: 'Support',
-      entityType: 'Ticket',
-      entityId: ticket.id,
-      details: `Ticket ${ticket.id} marked ${ticket.status}.`,
-      ipAddress: req?.ip || '127.0.0.1',
-    });
-
+      admin,
+      id,
+      body || {},
+      req?.ip || '127.0.0.1'
+    );
     return { success: true, data: ticket };
   }
 
