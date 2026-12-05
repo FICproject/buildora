@@ -32,8 +32,8 @@ interface SalesOverviewCardProps {
 }
 
 function formatAxisInr(val: number): string {
-  if (val >= 100000) return `₹${(val / 100000).toFixed(1)}L`;
-  if (val >= 1000) return `₹${Math.round(val / 1000)}K`;
+  if (val >= 100000) return `₹${Number((val / 100000).toFixed(2))}L`;
+  if (val >= 1000) return `₹${Number((val / 1000).toFixed(2))}K`;
   return `₹${val}`;
 }
 
@@ -63,10 +63,10 @@ export const SalesOverviewCard: React.FC<SalesOverviewCardProps> = ({
 
   const svgW = 540;
   const svgH = 190;
-  const padL = 8;
+  const padL = 12;
   const padR = 14;
-  const padT = 18;
-  const padB = 12;
+  const padT = 8;
+  const padB = 8;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
 
@@ -158,7 +158,7 @@ export const SalesOverviewCard: React.FC<SalesOverviewCardProps> = ({
 
       <CardContent className="p-5 flex-1">
         {loading ? (
-          <div className="h-56 rounded-xl bg-[#FAF7F5] animate-pulse flex items-center justify-center text-xs text-[#78716C]">
+          <div className="h-64 rounded-xl bg-[#FAF7F5] animate-pulse flex items-center justify-center text-xs text-[#78716C]">
             Loading revenue trend...
           </div>
         ) : error && !hasData ? (
@@ -185,9 +185,9 @@ export const SalesOverviewCard: React.FC<SalesOverviewCardProps> = ({
             description="Completed or active non-cancelled orders will populate the revenue curve."
           />
         ) : (
-          <div className="relative flex gap-2.5 h-56 pt-2">
+          <div className="relative flex gap-2.5 h-64">
             {/* Y Axis labels */}
-            <div className="flex flex-col justify-between text-[11px] text-[#78716C] pb-6 select-none min-w-[44px] text-right">
+            <div className="flex flex-col justify-between text-[11px] text-[#78716C] pt-10 pb-6 select-none min-w-[46px] text-right shrink-0">
               {yTicks.map((t, i) => (
                 <span key={i} className="leading-none">
                   {formatAxisInr(t)}
@@ -198,30 +198,42 @@ export const SalesOverviewCard: React.FC<SalesOverviewCardProps> = ({
             {/* Area Chart SVG + X labels */}
             <div className="flex-1 overflow-x-auto scrollbar-none min-w-0">
               <div
-                style={{ minWidth: series.length > 6 ? `${series.length * 52}px` : undefined }}
-                className="relative h-full flex flex-col"
+                style={{ minWidth: series.length > 6 ? `${series.length * 46}px` : undefined }}
+                className="relative h-full flex flex-col pt-10"
               >
               {/* Callout badge over active/latest point */}
-              {highlighted && (
-                <div
-                  style={{
-                    left: `${Math.min(82, Math.max(18, (highlighted.x / svgW) * 100))}%`,
-                  }}
-                  className="absolute -top-2 -translate-x-1/2 bg-[#943D24] text-white text-[11px] font-bold px-2.5 py-1 rounded-md shadow-md whitespace-nowrap z-20 pointer-events-none"
-                >
-                  ₹{highlighted.pt.revenue.toLocaleString('en-IN')}
-                  <span className="ml-1.5 font-normal text-[#F6C453]">
-                    ({highlighted.pt.label}{' '}
-                    {(highlighted.pt.growthPct ?? 0) >= 0 ? '+' : ''}
-                    {highlighted.pt.growthPct ?? 0}%)
-                  </span>
-                </div>
-              )}
+              {highlighted && (() => {
+                const pct = (highlighted.x / svgW) * 100;
+                const posStyle: React.CSSProperties =
+                  coords.length <= 1
+                    ? { left: '50%' }
+                    : pct <= 16
+                    ? { left: '0px' }
+                    : pct >= 84
+                    ? { right: '0px' }
+                    : { left: `${pct}%` };
+                const translateClass =
+                  coords.length > 1 && (pct <= 16 || pct >= 84) ? '' : '-translate-x-1/2';
+
+                return (
+                  <div
+                    style={posStyle}
+                    className={`absolute top-1 ${translateClass} bg-[#943D24] text-white text-[11px] font-bold px-2.5 py-1 rounded-md shadow-md whitespace-nowrap z-20 pointer-events-none`}
+                  >
+                    ₹{highlighted.pt.revenue.toLocaleString('en-IN')}
+                    <span className="ml-1.5 font-normal text-[#F6C453]">
+                      ({highlighted.pt.label}{' '}
+                      {(highlighted.pt.growthPct ?? 0) >= 0 ? '+' : ''}
+                      {highlighted.pt.growthPct ?? 0}%)
+                    </span>
+                  </div>
+                );
+              })()}
 
               <svg
                 viewBox={`0 0 ${svgW} ${svgH}`}
                 preserveAspectRatio="none"
-                className="w-full h-full overflow-visible"
+                className="w-full flex-1 min-h-0 overflow-visible"
               >
                 <defs>
                   <linearGradient id="salesAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -284,13 +296,13 @@ export const SalesOverviewCard: React.FC<SalesOverviewCardProps> = ({
               </svg>
 
               {/* X Axis labels */}
-              <div className="flex justify-between text-[11px] text-[#78716C] pt-1 px-1">
+              <div className="h-6 shrink-0 flex items-center justify-between gap-1 text-[11px] text-[#78716C] px-1">
                 {series.map((s, idx) => (
                   <button
                     key={s.key}
                     type="button"
                     onClick={() => onPointClick(s)}
-                    className={`truncate cursor-pointer transition-colors ${
+                    className={`whitespace-nowrap cursor-pointer transition-colors ${
                       idx === highlightedIdx ? 'font-bold text-[#943D24]' : 'hover:text-[#292524]'
                     }`}
                   >

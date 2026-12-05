@@ -25,12 +25,16 @@ import { useWishlistStore } from '../store/useWishlistStore';
 import { formatCurrency } from '@buildora/utils';
 import { Button } from '../components/ui/Button';
 import { ScrollToTop } from '../components/common/ScrollToTop';
+import { extractCustomerProfileFields } from '../utils/customerProfile';
 
 export const CustomerAccountLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isAuthenticated, logout, openAuthModal } = useAuthStore();
   const { items: wishlistItems } = useWishlistStore();
+  const profileFields = extractCustomerProfileFields(user);
+  const displayName = profileFields.fullName || (profileFields.phone ? `+91 ${profileFields.phone}` : 'Customer Account');
+  const avatarInitial = (profileFields.fullName || profileFields.phone || 'C').charAt(0).toUpperCase();
 
   const navItems = [
     { label: 'Overview', path: '/account', icon: LayoutDashboard, exact: true },
@@ -128,10 +132,10 @@ export const CustomerAccountLayout: React.FC = () => {
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-xl bg-brand-blue-900 text-white font-black text-xs flex items-center justify-center">
-                      {user?.name ? user.name.charAt(0) : 'U'}
+                      {avatarInitial}
                     </div>
                     <div>
-                      <div className="font-bold text-xs text-slate-900">{user?.name}</div>
+                      <div className="font-bold text-xs text-slate-900">{displayName}</div>
                       <div className="text-[10px] text-slate-500">Wallet: {formatCurrency(user?.walletBalance || 0)}</div>
                     </div>
                   </div>
@@ -179,15 +183,17 @@ export const CustomerAccountLayout: React.FC = () => {
                     {/* User Card */}
                     <div className="flex items-center gap-3 pb-5 border-b border-slate-100">
                       <div className="w-12 h-12 rounded-xl bg-brand-blue-900 text-white font-black text-lg flex items-center justify-center shadow-md">
-                        {user?.name ? user.name.charAt(0) : 'U'}
+                        {avatarInitial}
                       </div>
                       <div className="min-w-0">
                         <div className="font-black text-slate-900 truncate">
-                          {user?.name || 'Customer Account'}
+                          {displayName}
                         </div>
-                        <div className="text-xs text-slate-500 font-medium">
-                          +91 {user?.phone || '9876543210'}
-                        </div>
+                        {profileFields.phone && (
+                          <div className="text-xs text-slate-500 font-medium">
+                            +91 {profileFields.phone}
+                          </div>
+                        )}
                         {user?.businessName && (
                           <div className="text-[11px] text-brand-blue-700 font-bold truncate mt-0.5">
                             {user.businessName}

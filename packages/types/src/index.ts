@@ -566,6 +566,8 @@ export interface Address {
 export interface CustomerProfile {
   id: string;
   name: string;
+  firstName?: string;
+  lastName?: string;
   phone: string;
   email?: string;
   avatarUrl?: string;

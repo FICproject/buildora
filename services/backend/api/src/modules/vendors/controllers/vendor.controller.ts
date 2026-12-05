@@ -800,10 +800,13 @@ export function serializeVendorProfile(vendor: BackendVendorRecord): VendorProfi
     (vendor as any).msmeApplicationNumber || biz.msmeApplicationNumber || reg.msmeApplicationNumber || '';
   const resolvedUdyam = msmeStatus === 'REGISTERED' ? rawUdyam : '';
 
+  const resolvedArea = String(bizAddr.area || reg.area || '').trim();
+  const rawStreet = String(bizAddr.street || '').trim();
   const resolvedAddress = {
     building: bizAddr.building || reg.completeAddress || '',
-    street: bizAddr.street || reg.area || '',
-    area: bizAddr.area || reg.area || '',
+    street: rawStreet && rawStreet.toLowerCase() !== resolvedArea.toLowerCase() ? rawStreet : '',
+    area: resolvedArea,
+    district: (bizAddr as any).district || reg.district || '',
     city: bizAddr.city || reg.city || '',
     state: bizAddr.state || reg.state || '',
     pincode: bizAddr.pincode || reg.pincode || '',
@@ -1331,16 +1334,47 @@ export function extractVendorBusinessAddress(vendor: BackendVendorRecord) {
   const addr: any = vendor.businessInfo?.address || {};
   const reg: any = vendor.registrationData || {};
   const building = String(addr.building || reg.completeAddress || '').trim();
-  const street = String(addr.street || addr.area || reg.area || '').trim();
+  const area = String(addr.area || reg.area || '').trim();
+  const rawStreet = String(addr.street || '').trim();
+  const street = rawStreet && rawStreet.toLowerCase() !== area.toLowerCase() ? rawStreet : area;
   const city = String(addr.city || reg.city || '').trim();
   const district = String(addr.district || reg.district || '').trim();
   const state = String(addr.state || reg.state || '').trim();
   const pincode = String(addr.pincode || reg.pincode || vendor.businessInfo?.pickupPincode || '').trim();
   const country = String(addr.country || reg.country || 'India').trim() || 'India';
-  const addressLine = [building, street].filter(Boolean).join(', ') || building || '';
-  const fullSnapshot = [building, street, city, district && district !== city ? district : '', state, pincode]
-    .filter(Boolean)
-    .join(', ');
+
+  const seen = new Set<string>();
+  const dedupJoin = (parts: string[]) => {
+    const out: string[] = [];
+    for (const raw of parts) {
+      for (const seg of String(raw || '').split(',')) {
+        const clean = seg.trim().replace(/\s+/g, ' ');
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(clean);
+      }
+    }
+    return out.join(', ');
+  };
+
+  const regionParts = [city, district && district.toLowerCase() !== city.toLowerCase() ? district : '', state, pincode].filter(Boolean);
+  const regionKeys = new Set(regionParts.map((p) => p.toLowerCase().replace(/\s+/g, ' ')));
+  const premiseSeen = new Set<string>();
+  const premiseParts: string[] = [];
+  for (const raw of [building, street]) {
+    for (const seg of String(raw || '').split(',')) {
+      const clean = seg.trim().replace(/\s+/g, ' ');
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (premiseSeen.has(key) || regionKeys.has(key)) continue;
+      premiseSeen.add(key);
+      premiseParts.push(clean);
+    }
+  }
+  const addressLine = dedupJoin([building, street]) || building || '';
+  const fullSnapshot = [...premiseParts, ...regionParts].join(', ');
   return {
     building,
     street,
@@ -3175,14 +3209,33 @@ export class VendorController implements OnModuleInit {
         }
       }
 
-      if (wizardData.pincode || wizardData.city || wizardData.state || wizardData.country || wizardData.completeAddress) {
+      if (
+        wizardData.pincode ||
+        wizardData.city ||
+        wizardData.district ||
+        wizardData.state ||
+        wizardData.country ||
+        wizardData.area ||
+        wizardData.completeAddress
+      ) {
+        const nextArea = wizardData.area !== undefined ? String(wizardData.area).trim() : vendor.businessInfo.address?.area;
+        const incomingStreet = (wizardData as any).street !== undefined ? String((wizardData as any).street).trim() : undefined;
+        const existingStreet = String(vendor.businessInfo.address?.street || '').trim();
+        const nextStreet =
+          incomingStreet !== undefined
+            ? incomingStreet
+            : existingStreet && (!nextArea || existingStreet.toLowerCase() !== nextArea.toLowerCase())
+              ? existingStreet
+              : '';
         vendor.businessInfo.address = {
           ...vendor.businessInfo.address,
-          ...(wizardData.completeAddress ? { building: wizardData.completeAddress } : {}),
-          ...(wizardData.area ? { street: wizardData.area, area: wizardData.area } : {}),
-          ...(wizardData.city ? { city: wizardData.city } : {}),
-          ...(wizardData.state ? { state: wizardData.state } : {}),
-          ...(wizardData.pincode ? { pincode: wizardData.pincode } : {}),
+          ...(wizardData.completeAddress ? { building: String(wizardData.completeAddress).trim() } : {}),
+          street: nextStreet,
+          ...(nextArea ? { area: nextArea } : {}),
+          ...(wizardData.district ? { district: String(wizardData.district).trim() } : {}),
+          ...(wizardData.city ? { city: String(wizardData.city).trim() } : {}),
+          ...(wizardData.state ? { state: String(wizardData.state).trim() } : {}),
+          ...(wizardData.pincode ? { pincode: String(wizardData.pincode).trim() } : {}),
           country: wizardData.country || vendor.businessInfo.address?.country || 'India'
         };
       }
@@ -3565,16 +3618,24 @@ export class VendorController implements OnModuleInit {
       udyamNumber: cleanUdyam || undefined,
       msmeApplicationNumber: cleanMsmeAppNo || undefined,
       categories: data.productCategories || vendor.categories || [],
-      address: {
-        building: data.completeAddress.trim(),
-        street: data.area || vendor.businessInfo?.address?.street || '',
-        area: data.area || vendor.businessInfo?.address?.area || '',
-        district: (data as any).district || (vendor.businessInfo?.address as any)?.district || '',
-        city: data.city.trim(),
-        state: data.state.trim(),
-        pincode: data.pincode.trim(),
-        country: data.country || 'India'
-      },
+      address: (() => {
+        const cleanArea = String(data.area || vendor.businessInfo?.address?.area || '').trim();
+        const incomingStreet = String((data as any).street || '').trim();
+        const existingStreet = String(vendor.businessInfo?.address?.street || '').trim();
+        const cleanStreet =
+          incomingStreet ||
+          (existingStreet && existingStreet.toLowerCase() !== cleanArea.toLowerCase() ? existingStreet : '');
+        return {
+          building: data.completeAddress.trim(),
+          street: cleanStreet,
+          area: cleanArea,
+          district: (data as any).district || (vendor.businessInfo?.address as any)?.district || '',
+          city: data.city.trim(),
+          state: data.state.trim(),
+          pincode: data.pincode.trim(),
+          country: data.country || 'India'
+        };
+      })(),
       bankDetails: {
         accountHolderName: data.bankDetails.accountHolderName.trim(),
         bankName: data.bankDetails.bankName.trim(),

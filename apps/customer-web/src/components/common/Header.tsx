@@ -464,7 +464,7 @@ export const Header: React.FC = () => {
                   title="My Account Dashboard"
                 >
                   <div className="w-6 h-6 rounded-md bg-brand-blue-900 text-white flex items-center justify-center font-black text-[11px] shadow-xs flex-shrink-0">
-                    {user.name ? user.name.charAt(0) : 'U'}
+                    {(user.name || user.phone || 'C').charAt(0).toUpperCase()}
                   </div>
                   <span className="hidden xl:inline truncate max-w-[90px] xl:max-w-[110px] text-xs font-bold text-slate-800">
                     {user.name ? user.name.split(' ')[0] : (user.phone || 'Account')}
@@ -1190,10 +1190,12 @@ export const Header: React.FC = () => {
               <div className="p-3 bg-brand-blue-50/60 rounded-xl border border-brand-blue-100 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-lg bg-brand-blue-900 text-white flex items-center justify-center font-black text-xs">
-                    {user.name ? user.name.charAt(0) : 'U'}
+                    {(user.name || user.phone || 'C').charAt(0).toUpperCase()}
                   </div>
                   <div>
-                    <div className="font-black text-xs text-slate-900">{user.name}</div>
+                    <div className="font-black text-xs text-slate-900">
+                      {user.name || (user.phone ? `+91 ${user.phone}` : 'Customer Account')}
+                    </div>
                     <div className="text-[11px] text-slate-500">Wallet: {formatCurrency(user.walletBalance)}</div>
                   </div>
                 </div>

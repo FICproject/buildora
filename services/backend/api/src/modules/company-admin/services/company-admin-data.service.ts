@@ -1860,13 +1860,42 @@ export class CompanyAdminDataService implements OnModuleInit {
     const lastKycUpdatedAt =
       lastKycUpdatedMs > 0 ? new Date(lastKycUpdatedMs).toISOString() : v.updatedAt || v.createdAt;
 
-    const district = addr.district || reg.district || '';
-    const city = addr.city || v.city || 'Bengaluru';
-    const state = addr.state || v.state || 'Karnataka';
-    const pincode = addr.pincode || v.pincode || '';
-    const fullAddress = [addr.building, addr.street, addr.area, district, city, state, pincode]
-      .filter(Boolean)
-      .join(', ');
+    const building = String(addr.building || reg.completeAddress || '').trim();
+    const area = String(addr.area || reg.area || '').trim();
+    const rawStreet = String(addr.street || '').trim();
+    const street =
+      rawStreet && (!area || rawStreet.toLowerCase() !== area.toLowerCase()) ? rawStreet : '';
+    const district = String(addr.district || reg.district || '').trim();
+    const city = String(addr.city || reg.city || v.city || '').trim();
+    const state = String(addr.state || reg.state || v.state || '').trim();
+    const pincode = String(addr.pincode || reg.pincode || '').trim();
+    const country = String(addr.country || reg.country || 'India').trim() || 'India';
+
+    const regionSeen = new Set<string>();
+    const regionParts: string[] = [];
+    for (const part of [city, district, state, pincode]) {
+      const clean = String(part || '').trim().replace(/\s+/g, ' ');
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (regionSeen.has(key)) continue;
+      regionSeen.add(key);
+      regionParts.push(clean);
+    }
+
+    const premiseSeen = new Set<string>();
+    const premiseParts: string[] = [];
+    for (const rawField of [building, street, area]) {
+      for (const piece of String(rawField || '').split(',')) {
+        const clean = piece.trim().replace(/\s+/g, ' ');
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (premiseSeen.has(key) || regionSeen.has(key)) continue;
+        premiseSeen.add(key);
+        premiseParts.push(clean);
+      }
+    }
+
+    const fullAddress = [...premiseParts, ...regionParts].join(', ');
 
     const bankAccount = rawBank
       ? {
@@ -1929,6 +1958,16 @@ export class CompanyAdminDataService implements OnModuleInit {
       vendorType: biz.businessType || 'DISTRIBUTOR',
       businessRegistrationType: biz.businessRegistrationType || reg.businessRegistrationType || '',
       fullAddress,
+      address: {
+        building,
+        street,
+        area,
+        city,
+        district,
+        state,
+        pincode,
+        country,
+      },
       city,
       district,
       state,

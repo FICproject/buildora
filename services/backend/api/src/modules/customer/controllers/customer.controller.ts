@@ -45,6 +45,11 @@ import {
 import { realtimeBus } from '../../realtime/realtime-bus';
 import { membershipService } from '../../subscriptions/membership.service';
 import {
+  buildCustomerProfilePayload,
+  isCustomerSeedDemo,
+  resolveCustomerNameParts,
+} from '../customer-profile.util';
+import {
   enrichStorefrontProduct,
   isProductCustomerVisible,
 } from '../../products/controllers/products.controller';
@@ -221,26 +226,45 @@ export class CustomerController {
     customerId: string
   ): Promise<{
     name?: string;
+    firstName?: string;
+    lastName?: string;
     email?: string;
     gstin?: string;
     businessName?: string;
   }> {
     const out: {
       name?: string;
+      firstName?: string;
+      lastName?: string;
       email?: string;
       gstin?: string;
       businessName?: string;
     } = {};
 
-    if (body.name !== undefined) {
-      const cleanName = String(body.name || '').trim();
+    if (
+      body.name !== undefined ||
+      body.firstName !== undefined ||
+      body.lastName !== undefined
+    ) {
+      const hasSeparate = body.firstName !== undefined || body.lastName !== undefined;
+      const cleanFirst = String(body.firstName || '').trim().replace(/\s+/g, ' ');
+      const cleanLast = String(body.lastName || '').trim().replace(/\s+/g, ' ');
+      const cleanName = hasSeparate
+        ? [cleanFirst, cleanLast].filter(Boolean).join(' ').trim() ||
+          String(body.name || '').trim().replace(/\s+/g, ' ')
+        : String(body.name || '').trim().replace(/\s+/g, ' ');
+
       if (cleanName.length < 2 || cleanName.length > 80) {
         throw new BadRequestException({
           code: 'INVALID_PROFILE_NAME',
           message: 'Full name must be between 2 and 80 characters.',
         });
       }
+
+      const nameParts = cleanName.split(' ');
       out.name = cleanName;
+      out.firstName = hasSeparate ? cleanFirst : nameParts[0] || '';
+      out.lastName = hasSeparate ? cleanLast : nameParts.slice(1).join(' ');
     }
 
     if (body.email !== undefined) {
@@ -507,41 +531,53 @@ export class CustomerController {
     return result;
   }
 
+  private async resolveLiveCustomerRecord(customerId: string): Promise<any | null> {
+    const inMemory = companyAdminDataService.customers.get(customerId) as any;
+    if (inMemory) {
+      return inMemory;
+    }
+    if (companyAdminPersistenceService.isDbConnected()) {
+      const dbExisting = await CompanyCustomerModel.findOne({
+        id: customerId,
+        isDeleted: { $ne: true },
+        deletedAt: { $in: [null, ''] },
+      })
+        .lean()
+        .exec();
+      if (dbExisting?.id) {
+        const cleanDb = { ...dbExisting } as any;
+        delete cleanDb._id;
+        delete cleanDb.__v;
+        companyAdminDataService.customers.set(cleanDb.id, cleanDb);
+        return cleanDb;
+      }
+    }
+    return null;
+  }
+
   @Get('profile')
-  getProfile(@Headers('authorization') authHeader?: string) {
+  async getProfile(@Headers('authorization') authHeader?: string) {
     const cust = requireCustomer(authHeader);
-    const live = companyAdminDataService.customers.get(cust.sub) as any;
-    const isSeedDemo = cust.sub === 'cust-9876543210' || cust.sub === 'cust-demo-1';
+    const live = await this.resolveLiveCustomerRecord(cust.sub);
+    const isSeedDemo = isCustomerSeedDemo(cust.sub, cust.phone);
 
     const membershipSummary = membershipService.getProfileSummary(cust.sub);
 
     if (live) {
       return {
         success: true,
-        data: {
-          id: live.id,
-          name: live.name,
-          phone: live.phone,
-          email: live.email || '',
-          avatarUrl: live.avatarUrl || '',
-          isPhoneVerified: true,
-          isEmailVerified: Boolean(live.email),
-          gstin: live.gstin || '',
-          businessName: live.businessName || '',
-          walletBalance: Number(live.walletBalance ?? (isSeedDemo ? mockProfile.walletBalance : 0)),
-          rewardPoints: isSeedDemo ? mockProfile.rewardPoints : 0,
-          status: live.status || 'ACTIVE',
-          createdAt: live.createdAt || new Date().toISOString(),
-          membership: membershipSummary,
-        },
+        data: buildCustomerProfilePayload(live, membershipSummary, isSeedDemo, mockProfile.rewardPoints),
       };
     }
 
     if (isSeedDemo) {
+      const seedParts = resolveCustomerNameParts({ name: mockProfile.name }, true);
       return {
         success: true,
         data: {
           ...mockProfile,
+          firstName: seedParts.firstName,
+          lastName: seedParts.lastName,
           membership: membershipSummary,
         },
       };
@@ -549,22 +585,20 @@ export class CustomerController {
 
     return {
       success: true,
-      data: {
-        id: cust.sub,
-        name: cust.name || 'Buildora Customer',
-        phone: cust.phone,
-        email: cust.email || '',
-        avatarUrl: '',
-        isPhoneVerified: true,
-        isEmailVerified: Boolean(cust.email),
-        gstin: '',
-        businessName: '',
-        walletBalance: 0,
-        rewardPoints: 0,
-        status: 'ACTIVE',
-        createdAt: new Date().toISOString(),
-        membership: membershipSummary,
-      },
+      data: buildCustomerProfilePayload(
+        {
+          id: cust.sub,
+          name: cust.name,
+          phone: cust.phone,
+          email: cust.email,
+          walletBalance: 0,
+          rewardPoints: 0,
+          status: 'ACTIVE',
+        },
+        membershipSummary,
+        false,
+        0
+      ),
     };
   }
 
@@ -575,12 +609,14 @@ export class CustomerController {
   ) {
     const cust = requireCustomer(authHeader);
     const sanitized = await this.validateProfileUpdate(body || {}, cust.sub);
-    const live = companyAdminDataService.customers.get(cust.sub) as any;
-    const isSeedDemo = cust.sub === 'cust-9876543210' || cust.sub === 'cust-demo-1';
+    const live = await this.resolveLiveCustomerRecord(cust.sub);
+    const isSeedDemo = isCustomerSeedDemo(cust.sub, cust.phone);
     const membershipSummary = membershipService.getProfileSummary(cust.sub);
 
     if (live) {
       if (sanitized.name !== undefined) live.name = sanitized.name;
+      if (sanitized.firstName !== undefined) live.firstName = sanitized.firstName;
+      if (sanitized.lastName !== undefined) live.lastName = sanitized.lastName;
       if (sanitized.email !== undefined) live.email = sanitized.email;
       if (sanitized.gstin !== undefined) live.gstin = sanitized.gstin;
       if (sanitized.businessName !== undefined) live.businessName = sanitized.businessName;
@@ -589,43 +625,59 @@ export class CustomerController {
       return {
         success: true,
         message: 'Profile updated successfully',
-        data: {
-          id: live.id,
-          name: live.name,
-          phone: live.phone,
-          email: live.email || '',
-          avatarUrl: live.avatarUrl || '',
-          isPhoneVerified: true,
-          isEmailVerified: Boolean(live.email),
-          gstin: live.gstin || '',
-          businessName: live.businessName || '',
-          walletBalance: Number(live.walletBalance ?? 0),
-          rewardPoints: isSeedDemo ? mockProfile.rewardPoints : 0,
-          status: live.status || 'ACTIVE',
-          createdAt: live.createdAt || new Date().toISOString(),
-          membership: membershipSummary,
-        },
+        data: buildCustomerProfilePayload(live, membershipSummary, isSeedDemo, mockProfile.rewardPoints),
       };
     }
 
     if (isSeedDemo) {
       mockProfile = { ...mockProfile, ...sanitized };
+      const seedParts = resolveCustomerNameParts(
+        {
+          name: mockProfile.name,
+          firstName: (mockProfile as any).firstName,
+          lastName: (mockProfile as any).lastName,
+        },
+        true
+      );
       return {
         success: true,
         message: 'Profile updated successfully',
         data: {
           ...mockProfile,
+          firstName: seedParts.firstName,
+          lastName: seedParts.lastName,
           membership: membershipSummary,
         },
       };
     }
 
+    const fallbackPayload = buildCustomerProfilePayload(
+      {
+        id: cust.sub,
+        name: sanitized.name !== undefined ? sanitized.name : cust.name,
+        firstName: sanitized.firstName,
+        lastName: sanitized.lastName,
+        phone: cust.phone,
+        email: sanitized.email !== undefined ? sanitized.email : cust.email,
+        gstin: sanitized.gstin || '',
+        businessName: sanitized.businessName || '',
+        walletBalance: 0,
+        rewardPoints: 0,
+        status: 'ACTIVE',
+      },
+      membershipSummary,
+      false,
+      0
+    );
+
     const created: any = {
       id: cust.sub,
       tenantId: cust.tenantId || 'tenant-buildora-blr',
-      name: sanitized.name || cust.name || 'Buildora Customer',
+      name: fallbackPayload.name,
+      firstName: fallbackPayload.firstName,
+      lastName: fallbackPayload.lastName,
       phone: cust.phone,
-      email: sanitized.email ?? cust.email ?? '',
+      email: fallbackPayload.email,
       avatarUrl: '',
       customerType: 'CONTRACTOR',
       accountType: 'CUSTOMER',
@@ -633,8 +685,8 @@ export class CustomerController {
       registrationCompleted: true,
       isDeleted: false,
       isMockSeed: false,
-      gstin: sanitized.gstin || '',
-      businessName: sanitized.businessName || '',
+      gstin: fallbackPayload.gstin,
+      businessName: fallbackPayload.businessName,
       walletBalance: 0,
       status: 'ACTIVE',
       createdAt: new Date().toISOString(),
@@ -650,10 +702,7 @@ export class CustomerController {
     return {
       success: true,
       message: 'Profile updated successfully',
-      data: {
-        ...created,
-        membership: membershipSummary,
-      },
+      data: buildCustomerProfilePayload(created, membershipSummary, false, 0),
     };
   }
 
@@ -712,8 +761,8 @@ export class CustomerController {
       ? `${protocol}://${host}/api/v1/customer/profile/avatar/${fileName}`
       : `/api/v1/customer/profile/avatar/${fileName}`;
 
-    const live = companyAdminDataService.customers.get(cust.sub) as any;
-    const isSeedDemo = cust.sub === 'cust-9876543210' || cust.sub === 'cust-demo-1';
+    const live = await this.resolveLiveCustomerRecord(cust.sub);
+    const isSeedDemo = isCustomerSeedDemo(cust.sub, cust.phone);
 
     if (live) {
       this.removeLocalAvatarIfOwned(live.avatarUrl);
@@ -724,12 +773,20 @@ export class CustomerController {
       this.removeLocalAvatarIfOwned(mockProfile.avatarUrl);
       mockProfile.avatarUrl = avatarUrl;
     } else {
+      const avatarFallback = buildCustomerProfilePayload(
+        { id: cust.sub, name: cust.name, phone: cust.phone, email: cust.email },
+        undefined,
+        false,
+        0
+      );
       const created: any = {
         id: cust.sub,
         tenantId: cust.tenantId || 'tenant-buildora-blr',
-        name: cust.name || 'Buildora Customer',
+        name: avatarFallback.name,
+        firstName: avatarFallback.firstName,
+        lastName: avatarFallback.lastName,
         phone: cust.phone,
-        email: cust.email || '',
+        email: avatarFallback.email,
         avatarUrl,
         customerType: 'CONTRACTOR',
         accountType: 'CUSTOMER',

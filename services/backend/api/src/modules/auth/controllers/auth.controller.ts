@@ -27,6 +27,13 @@ import {
 import { vendorNotificationService } from '../../vendors/services/vendor-notification.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
 import { membershipService } from '../../subscriptions/membership.service';
+import {
+  buildCustomerProfilePayload,
+  isCustomerSeedDemo,
+  resolveCustomerNameParts,
+  sanitizeCustomerEmail,
+  sanitizeCustomerName,
+} from '../../customer/customer-profile.util';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const RESEND_COOLDOWN_SECONDS = 30;
@@ -237,7 +244,15 @@ export class AuthController {
 
   @Post('verify-otp')
   async verifyOtp(
-    @Body() body: { phone?: string; otp?: string; name?: string; email?: string },
+    @Body()
+    body: {
+      phone?: string;
+      otp?: string;
+      name?: string;
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+    },
     @Req() req?: any
   ) {
     enforceIpRateLimit(`verify:${getClientIp(req)}`);
@@ -334,15 +349,25 @@ export class AuthController {
     }
 
     const customerId = existing?.id || `cust-${cleanPhone}`;
-    const isSeedDemo = cleanPhone === '9876543210';
+    const isSeedDemo = isCustomerSeedDemo(customerId, cleanPhone);
+    const providedNameParts = resolveCustomerNameParts(
+      {
+        name: body?.name,
+        firstName: body?.firstName,
+        lastName: body?.lastName,
+      },
+      isSeedDemo
+    );
+    const providedEmail = sanitizeCustomerEmail(body?.email, isSeedDemo);
+
     const customerRecord: any = existing || {
       id: customerId,
       tenantId: 'tenant-buildora-blr',
-      name: body?.name || (isSeedDemo ? 'Arjun Verma' : 'Buildora Customer'),
+      name: providedNameParts.name || (isSeedDemo ? 'Arjun Verma' : ''),
+      firstName: providedNameParts.firstName || (isSeedDemo ? 'Arjun' : ''),
+      lastName: providedNameParts.lastName || (isSeedDemo ? 'Verma' : ''),
       phone: cleanPhone,
-      email:
-        body?.email ||
-        (isSeedDemo ? 'arjun.verma@buildora.com' : `customer.${cleanPhone}@buildora.com`),
+      email: providedEmail || (isSeedDemo ? 'arjun.verma@buildora.com' : ''),
       customerType: 'CONTRACTOR' as const,
       accountType: 'CUSTOMER',
       isPhoneVerified: true,
@@ -351,8 +376,6 @@ export class AuthController {
       isMockSeed: false,
       gstin: isSeedDemo ? '29AABCB1234F1Z8' : undefined,
       businessName: isSeedDemo ? 'Apex Infra Construction Ltd' : undefined,
-      totalOrders: 0,
-      totalSpent: 0,
       walletBalance: isSeedDemo ? 1250 : 0,
       status: 'ACTIVE' as const,
       city: 'Bengaluru',
@@ -376,11 +399,17 @@ export class AuthController {
       );
     }
 
+    const membershipSummary = membershipService.getProfileSummary(customerRecord.id);
+    const user = {
+      ...buildCustomerProfilePayload(customerRecord, membershipSummary, isSeedDemo, 480),
+      role: customerRecord.customerType,
+    };
+
     const { accessToken, expiresIn } = signCustomerToken({
       id: customerRecord.id,
       phone: customerRecord.phone,
-      email: customerRecord.email,
-      name: customerRecord.name,
+      email: user.email,
+      name: user.name,
       tenantId: customerRecord.tenantId,
       role: customerRecord.customerType === 'BUILDER' ? 'BUILDER' : 'CONTRACTOR',
     });
@@ -390,24 +419,6 @@ export class AuthController {
       phone: customerRecord.phone,
       tenantId: customerRecord.tenantId,
     });
-
-    const user = {
-      id: customerRecord.id,
-      name: customerRecord.name,
-      phone: customerRecord.phone,
-      email: customerRecord.email,
-      avatarUrl: customerRecord.avatarUrl || '',
-      isPhoneVerified: true,
-      isEmailVerified: Boolean(customerRecord.email),
-      gstin: customerRecord.gstin || '',
-      businessName: customerRecord.businessName || '',
-      walletBalance: customerRecord.walletBalance ?? 0,
-      rewardPoints: isSeedDemo ? 480 : 0,
-      status: customerRecord.status,
-      role: customerRecord.customerType,
-      createdAt: customerRecord.createdAt,
-      membership: membershipService.getProfileSummary(customerRecord.id),
-    };
 
     return {
       success: true,
@@ -439,11 +450,12 @@ export class AuthController {
       );
     }
 
+    const isSeedDemo = isCustomerSeedDemo(customer?.id || verified.sub, customer?.phone || verified.phone);
     const { accessToken, expiresIn } = signCustomerToken({
       id: customer?.id || verified.sub,
       phone: customer?.phone || verified.phone,
-      email: customer?.email,
-      name: customer?.name,
+      email: sanitizeCustomerEmail(customer?.email, isSeedDemo),
+      name: sanitizeCustomerName(customer?.name, isSeedDemo),
       tenantId: customer?.tenantId || verified.tenantId,
       role: customer?.customerType === 'BUILDER' ? 'BUILDER' : 'CONTRACTOR',
     });
@@ -456,7 +468,7 @@ export class AuthController {
   }
 
   @Get('session')
-  getSession(@Headers('authorization') authHeader?: string) {
+  async getSession(@Headers('authorization') authHeader?: string) {
     if (!authHeader) {
       return {
         authenticated: false,
@@ -472,7 +484,24 @@ export class AuthController {
       };
     }
 
-    const customer = companyAdminDataService.customers.get(verified.sub) as any;
+    let customer = companyAdminDataService.customers.get(verified.sub) as any;
+    if (!customer && companyAdminPersistenceService.isDbConnected()) {
+      const dbExisting = await CompanyCustomerModel.findOne({
+        id: verified.sub,
+        isDeleted: { $ne: true },
+        deletedAt: { $in: [null, ''] },
+      })
+        .lean()
+        .exec();
+      if (dbExisting?.id) {
+        const cleanDb = { ...dbExisting } as any;
+        delete cleanDb._id;
+        delete cleanDb.__v;
+        companyAdminDataService.customers.set(cleanDb.id, cleanDb);
+        customer = cleanDb;
+      }
+    }
+
     if (customer && (customer.status === 'BLOCKED' || (customer.status as string) === 'SUSPENDED')) {
       return {
         authenticated: false,
@@ -482,39 +511,26 @@ export class AuthController {
     }
 
     const membershipSummary = membershipService.getProfileSummary(verified.sub);
-    const isSeedDemo = verified.sub === 'cust-9876543210' || verified.sub === 'cust-demo-1';
+    const isSeedDemo = isCustomerSeedDemo(verified.sub, customer?.phone || verified.phone);
 
     return {
       authenticated: true,
       user: customer
-        ? {
-            id: customer.id,
-            name: customer.name,
-            phone: customer.phone,
-            email: customer.email,
-            avatarUrl: customer.avatarUrl || '',
-            isPhoneVerified: true,
-            isEmailVerified: Boolean(customer.email),
-            gstin: customer.gstin || '',
-            businessName: customer.businessName || '',
-            walletBalance: customer.walletBalance ?? 0,
-            rewardPoints: isSeedDemo ? 480 : 0,
-            status: customer.status,
-            membership: membershipSummary,
-          }
-        : {
-            id: verified.sub,
-            name: verified.name || 'Buildora Customer',
-            phone: verified.phone,
-            email: verified.email || '',
-            avatarUrl: '',
-            isPhoneVerified: true,
-            isEmailVerified: Boolean(verified.email),
-            walletBalance: 0,
-            rewardPoints: 0,
-            status: 'ACTIVE',
-            membership: membershipSummary,
-          },
+        ? buildCustomerProfilePayload(customer, membershipSummary, isSeedDemo, 480)
+        : buildCustomerProfilePayload(
+            {
+              id: verified.sub,
+              name: verified.name,
+              phone: verified.phone,
+              email: verified.email,
+              walletBalance: 0,
+              rewardPoints: 0,
+              status: 'ACTIVE',
+            },
+            membershipSummary,
+            isSeedDemo,
+            480
+          ),
     };
   }
 

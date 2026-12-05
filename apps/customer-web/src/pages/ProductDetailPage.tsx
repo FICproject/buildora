@@ -90,6 +90,44 @@ function getExactVariantForAttrs(
   });
 }
 
+function resolveOptionAvailability(
+  product: Product,
+  prospectiveAttrs: Record<string, string>
+) {
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const hasVariants = variants.length > 0;
+
+  if (!hasVariants) {
+    // Attributes without a variant matrix describe the base product itself; never mark as Unavailable.
+    return {
+      variant: undefined as ProductVariant | undefined,
+      isCombinationValid: true,
+      price: product.price,
+      mrp: product.mrp,
+      inStock: Boolean(product.inStock && product.stockCount > 0),
+    };
+  }
+
+  const matched =
+    getExactVariantForAttrs(prospectiveAttrs, variants) ||
+    findVariantForAttributes(prospectiveAttrs, variants) ||
+    (variants.length === 1 ? variants[0] : undefined);
+
+  const isCombinationValid = Boolean(
+    matched && matched.isAvailable !== false && matched.status !== 'INACTIVE'
+  );
+
+  return {
+    variant: matched,
+    isCombinationValid,
+    price: matched ? matched.price : product.price,
+    mrp: matched ? matched.mrp : product.mrp,
+    inStock: matched
+      ? Boolean(matched.inStock && (matched.stock === undefined || matched.stock > 0))
+      : Boolean(product.inStock && product.stockCount > 0),
+  };
+}
+
 export const ProductDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
@@ -269,7 +307,10 @@ export const ProductDetailPage: React.FC = () => {
     clearCartError();
     const next = { ...selectedAttributes, [attrName]: val };
     setSelectedAttributes(next);
-    const matched = getExactVariantForAttrs(next, product.variants) || findVariantForAttributes(next, product.variants);
+    const matched =
+      getExactVariantForAttrs(next, product.variants) ||
+      findVariantForAttributes(next, product.variants) ||
+      (product.variants?.length === 1 ? product.variants[0] : undefined);
     if (matched) {
       setSelectedVariant(matched);
       if (matched.image) {
@@ -555,12 +596,10 @@ export const ProductDetailPage: React.FC = () => {
                             const isSelected = selectedAttributes[attr.name] === optVal;
 
                             const prospectiveAttrs = { ...selectedAttributes, [attr.name]: optVal };
-                            const prospectiveVariant =
-                              getExactVariantForAttrs(prospectiveAttrs, product.variants) ||
-                              findVariantForAttributes(prospectiveAttrs, product.variants);
-                            const isAvailable = prospectiveVariant
-                              ? prospectiveVariant.isAvailable !== false && prospectiveVariant.status !== 'INACTIVE'
-                              : true;
+                            const { isCombinationValid: isAvailable } = resolveOptionAvailability(
+                              product,
+                              prospectiveAttrs
+                            );
 
                             return (
                               <button
@@ -656,15 +695,9 @@ export const ProductDetailPage: React.FC = () => {
                               const optVal = getOptVal(optRaw);
                               const optLabel = getOptLabel(optRaw);
                               const prospectiveAttrs = { ...selectedAttributes, [attr.name]: optVal };
-                              const prospectiveVariant =
-                                getExactVariantForAttrs(prospectiveAttrs, product.variants) ||
-                                findVariantForAttributes(prospectiveAttrs, product.variants);
-
-                              const isVOutOfStock =
-                                prospectiveVariant &&
-                                (!prospectiveVariant.inStock ||
-                                  (prospectiveVariant.stock !== undefined && prospectiveVariant.stock <= 0));
-                              const isVUnavailable = prospectiveVariant && prospectiveVariant.isAvailable === false;
+                              const optState = resolveOptionAvailability(product, prospectiveAttrs);
+                              const isVUnavailable = !optState.isCombinationValid;
+                              const isVOutOfStock = optState.isCombinationValid && !optState.inStock;
 
                               return (
                                 <option key={optVal} value={optVal}>
@@ -723,20 +756,12 @@ export const ProductDetailPage: React.FC = () => {
                           const isSelected = selectedAttributes[attr.name] === optVal;
 
                           const prospectiveAttrs = { ...selectedAttributes, [attr.name]: optVal };
-                          const prospectiveVariant =
-                            getExactVariantForAttrs(prospectiveAttrs, product.variants) ||
-                            findVariantForAttributes(prospectiveAttrs, product.variants);
-
-                          const isCombinationValid =
-                            prospectiveVariant &&
-                            prospectiveVariant.isAvailable !== false &&
-                            prospectiveVariant.status !== 'INACTIVE';
-                          const cardPrice = prospectiveVariant ? prospectiveVariant.price : activePrice;
-                          const cardMrp = prospectiveVariant ? prospectiveVariant.mrp : activeMrp;
-                          const cardInStock = prospectiveVariant
-                            ? prospectiveVariant.inStock &&
-                            (prospectiveVariant.stock === undefined || prospectiveVariant.stock > 0)
-                            : true;
+                          const {
+                            isCombinationValid,
+                            price: cardPrice,
+                            mrp: cardMrp,
+                            inStock: cardInStock,
+                          } = resolveOptionAvailability(product, prospectiveAttrs);
                           const cardDiscount =
                             cardMrp > cardPrice ? Math.round(((cardMrp - cardPrice) / cardMrp) * 100) : 0;
 

@@ -85,7 +85,7 @@ export const CartPage: React.FC = () => {
 
   // Accordion toggles
   const [isBillDetailsOpen, setIsBillDetailsOpen] = useState(true);
-  const [isCancellationPolicyOpen, setIsCancellationPolicyOpen] = useState(true);
+  const [isCancellationPolicyOpen, setIsCancellationPolicyOpen] = useState(false);
 
   // GSTIN Modal toggle
   const [isGstinModalOpen, setIsGstinModalOpen] = useState(false);
@@ -593,8 +593,8 @@ export const CartPage: React.FC = () => {
             </div>
           )}
 
-          {/* 1. UNIFIED RIGHT-SIDE SCROLLABLE PANEL (Parent Container for Sections 1-5) */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm divide-y divide-slate-100 lg:max-h-[calc(100vh-270px)] lg:overflow-y-auto lg:overscroll-contain">
+          {/* 1. UNIFIED ORDER & PAYMENT SUMMARY PANEL (Coupons, Bill, Unloading, GST, Policy, Delivery & Checkout) */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm divide-y divide-slate-100 overflow-hidden">
             {/* SECTION 1: Coupons */}
             <div className="p-4 sm:p-5 space-y-3">
               <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
@@ -882,12 +882,9 @@ export const CartPage: React.FC = () => {
                 </div>
               )}
             </div>
-          </div>
 
-          {/* 2. STICKY BOTTOM CHECKOUT SECTION (Separate card below unified panel) */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-md divide-y divide-slate-100 overflow-hidden">
-            {/* Delivering To Block */}
-            <div className="p-4 space-y-2.5">
+            {/* SECTION 6: Delivering To & Delivery ETA */}
+            <div className="p-4 sm:p-5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
                   <MapPin className="w-4 h-4 text-slate-700" />
@@ -934,9 +931,9 @@ export const CartPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Payable Amount & Continue to Checkout CTA */}
-            <div className="p-4 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
-              <div className="select-none">
+            {/* SECTION 7: Payable Amount & Continue to Checkout CTA */}
+            <div className="p-4 sm:p-5 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+              <div className="select-none min-w-0">
                 <div className="text-xs text-slate-400 font-semibold leading-tight">Payable Amount</div>
                 <div className="text-xl sm:text-2xl font-black text-slate-900 leading-tight">
                   {formatCurrency(payableAmount)}
@@ -948,7 +945,7 @@ export const CartPage: React.FC = () => {
                 type="button"
                 onClick={handleContinueToCheckout}
                 disabled={isValidatingCheckout || isLocationLoading || (!isServiceable && Boolean(pincode))}
-                className="px-5 sm:px-6 py-3 rounded-xl text-xs sm:text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 transition-all shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-700"
+                className="w-full sm:w-auto justify-center px-5 sm:px-6 py-3 rounded-xl text-xs sm:text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 transition-all shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-700"
               >
                 {isValidatingCheckout ? (
                   <>

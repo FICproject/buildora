@@ -118,3 +118,9 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #A8A29E;
 }
+
+/* Mask bank account digits visually without using type="password" so browsers never autofill login credentials */
+.masked-bank-input {
+  -webkit-text-security: disc;
+  text-security: disc;
+}

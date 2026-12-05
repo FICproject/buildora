@@ -3,19 +3,17 @@ import { User, Phone, Mail, Building2, CheckCircle2, Save, AlertCircle, ShieldCh
 import { useAuthStore } from '../store/useAuthStore';
 import { Button } from '../components/ui/Button';
 import { ChangePhoneNumberModal } from '../components/profile/ChangePhoneNumberModal';
+import { extractCustomerProfileFields } from '../utils/customerProfile';
 
 export const ProfilePage: React.FC = () => {
-  const { user, updateProfile } = useAuthStore();
+  const { user, updateProfile, refreshProfile } = useAuthStore();
 
-  // Split existing user name into First and Last name
-  const nameParts = (user?.name || 'Arjun Verma').trim().split(' ');
-  const initialFirst = nameParts[0] || 'Arjun';
-  const initialLast = nameParts.slice(1).join(' ') || (nameParts.length === 1 ? '' : 'Verma');
+  const initialFields = extractCustomerProfileFields(user);
 
   // Card 1: Personal & Contact Information State
-  const [firstName, setFirstName] = useState(initialFirst);
-  const [lastName, setLastName] = useState(initialLast);
-  const [email, setEmail] = useState(user?.email || 'arjun.verma@buildora.com');
+  const [firstName, setFirstName] = useState(initialFields.firstName);
+  const [lastName, setLastName] = useState(initialFields.lastName);
+  const [email, setEmail] = useState(initialFields.email);
   const [isSavingPersonal, setIsSavingPersonal] = useState(false);
   const [personalSaved, setPersonalSaved] = useState(false);
   const [personalError, setPersonalError] = useState('');
@@ -25,22 +23,25 @@ export const ProfilePage: React.FC = () => {
   const [phoneSuccessMessage, setPhoneSuccessMessage] = useState<string | null>(null);
 
   // Card 2: GST & Business Tax Information State
-  const [businessName, setBusinessName] = useState(user?.businessName || 'Apex Infra Construction Ltd');
-  const [gstin, setGstin] = useState(user?.gstin || '29AABCB1234F1Z8');
+  const [businessName, setBusinessName] = useState(initialFields.businessName);
+  const [gstin, setGstin] = useState(initialFields.gstin);
   const [isSavingGst, setIsSavingGst] = useState(false);
   const [gstSaved, setGstSaved] = useState(false);
   const [gstError, setGstError] = useState('');
 
-  // Synchronize with store user state on mount and updates
+  // Fetch latest backend profile on mount so refreshes reflect saved DB state
   useEffect(() => {
-    if (user) {
-      const parts = (user.name || '').trim().split(' ');
-      setFirstName(parts[0] || '');
-      setLastName(parts.slice(1).join(' '));
-      if (user.email) setEmail(user.email);
-      if (user.businessName) setBusinessName(user.businessName);
-      if (user.gstin) setGstin(user.gstin);
-    }
+    void refreshProfile();
+  }, [refreshProfile]);
+
+  // Synchronize all editable fields with store user state (clearing unavailable fields)
+  useEffect(() => {
+    const fields = extractCustomerProfileFields(user);
+    setFirstName(fields.firstName);
+    setLastName(fields.lastName);
+    setEmail(fields.email);
+    setBusinessName(fields.businessName);
+    setGstin(fields.gstin);
   }, [user]);
 
   // Dedicated Save 1: Personal Information
@@ -48,24 +49,33 @@ export const ProfilePage: React.FC = () => {
     e.preventDefault();
     setPersonalError('');
 
-    if (!firstName.trim() || firstName.trim().length < 2) {
+    const cleanFirst = firstName.trim();
+    const cleanLast = lastName.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanFirst || cleanFirst.length < 2) {
       setPersonalError('First Name is required (minimum 2 characters).');
       return;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!email.trim() || !emailRegex.test(email.trim())) {
+    if (cleanEmail && !emailRegex.test(cleanEmail)) {
       setPersonalError('Please enter a valid email address.');
       return;
     }
 
     setIsSavingPersonal(true);
     try {
-      const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
-      await updateProfile({
-        name: fullName,
-        email: email.trim()
-      });
+      const fullName = `${cleanFirst} ${cleanLast}`.trim();
+      await updateProfile(
+        {
+          firstName: cleanFirst,
+          lastName: cleanLast,
+          name: fullName,
+          email: cleanEmail,
+        },
+        { throwOnError: true }
+      );
       setPersonalSaved(true);
       setTimeout(() => setPersonalSaved(false), 3500);
     } catch (err: any) {
@@ -96,10 +106,13 @@ export const ProfilePage: React.FC = () => {
 
     setIsSavingGst(true);
     try {
-      await updateProfile({
-        businessName: businessName.trim(),
-        gstin: cleanGstin
-      });
+      await updateProfile(
+        {
+          businessName: businessName.trim(),
+          gstin: cleanGstin,
+        },
+        { throwOnError: true }
+      );
       setGstSaved(true);
       setTimeout(() => setGstSaved(false), 3500);
     } catch (err: any) {
@@ -188,7 +201,6 @@ export const ProfilePage: React.FC = () => {
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="email"
-                  required
                   placeholder="name@company.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -214,7 +226,7 @@ export const ProfilePage: React.FC = () => {
                 <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  value={user?.phone || '9876543210'}
+                  value={user?.phone || ''}
                   disabled
                   className="w-full pl-9 pr-24 py-2 border border-slate-200 rounded-xl bg-slate-50 text-slate-700 font-mono font-bold cursor-not-allowed text-xs"
                 />
@@ -335,7 +347,7 @@ export const ProfilePage: React.FC = () => {
       <ChangePhoneNumberModal
         isOpen={isPhoneModalOpen}
         onClose={() => setIsPhoneModalOpen(false)}
-        currentPhone={user?.phone || '9876543210'}
+        currentPhone={user?.phone || ''}
         onPhoneUpdated={(newPhone) => {
           setPhoneSuccessMessage(`Registered mobile number updated successfully to +91 ${newPhone}!`);
           setTimeout(() => setPhoneSuccessMessage(null), 5000);

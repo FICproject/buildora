@@ -131,7 +131,7 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
 
       <CardContent className="p-5 flex-1">
         {loading ? (
-          <div className="h-56 flex items-end gap-4 animate-pulse pt-6">
+          <div className="h-64 flex items-end gap-4 animate-pulse pt-16 pb-6">
             {Array.from({ length: 7 }).map((_, i) => (
               <div
                 key={i}
@@ -164,9 +164,9 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
             description="Orders for the selected timeframe will appear here."
           />
         ) : (
-          <div className="relative flex gap-2 sm:gap-3 h-56 pt-4">
+          <div className="relative flex gap-2 sm:gap-3 h-64">
             {/* Y-axis ticks */}
-            <div className="flex flex-col justify-between text-[11px] text-[#78716C] pr-1 pb-6 select-none shrink-0">
+            <div className="flex flex-col justify-between text-[11px] text-[#78716C] pr-1 pt-16 pb-6 select-none shrink-0">
               {yTicks.map((t, i) => (
                 <span key={i} className="leading-none text-right min-w-[26px]">
                   {t}
@@ -175,13 +175,13 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
             </div>
 
             {/* Scrollable Bars canvas */}
-            <div className="flex-1 overflow-x-auto scrollbar-none pb-6">
+            <div className="flex-1 overflow-x-auto scrollbar-none min-w-0 pb-6">
               <div
-                style={{ minWidth: series.length > 6 ? `${series.length * 46}px` : undefined }}
-                className="relative h-full flex items-end gap-2 sm:gap-3 border-b border-[#E7E5E4]"
+                style={{ minWidth: series.length > 8 ? `${series.length * 46}px` : undefined }}
+                className="relative h-full pt-16 flex items-end gap-2 sm:gap-3 border-b border-[#E7E5E4]"
               >
               {/* Subtle horizontal gridlines */}
-              <div className="absolute inset-0 bottom-6 flex flex-col justify-between pointer-events-none">
+              <div className="absolute inset-x-0 top-16 bottom-0 flex flex-col justify-between pointer-events-none">
                 {yTicks.map((_, i) => (
                   <div key={i} className="border-t border-dashed border-[#E7E5E4]/70 w-full" />
                 ))}
@@ -192,6 +192,14 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
                   bucket.orderCount > 0 ? Math.max(8, Math.round((bucket.orderCount / maxCount) * 100)) : 3;
                 const isPeak = idx === peakIdx && bucket.orderCount > 0;
                 const isHovered = hoveredIdx === idx;
+                const tooltipAlignClass =
+                  series.length <= 1
+                    ? 'left-1/2 -translate-x-1/2'
+                    : idx === 0
+                    ? 'left-0'
+                    : idx === series.length - 1
+                    ? 'right-0'
+                    : 'left-1/2 -translate-x-1/2';
 
                 return (
                   <div
@@ -199,11 +207,13 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
                     onMouseEnter={() => setHoveredIdx(idx)}
                     onMouseLeave={() => setHoveredIdx(null)}
                     onClick={() => onBarClick(bucket)}
-                    className="relative flex-1 h-full flex flex-col items-center justify-end cursor-pointer group z-10"
+                    className="relative flex-1 min-w-0 h-full flex items-end justify-center cursor-pointer group z-10"
                   >
                     {/* Hover tooltip */}
                     {isHovered && (
-                      <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-[#292524] text-white text-[11px] px-2.5 py-1.5 rounded-lg shadow-lg whitespace-nowrap z-30 pointer-events-none">
+                      <div
+                        className={`absolute -top-14 ${tooltipAlignClass} bg-[#292524] text-white text-[11px] px-2.5 py-1.5 rounded-lg shadow-lg whitespace-nowrap z-30 pointer-events-none`}
+                      >
                         <div className="font-bold">
                           {bucket.label}: {bucket.orderCount} order{bucket.orderCount === 1 ? '' : 's'}
                         </div>
@@ -214,7 +224,10 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
                       </div>
                     )}
 
-                    <span className="text-[11px] font-bold text-[#292524] mb-1">
+                    <span
+                      style={{ bottom: `calc(${heightPct}% + 4px)` }}
+                      className="absolute left-1/2 -translate-x-1/2 text-[11px] font-bold text-[#292524] leading-none pointer-events-none whitespace-nowrap"
+                    >
                       {bucket.orderCount}
                     </span>
 
@@ -227,7 +240,7 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
                       }`}
                     />
 
-                    <span className="absolute -bottom-6 text-[11px] text-[#78716C] truncate max-w-full text-center">
+                    <span className="absolute -bottom-6 text-[11px] text-[#78716C] whitespace-nowrap text-center">
                       {bucket.label}
                     </span>
                   </div>

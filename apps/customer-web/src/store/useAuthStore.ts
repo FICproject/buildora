@@ -9,6 +9,24 @@ import {
 } from '../services/api';
 import { useCartStore } from './useCartStore';
 import { useWishlistStore } from './useWishlistStore';
+import { cleanCustomerEmail, cleanCustomerName, isCustomerSeedDemo } from '../utils/customerProfile';
+
+function sanitizeStoredUser(rawUser: CustomerProfile | null | undefined): CustomerProfile | null {
+  if (!rawUser) return null;
+  const seedDemo = isCustomerSeedDemo(rawUser);
+  const name = cleanCustomerName(rawUser.name, seedDemo);
+  const email = cleanCustomerEmail(rawUser.email, seedDemo);
+  const firstName = cleanCustomerName(rawUser.firstName, seedDemo);
+  const lastName = cleanCustomerName(rawUser.lastName, seedDemo);
+  return {
+    ...rawUser,
+    name,
+    firstName: firstName || (name ? name.split(' ')[0] : ''),
+    lastName: lastName || (name ? name.split(' ').slice(1).join(' ') : ''),
+    email,
+    isEmailVerified: Boolean(email),
+  };
+}
 
 export type PendingAuthAction =
   | { type: 'NAVIGATE'; destination: string }
@@ -42,6 +60,7 @@ interface AuthStoreState {
   ) => boolean;
   consumePostLoginEvent: (expectedType?: string) => { type: string; payload?: any; timestamp: number } | null;
   validateSession: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
   requestOtp: (phone: string) => Promise<{
     success: boolean;
     message: string;
@@ -59,7 +78,10 @@ interface AuthStoreState {
     redirectTo?: string | null;
   }>;
   logout: () => void;
-  updateProfile: (profile: Partial<CustomerProfile>) => Promise<void>;
+  updateProfile: (
+    profile: Partial<CustomerProfile>,
+    options?: { throwOnError?: boolean }
+  ) => Promise<void>;
   addAddress: (address: Omit<Address, 'id'>) => Promise<void>;
   updateAddress: (id: string, address: Partial<Address>) => void;
   deleteAddress: (id: string) => Promise<void>;
@@ -140,8 +162,9 @@ export const useAuthStore = create<AuthStoreState>()(
           return;
         }
         if (session.user) {
+          const cleanUser = sanitizeStoredUser(session.user);
           set((state) => ({
-            user: state.user ? { ...state.user, ...session.user } : session.user,
+            user: state.user ? { ...state.user, ...cleanUser } : cleanUser,
           }));
         }
         const [addrs] = await Promise.all([
@@ -151,6 +174,18 @@ export const useAuthStore = create<AuthStoreState>()(
         ]);
         if (Array.isArray(addrs) && addrs.length > 0) {
           set({ addresses: addrs });
+        }
+      },
+
+      refreshProfile: async () => {
+        const { isAuthenticated, token } = get();
+        if (!isAuthenticated || !token) return;
+        const freshProfile = await api.getProfile();
+        if (freshProfile) {
+          const cleanUser = sanitizeStoredUser(freshProfile);
+          set((state) => ({
+            user: state.user ? { ...state.user, ...cleanUser } : cleanUser,
+          }));
         }
       },
 
@@ -177,7 +212,7 @@ export const useAuthStore = create<AuthStoreState>()(
             const userAddrs = Array.isArray((res.user as any)?.addresses) ? (res.user as any).addresses : [];
             set({
               isAuthenticated: true,
-              user: res.user,
+              user: sanitizeStoredUser(res.user),
               addresses: userAddrs,
               token: res.token,
               refreshToken: res.refreshToken || null,
@@ -254,7 +289,7 @@ export const useAuthStore = create<AuthStoreState>()(
       logout: () => {
         const currentRefresh = get().refreshToken;
         if (currentRefresh) {
-          void api.logoutSession(currentRefresh).catch(() => {});
+          void api.logoutSession(currentRefresh).catch(() => { });
         }
         pendingCallbackRef = null;
         set({
@@ -270,20 +305,27 @@ export const useAuthStore = create<AuthStoreState>()(
         });
       },
 
-      updateProfile: async (profile) => {
+      updateProfile: async (profile, options) => {
         try {
           const updated = await api.updateProfile(profile);
           if (updated) {
+            const cleanUser = sanitizeStoredUser(updated);
             set((state) => ({
-              user: state.user ? { ...state.user, ...updated } : updated,
+              user: state.user ? { ...state.user, ...cleanUser } : cleanUser,
             }));
             return;
           }
-        } catch {
-          // ignore network error
+        } catch (err) {
+          if (options?.throwOnError) {
+            throw err;
+          }
+          // ignore network error for non-critical callers
+        }
+        if (options?.throwOnError) {
+          throw new Error('Unable to save profile changes. Please sign in again.');
         }
         set((state) => ({
-          user: state.user ? { ...state.user, ...profile } : null,
+          user: state.user ? sanitizeStoredUser({ ...state.user, ...profile }) : null,
         }));
       },
 

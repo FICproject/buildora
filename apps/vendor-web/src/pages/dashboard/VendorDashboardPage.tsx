@@ -366,7 +366,7 @@ export const VendorDashboardPage: React.FC = () => {
       </div>
 
       {/* Row 2: Section 1 (Orders Overview) & Section 2 (Sales Overview) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <OrdersOverviewCard
           loading={loading}
           error={analyticsError}
@@ -417,8 +417,8 @@ export const VendorDashboardPage: React.FC = () => {
       </div>
 
       {/* Row 3: Section 3 (Product & Brand Overview) & Section 4 (Top Brands by Sales) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-2">
           <ProductBrandOverviewCard
             loading={loading}
             error={analyticsError}
@@ -576,7 +576,7 @@ export const VendorDashboardPage: React.FC = () => {
       </div>
 
       {/* Row 5: Recent Orders, Recent Payments & Notifications */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <Card>
           <CardHeader
             title="Recent Orders"

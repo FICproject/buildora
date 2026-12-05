@@ -37,6 +37,67 @@ import {
   useToastStore,
 } from '../components/ui';
 
+function formatUniqueAddressParts(parts: Array<string | undefined | null>): string {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const raw of parts) {
+    for (const seg of String(raw || '').split(',')) {
+      const clean = seg.trim().replace(/\s+/g, ' ');
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(clean);
+    }
+  }
+  return unique.join(', ');
+}
+
+function formatVendorRegisteredAddress(vendor: any): string {
+  if (!vendor) return '—';
+  const addr = vendor.address || vendor.businessInfo?.address || {};
+  const city = String(addr.city || vendor.city || '').trim();
+  const district = String(addr.district || vendor.district || '').trim();
+  const state = String(addr.state || vendor.state || '').trim();
+  const pincode = String(addr.pincode || vendor.pincode || '').trim();
+
+  const regionSeen = new Set<string>();
+  const regionParts: string[] = [];
+  for (const part of [city, district, state, pincode]) {
+    const clean = String(part || '').trim().replace(/\s+/g, ' ');
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (regionSeen.has(key)) continue;
+    regionSeen.add(key);
+    regionParts.push(clean);
+  }
+
+  const building = String(addr.building || '').trim();
+  const area = String(addr.area || '').trim();
+  const rawStreet = String(addr.street || '').trim();
+  const street = rawStreet && (!area || rawStreet.toLowerCase() !== area.toLowerCase()) ? rawStreet : '';
+
+  const hasStructured = Boolean(building || street || area);
+  const sourcePremise = hasStructured
+    ? [building, street, area]
+    : [String(vendor.fullAddress || '')];
+
+  const premiseSeen = new Set<string>();
+  const premiseParts: string[] = [];
+  for (const raw of sourcePremise) {
+    for (const seg of String(raw || '').split(',')) {
+      const clean = seg.trim().replace(/\s+/g, ' ');
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (premiseSeen.has(key) || regionSeen.has(key)) continue;
+      premiseSeen.add(key);
+      premiseParts.push(clean);
+    }
+  }
+
+  return [...premiseParts, ...regionParts].join(', ') || '—';
+}
+
 const DOC_REJECTION_REASONS = [
   'Document is unclear or blurred.',
   'Document is expired.',
@@ -797,7 +858,7 @@ export const VendorsPage: React.FC = () => {
                         </td>
                         <td className="py-3 px-3">
                           <p className="text-[#25251F]">
-                            {v.city}, {v.state}
+                            {formatUniqueAddressParts([v.city, v.state]) || '—'}
                           </p>
                           {v.pincode && (
                             <p className="text-[11px] text-[#6F6E65] font-mono">{v.pincode}</p>
@@ -893,13 +954,18 @@ export const VendorsPage: React.FC = () => {
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         title={selectedDetail?.vendor?.businessName || 'Vendor KYC Review'}
-        subtitle={`GST: ${
-          selectedDetail?.vendor?.gstStatus === 'REGISTERED'
-            ? selectedDetail?.vendor?.gstin || 'Pending'
-            : selectedDetail?.vendor?.gstStatus === 'APPLIED'
-              ? 'Applied'
-              : 'Not Registered'
-        } • ${selectedDetail?.vendor?.city}, ${selectedDetail?.vendor?.state}`}
+        subtitle={[
+          `GST: ${
+            selectedDetail?.vendor?.gstStatus === 'REGISTERED'
+              ? selectedDetail?.vendor?.gstin || 'Pending'
+              : selectedDetail?.vendor?.gstStatus === 'APPLIED'
+                ? 'Applied'
+                : 'Not Registered'
+          }`,
+          formatUniqueAddressParts([selectedDetail?.vendor?.city, selectedDetail?.vendor?.state]),
+        ]
+          .filter(Boolean)
+          .join(' • ')}
       >
         {selectedDetail && (() => {
           const v = selectedDetail.vendor;
@@ -954,12 +1020,14 @@ export const VendorsPage: React.FC = () => {
                 </div>
                 <div className="sm:col-span-2">
                   <dt className="text-[#6F6E65]">Registered Address</dt>
-                  <dd className="font-medium text-[#25251F]">{v.fullAddress || '—'}</dd>
+                  <dd className="font-medium text-[#25251F]">
+                    {formatVendorRegisteredAddress(v)}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-[#6F6E65]">City / District / State / Pincode</dt>
                   <dd className="font-medium text-[#25251F]">
-                    {[v.city, v.district, v.state, v.pincode].filter(Boolean).join(', ')}
+                    {formatUniqueAddressParts([v.city, v.district, v.state, v.pincode]) || '—'}
                   </dd>
                 </div>
                 <div>

@@ -443,8 +443,11 @@ export const VendorRegisterPage: React.FC = () => {
       if (d.bankDetails?.accountHolderName) setAccountHolderName(d.bankDetails.accountHolderName);
       if (d.bankDetails?.bankName) setBankName(d.bankDetails.bankName);
       if (d.bankDetails?.accountNumber) {
-        setAccountNumber(d.bankDetails.accountNumber);
-        setConfirmAccountNumber(d.bankDetails.accountNumber);
+        const cleanSavedAcc = String(d.bankDetails.accountNumber).trim();
+        if (/^\d{6,20}$/.test(cleanSavedAcc)) {
+          setAccountNumber(cleanSavedAcc);
+          setConfirmAccountNumber(cleanSavedAcc);
+        }
       }
       if (d.bankDetails?.ifsc) setIfsc(d.bankDetails.ifsc);
       if (d.bankDetails?.accountType) setAccountType(d.bankDetails.accountType as any);
@@ -1084,7 +1087,7 @@ export const VendorRegisterPage: React.FC = () => {
       setFieldErrors(check.errors);
       setError(
         Object.values(check.errors)[0] ||
-          'Please complete all required identification numbers and upload required verification documents.'
+        'Please complete all required identification numbers and upload required verification documents.'
       );
       return;
     }
@@ -1155,10 +1158,10 @@ export const VendorRegisterPage: React.FC = () => {
       prev.map((w) =>
         w.id === id
           ? {
-              ...w,
-              name: value,
-              warehouseName: value,
-            }
+            ...w,
+            name: value,
+            warehouseName: value,
+          }
           : w
       )
     );
@@ -1295,24 +1298,24 @@ export const VendorRegisterPage: React.FC = () => {
           const existing = prev.find((d) => d.type === type);
           const previousVersions = existing
             ? [
-                ...(Array.isArray(existing.previousVersions) ? existing.previousVersions : []),
-                {
-                  id: existing.id,
-                  version: existing.version || 1,
-                  fileName: existing.fileName,
-                  fileSize: existing.fileSize,
-                  mimeType: existing.mimeType,
-                  storageKey: existing.storageKey,
-                  storageProvider: existing.storageProvider,
-                  identificationNumberMasked: existing.identificationNumberMasked,
-                  uploadedAt: existing.uploadedAt,
-                  verificationStatus: existing.verificationStatus || 'PENDING',
-                  rejectionReason: existing.rejectionReason,
-                  reviewedAt: existing.reviewedAt,
-                  reviewedBy: existing.reviewedBy,
-                  replacedAt: new Date().toISOString(),
-                },
-              ]
+              ...(Array.isArray(existing.previousVersions) ? existing.previousVersions : []),
+              {
+                id: existing.id,
+                version: existing.version || 1,
+                fileName: existing.fileName,
+                fileSize: existing.fileSize,
+                mimeType: existing.mimeType,
+                storageKey: existing.storageKey,
+                storageProvider: existing.storageProvider,
+                identificationNumberMasked: existing.identificationNumberMasked,
+                uploadedAt: existing.uploadedAt,
+                verificationStatus: existing.verificationStatus || 'PENDING',
+                rejectionReason: existing.rejectionReason,
+                reviewedAt: existing.reviewedAt,
+                reviewedBy: existing.reviewedBy,
+                replacedAt: new Date().toISOString(),
+              },
+            ]
             : [];
           return [
             ...prev.filter((d) => d.type !== type),
@@ -1377,7 +1380,7 @@ export const VendorRegisterPage: React.FC = () => {
       setFieldErrors(step5Check.errors);
       setError(
         Object.values(step5Check.errors)[0] ||
-          'Please complete all bank details, upload bank proof, and accept the terms.'
+        'Please complete all bank details, upload bank proof, and accept the terms.'
       );
       return;
     }
@@ -1434,13 +1437,12 @@ export const VendorRegisterPage: React.FC = () => {
             return (
               <div
                 key={item.step}
-                className={`p-1.5 sm:p-2 rounded-xl text-center border transition-all min-w-0 ${
-                  isCurrent
-                    ? 'bg-[#943D24] text-white border-[#943D24] shadow-sm'
-                    : isCompleted
+                className={`p-1.5 sm:p-2 rounded-xl text-center border transition-all min-w-0 ${isCurrent
+                  ? 'bg-[#943D24] text-white border-[#943D24] shadow-sm'
+                  : isCompleted
                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                     : 'bg-[#FBF3F0] text-[#78716C] border-[#E7E5E4]'
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-center mb-0.5 sm:mb-1">
                   {isCompleted ? (
@@ -1501,11 +1503,10 @@ export const VendorRegisterPage: React.FC = () => {
                   }
                   required
                   placeholder="e.g. Vikramaditya Rao"
-                  className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                    fieldErrors.ownerName
-                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                  }`}
+                  className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${fieldErrors.ownerName
+                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                    }`}
                 />
               </div>
               {fieldErrors.ownerName && (
@@ -1544,11 +1545,10 @@ export const VendorRegisterPage: React.FC = () => {
                     required
                     disabled={isEmailVerified}
                     placeholder="partner@supplierdomain.com"
-                    className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 disabled:bg-[#F8F7F5] ${
-                      fieldErrors.email
-                        ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                        : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                    }`}
+                    className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 disabled:bg-[#F8F7F5] ${fieldErrors.email
+                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                      }`}
                   />
                 </div>
                 {!isEmailVerified && (
@@ -1627,11 +1627,10 @@ export const VendorRegisterPage: React.FC = () => {
                     disabled={isMobileVerified}
                     placeholder="9845012345"
                     aria-invalid={Boolean(fieldErrors.phone)}
-                    className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 disabled:bg-[#F8F7F5] ${
-                      fieldErrors.phone
-                        ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                        : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                    }`}
+                    className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 disabled:bg-[#F8F7F5] ${fieldErrors.phone
+                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                      }`}
                   />
                 </div>
                 {!isMobileVerified && (
@@ -1695,11 +1694,10 @@ export const VendorRegisterPage: React.FC = () => {
                   onBlur={() => handleFieldBlur('password', password)}
                   required
                   placeholder="Min 8 characters (letters & numbers)"
-                  className={`w-full pl-10 pr-10 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                    fieldErrors.password
-                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                  }`}
+                  className={`w-full pl-10 pr-10 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${fieldErrors.password
+                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                    }`}
                 />
                 <button
                   type="button"
@@ -1722,13 +1720,12 @@ export const VendorRegisterPage: React.FC = () => {
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="font-semibold text-[#78716C]">Password Strength:</span>
                           <span
-                            className={`font-bold ${
-                              str.strength === 'STRONG'
-                                ? 'text-emerald-600'
-                                : str.strength === 'MEDIUM'
+                            className={`font-bold ${str.strength === 'STRONG'
+                              ? 'text-emerald-600'
+                              : str.strength === 'MEDIUM'
                                 ? 'text-amber-600'
                                 : 'text-rose-600'
-                            }`}
+                              }`}
                           >
                             {str.strength}
                           </span>
@@ -1737,15 +1734,14 @@ export const VendorRegisterPage: React.FC = () => {
                           {[1, 2, 3, 4, 5].map((lvl) => (
                             <div
                               key={lvl}
-                              className={`rounded-full transition-all ${
-                                lvl <= str.score
-                                  ? str.score >= 5
-                                    ? 'bg-emerald-500'
-                                    : str.score >= 3
+                              className={`rounded-full transition-all ${lvl <= str.score
+                                ? str.score >= 5
+                                  ? 'bg-emerald-500'
+                                  : str.score >= 3
                                     ? 'bg-amber-500'
                                     : 'bg-rose-500'
-                                  : 'bg-slate-200'
-                              }`}
+                                : 'bg-slate-200'
+                                }`}
                             />
                           ))}
                         </div>
@@ -1792,11 +1788,10 @@ export const VendorRegisterPage: React.FC = () => {
                   onBlur={() => handleFieldBlur('confirmPassword', confirmPassword)}
                   required
                   placeholder="Repeat password"
-                  className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                    fieldErrors.confirmPassword
-                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                  }`}
+                  className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${fieldErrors.confirmPassword
+                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                    }`}
                 />
               </div>
               {fieldErrors.confirmPassword && (
@@ -1849,11 +1844,10 @@ export const VendorRegisterPage: React.FC = () => {
                 }
                 required
                 placeholder="e.g. Supreme Materials Private Limited"
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                  fieldErrors.legalBusinessName
-                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${fieldErrors.legalBusinessName
+                  ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                  : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                  }`}
               />
               {fieldErrors.legalBusinessName && (
                 <p className="text-[11px] text-rose-600 mt-1 font-medium">
@@ -1884,11 +1878,10 @@ export const VendorRegisterPage: React.FC = () => {
                 }
                 required
                 placeholder="e.g. Supreme Materials BLR"
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                  fieldErrors.storeName
-                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${fieldErrors.storeName
+                  ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                  : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                  }`}
               />
               {fieldErrors.storeName && (
                 <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.storeName}</p>
@@ -1908,11 +1901,10 @@ export const VendorRegisterPage: React.FC = () => {
                   })
                 }
                 onBlur={() => handleFieldBlur('businessType', businessType)}
-                className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm focus:outline-none focus:ring-2 ${
-                  fieldErrors.businessType
-                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm focus:outline-none focus:ring-2 ${fieldErrors.businessType
+                  ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                  : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                  }`}
               >
                 <option value="">Select Supplier Type...</option>
                 <option value="MANUFACTURER">Manufacturer (Direct-from-mill)</option>
@@ -1943,11 +1935,10 @@ export const VendorRegisterPage: React.FC = () => {
                   )
                 }
                 onBlur={() => handleFieldBlur('businessRegistrationType', businessRegistrationType)}
-                className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm focus:outline-none focus:ring-2 ${
-                  fieldErrors.businessRegistrationType
-                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm focus:outline-none focus:ring-2 ${fieldErrors.businessRegistrationType
+                  ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                  : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                  }`}
               >
                 <option value="">Select Constitution...</option>
                 <option value="PRIVATE_LIMITED">Private Limited Company (Pvt Ltd)</option>
@@ -1985,11 +1976,10 @@ export const VendorRegisterPage: React.FC = () => {
                   })
                 }
                 placeholder="e.g. 2018"
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                  fieldErrors.yearOfEstablishment
-                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${fieldErrors.yearOfEstablishment
+                  ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                  : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                  }`}
               />
               {fieldErrors.yearOfEstablishment && (
                 <p className="text-[11px] text-rose-600 mt-1 font-medium">
@@ -2018,11 +2008,10 @@ export const VendorRegisterPage: React.FC = () => {
                   })
                 }
                 placeholder="https://company.com"
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                  fieldErrors.website
-                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${fieldErrors.website
+                  ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                  : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                  }`}
               />
               {fieldErrors.website && (
                 <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.website}</p>
@@ -2045,11 +2034,10 @@ export const VendorRegisterPage: React.FC = () => {
                 }
                 onBlur={() => handleFieldBlur('description', description)}
                 placeholder="Describe your manufacturing, storage capacities, inventory lines, and Bengaluru distribution readiness..."
-                className={`w-full px-3.5 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                  fieldErrors.description
-                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                }`}
+                className={`w-full px-3.5 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 ${fieldErrors.description
+                  ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                  : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                  }`}
               />
               {fieldErrors.description && (
                 <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.description}</p>
@@ -2185,11 +2173,10 @@ export const VendorRegisterPage: React.FC = () => {
                   onBlur={() => handleFieldBlur('pincode', pincode)}
                   required
                   placeholder="Enter 6-digit Indian Pincode (e.g. 560072, 110001, 400001)"
-                  className={`w-full pl-10 pr-24 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 font-mono ${
-                    fieldErrors.pincode || pincodeLookupError
-                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                  }`}
+                  className={`w-full pl-10 pr-24 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 font-mono ${fieldErrors.pincode || pincodeLookupError
+                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                    }`}
                 />
                 <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
                   {isPincodeLoading && <Loader2 className="w-4 h-4 text-[#943D24] animate-spin" />}
@@ -2293,11 +2280,10 @@ export const VendorRegisterPage: React.FC = () => {
                 onBlur={() => isManualAddress && handleFieldBlur('state', state)}
                 required
                 placeholder={isManualAddress ? 'Enter state (e.g. Karnataka)' : 'Auto-populated from Pincode'}
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                  !isManualAddress
-                    ? 'bg-[#F8F7F5] text-[#292524] cursor-not-allowed border-[#E7E5E4]'
-                    : 'bg-white border-[#E7E5E4] focus:ring-[#943D24]'
-                } ${fieldErrors.state ? 'border-rose-500 bg-rose-50/30' : ''}`}
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${!isManualAddress
+                  ? 'bg-[#F8F7F5] text-[#292524] cursor-not-allowed border-[#E7E5E4]'
+                  : 'bg-white border-[#E7E5E4] focus:ring-[#943D24]'
+                  } ${fieldErrors.state ? 'border-rose-500 bg-rose-50/30' : ''}`}
               />
               {fieldErrors.state && (
                 <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.state}</p>
@@ -2323,11 +2309,10 @@ export const VendorRegisterPage: React.FC = () => {
                 onBlur={() => isManualAddress && handleFieldBlur('city', city)}
                 required
                 placeholder={isManualAddress ? 'Enter city (e.g. Bengaluru)' : 'Auto-populated from Pincode'}
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                  !isManualAddress
-                    ? 'bg-[#F8F7F5] text-[#292524] cursor-not-allowed border-[#E7E5E4]'
-                    : 'bg-white border-[#E7E5E4] focus:ring-[#943D24]'
-                } ${fieldErrors.city ? 'border-rose-500 bg-rose-50/30' : ''}`}
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${!isManualAddress
+                  ? 'bg-[#F8F7F5] text-[#292524] cursor-not-allowed border-[#E7E5E4]'
+                  : 'bg-white border-[#E7E5E4] focus:ring-[#943D24]'
+                  } ${fieldErrors.city ? 'border-rose-500 bg-rose-50/30' : ''}`}
               />
               {fieldErrors.city && (
                 <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.city}</p>
@@ -2357,11 +2342,10 @@ export const VendorRegisterPage: React.FC = () => {
                 }
                 required
                 placeholder="Building number / shed, Street name, Industrial layout or Commercial estate, Landmark..."
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                  fieldErrors.completeAddress
-                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${fieldErrors.completeAddress
+                  ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                  : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                  }`}
               />
               {fieldErrors.completeAddress && (
                 <p className="text-[11px] text-rose-600 mt-1 font-medium">
@@ -2528,11 +2512,10 @@ export const VendorRegisterPage: React.FC = () => {
                     }
                     required
                     placeholder="Enter 12-digit Aadhaar number"
-                    className={`w-full px-3.5 pr-10 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
-                      fieldErrors.aadhaarNumber
-                        ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                        : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                    }`}
+                    className={`w-full px-3.5 pr-10 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${fieldErrors.aadhaarNumber
+                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                      }`}
                   />
                   <button
                     type="button"
@@ -2590,11 +2573,10 @@ export const VendorRegisterPage: React.FC = () => {
                   }
                   required
                   placeholder="e.g. AABCB9876F"
-                  className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
-                    fieldErrors.pan
-                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                  }`}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${fieldErrors.pan
+                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                    : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                    }`}
                 />
                 {fieldErrors.pan && (
                   <p className="text-[11px] text-rose-600 font-medium">{fieldErrors.pan}</p>
@@ -2657,11 +2639,10 @@ export const VendorRegisterPage: React.FC = () => {
                     }
                     required
                     placeholder="e.g. 29AABCB9876F1Z8"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
-                      fieldErrors.gstin
-                        ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                        : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                    }`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${fieldErrors.gstin
+                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                      }`}
                   />
                   {fieldErrors.gstin && (
                     <p className="text-[11px] text-rose-600 font-medium">{fieldErrors.gstin}</p>
@@ -2779,11 +2760,10 @@ export const VendorRegisterPage: React.FC = () => {
                     }
                     required
                     placeholder="e.g. UDYAM-KA-03-0012345"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${
-                      fieldErrors.udyamNumber
-                        ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                        : 'border-[#E7E5E4] focus:ring-[#943D24]'
-                    }`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white font-mono text-sm tracking-wide focus:outline-none focus:ring-2 ${fieldErrors.udyamNumber
+                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                      : 'border-[#E7E5E4] focus:ring-[#943D24]'
+                      }`}
                   />
                   {fieldErrors.udyamNumber && (
                     <p className="text-[11px] text-rose-600 font-medium">
@@ -2884,402 +2864,440 @@ export const VendorRegisterPage: React.FC = () => {
       {currentStep === 5 && (() => {
         const bankProofDoc = documents.find((d) => d.type === 'CANCELLED_CHEQUE');
         return (
-        <form onSubmit={handleProceedToReview} noValidate className="space-y-6">
-          {/* Bank Settlement Section */}
-          <div className="p-4 bg-[#FBF3F0] rounded-2xl border border-[#E7E5E4] space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold text-[#292524] flex items-center gap-1.5">
-                <CreditCard className="w-4 h-4 text-[#943D24]" />
-                Settlement Bank Account Details (7-Day Direct Payouts)
-              </h4>
-              <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700">
-                Bank Verification: Pending Admin Check
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-[#292524] mb-1">
-                  Account Holder / Beneficiary Name *
-                </label>
-                <input
-                  type="text"
-                  name="accountHolderName"
-                  maxLength={100}
-                  value={accountHolderName}
-                  onChange={(e) =>
-                    handleFieldChange('accountHolderName', e.target.value, setAccountHolderName, {
-                      autoTouchOnInput: true
-                    })
-                  }
-                  onBlur={() =>
-                    handleFieldBlur('accountHolderName', accountHolderName, {
-                      normalize: (v) => v.trim().replace(/\s+/g, ' '),
-                      setter: setAccountHolderName
-                    })
-                  }
-                  required
-                  placeholder="As per bank passbook / statement"
-                  className={`w-full px-3.5 py-2 rounded-xl border text-xs focus:outline-none focus:ring-2 ${
-                    fieldErrors.accountHolderName
-                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                      : 'border-white bg-white focus:ring-[#943D24]'
-                  }`}
-                />
-                {fieldErrors.accountHolderName && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">
-                    {fieldErrors.accountHolderName}
-                  </p>
-                )}
+          <form
+            key="vendor-reg-step-5-bank-form"
+            onSubmit={handleProceedToReview}
+            noValidate
+            autoComplete="off"
+            className="space-y-6"
+          >
+            {/* Bank Settlement Section */}
+            <div className="p-4 bg-[#FBF3F0] rounded-2xl border border-[#E7E5E4] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-bold text-[#292524] flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-[#943D24]" />
+                  Settlement Bank Account Details (7-Day Direct Payouts)
+                </h4>
+                <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700">
+                  Bank Verification: Pending Admin Check
+                </span>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#292524] mb-1">Bank Name *</label>
-                <input
-                  type="text"
-                  name="bankName"
-                  maxLength={80}
-                  value={bankName}
-                  onChange={(e) =>
-                    handleFieldChange('bankName', e.target.value, setBankName, {
-                      autoTouchOnInput: true
-                    })
-                  }
-                  onBlur={() =>
-                    handleFieldBlur('bankName', bankName, {
-                      normalize: (v) => v.trim().replace(/\s+/g, ' '),
-                      setter: setBankName
-                    })
-                  }
-                  required
-                  placeholder="e.g. HDFC Bank, ICICI Bank, SBI"
-                  className={`w-full px-3.5 py-2 rounded-xl border text-xs focus:outline-none focus:ring-2 ${
-                    fieldErrors.bankName
-                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                      : 'border-white bg-white focus:ring-[#943D24]'
-                  }`}
-                />
-                {fieldErrors.bankName && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.bankName}</p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#292524] mb-1">
-                  Account Number *
-                </label>
-                <div className="relative">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-[#292524] mb-1">
+                    Account Holder / Beneficiary Name *
+                  </label>
                   <input
-                    type={showAccountNumber ? 'text' : 'password'}
-                    name="accountNumber"
-                    inputMode="numeric"
-                    value={accountNumber}
+                    key="bank-account-holder-name"
+                    type="text"
+                    id="vendor-bank-account-holder-name"
+                    name="accountHolderName"
+                    autoComplete="off"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-bwignore="true"
+                    data-form-type="other"
+                    maxLength={100}
+                    value={accountHolderName}
                     onChange={(e) =>
-                      handleFieldChange('accountNumber', e.target.value, setAccountNumber, {
+                      handleFieldChange('accountHolderName', e.target.value, setAccountHolderName, {
                         autoTouchOnInput: true
                       })
                     }
-                    onBlur={() => handleFieldBlur('accountNumber', accountNumber)}
+                    onBlur={() =>
+                      handleFieldBlur('accountHolderName', accountHolderName, {
+                        normalize: (v) => v.trim().replace(/\s+/g, ' '),
+                        setter: setAccountHolderName
+                      })
+                    }
                     required
-                    placeholder="Account number (9-18 digits)"
-                    className={`w-full px-3.5 pr-9 py-2 rounded-xl border font-mono text-xs focus:outline-none focus:ring-2 ${
-                      fieldErrors.accountNumber
-                        ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
-                        : 'border-white bg-white focus:ring-[#943D24]'
-                    }`}
+                    placeholder="As per bank passbook / statement"
+                    className={`w-full px-3.5 py-2 rounded-xl border text-xs focus:outline-none focus:ring-2 ${fieldErrors.accountHolderName
+                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                      : 'border-white bg-white focus:ring-[#943D24]'
+                      }`}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowAccountNumber(!showAccountNumber)}
-                    aria-label={showAccountNumber ? 'Hide account number' : 'Show account number'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#78716C] cursor-pointer"
-                  >
-                    {showAccountNumber ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                  </button>
+                  {fieldErrors.accountHolderName && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                      {fieldErrors.accountHolderName}
+                    </p>
+                  )}
                 </div>
-                {fieldErrors.accountNumber && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">
-                    {fieldErrors.accountNumber}
-                  </p>
-                )}
-              </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#292524] mb-1">
-                  Confirm Account Number *
-                </label>
-                <input
-                  type="text"
-                  name="confirmAccountNumber"
-                  inputMode="numeric"
-                  value={confirmAccountNumber}
-                  onChange={(e) =>
-                    handleFieldChange(
-                      'confirmAccountNumber',
-                      e.target.value,
-                      setConfirmAccountNumber,
-                      { autoTouchOnInput: true }
-                    )
-                  }
-                  onBlur={() => handleFieldBlur('confirmAccountNumber', confirmAccountNumber)}
-                  required
-                  placeholder="Re-enter account number"
-                  className={`w-full px-3.5 py-2 rounded-xl border font-mono text-xs focus:outline-none focus:ring-2 ${
-                    fieldErrors.confirmAccountNumber
+                <div>
+                  <label className="block text-xs font-bold text-[#292524] mb-1">Bank Name *</label>
+                  <input
+                    key="bank-institution-name"
+                    type="text"
+                    id="vendor-bank-institution-name"
+                    name="bankName"
+                    autoComplete="off"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-bwignore="true"
+                    data-form-type="other"
+                    maxLength={80}
+                    value={bankName}
+                    onChange={(e) =>
+                      handleFieldChange('bankName', e.target.value, setBankName, {
+                        autoTouchOnInput: true
+                      })
+                    }
+                    onBlur={() =>
+                      handleFieldBlur('bankName', bankName, {
+                        normalize: (v) => v.trim().replace(/\s+/g, ' '),
+                        setter: setBankName
+                      })
+                    }
+                    required
+                    placeholder="e.g. HDFC Bank, ICICI Bank, SBI"
+                    className={`w-full px-3.5 py-2 rounded-xl border text-xs focus:outline-none focus:ring-2 ${fieldErrors.bankName
                       ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
                       : 'border-white bg-white focus:ring-[#943D24]'
-                  }`}
-                />
-                {fieldErrors.confirmAccountNumber && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">
-                    {fieldErrors.confirmAccountNumber}
-                  </p>
-                )}
-              </div>
+                      }`}
+                  />
+                  {fieldErrors.bankName && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.bankName}</p>
+                  )}
+                </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#292524] mb-1">IFSC Code *</label>
-                <input
-                  type="text"
-                  name="ifsc"
-                  value={ifsc}
-                  onChange={(e) =>
-                    handleFieldChange('ifsc', e.target.value.toUpperCase(), setIfsc, {
-                      autoTouchOnInput: true
-                    })
-                  }
-                  onBlur={() =>
-                    handleFieldBlur('ifsc', ifsc, {
-                      normalize: (v) => v.trim().toUpperCase(),
-                      setter: setIfsc
-                    })
-                  }
-                  required
-                  placeholder="e.g. HDFC0000053"
-                  className={`w-full px-3.5 py-2 rounded-xl border font-mono text-xs focus:outline-none focus:ring-2 ${
-                    fieldErrors.ifsc
+                <div>
+                  <label className="block text-xs font-bold text-[#292524] mb-1">
+                    Account Number *
+                  </label>
+                  <div className="relative">
+                    <input
+                      key="bank-account-number"
+                      type="text"
+                      id="vendor-bank-account-number"
+                      name="accountNumber"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      spellCheck={false}
+                      data-lpignore="true"
+                      data-1p-ignore="true"
+                      data-bwignore="true"
+                      data-form-type="other"
+                      value={accountNumber}
+                      onChange={(e) =>
+                        handleFieldChange('accountNumber', e.target.value, setAccountNumber, {
+                          autoTouchOnInput: true
+                        })
+                      }
+                      onBlur={() => handleFieldBlur('accountNumber', accountNumber)}
+                      required
+                      placeholder="Account number (9-18 digits)"
+                      className={`w-full px-3.5 pr-9 py-2 rounded-xl border font-mono text-xs focus:outline-none focus:ring-2 ${!showAccountNumber ? 'masked-bank-input' : ''
+                        } ${fieldErrors.accountNumber
+                          ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                          : 'border-white bg-white focus:ring-[#943D24]'
+                        }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAccountNumber(!showAccountNumber)}
+                      aria-label={showAccountNumber ? 'Hide account number' : 'Show account number'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#78716C] cursor-pointer"
+                    >
+                      {showAccountNumber ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                  {fieldErrors.accountNumber && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                      {fieldErrors.accountNumber}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#292524] mb-1">
+                    Confirm Account Number *
+                  </label>
+                  <input
+                    key="bank-confirm-account-number"
+                    type="text"
+                    id="vendor-bank-confirm-account-number"
+                    name="confirmAccountNumber"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    spellCheck={false}
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-bwignore="true"
+                    data-form-type="other"
+                    value={confirmAccountNumber}
+                    onChange={(e) =>
+                      handleFieldChange(
+                        'confirmAccountNumber',
+                        e.target.value,
+                        setConfirmAccountNumber,
+                        { autoTouchOnInput: true }
+                      )
+                    }
+                    onBlur={() => handleFieldBlur('confirmAccountNumber', confirmAccountNumber)}
+                    required
+                    placeholder="Re-enter account number"
+                    className={`w-full px-3.5 py-2 rounded-xl border font-mono text-xs focus:outline-none focus:ring-2 ${fieldErrors.confirmAccountNumber
                       ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
                       : 'border-white bg-white focus:ring-[#943D24]'
-                  }`}
-                />
-                {fieldErrors.ifsc && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.ifsc}</p>
-                )}
-              </div>
+                      }`}
+                  />
+                  {fieldErrors.confirmAccountNumber && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                      {fieldErrors.confirmAccountNumber}
+                    </p>
+                  )}
+                </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#292524] mb-1">Account Type *</label>
-                <select
-                  name="accountType"
-                  value={accountType}
-                  onChange={(e) => {
-                    const next = e.target.value as 'CURRENT' | 'SAVINGS';
-                    setAccountType(next);
-                    setTouched((prev) => ({ ...prev, accountType: true }));
-                    setSingleFieldError('accountType', validateBankAccountType(next).error);
-                  }}
-                  className={`w-full px-3.5 py-2 rounded-xl border bg-white text-xs focus:outline-none focus:ring-2 ${
-                    fieldErrors.accountType
+                <div>
+                  <label className="block text-xs font-bold text-[#292524] mb-1">IFSC Code *</label>
+                  <input
+                    key="bank-ifsc-code"
+                    type="text"
+                    id="vendor-bank-ifsc-code"
+                    name="ifsc"
+                    autoComplete="off"
+                    spellCheck={false}
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-bwignore="true"
+                    data-form-type="other"
+                    value={ifsc}
+                    onChange={(e) =>
+                      handleFieldChange('ifsc', e.target.value.toUpperCase(), setIfsc, {
+                        autoTouchOnInput: true
+                      })
+                    }
+                    onBlur={() =>
+                      handleFieldBlur('ifsc', ifsc, {
+                        normalize: (v) => v.trim().toUpperCase(),
+                        setter: setIfsc
+                      })
+                    }
+                    required
+                    placeholder="e.g. HDFC0000053"
+                    className={`w-full px-3.5 py-2 rounded-xl border font-mono text-xs focus:outline-none focus:ring-2 ${fieldErrors.ifsc
+                      ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
+                      : 'border-white bg-white focus:ring-[#943D24]'
+                      }`}
+                  />
+                  {fieldErrors.ifsc && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.ifsc}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#292524] mb-1">Account Type *</label>
+                  <select
+                    name="accountType"
+                    value={accountType}
+                    onChange={(e) => {
+                      const next = e.target.value as 'CURRENT' | 'SAVINGS';
+                      setAccountType(next);
+                      setTouched((prev) => ({ ...prev, accountType: true }));
+                      setSingleFieldError('accountType', validateBankAccountType(next).error);
+                    }}
+                    className={`w-full px-3.5 py-2 rounded-xl border bg-white text-xs focus:outline-none focus:ring-2 ${fieldErrors.accountType
                       ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/30'
                       : 'border-white focus:ring-[#943D24]'
-                  }`}
-                >
-                  <option value="CURRENT">Current Account (Recommended for B2B)</option>
-                  <option value="SAVINGS">Savings Account</option>
-                </select>
-                {fieldErrors.accountType && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">
-                    {fieldErrors.accountType}
-                  </p>
+                      }`}
+                  >
+                    <option value="CURRENT">Current Account (Recommended for B2B)</option>
+                    <option value="SAVINGS">Savings Account</option>
+                  </select>
+                  {fieldErrors.accountType && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                      {fieldErrors.accountType}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Bank Passbook / Cancelled Cheque Upload */}
+              <div className="p-3.5 rounded-2xl border border-[#E7E5E4] bg-white space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-bold text-[#292524]">
+                      Bank Passbook or Cancelled Cheque *
+                    </span>
+                    <p className="text-[11px] text-[#78716C]">
+                      Upload front page of passbook or cancelled cheque leaf showing Account Number &amp;
+                      IFSC (PDF, JPG, JPEG, PNG — Max 5 MB)
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${bankProofDoc
+                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                      : 'bg-[#FBF3F0] text-[#943D24]'
+                      }`}
+                  >
+                    {bankProofDoc ? 'Uploaded • Pending Review' : 'Required'}
+                  </span>
+                </div>
+
+                {bankProofDoc ? (
+                  <div className="p-2.5 rounded-xl bg-[#F8F7F5] border border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <FileText className="w-3.5 h-3.5 text-[#943D24] shrink-0" />
+                      <span className="truncate font-medium text-[#292524]">{bankProofDoc.fileName}</span>
+                      {bankProofDoc.fileSize > 0 && (
+                        <span className="text-[10px] text-[#78716C] shrink-0">
+                          ({Math.max(1, Math.round(bankProofDoc.fileSize / 1024))} KB)
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenPreview(bankProofDoc)}
+                        className="text-[11px] font-semibold text-[#292524] hover:text-[#943D24] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" /> Preview
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(isUploadingDocType)}
+                        onClick={() =>
+                          handleFileUpload(
+                            'CANCELLED_CHEQUE',
+                            'Bank Passbook / Cancelled Cheque',
+                            'bankProofDoc'
+                          )
+                        }
+                        className="text-[11px] font-semibold text-[#943D24] hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        Replace
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDocument(bankProofDoc)}
+                        title="Remove document"
+                        className="text-[#78716C] hover:text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={Boolean(isUploadingDocType)}
+                    onClick={() =>
+                      handleFileUpload(
+                        'CANCELLED_CHEQUE',
+                        'Bank Passbook / Cancelled Cheque',
+                        'bankProofDoc'
+                      )
+                    }
+                    className="w-full py-2.5 px-3 rounded-xl border border-dashed border-[#943D24]/40 text-[#943D24] text-xs font-bold bg-[#FBF3F0]/50 hover:bg-[#FBF3F0] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {isUploadingDocType === 'CANCELLED_CHEQUE' ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Uploading ({uploadProgress || 50}%)...
+                      </>
+                    ) : (
+                      <>
+                        <UploadCloud className="w-3.5 h-3.5 text-[#F6C453]" />
+                        Upload Bank Passbook / Cancelled Cheque
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {fieldErrors.bankProofDoc && (
+                  <p className="text-[11px] text-rose-600 font-medium">{fieldErrors.bankProofDoc}</p>
                 )}
               </div>
             </div>
 
-            {/* Bank Passbook / Cancelled Cheque Upload */}
-            <div className="p-3.5 rounded-2xl border border-[#E7E5E4] bg-white space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="text-xs font-bold text-[#292524]">
-                    Bank Passbook or Cancelled Cheque *
-                  </span>
-                  <p className="text-[11px] text-[#78716C]">
-                    Upload front page of passbook or cancelled cheque leaf showing Account Number &amp;
-                    IFSC (PDF, JPG, JPEG, PNG — Max 5 MB)
-                  </p>
-                </div>
-                <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                    bankProofDoc
-                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                      : 'bg-[#FBF3F0] text-[#943D24]'
-                  }`}
-                >
-                  {bankProofDoc ? 'Uploaded • Pending Review' : 'Required'}
+            {/* Terms & Conditions Acceptance */}
+            <div className="p-3.5 bg-[#F8F7F5] rounded-2xl border border-[#E7E5E4] space-y-2 text-xs">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setTermsAccepted(checked);
+                    setTouched((prev) => ({ ...prev, termsAccepted: true }));
+                    setSingleFieldError(
+                      'termsAccepted',
+                      checked ? undefined : 'You must accept the BUILDORA 60 Supplier Terms of Partnership.'
+                    );
+                  }}
+                  className="w-4 h-4 mt-0.5 rounded text-[#943D24] focus:ring-[#943D24]"
+                />
+                <span className="text-[#292524]">
+                  I agree to the <strong>BUILDORA 60 Supplier Terms of Partnership</strong>, 60-minute
+                  dispatch SLAs, and batch compressive testing standards. *
                 </span>
-              </div>
-
-              {bankProofDoc ? (
-                <div className="p-2.5 rounded-xl bg-[#F8F7F5] border border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                    <FileText className="w-3.5 h-3.5 text-[#943D24] shrink-0" />
-                    <span className="truncate font-medium text-[#292524]">{bankProofDoc.fileName}</span>
-                    {bankProofDoc.fileSize > 0 && (
-                      <span className="text-[10px] text-[#78716C] shrink-0">
-                        ({Math.max(1, Math.round(bankProofDoc.fileSize / 1024))} KB)
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => void handleOpenPreview(bankProofDoc)}
-                      className="text-[11px] font-semibold text-[#292524] hover:text-[#943D24] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Eye className="w-3 h-3" /> Preview
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(isUploadingDocType)}
-                      onClick={() =>
-                        handleFileUpload(
-                          'CANCELLED_CHEQUE',
-                          'Bank Passbook / Cancelled Cheque',
-                          'bankProofDoc'
-                        )
-                      }
-                      className="text-[11px] font-semibold text-[#943D24] hover:underline cursor-pointer disabled:opacity-50"
-                    >
-                      Replace
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveDocument(bankProofDoc)}
-                      title="Remove document"
-                      className="text-[#78716C] hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={Boolean(isUploadingDocType)}
-                  onClick={() =>
-                    handleFileUpload(
-                      'CANCELLED_CHEQUE',
-                      'Bank Passbook / Cancelled Cheque',
-                      'bankProofDoc'
-                    )
-                  }
-                  className="w-full py-2.5 px-3 rounded-xl border border-dashed border-[#943D24]/40 text-[#943D24] text-xs font-bold bg-[#FBF3F0]/50 hover:bg-[#FBF3F0] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  {isUploadingDocType === 'CANCELLED_CHEQUE' ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Uploading ({uploadProgress || 50}%)...
-                    </>
-                  ) : (
-                    <>
-                      <UploadCloud className="w-3.5 h-3.5 text-[#F6C453]" />
-                      Upload Bank Passbook / Cancelled Cheque
-                    </>
-                  )}
-                </button>
+              </label>
+              {fieldErrors.termsAccepted && (
+                <p className="text-[11px] text-rose-600 pl-6 font-medium">
+                  {fieldErrors.termsAccepted}
+                </p>
               )}
 
-              {fieldErrors.bankProofDoc && (
-                <p className="text-[11px] text-rose-600 font-medium">{fieldErrors.bankProofDoc}</p>
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={privacyAccepted}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setPrivacyAccepted(checked);
+                    setTouched((prev) => ({ ...prev, privacyAccepted: true }));
+                    setSingleFieldError(
+                      'privacyAccepted',
+                      checked ? undefined : 'You must confirm the accuracy of submitted documents.'
+                    );
+                  }}
+                  className="w-4 h-4 mt-0.5 rounded text-[#943D24] focus:ring-[#943D24]"
+                />
+                <span className="text-[#292524]">
+                  I confirm that all uploaded documents, GST credentials, and bank settlement details
+                  belong to the authorized entity. *
+                </span>
+              </label>
+              {fieldErrors.privacyAccepted && (
+                <p className="text-[11px] text-rose-600 pl-6 font-medium">
+                  {fieldErrors.privacyAccepted}
+                </p>
               )}
             </div>
-          </div>
 
-          {/* Terms & Conditions Acceptance */}
-          <div className="p-3.5 bg-[#F8F7F5] rounded-2xl border border-[#E7E5E4] space-y-2 text-xs">
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={termsAccepted}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setTermsAccepted(checked);
-                  setTouched((prev) => ({ ...prev, termsAccepted: true }));
-                  setSingleFieldError(
-                    'termsAccepted',
-                    checked ? undefined : 'You must accept the BUILDORA 60 Supplier Terms of Partnership.'
-                  );
-                }}
-                className="w-4 h-4 mt-0.5 rounded text-[#943D24] focus:ring-[#943D24]"
-              />
-              <span className="text-[#292524]">
-                I agree to the <strong>BUILDORA 60 Supplier Terms of Partnership</strong>, 60-minute
-                dispatch SLAs, and batch compressive testing standards. *
-              </span>
-            </label>
-            {fieldErrors.termsAccepted && (
-              <p className="text-[11px] text-rose-600 pl-6 font-medium">
-                {fieldErrors.termsAccepted}
-              </p>
-            )}
-
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={privacyAccepted}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setPrivacyAccepted(checked);
-                  setTouched((prev) => ({ ...prev, privacyAccepted: true }));
-                  setSingleFieldError(
-                    'privacyAccepted',
-                    checked ? undefined : 'You must confirm the accuracy of submitted documents.'
-                  );
-                }}
-                className="w-4 h-4 mt-0.5 rounded text-[#943D24] focus:ring-[#943D24]"
-              />
-              <span className="text-[#292524]">
-                I confirm that all uploaded documents, GST credentials, and bank settlement details
-                belong to the authorized entity. *
-              </span>
-            </label>
-            {fieldErrors.privacyAccepted && (
-              <p className="text-[11px] text-rose-600 pl-6 font-medium">
-                {fieldErrors.privacyAccepted}
-              </p>
-            )}
-          </div>
-
-          <div className="pt-2 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E7E5E4]">
-            <button
-              type="button"
-              onClick={() => goToStep(4)}
-              className="py-2.5 px-4 rounded-xl text-xs font-bold text-[#78716C] border border-[#E7E5E4] hover:bg-[#F8F7F5] flex items-center gap-1.5 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to Documents
-            </button>
-            <button
-              type="submit"
-              disabled={isLoading || Boolean(isUploadingDocType)}
-              className="py-3 px-8 rounded-xl text-sm font-bold bg-[#943D24] text-white hover:bg-[#7D331E] transition-all shadow-md shadow-[#943D24]/20 flex items-center gap-2 cursor-pointer disabled:opacity-60"
-            >
-              {isLoading ? (
-                <span className="inline-flex items-center gap-2">
-                  <Clock className="w-4 h-4 animate-spin" />
-                  Preparing Review...
-                </span>
-              ) : (
-                <>
-                  Review Your Application
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+            <div className="pt-2 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E7E5E4]">
+              <button
+                type="button"
+                onClick={() => goToStep(4)}
+                className="py-2.5 px-4 rounded-xl text-xs font-bold text-[#78716C] border border-[#E7E5E4] hover:bg-[#F8F7F5] flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to Documents
+              </button>
+              <button
+                type="submit"
+                disabled={isLoading || Boolean(isUploadingDocType)}
+                className="py-3 px-8 rounded-xl text-sm font-bold bg-[#943D24] text-white hover:bg-[#7D331E] transition-all shadow-md shadow-[#943D24]/20 flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {isLoading ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Clock className="w-4 h-4 animate-spin" />
+                    Preparing Review...
+                  </span>
+                ) : (
+                  <>
+                    Review Your Application
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
         );
       })()}
 
@@ -3317,7 +3335,7 @@ export const VendorRegisterPage: React.FC = () => {
                 </div>
               ) : previewBlobUrl ? (
                 previewDoc.mimeType === 'application/pdf' ||
-                previewDoc.fileName.toLowerCase().endsWith('.pdf') ? (
+                  previewDoc.fileName.toLowerCase().endsWith('.pdf') ? (
                   <iframe
                     src={previewBlobUrl}
                     title={previewDoc.fileName}

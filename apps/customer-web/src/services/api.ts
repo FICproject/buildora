@@ -844,17 +844,33 @@ export const api = {
   },
 
   async updateProfile(profile: Partial<CustomerProfile>): Promise<CustomerProfile | null> {
-    if (!getStoredToken()) {
+    const token = getStoredToken();
+    if (!token) {
       return null;
     }
-    return request<CustomerProfile | null>(
-      '/customer/profile',
-      {
-        method: 'PUT',
-        body: JSON.stringify(profile)
+    const res = await fetch(`${API_BASE_URL}/customer/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-tenant-id': DEFAULT_TENANT_ID,
+        Authorization: `Bearer ${token}`,
       },
-      null
-    );
+      body: JSON.stringify(profile),
+    });
+
+    if (res.status === 401 && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = Array.isArray(json.message)
+        ? json.message.join(', ')
+        : json.message || `Request failed with status ${res.status}`;
+      throw new Error(msg);
+    }
+
+    return json.data !== undefined ? json.data : json;
   },
 
   // Secure Dual OTP Phone Number Change Flow
