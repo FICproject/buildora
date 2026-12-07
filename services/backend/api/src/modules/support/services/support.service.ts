@@ -7,6 +7,7 @@ import {
 import * as path from 'path';
 import { dbStore } from '../../../database/store';
 import {
+  CompanySystemAlertModel,
   PlatformSupportCategoryModel,
   PlatformSupportSlaConfigModel,
   PlatformSupportTicketModel,
@@ -862,22 +863,29 @@ class SupportService {
   }) {
     const nowIso = new Date().toISOString();
     const alertId = `alt-tkt-${params.ticket.id}-${Date.now()}`;
-    companyAdminDataService.notificationAlerts.unshift({
+    const targetLink = `/support/tickets/${encodeURIComponent(params.ticket.id)}`;
+    const alertRecord = {
       id: alertId,
       tenantId: params.tenantId,
-      type: 'SUPPORT_ESCALATION',
+      type: 'SUPPORT' as const,
       title: params.title,
       message: params.message,
       severity: params.severity,
       isRead: false,
       createdAt: nowIso,
+      link: targetLink,
+      actionUrl: targetLink,
       ticketId: params.ticket.id,
       ticketNumber: params.ticket.ticketNumber,
       sourceType: params.ticket.sourceType,
-    } as any);
+    };
+    companyAdminDataService.notificationAlerts.unshift(alertRecord);
     if (companyAdminDataService.notificationAlerts.length > 200) {
       companyAdminDataService.notificationAlerts.length = 200;
     }
+    void platformPersistenceService
+      .upsert(CompanySystemAlertModel, alertRecord)
+      .catch(() => {});
   }
 
   async createCustomerTicket(
@@ -1428,6 +1436,8 @@ class SupportService {
     ticket.messages.push(msg);
     if (ticket.status === 'WAITING_FOR_CUSTOMER' || ticket.status === 'WAITING_FOR_VENDOR') {
       ticket.status = 'IN_PROGRESS';
+    } else if (ticket.status === 'RESOLVED') {
+      ticket.status = 'REOPENED';
     }
     ticket.isViewedByAdmin = false;
     ticket.updatedAt = nowIso;
@@ -1629,13 +1639,17 @@ class SupportService {
       ...this.computeSlaMetrics(t),
     }));
 
+    const waitingCustomerCount = allWithSla.filter((t) => t.status === 'WAITING_FOR_CUSTOMER').length;
+    const waitingVendorCount = allWithSla.filter((t) => t.status === 'WAITING_FOR_VENDOR').length;
     const kpis = {
       total: allWithSla.length,
       newCount: allWithSla.filter((t) => t.status === 'NEW' || !t.isViewedByAdmin).length,
       openCount: allWithSla.filter((t) => t.status === 'OPEN' || t.status === 'ASSIGNED' || t.status === 'REOPENED').length,
       inProgressCount: allWithSla.filter((t) => t.status === 'IN_PROGRESS').length,
-      waitingCustomerCount: allWithSla.filter((t) => t.status === 'WAITING_FOR_CUSTOMER').length,
-      waitingVendorCount: allWithSla.filter((t) => t.status === 'WAITING_FOR_VENDOR').length,
+      waitingCustomerCount,
+      waitingForCustomerCount: waitingCustomerCount,
+      waitingVendorCount,
+      waitingForVendorCount: waitingVendorCount,
       escalatedCount: allWithSla.filter((t) => t.status === 'ESCALATED').length,
       resolvedCount: allWithSla.filter((t) => t.status === 'RESOLVED').length,
       closedCount: allWithSla.filter((t) => t.status === 'CLOSED').length,

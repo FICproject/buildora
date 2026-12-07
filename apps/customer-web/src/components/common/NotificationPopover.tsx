@@ -38,9 +38,19 @@ export const NotificationPopover: React.FC = () => {
   const {
     getVisibleNotifications,
     unreadCount,
+    syncNotifications,
+    resetSessionNotifications,
     markAsRead,
     markAllAsRead
   } = useNotificationStore();
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      void syncNotifications();
+    } else {
+      resetSessionNotifications();
+    }
+  }, [isAuthenticated, syncNotifications, resetSessionNotifications]);
 
   const visibleNotifications = getVisibleNotifications(isAuthenticated);
   const unread = unreadCount(isAuthenticated);
@@ -66,15 +76,23 @@ export const NotificationPopover: React.FC = () => {
   }, []);
 
   const handleNotificationClick = (n: NotificationItem) => {
-    markAsRead(n.id);
+    void markAsRead(n.id, isAuthenticated);
     setIsOpen(false);
-    if (n.link) {
+    if (n.link && n.link !== '/notifications' && n.link !== '/account/notifications') {
       navigate(n.link);
+    } else if (n.link) {
+      navigate('/account/notifications');
     }
   };
 
   const handleToggle = () => {
-    setIsOpen((prev) => !prev);
+    setIsOpen((prev) => {
+      const next = !prev;
+      if (next && isAuthenticated) {
+        void syncNotifications();
+      }
+      return next;
+    });
   };
 
   return (
@@ -155,28 +173,30 @@ export const NotificationPopover: React.FC = () => {
                         key={n.id}
                         type="button"
                         onClick={() => handleNotificationClick(n)}
-                        className={`w-full text-left p-3 rounded-2xl hover:bg-slate-50 transition-colors flex items-start gap-3 ${
-                          !n.read ? 'bg-brand-blue-50/40 border border-brand-blue-100/60' : ''
+                        className={`w-full text-left p-3 rounded-2xl transition-colors flex items-start gap-3 ${
+                          !n.read
+                            ? 'bg-blue-50/85 border border-brand-blue-200 border-l-4 border-l-brand-orange-500 hover:bg-blue-100/70'
+                            : 'bg-white hover:bg-slate-50'
                         }`}
                       >
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${colorCls}`}>
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${colorCls} ${!n.read ? '' : 'opacity-75'}`}>
                           <Icon className="w-4 h-4" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <span className={`text-xs font-bold truncate ${!n.read ? 'text-slate-900' : 'text-slate-700'}`}>
+                            <span className={`text-xs truncate ${!n.read ? 'font-bold text-slate-950' : 'font-medium text-slate-600'}`}>
                               {n.title}
                             </span>
                             <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0">
                               {n.time}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
+                          <p className={`text-xs line-clamp-2 mt-0.5 leading-relaxed ${!n.read ? 'text-slate-700' : 'text-slate-500'}`}>
                             {n.message}
                           </p>
                         </div>
                         {!n.read && (
-                          <span className="w-2 h-2 rounded-full bg-brand-orange-500 mt-1.5 flex-shrink-0" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-brand-orange-500 mt-1.5 flex-shrink-0" aria-label="Unread" />
                         )}
                       </button>
                     );
@@ -249,28 +269,30 @@ export const NotificationPopover: React.FC = () => {
                       key={n.id}
                       type="button"
                       onClick={() => handleNotificationClick(n)}
-                      className={`w-full text-left p-3.5 hover:bg-slate-50 transition-colors flex items-start gap-3 ${
-                        !n.read ? 'bg-brand-blue-50/30' : ''
+                      className={`w-full text-left p-3.5 transition-colors flex items-start gap-3 ${
+                        !n.read
+                          ? 'bg-blue-50/85 border-l-4 border-l-brand-orange-500 hover:bg-blue-100/70'
+                          : 'bg-white hover:bg-slate-50'
                       }`}
                     >
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${colorCls}`}>
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${colorCls} ${!n.read ? '' : 'opacity-75'}`}>
                         <Icon className="w-4 h-4" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`text-xs font-bold truncate ${!n.read ? 'text-slate-900' : 'text-slate-700'}`}>
+                          <span className={`text-xs truncate ${!n.read ? 'font-bold text-slate-950' : 'font-medium text-slate-600'}`}>
                             {n.title}
                           </span>
                           <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0">
                             {n.time}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">
+                        <p className={`text-[11px] line-clamp-2 mt-0.5 ${!n.read ? 'text-slate-700' : 'text-slate-500'}`}>
                           {n.message}
                         </p>
                       </div>
                       {!n.read && (
-                        <span className="w-2 h-2 rounded-full bg-brand-orange-500 mt-1 flex-shrink-0" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-brand-orange-500 mt-1 flex-shrink-0" aria-label="Unread" />
                       )}
                     </button>
                   );

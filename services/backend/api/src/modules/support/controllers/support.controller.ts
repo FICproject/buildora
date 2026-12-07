@@ -25,7 +25,7 @@ import {
   validateKycDocumentMetadata,
 } from '@buildora/validation';
 import { dbStore } from '../../../database/store';
-import { requireCustomer } from '../../../common/customer-auth.util';
+import { requireCustomer, verifyCustomerToken } from '../../../common/customer-auth.util';
 import { companyAdminSecurityService } from '../../company-admin/services/company-admin-security.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { DEFAULT_TENANT_ID } from '../../vendors/controllers/vendor.controller';
@@ -41,6 +41,84 @@ export interface SupportAttachmentRef {
   fileSize: number;
   storageKey: string;
   uploadedAt: string;
+}
+
+async function submitCustomerContactInquiry(
+  body: {
+    name?: string;
+    phone?: string;
+    email?: string;
+    subject?: string;
+    message?: string;
+    idempotencyKey?: string;
+  },
+  authHeader?: string,
+  headerTenantId?: string
+) {
+  const verifiedCust = authHeader ? verifyCustomerToken(authHeader) : null;
+  const cleanName = String(body?.name || verifiedCust?.name || '').trim();
+  const cleanPhone = String(body?.phone || verifiedCust?.phone || '')
+    .replace(/\D/g, '')
+    .slice(-10);
+  const cleanEmail = String(body?.email || verifiedCust?.email || '').trim();
+  const cleanSubject = String(body?.subject || '').trim();
+  const cleanMessage = String(body?.message || '').trim();
+
+  if (cleanSubject.length < 3) {
+    throw new BadRequestException('Please enter a subject (at least 3 characters).');
+  }
+  if (cleanMessage.length < 5) {
+    throw new BadRequestException('Please describe your query (at least 5 characters).');
+  }
+
+  const actor = verifiedCust?.sub
+    ? {
+        sub: verifiedCust.sub,
+        name: cleanName || verifiedCust.name || 'Customer',
+        email: cleanEmail || verifiedCust.email,
+        phone: cleanPhone || verifiedCust.phone,
+        tenantId: verifiedCust.tenantId || headerTenantId || DEFAULT_TENANT_ID,
+      }
+    : {
+        // Scope anonymous contact queries to a unique guest ID so private customer inboxes remain isolated
+        sub: `guest-${crypto.randomUUID().slice(0, 12)}`,
+        name: cleanName || 'Website Visitor',
+        email: cleanEmail || undefined,
+        phone: cleanPhone || undefined,
+        tenantId: headerTenantId || DEFAULT_TENANT_ID,
+      };
+
+  const res = await supportService.createCustomerTicket(
+    actor,
+    {
+      category: 'OTHER',
+      priority: 'NORMAL',
+      preferredContactMethod: cleanPhone ? 'PHONE' : cleanEmail ? 'EMAIL' : 'IN_APP',
+      subject: cleanSubject.slice(0, 200),
+      description: cleanMessage.slice(0, 4000),
+      customerName: actor.name,
+    },
+    () => [],
+    body?.idempotencyKey
+  );
+
+  dbStore.contactInquiries.unshift({
+    id: res.ticket.id,
+    ticketNumber: res.ticket.ticketNumber,
+    name: actor.name,
+    phone: actor.phone,
+    email: actor.email,
+    subject: res.ticket.subject,
+    message: res.ticket.description,
+    status: 'PENDING',
+    createdAt: res.ticket.createdAt,
+  });
+
+  return {
+    success: true,
+    message: `Inquiry ${res.ticket.ticketNumber} submitted to Company Admin support.`,
+    data: res.ticket,
+  };
 }
 
 @Controller('api/v1/support')
@@ -340,12 +418,17 @@ export class SupportController implements OnModuleInit {
   async createTicket(
     @Body() body: any,
     @Headers('authorization') authHeader?: string,
-    @Headers('idempotency-key') idempotencyHeader?: string
+    @Headers('idempotency-key') idempotencyHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
   ) {
     const cust = requireCustomer(authHeader);
+    const resolvedCust = {
+      ...cust,
+      tenantId: cust.tenantId || headerTenantId || DEFAULT_TENANT_ID,
+    };
     const idemRaw = String(idempotencyHeader || body?.idempotencyKey || '').trim();
     const res = await supportService.createCustomerTicket(
-      cust,
+      resolvedCust,
       body,
       (raw, ownerId) => this.sanitizeAttachments(raw, ownerId),
       idemRaw || undefined
@@ -355,6 +438,23 @@ export class SupportController implements OnModuleInit {
       ...(res.duplicatePrevented ? { duplicatePrevented: true } : {}),
       data: res.ticket,
     };
+  }
+
+  @Post('contact')
+  async createContactQuery(
+    @Body()
+    body: {
+      name?: string;
+      phone?: string;
+      email?: string;
+      subject?: string;
+      message?: string;
+      idempotencyKey?: string;
+    },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
+  ) {
+    return submitCustomerContactInquiry(body, authHeader, headerTenantId);
   }
 
   @Post('tickets/:id/messages')
@@ -374,5 +474,25 @@ export class SupportController implements OnModuleInit {
       attachments,
     });
     return { success: true, data: res.ticket, messageRecord: res.messageRecord };
+  }
+}
+
+@Controller('api/v1/contact')
+export class ContactSupportController {
+  @Post()
+  async createContactQuery(
+    @Body()
+    body: {
+      name?: string;
+      phone?: string;
+      email?: string;
+      subject?: string;
+      message?: string;
+      idempotencyKey?: string;
+    },
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
+  ) {
+    return submitCustomerContactInquiry(body, authHeader, headerTenantId);
   }
 }

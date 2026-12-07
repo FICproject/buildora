@@ -1285,3 +1285,156 @@ export function calculateFullConstructionEstimate(
   };
 }
 
+interface ParsedPackagingMeasure {
+  dimension: 'mass' | 'volume' | 'count';
+  value: number;
+}
+
+function parsePackagingMeasure(raw?: unknown): ParsedPackagingMeasure | null {
+  const str = String(raw || '').trim();
+  if (!str) return null;
+  // Ignore multi-part dimensions such as "600 mm x 600 mm" or "8' x 4'"
+  if (/\d\s*[x×*]\s*\d/i.test(str)) return null;
+
+  const massMatch = str.match(
+    /(?:^|\b)(\d+(?:\.\d+)?)\s*(kilograms?|kgs?|grams?|gms?|gm|g|tonnes?|tons?|mt)\b/i
+  );
+  if (massMatch) {
+    const qty = Number(massMatch[1]);
+    if (!Number.isFinite(qty) || qty <= 0) return null;
+    const unitToken = massMatch[2].toLowerCase();
+    const factor =
+      unitToken.startsWith('g') ? 0.001 : unitToken.startsWith('t') || unitToken === 'mt' ? 1000 : 1;
+    return { dimension: 'mass', value: qty * factor };
+  }
+
+  const volMatch = str.match(
+    /(?:^|\b)(\d+(?:\.\d+)?)\s*(litres?|liters?|ltrs?|ltr|ml|l)\b/i
+  );
+  if (volMatch) {
+    const qty = Number(volMatch[1]);
+    if (!Number.isFinite(qty) || qty <= 0) return null;
+    const unitToken = volMatch[2].toLowerCase();
+    const factor = unitToken === 'ml' ? 0.001 : 1;
+    return { dimension: 'volume', value: qty * factor };
+  }
+
+  const countMatch = str.match(
+    /(?:^|\b)(\d+(?:\.\d+)?)\s*(tiles?|pcs?|pieces?|sheets?|rolls?|units?)\b/i
+  );
+  if (countMatch) {
+    const qty = Number(countMatch[1]);
+    if (!Number.isFinite(qty) || qty <= 0) return null;
+    return { dimension: 'count', value: qty };
+  }
+
+  return null;
+}
+
+export function hasPackagingMeasureConflict(a?: unknown, b?: unknown): boolean {
+  const mA = parsePackagingMeasure(a);
+  const mB = parsePackagingMeasure(b);
+  if (!mA || !mB) return false;
+  if (mA.dimension !== mB.dimension) return false;
+  return Math.abs(mA.value - mB.value) > 1e-6;
+}
+
+function findSpecKeyCaseInsensitive(specs: Record<string, any>, targetKey: string): string | undefined {
+  const targetLower = targetKey.toLowerCase();
+  return Object.keys(specs).find((k) => k.trim().toLowerCase() === targetLower);
+}
+
+/**
+ * Reconciles `packSize`, `unit`, `size`, and packaging-related entries inside `specifications`
+ * so explicit category `Pack Size` selections are never contradicted by stale form defaults
+ * (e.g., `Pack Size: 25 Kg` vs stale `Packaging: 50 Kg Bag`), while preserving legitimate distinct
+ * labels (e.g., `unit: "Bag"` with `packSize: "50 Kg"`, or dimensional `categoryAttributes.size`).
+ */
+export function normalizeProductPackaging<
+  T extends {
+    packSize?: string;
+    unit?: string;
+    size?: string;
+    specifications?: Record<string, any>;
+    categoryAttributes?: Record<string, any>;
+  }
+>(product: T): T {
+  if (!product || typeof product !== 'object') return product;
+
+  const catAttrs =
+    product.categoryAttributes && typeof product.categoryAttributes === 'object'
+      ? product.categoryAttributes
+      : {};
+  const specs: Record<string, any> =
+    product.specifications && typeof product.specifications === 'object'
+      ? { ...product.specifications }
+      : {};
+
+  const rawAttrPack = Array.isArray(catAttrs.packSize)
+    ? catAttrs.packSize[0]
+    : catAttrs.packSize || catAttrs.packVolume;
+  const attrPackSize = String(rawAttrPack || '').trim();
+  const packSizeSpecKey = findSpecKeyCaseInsensitive(specs, 'Pack Size');
+  const packagingSpecKey = findSpecKeyCaseInsensitive(specs, 'Packaging');
+  const sizeSpecKey = findSpecKeyCaseInsensitive(specs, 'Size');
+
+  const rawPackSize = String(product.packSize || '').trim();
+  const isGenericPack = !rawPackSize || /^(standard|1 unit|unit)$/i.test(rawPackSize);
+  const canonicalPackSize =
+    attrPackSize ||
+    (!isGenericPack ? rawPackSize : '') ||
+    (packSizeSpecKey ? String(specs[packSizeSpecKey] || '').trim() : '') ||
+    (packagingSpecKey ? String(specs[packagingSpecKey] || '').trim() : '') ||
+    String(product.unit || '').trim();
+
+  if (!canonicalPackSize) {
+    return product;
+  }
+
+  let resolvedUnit = String(product.unit || '').trim();
+  if (!resolvedUnit || hasPackagingMeasureConflict(canonicalPackSize, resolvedUnit)) {
+    resolvedUnit = canonicalPackSize;
+  }
+
+  if (packSizeSpecKey) {
+    const existingSpecPack = String(specs[packSizeSpecKey] || '').trim();
+    if (!existingSpecPack || hasPackagingMeasureConflict(canonicalPackSize, existingSpecPack) || attrPackSize) {
+      specs[packSizeSpecKey] = canonicalPackSize;
+    }
+  } else if (attrPackSize) {
+    specs['Pack Size'] = canonicalPackSize;
+  }
+
+  if (packagingSpecKey) {
+    const existingPackaging = String(specs[packagingSpecKey] || '').trim();
+    if (!existingPackaging || hasPackagingMeasureConflict(canonicalPackSize, existingPackaging)) {
+      specs[packagingSpecKey] = canonicalPackSize;
+    }
+  }
+
+  const hasExplicitCategorySize = Boolean(
+    catAttrs.size || catAttrs.sizeOrLength || catAttrs.sheetSize || specs['Sheet Size (Length x Width)']
+  );
+  let resolvedSize = String(product.size || '').trim();
+  if (!hasExplicitCategorySize) {
+    if (resolvedSize && hasPackagingMeasureConflict(canonicalPackSize, resolvedSize)) {
+      resolvedSize = canonicalPackSize;
+    }
+    if (sizeSpecKey) {
+      const existingSizeSpec = String(specs[sizeSpecKey] || '').trim();
+      if (!existingSizeSpec || hasPackagingMeasureConflict(canonicalPackSize, existingSizeSpec)) {
+        specs[sizeSpecKey] = canonicalPackSize;
+      }
+    }
+  }
+
+  return {
+    ...product,
+    packSize: canonicalPackSize,
+    unit: resolvedUnit || canonicalPackSize,
+    ...(product.size !== undefined || resolvedSize ? { size: resolvedSize } : {}),
+    specifications: specs,
+  };
+}
+
+

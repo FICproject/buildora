@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
@@ -37,6 +38,8 @@ const ORDER_TABS = [
 ];
 
 export const VendorOrdersPage: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const orderQueryParam = searchParams.get('order') || '';
   const {
     orders,
     summaryCounts,
@@ -56,7 +59,7 @@ export const VendorOrdersPage: React.FC = () => {
     markReadyForPickup,
   } = useVendorOrderStore();
 
-  const [searchInput, setSearchInput] = useState(filters.search || '');
+  const [searchInput, setSearchInput] = useState(orderQueryParam || filters.search || '');
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -73,8 +76,13 @@ export const VendorOrdersPage: React.FC = () => {
   const [pickupNotes, setPickupNotes] = useState('');
 
   useEffect(() => {
+    if (orderQueryParam && orderQueryParam !== filters.search) {
+      setSearchInput(orderQueryParam);
+      void setFilters({ search: orderQueryParam });
+      return;
+    }
     void fetchOrders();
-  }, [fetchOrders]);
+  }, [fetchOrders, orderQueryParam]);
 
   // Debounce backend search
   useEffect(() => {
@@ -294,24 +302,24 @@ export const VendorOrdersPage: React.FC = () => {
 
       {/* Search + Filters */}
       <Card>
-        <div className="p-4 flex flex-col xl:flex-row xl:items-center gap-3">
-          <div className="relative flex-1 min-w-[240px]">
+        <div className="p-4 flex flex-wrap items-center gap-2.5">
+          <div className="relative w-full lg:flex-1 lg:min-w-[220px]">
             <Search className="w-4 h-4 text-[#A8A29E] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search order number, customer, product, SKU..."
-              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:border-[#943D24]"
+              className="w-full h-[36px] pl-9 pr-3 text-xs bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:border-[#943D24]"
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 xl:flex items-center gap-2">
+          <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
             <select
               value={filters.status}
               onChange={(e) => void setFilters({ status: e.target.value })}
               aria-label="Filter by Order Status"
-              className="px-2.5 py-2 text-xs bg-white border border-[#E7E5E4] rounded-lg text-[#292524]"
+              className="h-[36px] px-2.5 text-xs bg-white border border-[#E7E5E4] rounded-lg text-[#292524] min-w-0 flex-1 sm:flex-none"
             >
               {ORDER_TABS.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -325,14 +333,14 @@ export const VendorOrdersPage: React.FC = () => {
               value={filters.date}
               onChange={(e) => void setFilters({ date: e.target.value })}
               aria-label="Filter by Order Date"
-              className="px-2.5 py-2 text-xs bg-white border border-[#E7E5E4] rounded-lg text-[#292524]"
+              className="h-[36px] px-2.5 text-xs bg-white border border-[#E7E5E4] rounded-lg text-[#292524] min-w-0 flex-1 sm:flex-none"
             />
 
             <select
               value={filters.paymentStatus}
               onChange={(e) => void setFilters({ paymentStatus: e.target.value })}
               aria-label="Filter by Payment Status"
-              className="px-2.5 py-2 text-xs bg-white border border-[#E7E5E4] rounded-lg text-[#292524]"
+              className="h-[36px] px-2.5 text-xs bg-white border border-[#E7E5E4] rounded-lg text-[#292524] min-w-0 flex-1 sm:flex-none"
             >
               <option value="ALL">Payment: All</option>
               <option value="PAID">Paid</option>
@@ -346,7 +354,7 @@ export const VendorOrdersPage: React.FC = () => {
               value={filters.paymentMethod}
               onChange={(e) => void setFilters({ paymentMethod: e.target.value })}
               aria-label="Filter by Payment Method"
-              className="px-2.5 py-2 text-xs bg-white border border-[#E7E5E4] rounded-lg text-[#292524]"
+              className="h-[36px] px-2.5 text-xs bg-white border border-[#E7E5E4] rounded-lg text-[#292524] min-w-0 flex-1 sm:flex-none"
             >
               <option value="ALL">Method: All</option>
               <option value="COD">COD</option>
@@ -356,7 +364,12 @@ export const VendorOrdersPage: React.FC = () => {
               <option value="NETBANKING">NetBanking</option>
             </select>
 
-            <Button size="sm" variant="outline" onClick={() => void handleResetFilters()}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void handleResetFilters()}
+              className="h-[36px] shrink-0 whitespace-nowrap"
+            >
               <FilterX className="w-3.5 h-3.5 mr-1" /> Reset Filters
             </Button>
           </div>

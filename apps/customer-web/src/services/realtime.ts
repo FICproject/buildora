@@ -10,6 +10,7 @@ const SOCKET_ORIGIN = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
 const DEFAULT_TENANT_ID = import.meta.env.VITE_DEFAULT_TENANT_ID || 'tenant-buildora-blr';
 
 let socket: Socket | null = null;
+let lastRealtimeToken: string | null = null;
 
 function getCustomerToken(): string {
   try {
@@ -25,13 +26,14 @@ function getCustomerToken(): string {
 }
 
 export function initCustomerRealtime(queryClient?: QueryClient) {
-  if (socket?.connected) return socket;
+  const token = getCustomerToken();
+  if (socket?.connected && lastRealtimeToken === token) return socket;
   if (socket) {
     socket.disconnect();
     socket = null;
   }
+  lastRealtimeToken = token;
 
-  const token = getCustomerToken();
   socket = io(`${SOCKET_ORIGIN}/realtime`, {
     transports: ['websocket', 'polling'],
     auth: {
@@ -136,17 +138,32 @@ export function initCustomerRealtime(queryClient?: QueryClient) {
     const n = payload?.notification;
     if (n) {
       useNotificationStore.getState().addNotification({
+        id: n.id,
         title: n.title,
         message: n.message,
+        read: Boolean(n.isRead ?? n.read),
+        time: n.createdAt
+          ? new Date(n.createdAt).toLocaleString('en-IN', {
+              day: '2-digit',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : 'Just now',
         type: n.type === 'PAYMENT' ? 'WALLET' : n.type === 'ORDER' ? 'DISPATCH' : 'ANNOUNCEMENT',
-        link: n.actionUrl || '/notifications',
+        link: n.actionUrl || '/account/notifications',
         isGuestVisible: false,
       });
+      void useNotificationStore.getState().syncNotifications();
       if (n.type === 'SUPPORT') {
         void useSupportStore.getState().syncTickets();
         window.dispatchEvent(new CustomEvent('buildora:realtime:support', { detail: payload }));
       }
     }
+  });
+
+  socket.on('notification.updated', () => {
+    void useNotificationStore.getState().syncNotifications();
   });
 
   return socket;

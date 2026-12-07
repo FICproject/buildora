@@ -348,17 +348,17 @@ export const VendorPricingOffersPage: React.FC<{ initialTab?: PricingTab }> = ({
                       className="portal-input font-semibold"
                     />
                   </div>
-                  <div className="flex items-center justify-between sm:justify-end gap-2 pb-1">
+                  <div className="flex items-center justify-end pb-1">
                     {tiers.length > 1 && (
-                      <Button
+                      <button
                         type="button"
-                        size="sm"
-                        variant="ghost"
+                        aria-label="Remove tier"
+                        title="Remove tier"
                         onClick={() => removeTier(idx)}
-                        leftIcon={<Trash2 className="w-3.5 h-3.5 text-[#DC4545]" />}
+                        className="inline-flex items-center justify-center p-2 rounded-lg text-[#DC4545] hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 transition-colors cursor-pointer"
                       >
-                        Remove
-                      </Button>
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     )}
                   </div>
                 </div>

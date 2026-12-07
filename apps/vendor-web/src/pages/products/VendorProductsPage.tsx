@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Package,
@@ -57,6 +57,7 @@ import {
   resolveCanonicalCategoryHierarchy,
   resolveFullTaxonomy,
 } from '@buildora/constants';
+import { hasPackagingMeasureConflict, normalizeProductPackaging } from '@buildora/utils';
 import { vendorApi } from '../../services/vendorApi';
 import { ProductImagesSection } from '../../components/products/ProductImagesSection';
 import { ProductRichContentSection } from '../../components/products/ProductRichContentSection';
@@ -71,6 +72,27 @@ const SearchableMultiSelectInput: React.FC<{
 }> = ({ label, options, value, allowCustom = true, onChange }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [open]);
 
   const normalizedSelected = useMemo(
     () => (Array.isArray(value) ? value.map((v) => String(v).trim()).filter(Boolean) : []),
@@ -110,7 +132,7 @@ const SearchableMultiSelectInput: React.FC<{
   };
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
@@ -198,15 +220,6 @@ const SearchableMultiSelectInput: React.FC<{
               <Plus className="w-3.5 h-3.5" /> Add "{trimmedQuery}"
             </button>
           )}
-          <div className="flex justify-end pt-1 border-t border-[#E7E5E4]">
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="px-2.5 py-1 text-[11px] font-semibold text-[#5E5946] hover:underline cursor-pointer"
-            >
-              Done
-            </button>
-          </div>
         </div>
       )}
     </div>
@@ -756,8 +769,9 @@ export const VendorProductsPage: React.FC = () => {
     setProductTypeId(ptId);
     setCategory(resolvedTax.childCategory?.name || p.category);
     setSubCategory(resolvedTax.productType?.name || p.subCategory || p.subcategory || '');
+    const normalizedEditPkg = normalizeProductPackaging(p as any);
     setBrand(p.brand);
-    setUnit(p.unit);
+    setUnit(normalizedEditPkg.unit || p.unit);
     setMoq(String((p as any).moq ?? 1));
     setGstRate(String(p.gstRate ?? 18));
     setMrp(String(p.mrp ?? 0));
@@ -846,13 +860,23 @@ export const VendorProductsPage: React.FC = () => {
     setProductType(
       (p as any).productType || p.specifications?.['Product Type'] || p.specifications?.['Type'] || ''
     );
-    setSize((p as any).size || p.specifications?.['Size'] || p.packSize || p.unit || '');
+    const rawEditSize = String((p as any).categoryAttributes?.size || (p as any).size || '').trim();
+    const cleanEditSize =
+      rawEditSize && !hasPackagingMeasureConflict(normalizedEditPkg.packSize, rawEditSize)
+        ? rawEditSize
+        : '';
+    setSize(cleanEditSize);
     setNewLaunchCollectionId((p as any).newLaunchCollectionId || '');
     setIsNewLaunch(Boolean(p.isNewLaunch));
     setCategoryAttributes((p as any).categoryAttributes || {});
     setConfigSyncNotice(null);
+    const hasPackAttr = Boolean(
+      (p as any).categoryAttributes?.packSize || (p as any).categoryAttributes?.packVolume
+    );
     const specEntries = Object.entries(p.specifications || {}).filter(
-      ([k]) => !['Product Type', 'Size', 'Packaging'].includes(k)
+      ([k]) =>
+        !['Product Type', 'Size', 'Packaging'].includes(k) &&
+        !(hasPackAttr && k.toLowerCase() === 'pack size')
     );
     setExtraSpecRows(specEntries.map(([key, value]) => ({ key, value: String(value || '') })));
 
@@ -1212,6 +1236,21 @@ export const VendorProductsPage: React.FC = () => {
       const t10 = Math.max(1, Number(bulkTier10Discount) || 5);
       const t50 = Math.max(t10, Number(bulkTier50Discount) || 8);
 
+      const selectedPackAttr = String(
+        sanitizedCategoryAttributes.packSize || sanitizedCategoryAttributes.packVolume || ''
+      ).trim();
+      const savePkg = normalizeProductPackaging({
+        unit: unit.trim(),
+        packSize: selectedPackAttr || editingProduct?.packSize || unit.trim(),
+        size: sanitizedCategoryAttributes.size
+          ? String(sanitizedCategoryAttributes.size)
+          : size || undefined,
+        specifications: dynamicSpecs,
+        categoryAttributes: sanitizedCategoryAttributes,
+      });
+      const canonicalSavePack = savePkg.packSize || selectedPackAttr || unit.trim();
+      const canonicalSaveUnit = savePkg.unit || unit.trim();
+
       const productData = {
         name: name.trim(),
         sku: sku.trim(),
@@ -1232,8 +1271,8 @@ export const VendorProductsPage: React.FC = () => {
         subcategory: canonicalType?.name || '',
         subcategorySlug: canonicalType?.slug || '',
         brand: brand.trim(),
-        unit: unit.trim(),
-        packSize: String(categoryAttributes.packSize || categoryAttributes.packVolume || unit.trim()),
+        unit: canonicalSaveUnit,
+        packSize: canonicalSavePack,
         moq: Math.max(1, Number(moq) || 1),
         gstRate: Number(gstRate),
         mrp: mrpNum,
@@ -1260,11 +1299,11 @@ export const VendorProductsPage: React.FC = () => {
         newLaunchCollectionId: newLaunchCollectionId || '',
         isNewLaunch: Boolean(newLaunchCollectionId) || isNewLaunch,
         productType: productType || canonicalType?.name || '',
-        size: size || unit,
+        size: savePkg.size || '',
         categoryAttributes: sanitizedCategoryAttributes,
         specifications: {
-          ...dynamicSpecs,
-          Packaging: unit.trim(),
+          ...(savePkg.specifications || dynamicSpecs),
+          Packaging: canonicalSavePack,
         },
         isBulkEligible: enableBulkPricing,
         bulkPricing: enableBulkPricing
@@ -1971,8 +2010,22 @@ export const VendorProductsPage: React.FC = () => {
                               <select
                                 value={val || ''}
                                 onChange={(e) => {
-                                  setCategoryAttributes((prev) => ({ ...prev, [field.fieldKey]: e.target.value }));
+                                  const nextVal = e.target.value;
+                                  const prevPackVal = String(
+                                    categoryAttributes.packSize || categoryAttributes.packVolume || ''
+                                  ).trim();
+                                  setCategoryAttributes((prev) => ({ ...prev, [field.fieldKey]: nextVal }));
                                   setFieldErrors((p) => ({ ...p, [field.fieldKey]: '' }));
+                                  if (
+                                    (field.fieldKey === 'packSize' || field.fieldKey === 'packVolume') &&
+                                    nextVal &&
+                                    (!unit.trim() ||
+                                      unit.trim() === '50 Kg Bag' ||
+                                      unit.trim() === prevPackVal ||
+                                      hasPackagingMeasureConflict(nextVal, unit))
+                                  ) {
+                                    setUnit(nextVal);
+                                  }
                                 }}
                                 className="portal-input"
                               >

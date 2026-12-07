@@ -62,7 +62,7 @@ import {
 } from '../../../database/platform-persistence.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
 import { platformNotificationService } from '../../notifications/platform-notification.service';
-import { orderSyncService } from '../../orders/services/order-sync.service';
+import { orderSyncService, resolvePaymentStatusOnOrderCancel } from '../../orders/services/order-sync.service';
 import { gstInvoiceService } from '../../orders/services/gst-invoice.service';
 import {
   fulfilmentLifecycleService,
@@ -179,7 +179,7 @@ export class CompanyAdminController {
     const settlements = companyAdminDataService.getTenantSettlements(tenantId);
     const returns = companyAdminDataService.getTenantReturns(tenantId);
     const customerStats = await companyAdminDataService.getCustomerStats(tenantId);
-    const alerts = companyAdminDataService.notificationAlerts.filter((a) => a.tenantId === tenantId);
+    const alerts = await companyAdminDataService.getTenantAlertsAsync(tenantId);
     const tickets = companyAdminDataService.getTenantSupportTickets(tenantId);
 
     const isSuccessfulOrder = (o: any) => {
@@ -235,8 +235,8 @@ export class CompanyAdminController {
           this.getProductSubmittedMs(b) - this.getProductSubmittedMs(a) ||
           String(b.id || '').localeCompare(String(a.id || ''))
       );
-    const approvedProducts = products.filter((p) => p.approvalStatus === 'APPROVED');
-    const rejectedProducts = products.filter((p) => p.approvalStatus === 'REJECTED');
+    const approvedProducts = products.filter((p) => this.isProductApproved(p));
+    const rejectedProducts = products.filter((p) => this.isProductRejected(p));
     const liveProducts = approvedProducts.filter((p) => p.isActive);
     const lowStockAlerts = products.filter((p) => {
       const avail = Number(p.availableStock ?? Math.max(0, Number(p.stock ?? p.stockCount ?? 0) - Number(p.reservedStock ?? 0)));
@@ -634,13 +634,19 @@ export class CompanyAdminController {
     const rawTenantVendors = Array.from(vendorRecords.values()).filter(
       (v) => (v.tenantId || DEFAULT_TENANT_ID) === tenantId
     );
-    const pairs = rawTenantVendors.map((raw) => ({
-      raw,
-      normalized: companyAdminDataService.normalizeVendor(raw),
-    }));
+    const dedupedPairsMap = new Map<string, { raw: any; normalized: any }>();
+    for (const raw of rawTenantVendors) {
+      const normalized = companyAdminDataService.normalizeVendor(raw);
+      const key = String(normalized.id || raw.id);
+      if (!dedupedPairsMap.has(key)) {
+        dedupedPairsMap.set(key, { raw, normalized });
+      }
+    }
+    const pairs = Array.from(dedupedPairsMap.values());
 
     const tabCounts = {
       ALL: pairs.length,
+      DRAFT: pairs.filter(({ normalized: v }) => v.approvalStatus === 'DRAFT').length,
       SUBMITTED: pairs.filter(({ normalized: v }) => v.approvalStatus === 'SUBMITTED').length,
       PENDING_VERIFICATION: pairs.filter(({ normalized: v }) =>
         ['SUBMITTED', 'PENDING_VERIFICATION', 'UNDER_REVIEW'].includes(v.approvalStatus)
@@ -657,6 +663,7 @@ export class CompanyAdminController {
 
     const summary = {
       totalVendors: tabCounts.ALL,
+      draftVendors: tabCounts.DRAFT,
       newApplications: tabCounts.SUBMITTED,
       pendingKyc: pairs.filter(({ normalized: v }) =>
         ['SUBMITTED', 'PENDING_VERIFICATION', 'UNDER_REVIEW', 'RESUBMISSION_REQUIRED'].includes(
@@ -931,7 +938,7 @@ export class CompanyAdminController {
       title: 'Vendor Application Approved',
       message: body?.notes || `Congratulations ${normalized.businessName}! Your account is approved.`,
       severity: 'SUCCESS',
-      actionUrl: '/overview',
+      actionUrl: '/business-profile',
       metadata: { vendorId: vendor.id, status: 'APPROVED' },
       email: normalized.email,
       phone: normalized.phone,
@@ -1230,7 +1237,7 @@ export class CompanyAdminController {
       title: 'Vendor Account Re-activated',
       message: `${normalized.businessName} has been re-activated. Approved catalog items are live.`,
       severity: 'SUCCESS',
-      actionUrl: '/overview',
+      actionUrl: '/dashboard',
       metadata: { vendorId: vendor.id, status: 'APPROVED' },
       email: normalized.email,
       phone: normalized.phone,
@@ -1246,32 +1253,43 @@ export class CompanyAdminController {
   }
 
   private findVendorDocumentById(vendor: any, docId: string): any | null {
-    const docs = vendor?.kycDocuments || vendor?.documents || [];
-    for (const d of docs) {
-      if (d.id === docId) return d;
-      if (Array.isArray(d.previousVersions)) {
-        const prev = d.previousVersions.find((pv: any) => pv.id === docId);
-        if (prev) return { ...prev, type: d.type, title: `${d.title || d.type} (Previous Version)` };
+    const candidateArrays = [
+      vendor?.kycDocuments,
+      vendor?.registrationData?.documents,
+      vendor?.businessInfo?.documents,
+      vendor?.documents,
+    ];
+    for (const docs of candidateArrays) {
+      if (!Array.isArray(docs)) continue;
+      for (const d of docs) {
+        if (!d) continue;
+        if (d.id === docId) return d;
+        if (Array.isArray(d.previousVersions)) {
+          const prev = d.previousVersions.find((pv: any) => pv && pv.id === docId);
+          if (prev) return { ...prev, type: d.type, title: `${d.title || d.type} (Previous Version)` };
+        }
       }
     }
     return null;
   }
 
-  private streamAuthorizedVendorDocument(
+  private async streamAuthorizedVendorDocument(
     vendor: any,
     doc: any,
     res: Response,
     options: { download?: boolean; actorId: string; actorName: string; actorRole: string; tenantId: string; ip?: string }
   ) {
-    const resolved = storageService.resolveDocumentFile(doc);
+    const resolved = await storageService.resolveDocumentFileAsync(doc);
     const safeName = resolved.originalFileName.replace(/["\\\r\n]/g, '_');
+    const encodedName = encodeURIComponent(safeName);
     const disposition = options.download ? 'attachment' : 'inline';
 
     res.setHeader('Content-Type', resolved.mimeType);
-    res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
+    res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"; filename*=UTF-8''${encodedName}`);
     res.setHeader('Content-Length', String(resolved.fileSize));
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Type');
 
     companyAdminDataService.recordAuditLog({
       tenantId: options.tenantId,
@@ -1286,11 +1304,14 @@ export class CompanyAdminController {
       ipAddress: options.ip || '127.0.0.1',
     });
 
+    if (resolved.buffer) {
+      return res.send(resolved.buffer);
+    }
     return res.sendFile(resolved.filePath);
   }
 
   @Get('vendors/:id/documents/:docId/access-url')
-  getVendorDocumentAccessUrl(
+  async getVendorDocumentAccessUrl(
     @Param('id') id: string,
     @Param('docId') docId: string,
     @Headers('authorization') authHeader?: string,
@@ -1298,7 +1319,7 @@ export class CompanyAdminController {
     @Req() req?: any
   ) {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'vendors:read', headerTenantId);
-    const vendor = vendorRecords.get(id) as any;
+    const vendor = (vendorRecords.get(id) || (await vendorPersistenceService.loadVendorById(id, vendorRecords))) as any;
     if (!vendor) throw new NotFoundException('Vendor not found.');
     if ((vendor.tenantId || DEFAULT_TENANT_ID) !== tenantId) {
       throw new ForbiddenException('Tenant isolation error: Cannot access another company’s vendor documents.');
@@ -1307,7 +1328,7 @@ export class CompanyAdminController {
     const doc = this.findVendorDocumentById(vendor, docId);
     if (!doc) throw new NotFoundException('KYC document not found for this vendor.');
 
-    const resolved = storageService.resolveDocumentFile(doc);
+    const resolved = await storageService.resolveDocumentFileAsync(doc);
     const inlineSigned = companyAdminSecurityService.signDocumentAccessToken(
       {
         scope: 'ADMIN',
@@ -1360,7 +1381,7 @@ export class CompanyAdminController {
   }
 
   @Get('vendors/:id/documents/:docId/file')
-  serveVendorDocumentFile(
+  async serveVendorDocumentFile(
     @Param('id') id: string,
     @Param('docId') docId: string,
     @Res() res: Response,
@@ -1370,7 +1391,7 @@ export class CompanyAdminController {
     @Req() req?: any
   ) {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'vendors:read', headerTenantId);
-    const vendor = vendorRecords.get(id) as any;
+    const vendor = (vendorRecords.get(id) || (await vendorPersistenceService.loadVendorById(id, vendorRecords))) as any;
     if (!vendor) throw new NotFoundException('Vendor not found.');
     if ((vendor.tenantId || DEFAULT_TENANT_ID) !== tenantId) {
       throw new ForbiddenException('Tenant isolation error: Cannot access another company’s vendor documents.');
@@ -1390,7 +1411,7 @@ export class CompanyAdminController {
   }
 
   @Get('documents/stream')
-  streamSignedVendorDocument(
+  async streamSignedVendorDocument(
     @Res() res: Response,
     @Query('token') token?: string,
     @Query('download') download?: string,
@@ -1400,7 +1421,8 @@ export class CompanyAdminController {
     if (verified.scope !== 'ADMIN') {
       throw new ForbiddenException('Access denied: Invalid scope for admin document stream.');
     }
-    const vendor = vendorRecords.get(verified.vendorId) as any;
+    const vendor = (vendorRecords.get(verified.vendorId) ||
+      (await vendorPersistenceService.loadVendorById(verified.vendorId, vendorRecords))) as any;
     if (!vendor) throw new NotFoundException('Vendor record no longer exists.');
     if ((vendor.tenantId || DEFAULT_TENANT_ID) !== verified.tenantId) {
       throw new ForbiddenException('Tenant isolation violation.');
@@ -1584,7 +1606,7 @@ export class CompanyAdminController {
         title: `KYC Document Rejected: ${doc.title || doc.type}`,
         message: rejectMsg,
         severity: 'WARNING',
-        actionUrl: '/profile',
+        actionUrl: '/business-profile',
         metadata: {
           vendorId: vendor.id,
           docId,
@@ -1615,7 +1637,7 @@ export class CompanyAdminController {
         title: `KYC Document Verified: ${doc.title || doc.type}`,
         message: verifyMsg,
         severity: 'SUCCESS',
-        actionUrl: '/profile',
+        actionUrl: '/business-profile',
         metadata: { vendorId: vendor.id, docId, type: doc.type, status: 'VERIFIED' },
         email: normalized.email,
         phone: normalized.phone,
@@ -1746,7 +1768,7 @@ export class CompanyAdminController {
       title: `Additional Document Requested: ${docName}`,
       message: notifMsg,
       severity: 'WARNING',
-      actionUrl: '/profile',
+      actionUrl: '/business-profile',
       metadata: {
         vendorId: vendor.id,
         requestId,
@@ -1919,7 +1941,7 @@ export class CompanyAdminController {
       title: `Document Request Removed: ${targetReq.documentName}`,
       message: `Company Admin removed the additional document request for "${targetReq.documentName}". You do not need to upload this document.`,
       severity: 'SUCCESS',
-      actionUrl: '/profile',
+      actionUrl: '/business-profile',
       metadata: {
         vendorId: vendor.id,
         requestId,
@@ -2038,7 +2060,7 @@ export class CompanyAdminController {
         title: 'Settlement Bank Verification Rejected',
         message: `Your bank settlement verification was rejected: ${cleanReason}. Please update your bank details or upload a clearer passbook/cancelled cheque.`,
         severity: 'WARNING',
-        actionUrl: '/profile',
+        actionUrl: '/business-profile',
         metadata: { vendorId: vendor.id, rejectionReason: cleanReason },
         email: normalized.email,
         phone: normalized.phone,
@@ -2062,8 +2084,21 @@ export class CompanyAdminController {
     return (
       p.approvalStatus === 'PENDING_APPROVAL' ||
       p.revisionStatus === 'PENDING_APPROVAL' ||
-      Boolean(p.hasPendingChanges)
+      Boolean(p.hasPendingChanges) ||
+      Boolean(p.hasPendingRevision)
     );
+  }
+
+  private isProductApproved(p: any): boolean {
+    if (!p || p.isSuspended) return false;
+    if (this.isProductPendingApproval(p)) return false;
+    return p.approvalStatus === 'APPROVED';
+  }
+
+  private isProductRejected(p: any): boolean {
+    if (!p || p.isSuspended) return false;
+    if (this.isProductPendingApproval(p)) return false;
+    return p.approvalStatus === 'REJECTED';
   }
 
   private getProductSubmittedMs(p: any): number {
@@ -2119,8 +2154,12 @@ export class CompanyAdminController {
         list = list.filter((p) => Boolean(p.isSuspended));
       } else if (status === 'PENDING_APPROVAL') {
         list = list.filter((p) => this.isProductPendingApproval(p));
+      } else if (status === 'APPROVED') {
+        list = list.filter((p) => this.isProductApproved(p));
+      } else if (status === 'REJECTED') {
+        list = list.filter((p) => this.isProductRejected(p));
       } else {
-        list = list.filter((p) => p.approvalStatus === status);
+        list = list.filter((p) => p.approvalStatus === status && !p.isSuspended);
       }
     } else if (excludeDraftsWhenAll) {
       list = list.filter((p) => p.approvalStatus !== 'DRAFT' || this.isProductPendingApproval(p));
@@ -2217,10 +2256,8 @@ export class CompanyAdminController {
 
     const approvalSummary = {
       pendingCount: allTenantProducts.filter((p) => this.isProductPendingApproval(p)).length,
-      approvedCount: allTenantProducts.filter(
-        (p) => p.approvalStatus === 'APPROVED' && !p.isSuspended
-      ).length,
-      rejectedCount: allTenantProducts.filter((p) => p.approvalStatus === 'REJECTED').length,
+      approvedCount: allTenantProducts.filter((p) => this.isProductApproved(p)).length,
+      rejectedCount: allTenantProducts.filter((p) => this.isProductRejected(p)).length,
       suspendedCount: allTenantProducts.filter((p) => Boolean(p.isSuspended)).length,
       allSubmittedCount: allTenantProducts.filter(
         (p) => p.approvalStatus !== 'DRAFT' || this.isProductPendingApproval(p)
@@ -2323,7 +2360,7 @@ export class CompanyAdminController {
   ) {
     const { tenantId } = this.requireAdmin(authHeader, 'products:read', headerTenantId);
     return this.queryTenantProducts(tenantId, {
-      status: status || 'PENDING_APPROVAL',
+      status: status || 'APPROVED',
       categoryId,
       mainCategoryId,
       childCategoryId,
@@ -2571,11 +2608,21 @@ export class CompanyAdminController {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'products:manage', headerTenantId);
     const { product } = this.findTenantProduct(tenantId, id);
 
+    const nowIso = new Date().toISOString();
     product.isSuspended = true;
     product.isActive = false;
     product.suspendedReason = body?.reason || 'Suspended by Company Admin';
-    product.suspendedAt = new Date().toISOString();
-    product.updatedAt = new Date().toISOString();
+    product.suspendedAt = nowIso;
+    product.suspendedBy = admin.email || admin.name;
+    product.updatedAt = nowIso;
+    if (!Array.isArray(product.versionHistory)) product.versionHistory = [];
+    product.versionHistory.push({
+      action: 'SUSPENDED',
+      status: 'SUSPENDED',
+      actor: admin.email || admin.name,
+      timestamp: nowIso,
+      reason: product.suspendedReason,
+    });
     companyAdminDataService.syncCustomerPortalProduct(product);
     await platformPersistenceService.upsert(PlatformProductModel, product);
 
@@ -2621,12 +2668,21 @@ export class CompanyAdminController {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'products:manage', headerTenantId);
     const { product } = this.findTenantProduct(tenantId, id);
 
+    const nowIso = new Date().toISOString();
     product.isSuspended = false;
     product.suspendedReason = undefined;
     if (product.approvalStatus === 'APPROVED') {
       product.isActive = true;
     }
-    product.updatedAt = new Date().toISOString();
+    product.updatedAt = nowIso;
+    if (!Array.isArray(product.versionHistory)) product.versionHistory = [];
+    product.versionHistory.push({
+      action: 'REACTIVATED',
+      status: product.approvalStatus || 'APPROVED',
+      actor: admin.email || admin.name,
+      timestamp: nowIso,
+      notes: 'Product suspension lifted',
+    });
     companyAdminDataService.syncCustomerPortalProduct(product);
     await platformPersistenceService.upsert(PlatformProductModel, product);
 
@@ -5090,6 +5146,9 @@ export class CompanyAdminController {
       if ((vo.id === id || vo.orderNumber === id || vo.orderNumber === target.orderNumber) && tenantId === DEFAULT_TENANT_ID) {
         (vo as any).status = nextStatus;
         (vo as any).updatedAt = nowIso;
+        if (nextStatus === 'CANCELLED' || nextStatus === 'REJECTED') {
+          (vo as any).paymentStatus = resolvePaymentStatusOnOrderCancel(vo as any);
+        }
         if (!Array.isArray(vo.timeline)) vo.timeline = [];
         vo.timeline.push({
           status: nextStatus as any,
@@ -5123,6 +5182,8 @@ export class CompanyAdminController {
         (o) => o.id === id || o.orderNumber === id || o.orderNumber === target.orderNumber
       );
       if (custOrd) {
+        (custOrd as any).paymentStatus = resolvePaymentStatusOnOrderCancel(custOrd as any);
+        await platformPersistenceService.upsert(PlatformOrderModel, custOrd);
         await orderSyncService.releaseOrderStock(custOrd, `Cancelled by Admin (${admin.email})`);
       }
     }
@@ -5788,10 +5849,11 @@ export class CompanyAdminController {
     if (customer.tenantId !== tenantId) {
       throw new ForbiddenException('Tenant isolation violation: Customer belongs to another company.');
     }
-    const orders = companyAdminDataService
-      .getTenantOrders(tenantId)
-      .filter((o) => o.customerId === id || o.customerName === customer.name);
-    return { success: true, data: { customer, orders } };
+    const orders = companyAdminDataService.getCustomerOrders(tenantId, customer);
+    const [enrichedCustomer] = companyAdminDataService.attachCustomerOrderMetrics(tenantId, [
+      customer,
+    ]);
+    return { success: true, data: { customer: enrichedCustomer, orders } };
   }
 
   @Patch('customers/:id/status')
@@ -6444,7 +6506,7 @@ export class CompanyAdminController {
       title: `Settlement Paid: ${settlement.settlementNumber || settlement.id}`,
       message: `₹${Number(settlement.netAmount || 0).toLocaleString()} credited via ${settlement.paymentMode} (UTR: ${utr}).`,
       severity: 'SUCCESS',
-      actionUrl: '/payments',
+      actionUrl: '/earnings',
       metadata: { settlementId: settlement.id, utrNumber: utr },
     });
     realtimeBus.emitVendorAndAdmin(
@@ -6759,16 +6821,22 @@ export class CompanyAdminController {
   // ==================== 14. NOTIFICATIONS & SUPPORT ====================
 
   @Get('support-notifications')
-  getSupportNotifications(
+  async getSupportNotifications(
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string
   ) {
     const { tenantId } = this.requireAdmin(authHeader, 'dashboard:read', headerTenantId);
+    const alerts = await companyAdminDataService.getTenantAlertsAsync(tenantId);
+    const adminTickets = await supportService.listAdminTickets(tenantId, {
+      page: '1',
+      limit: '50',
+    });
     return {
       success: true,
       data: {
-        alerts: companyAdminDataService.notificationAlerts.filter((a) => a.tenantId === tenantId),
-        tickets: companyAdminDataService.getTenantSupportTickets(tenantId),
+        alerts,
+        unreadCount: alerts.filter((a) => !a.isRead).length,
+        tickets: adminTickets.items,
         templates: companyAdminDataService.notificationTemplates.filter(
           (t) => t.tenantId === tenantId
         ),
@@ -6777,29 +6845,59 @@ export class CompanyAdminController {
   }
 
   @Patch('alerts/:id/read')
-  markAlertRead(
+  async markAlertRead(
     @Param('id') id: string,
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string
   ) {
-    const { tenantId } = this.requireAdmin(authHeader, 'dashboard:read', headerTenantId);
-    const alert = companyAdminDataService.notificationAlerts.find(
-      (a) => a.id === id && a.tenantId === tenantId
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'dashboard:read', headerTenantId);
+    const result = await companyAdminDataService.markSystemAlertRead(tenantId, id, admin);
+    realtimeBus.emitToAdmin(
+      'notification.updated',
+      {
+        action: 'MARK_READ',
+        alertId: id,
+        alert: result.alert,
+        unreadCount: result.unreadCount,
+      },
+      tenantId
     );
-    if (alert) alert.isRead = true;
-    return { success: true, data: alert };
+    return {
+      success: true,
+      data: {
+        ...result.alert,
+        alert: result.alert,
+        unreadCount: result.unreadCount,
+      },
+      unreadCount: result.unreadCount,
+    };
   }
 
   @Post('alerts/read-all')
-  markAllAlertsRead(
+  async markAllAlertsRead(
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string
   ) {
-    const { tenantId } = this.requireAdmin(authHeader, 'dashboard:read', headerTenantId);
-    for (const a of companyAdminDataService.notificationAlerts) {
-      if (a.tenantId === tenantId) a.isRead = true;
-    }
-    return { success: true };
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'dashboard:read', headerTenantId);
+    const result = await companyAdminDataService.markAllSystemAlertsRead(tenantId, admin);
+    realtimeBus.emitToAdmin(
+      'notification.updated',
+      {
+        action: 'MARK_ALL_READ',
+        updatedCount: result.updatedCount,
+        unreadCount: result.unreadCount,
+      },
+      tenantId
+    );
+    return {
+      success: true,
+      data: {
+        updatedCount: result.updatedCount,
+        unreadCount: result.unreadCount,
+      },
+      updatedCount: result.updatedCount,
+      unreadCount: result.unreadCount,
+    };
   }
 
   @Patch('tickets/:id')
@@ -6893,6 +6991,15 @@ export class CompanyAdminController {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'settings:manage', headerTenantId);
     const tenant = companyAdminDataService.tenants.get(tenantId);
     if (!tenant) throw new NotFoundException('Tenant settings not found.');
+
+    if (body && Object.prototype.hasOwnProperty.call(body, 'supportPhone')) {
+      const rawPhone = String(body.supportPhone ?? '');
+      if (!/^[6-9][0-9]{9}$/.test(rawPhone)) {
+        throw new BadRequestException(
+          'Support phone must contain exactly 10 digits starting with 6, 7, 8, or 9 (no spaces, letters, or symbols).'
+        );
+      }
+    }
 
     const updated = {
       ...tenant,

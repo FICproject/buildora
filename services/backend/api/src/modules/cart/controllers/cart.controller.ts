@@ -12,7 +12,7 @@ import {
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
-import { calculateBulkDiscount, calculateCartSummary } from '@buildora/utils';
+import { calculateBulkDiscount, calculateCartSummary, normalizeProductPackaging } from '@buildora/utils';
 import { dbStore } from '../../../database/store';
 import { requireCustomer, verifyCustomerToken } from '../../../common/customer-auth.util';
 import { membershipService } from '../../subscriptions/membership.service';
@@ -69,7 +69,8 @@ export function resolveCartCatalogEntry(productId: string, variantId?: string, t
     variant?.sellingPrice ?? variant?.price ?? prod.sellingPrice ?? prod.price ?? 0
   );
   const mrp = Number(variant?.mrp ?? prod.mrp ?? basePrice);
-  const unit = variant?.unit || variant?.size || variant?.name || prod.unit || 'Unit';
+  const normalizedPkg = normalizeProductPackaging(prod);
+  const unit = variant?.unit || variant?.size || variant?.name || normalizedPkg.unit || 'Unit';
   const bulkPricing = Array.isArray(prod.bulkPricing) ? prod.bulkPricing : undefined;
   const moq = Math.max(1, Number(variant?.moq ?? prod.moq ?? 1));
   const rawMaxOrder = Number(variant?.maxOrderQuantity ?? prod.maxOrderQuantity ?? 0);

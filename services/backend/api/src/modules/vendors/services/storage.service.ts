@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, NotFoundException, Logger } from '@nes
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
+import mongoose, { Model, Schema } from 'mongoose';
 import {
   MAX_LOGO_SIZE_BYTES,
   MAX_KYC_DOC_SIZE_BYTES,
@@ -16,6 +17,28 @@ import {
   extractImageDimensionsFromBuffer
 } from '@buildora/validation';
 import { VendorLogoMetadata, VendorKycDocument, ProductImageItem } from '@buildora/types';
+
+const StoredBinaryFileSchema = new Schema(
+  {
+    storageKey: { type: String, required: true, unique: true, index: true },
+    category: { type: String, required: true, index: true },
+    fileName: { type: String },
+    mimeType: { type: String, required: true },
+    fileSize: { type: Number, required: true },
+    data: { type: Buffer, required: true },
+    uploadedAt: { type: String, index: true },
+  },
+  {
+    collection: 'stored_binary_files',
+    strict: false,
+    timestamps: false,
+  }
+);
+
+export const StoredBinaryFileModel: Model<any> =
+  mongoose.models.StoredBinaryFile || mongoose.model('StoredBinaryFile', StoredBinaryFileSchema);
+
+const SAFE_VENDOR_DOC_KEY_REGEX = /^vendor-doc-[a-f0-9-]+\.(pdf|jpg|jpeg|png|webp)$/i;
 
 @Injectable()
 export class StorageService {
@@ -156,6 +179,7 @@ export class StorageService {
     this.ensureLocalDirs();
     const targetPath = path.join(this.localDocDir, safeFileName);
     await fs.promises.writeFile(targetPath, buffer);
+    await this.persistBinaryFile('vendor-kyc', safeFileName, originalName, detected.mimeType, buffer, uploadedAt);
 
     return {
       id: docId,
@@ -303,18 +327,78 @@ export class StorageService {
     return { filePath, mimeType };
   }
 
+  private isMongoReady(): boolean {
+    return mongoose.connection.readyState === 1;
+  }
+
+  private async persistBinaryFile(
+    category: string,
+    storageKey: string,
+    fileName: string,
+    mimeType: string,
+    buffer: Buffer,
+    uploadedAt: string
+  ): Promise<void> {
+    if (!this.isMongoReady()) return;
+    try {
+      await StoredBinaryFileModel.findOneAndUpdate(
+        { storageKey },
+        {
+          $set: {
+            storageKey,
+            category,
+            fileName,
+            mimeType,
+            fileSize: buffer.length,
+            data: buffer,
+            uploadedAt,
+          },
+        },
+        { upsert: true, new: true }
+      ).exec();
+    } catch (err: any) {
+      this.logger.warn(`Failed to persist binary file ${storageKey} in MongoDB: ${err.message}`);
+    }
+  }
+
+  private inferVendorDocMimeType(cleanName: string, declaredMime?: string): string {
+    const ext = path.extname(cleanName).toLowerCase();
+    if (ext === '.pdf') return 'application/pdf';
+    if (ext === '.png') return 'image/png';
+    if (ext === '.webp') return 'image/webp';
+    if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+    const normalized = String(declaredMime || '').toLowerCase();
+    if (normalized === 'application/pdf' || normalized === 'image/png' || normalized === 'image/webp') {
+      return normalized;
+    }
+    return 'image/jpeg';
+  }
+
+  extractVendorDocumentStorageKey(doc: any): string {
+    const rawCandidate =
+      doc?.storageKey ||
+      (typeof doc?.fileUrl === 'string' && doc.fileUrl.includes('/uploads/docs/')
+        ? doc.fileUrl.split('/uploads/docs/')[1]?.split('?')[0]
+        : typeof doc?.url === 'string' && doc.url.includes('/uploads/docs/')
+          ? doc.url.split('/uploads/docs/')[1]?.split('?')[0]
+          : '');
+    return path.basename(String(rawCandidate || '').split('?')[0]);
+  }
+
   /**
    * Safely retrieves a stored vendor KYC document while preventing path traversal.
    */
   getDocumentFilePath(filename: string): { filePath: string; mimeType: string; fileSize: number } {
     const cleanName = path.basename(String(filename || '').split('?')[0]);
-    if (!cleanName || !/^vendor-doc-[a-f0-9-]+\.(pdf|jpg|jpeg|png|webp)$/i.test(cleanName)) {
-      throw new NotFoundException('Requested document file not found.');
+    if (!cleanName || !SAFE_VENDOR_DOC_KEY_REGEX.test(cleanName)) {
+      throw new NotFoundException('Requested KYC document file is invalid or unavailable in storage.');
     }
 
     const filePath = path.join(this.localDocDir, cleanName);
     if (!fs.existsSync(filePath)) {
-      throw new NotFoundException('Document file does not exist in storage.');
+      throw new NotFoundException(
+        'The uploaded binary file for this KYC document is missing or has expired in storage. Please upload a replacement copy.'
+      );
     }
 
     const stat = fs.statSync(filePath);
@@ -322,17 +406,66 @@ export class StorageService {
       throw new BadRequestException('Stored document file is empty or incomplete.');
     }
 
-    const ext = path.extname(cleanName).toLowerCase();
-    const mimeType =
-      ext === '.pdf'
-        ? 'application/pdf'
-        : ext === '.png'
-          ? 'image/png'
-          : ext === '.webp'
-            ? 'image/webp'
-            : 'image/jpeg';
-
+    const mimeType = this.inferVendorDocMimeType(cleanName);
     return { filePath, mimeType, fileSize: stat.size };
+  }
+
+  /**
+   * Retrieves a stored vendor KYC document from local disk, falling back to durable MongoDB binary storage
+   * (and re-hydrating local disk cache) so ephemeral container restarts never break KYC document viewing.
+   */
+  async getDocumentFileAsync(
+    filename: string,
+    declaredMime?: string
+  ): Promise<{ filePath: string; buffer?: Buffer; mimeType: string; fileSize: number }> {
+    const cleanName = path.basename(String(filename || '').split('?')[0]);
+    if (!cleanName || !SAFE_VENDOR_DOC_KEY_REGEX.test(cleanName)) {
+      throw new NotFoundException('Requested KYC document file is invalid or unavailable in storage.');
+    }
+
+    const filePath = path.join(this.localDocDir, cleanName);
+    if (fs.existsSync(filePath)) {
+      const stat = fs.statSync(filePath);
+      if (stat.size > 0) {
+        return {
+          filePath,
+          mimeType: this.inferVendorDocMimeType(cleanName, declaredMime),
+          fileSize: stat.size,
+        };
+      }
+    }
+
+    if (this.isMongoReady()) {
+      try {
+        const stored: any = await StoredBinaryFileModel.findOne({ storageKey: cleanName }).lean().exec();
+        const rawData = stored?.data;
+        const buffer = rawData
+          ? Buffer.isBuffer(rawData)
+            ? rawData
+            : Buffer.from(rawData.buffer || rawData)
+          : null;
+        if (buffer && buffer.length > 0) {
+          try {
+            this.ensureLocalDirs();
+            await fs.promises.writeFile(filePath, buffer);
+          } catch (cacheErr: any) {
+            this.logger.warn(`Unable to re-cache hydrated document ${cleanName} to disk: ${cacheErr.message}`);
+          }
+          return {
+            filePath,
+            buffer,
+            mimeType: this.inferVendorDocMimeType(cleanName, stored?.mimeType || declaredMime),
+            fileSize: buffer.length,
+          };
+        }
+      } catch (err: any) {
+        this.logger.warn(`Failed loading binary file ${cleanName} from MongoDB: ${err.message}`);
+      }
+    }
+
+    throw new NotFoundException(
+      'The uploaded binary file for this KYC document is missing or has expired in storage. Please upload a replacement copy.'
+    );
   }
 
   /**
@@ -345,22 +478,41 @@ export class StorageService {
     fileSize: number;
     originalFileName: string;
   } {
-    const rawKey =
-      doc?.storageKey ||
-      (typeof doc?.fileUrl === 'string' && doc.fileUrl.includes('/uploads/docs/')
-        ? doc.fileUrl.split('/uploads/docs/')[1]?.split('?')[0]
-        : typeof doc?.url === 'string' && doc.url.includes('/uploads/docs/')
-          ? doc.url.split('/uploads/docs/')[1]?.split('?')[0]
-          : '');
+    const rawKey = this.extractVendorDocumentStorageKey(doc);
     if (!rawKey) {
       throw new NotFoundException(
-        'Uploaded binary file is unavailable in storage for this document record.'
+        'The uploaded binary file is unavailable or has expired for this KYC document record. Please upload a replacement copy.'
       );
     }
     const { filePath, mimeType, fileSize } = this.getDocumentFilePath(rawKey);
     return {
       storageKey: path.basename(rawKey),
       filePath,
+      mimeType,
+      fileSize,
+      originalFileName: String(doc?.fileName || path.basename(rawKey)),
+    };
+  }
+
+  async resolveDocumentFileAsync(doc: any): Promise<{
+    storageKey: string;
+    filePath: string;
+    buffer?: Buffer;
+    mimeType: string;
+    fileSize: number;
+    originalFileName: string;
+  }> {
+    const rawKey = this.extractVendorDocumentStorageKey(doc);
+    if (!rawKey) {
+      throw new NotFoundException(
+        'The uploaded binary file is unavailable or has expired for this KYC document record. Please upload a replacement copy.'
+      );
+    }
+    const { filePath, buffer, mimeType, fileSize } = await this.getDocumentFileAsync(rawKey, doc?.mimeType);
+    return {
+      storageKey: path.basename(rawKey),
+      filePath,
+      buffer,
       mimeType,
       fileSize,
       originalFileName: String(doc?.fileName || path.basename(rawKey)),

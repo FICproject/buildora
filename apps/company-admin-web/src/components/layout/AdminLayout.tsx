@@ -52,6 +52,37 @@ export interface NavItem {
   children?: Array<{ path: string; label: string; icon?: React.ReactNode; end?: boolean }>;
 }
 
+export function resolveActiveNavPath(pathname: string, items: NavItem[]): string | null {
+  const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname || '/';
+  let bestNavPath: string | null = null;
+  let bestLen = -1;
+
+  const matchesPrefix = (prefix: string): boolean => {
+    const cleanPrefix = prefix.length > 1 ? prefix.replace(/\/+$/, '') : prefix;
+    if (cleanPrefix === '/') return cleanPath === '/';
+    return cleanPath === cleanPrefix || cleanPath.startsWith(`${cleanPrefix}/`);
+  };
+
+  for (const item of items) {
+    const candidates = [
+      item.path,
+      ...(item.matchPaths || []),
+      ...(item.children?.map((c) => c.path) || []),
+    ];
+    for (const candidate of candidates) {
+      if (!candidate) continue;
+      if (matchesPrefix(candidate)) {
+        const len = candidate === '/' ? 1 : candidate.replace(/\/+$/, '').length;
+        if (len > bestLen) {
+          bestLen = len;
+          bestNavPath = item.path;
+        }
+      }
+    }
+  }
+  return bestNavPath;
+}
+
 const NAV_ITEMS: NavItem[] = [
   { path: '/', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" />, permission: 'dashboard:read', group: 'Command' },
   { path: '/vendors', label: 'Vendors', icon: <Store className="w-4 h-4" />, permission: 'vendors:read', group: 'Supply & Orders' },
@@ -159,9 +190,12 @@ export const AdminLayout: React.FC = () => {
         .getSupportNotifications()
         .then((res) => {
           if (!active) return;
-          const unread = Array.isArray(res?.alerts)
-            ? res.alerts.filter((a: any) => !a.isRead).length
-            : 0;
+          const unread =
+            typeof res?.unreadCount === 'number'
+              ? res.unreadCount
+              : Array.isArray(res?.alerts)
+                ? res.alerts.filter((a: any) => !a.isRead).length
+                : 0;
           setUnreadAlerts(unread);
         })
         .catch(() => {});
@@ -169,7 +203,7 @@ export const AdminLayout: React.FC = () => {
       const shouldFetchApprovals = canReadProducts && now >= approvalsRouteMissingUntil;
       const approvalsPromise = shouldFetchApprovals
         ? adminApi
-            .getProductApprovals({ limit: 1 })
+            .getProductApprovals({ status: 'PENDING_APPROVAL', limit: 1 })
             .then((res) => {
               if (!active) return;
               const count =
@@ -219,30 +253,30 @@ export const AdminLayout: React.FC = () => {
         loadUnread(true);
       }
     };
+    const onAlertsUpdated = (evt: Event) => {
+      const detail = (evt as CustomEvent)?.detail;
+      if (typeof detail?.unreadCount === 'number') {
+        setUnreadAlerts(Math.max(0, detail.unreadCount));
+      } else {
+        loadUnread(true);
+      }
+    };
     window.addEventListener('buildora:admin:realtime', onRealtime);
+    window.addEventListener('buildora:admin:alerts-updated', onAlertsUpdated);
     return () => {
       active = false;
       window.removeEventListener('buildora:admin:realtime', onRealtime);
+      window.removeEventListener('buildora:admin:alerts-updated', onAlertsUpdated);
     };
   }, [accessToken, canReadProducts, location.pathname]);
-
-  const isNavItemActive = (item: NavItem) => {
-    if (item.path === '/') return location.pathname === '/';
-    if (item.path === '/products' && location.pathname.startsWith('/products/pending')) {
-      return false;
-    }
-    if (item.matchPaths?.some((p) => location.pathname.startsWith(p))) return true;
-    return (
-      location.pathname.startsWith(item.path) ||
-      Boolean(item.children?.some((c) => location.pathname.startsWith(c.path)))
-    );
-  };
 
   const allowedNav = NAV_ITEMS.filter(
     (item) =>
       hasPermission(item.permission) ||
       (item.path === '/products' && hasPermission('inventory:read'))
   );
+  const activeNavPath = resolveActiveNavPath(location.pathname, allowedNav);
+  const isNavItemActive = (item: NavItem) => item.path === activeNavPath;
   const currentNav = NAV_ITEMS.find((n) => isNavItemActive(n));
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -337,7 +371,7 @@ export const AdminLayout: React.FC = () => {
               )}
               {items.map((item) => {
                 if (item.children && item.children.length > 0) {
-                  const childActive = item.children.some((c) => location.pathname.startsWith(c.path));
+                  const childActive = isNavItemActive(item);
                   const isOpen = expandedMenu === item.path || childActive;
                   return (
                     <div key={item.path} className="space-y-0.5">
@@ -410,8 +444,8 @@ export const AdminLayout: React.FC = () => {
                     to={item.path}
                     end={item.path === '/'}
                     onClick={() => isMobile && setMobileOpen(false)}
-                    className={({ isActive }) => {
-                      const active = isActive || itemMatches;
+                    className={() => {
+                      const active = itemMatches;
                       return `group relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
                         active
                           ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold shadow-sm border border-[#EFD30B]'

@@ -430,11 +430,11 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
         <div className="px-4 sm:px-6 pb-5 sm:pb-6 space-y-4 sm:space-y-5 overflow-y-auto">
           {/* Selected Delivery Address Box */}
           <div className="p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/80 flex items-start justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0">
+            <div className="flex items-start gap-3 flex-1 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-[#FAF6EE] border border-amber-100 flex items-center justify-center flex-shrink-0">
                 {getAddressIcon()}
               </div>
-              <div className="min-w-0 space-y-0.5">
+              <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-sm font-bold text-slate-900 truncate">
                     {address.label || (address.type === 'WORK' ? 'Office' : address.type === 'CONSTRUCTION_SITE' ? 'Site' : 'Home')}
@@ -446,8 +446,18 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
                 <p className="text-xs text-slate-500 leading-snug break-words">
                   {fullAddressLine}
                 </p>
-                <div className="text-[11px] text-slate-500 font-medium">
-                  {address.city} - {address.pincode} &bull; +91 {address.mobile}
+                <div className="text-[11px] text-slate-500 font-medium space-y-0.5">
+                  {(address.city || address.pincode) && (
+                    <p className="break-words">
+                      {[address.city, address.pincode].filter(Boolean).join(' - ')}
+                    </p>
+                  )}
+                  {address.mobile && (
+                    <p className="inline-flex items-center gap-1 font-semibold text-slate-700 whitespace-nowrap">
+                      <span>+91</span>
+                      <span>{String(address.mobile).trim().replace(/^\+?91[\s-]*/, '')}</span>
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

@@ -19,4 +19,4 @@ import {
   ],
   exports: [CompanyAdminDataService, CompanyAdminSecurityService],
 })
-export class CompanyAdminModule {}
+export class CompanyAdminModule { }

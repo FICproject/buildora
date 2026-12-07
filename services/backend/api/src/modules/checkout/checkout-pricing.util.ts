@@ -3,6 +3,7 @@ import { dbStore } from '../../database/store';
 import { companyAdminDataService } from '../company-admin/services/company-admin-data.service';
 import { membershipService } from '../subscriptions/membership.service';
 import { isProductCustomerVisible } from '../products/controllers/products.controller';
+import { isVendorGstRegistered } from '../orders/services/gst-invoice.service';
 import {
   DEFAULT_TENANT_ID,
   DEFAULT_VENDOR_ID,
@@ -188,11 +189,13 @@ export function validateAndPriceCheckout(
       continue;
     }
 
+    const vendorRec = vendorRecords.get(vendorId);
+    const vendorGstRegistered = isVendorGstRegistered(vendorRec);
     const bulkDiscountPercentage = calculateBulkDiscount(qty, primary.bulkPricing);
     const effectiveUnitPrice = Math.round(price * (1 - bulkDiscountPercentage / 100));
     const totalAmount = Math.round(effectiveUnitPrice * qty);
-    const gstRate = Number(primary.gstRate ?? 18);
-    const gstAmount = Math.round(totalAmount * (gstRate / (100 + gstRate)));
+    const gstRate = vendorGstRegistered ? Number(primary.gstRate ?? 18) : 0;
+    const gstAmount = gstRate > 0 ? Math.round(totalAmount * (gstRate / (100 + gstRate))) : 0;
 
     enrichedItems.push({
       productId: primary.id,

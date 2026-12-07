@@ -9,7 +9,7 @@ import { ReviewsController } from './modules/products/controllers/reviews.contro
 import { OrdersController } from './modules/orders/controllers/orders.controller';
 import { PaymentsController } from './modules/payments/controllers/payments.controller';
 import { CartController } from './modules/cart/controllers/cart.controller';
-import { SupportController } from './modules/support/controllers/support.controller';
+import { SupportController, ContactSupportController } from './modules/support/controllers/support.controller';
 import { ContentController } from './modules/content/controllers/content.controller';
 import { WalletController } from './modules/wallet/controllers/wallet.controller';
 import { CustomerController } from './modules/customer/controllers/customer.controller';
@@ -38,6 +38,7 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
     CartController,
     CheckoutController,
     SupportController,
+    ContactSupportController,
     ContentController,
     WalletController,
     CustomerController,

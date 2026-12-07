@@ -35,7 +35,12 @@ const InteractiveDonut: React.FC<SingleDonutProps> = ({
   return (
     <div className="flex flex-col sm:flex-row items-center gap-6">
       <div className="relative w-[152px] h-[152px] shrink-0">
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+        <svg
+          width={size}
+          height={size}
+          viewBox={`0 0 ${size} ${size}`}
+          className="-rotate-90 overflow-visible"
+        >
           <circle
             cx={size / 2}
             cy={size / 2}

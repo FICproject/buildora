@@ -96,12 +96,26 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
 
   // Expanded history toggle per document id
   const [expandedHistoryIds, setExpandedHistoryIds] = useState<Record<string, boolean>>({});
+  const [openingDocKey, setOpeningDocKey] = useState<string | null>(null);
+  const [viewerDoc, setViewerDoc] = useState<{
+    id: string;
+    title: string;
+    fileName: string;
+    mimeType: string;
+    url: string;
+  } | null>(null);
 
   useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (viewerDoc?.url) URL.revokeObjectURL(viewerDoc.url);
+    };
+  }, [viewerDoc]);
 
   const openReplaceModal = (doc: any) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -174,7 +188,7 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
       const headerSlice = await file.slice(0, 16).arrayBuffer();
       const detected = detectKycDocumentSignature(new Uint8Array(headerSlice));
       if (!detected) {
-        setFileError('Invalid file content. Please attach a genuine PDF, JPG, JPEG, or PNG file.');
+        setFileError('Invalid file content. Please attach a genuine PDF, JPG, JPEG, PNG, or WEBP file.');
         e.target.value = '';
         return;
       }
@@ -223,24 +237,59 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
     }
   };
 
-  const handleViewOrDownloadDoc = async (docId: string, download = false, fileName?: string) => {
+  const closeViewerModal = () => {
+    setViewerDoc((prev) => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  };
+
+  const handleViewOrDownloadDoc = async (
+    docId: string,
+    download = false,
+    fileName?: string,
+    meta?: { title?: string; mimeType?: string }
+  ) => {
+    const actionKey = `${docId}:${download ? 'dl' : 'view'}`;
+    if (openingDocKey === actionKey) return;
+    setOpeningDocKey(actionKey);
     try {
       const blob = await vendorApi.fetchOwnKycDocumentBlob(docId, download);
+      if (!blob || blob.size === 0) {
+        throw new Error('The requested document file is empty or unavailable.');
+      }
       const url = URL.createObjectURL(blob);
+      const resolvedFileName = fileName || 'kyc-document';
+      const resolvedMime =
+        blob.type && blob.type !== 'application/octet-stream'
+          ? blob.type
+          : meta?.mimeType ||
+            (resolvedFileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+
       if (download) {
         const a = document.createElement('a');
         a.href = url;
-        a.download = fileName || 'kyc-document';
+        a.download = resolvedFileName;
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
       } else {
-        window.open(url, '_blank', 'noopener,noreferrer');
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        setViewerDoc((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url);
+          return {
+            id: docId,
+            title: meta?.title || resolvedFileName,
+            fileName: resolvedFileName,
+            mimeType: resolvedMime,
+            url,
+          };
+        });
       }
     } catch (err: any) {
-      toast.error(err?.message || 'Unable to access document.');
+      toast.error(err?.message || 'Unable to access KYC document.');
+    } finally {
+      setOpeningDocKey((cur) => (cur === actionKey ? null : cur));
     }
   };
 
@@ -314,10 +363,16 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
                       </Badge>
                       <button
                         type="button"
-                        onClick={() => handleViewOrDownloadDoc(pv.id, false, pv.fileName)}
-                        className="text-[11px] font-semibold text-[#943D24] hover:underline cursor-pointer"
+                        onClick={() =>
+                          handleViewOrDownloadDoc(pv.id, false, pv.fileName, {
+                            title: `${doc.title || doc.name || doc.type} (v${pv.version || 1})`,
+                            mimeType: pv.mimeType,
+                          })
+                        }
+                        disabled={openingDocKey === `${pv.id}:view`}
+                        className="text-[11px] font-semibold text-[#943D24] hover:underline cursor-pointer disabled:opacity-60"
                       >
-                        View
+                        {openingDocKey === `${pv.id}:view` ? 'Opening...' : 'View'}
                       </button>
                     </div>
                   </div>
@@ -476,18 +531,40 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
                       </Badge>
                       <button
                         type="button"
-                        onClick={() => handleViewOrDownloadDoc(doc.id, false, doc.fileName)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#E7E5E4] bg-white text-[11px] font-semibold text-[#943D24] hover:bg-[#F8F7F5] cursor-pointer"
+                        onClick={() =>
+                          handleViewOrDownloadDoc(doc.id, false, doc.fileName, {
+                            title: doc.title || doc.name || doc.type,
+                            mimeType: doc.mimeType,
+                          })
+                        }
+                        disabled={openingDocKey === `${doc.id}:view`}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#E7E5E4] bg-white text-[11px] font-semibold text-[#943D24] hover:bg-[#F8F7F5] cursor-pointer disabled:opacity-60"
                       >
-                        <Eye className="w-3 h-3" /> View
+                        {openingDocKey === `${doc.id}:view` ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Eye className="w-3 h-3" />
+                        )}{' '}
+                        View
                       </button>
                       {!compact && (
                         <button
                           type="button"
-                          onClick={() => handleViewOrDownloadDoc(doc.id, true, doc.fileName)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#E7E5E4] bg-white text-[11px] font-semibold text-[#57534E] hover:bg-[#F8F7F5] cursor-pointer"
+                          onClick={() =>
+                            handleViewOrDownloadDoc(doc.id, true, doc.fileName, {
+                              title: doc.title || doc.name || doc.type,
+                              mimeType: doc.mimeType,
+                            })
+                          }
+                          disabled={openingDocKey === `${doc.id}:dl`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#E7E5E4] bg-white text-[11px] font-semibold text-[#57534E] hover:bg-[#F8F7F5] cursor-pointer disabled:opacity-60"
                         >
-                          <Download className="w-3 h-3" /> Download
+                          {openingDocKey === `${doc.id}:dl` ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Download className="w-3 h-3" />
+                          )}{' '}
+                          Download
                         </button>
                       )}
                       {isRejected ? (
@@ -660,21 +737,39 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
                           <button
                             type="button"
                             onClick={() =>
-                              handleViewOrDownloadDoc(linkedDoc.id, false, linkedDoc.fileName)
+                              handleViewOrDownloadDoc(linkedDoc.id, false, linkedDoc.fileName, {
+                                title: req.documentName || linkedDoc.title || linkedDoc.fileName,
+                                mimeType: linkedDoc.mimeType,
+                              })
                             }
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#E7E5E4] bg-white text-[11px] font-semibold text-[#943D24] hover:bg-[#F8F7F5] cursor-pointer"
+                            disabled={openingDocKey === `${linkedDoc.id}:view`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#E7E5E4] bg-white text-[11px] font-semibold text-[#943D24] hover:bg-[#F8F7F5] cursor-pointer disabled:opacity-60"
                           >
-                            <Eye className="w-3 h-3" /> View
+                            {openingDocKey === `${linkedDoc.id}:view` ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Eye className="w-3 h-3" />
+                            )}{' '}
+                            View
                           </button>
                           {!compact && (
                             <button
                               type="button"
                               onClick={() =>
-                                handleViewOrDownloadDoc(linkedDoc.id, true, linkedDoc.fileName)
+                                handleViewOrDownloadDoc(linkedDoc.id, true, linkedDoc.fileName, {
+                                  title: req.documentName || linkedDoc.title || linkedDoc.fileName,
+                                  mimeType: linkedDoc.mimeType,
+                                })
                               }
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#E7E5E4] bg-white text-[11px] font-semibold text-[#57534E] hover:bg-[#F8F7F5] cursor-pointer"
+                              disabled={openingDocKey === `${linkedDoc.id}:dl`}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#E7E5E4] bg-white text-[11px] font-semibold text-[#57534E] hover:bg-[#F8F7F5] cursor-pointer disabled:opacity-60"
                             >
-                              <Download className="w-3 h-3" /> Download
+                              {openingDocKey === `${linkedDoc.id}:dl` ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Download className="w-3 h-3" />
+                              )}{' '}
+                              Download
                             </button>
                           )}
                         </>
@@ -720,7 +815,7 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
                     : `Upload Requested Document: ${uploadTarget.title}`}
                 </h3>
                 <p className="text-[11px] text-[#78716C]">
-                  Accepted formats: PDF, JPG, JPEG, PNG (max 5 MB)
+                  Accepted formats: PDF, JPG, JPEG, PNG, or WEBP (max 5 MB)
                 </p>
               </div>
               <button
@@ -786,7 +881,7 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
                 <label className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-[#D6D3D1] hover:border-[#943D24] rounded-xl bg-[#F8F7F5] cursor-pointer transition-colors">
                   <UploadCloud className="w-6 h-6 text-[#943D24] mb-1" />
                   <span className="font-semibold text-[#292524]">
-                    {selectedFile ? selectedFile.name : 'Click to choose PDF, JPG, JPEG, or PNG'}
+                    {selectedFile ? selectedFile.name : 'Click to choose PDF, JPG, JPEG, PNG, or WEBP'}
                   </span>
                   {selectedFile ? (
                     <span className="text-[11px] text-[#78716C] mt-0.5">
@@ -850,6 +945,69 @@ export const VendorKycSection: React.FC<VendorKycSectionProps> = ({
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Authenticated Document Preview Modal (PDF & Images) */}
+      {viewerDoc && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/60 backdrop-blur-[1px]"
+          onClick={closeViewerModal}
+        >
+          <div
+            className="bg-white border border-[#E7E5E4] rounded-2xl w-full max-w-3xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-[#F8F7F5] border-b border-[#E7E5E4] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[#292524] truncate">{viewerDoc.title}</h3>
+                <p className="text-[11px] text-[#78716C] truncate">
+                  {viewerDoc.fileName} • {viewerDoc.mimeType}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={viewerDoc.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E7E5E4] bg-white text-[11px] font-semibold text-[#57534E] hover:bg-[#F8F7F5]"
+                >
+                  <ExternalLink className="w-3 h-3" /> New Tab
+                </a>
+                <a
+                  href={viewerDoc.url}
+                  download={viewerDoc.fileName}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#943D24] text-white text-[11px] font-semibold hover:bg-[#7D331E]"
+                >
+                  <Download className="w-3 h-3" /> Download
+                </a>
+                <button
+                  type="button"
+                  onClick={closeViewerModal}
+                  className="p-1.5 rounded-lg text-[#78716C] hover:text-[#292524] hover:bg-[#E7E5E4]/60 cursor-pointer"
+                  aria-label="Close document viewer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 min-h-[300px] bg-[#F8F7F5] flex items-center justify-center p-3 sm:p-4 overflow-auto">
+              {viewerDoc.mimeType === 'application/pdf' ||
+              viewerDoc.fileName.toLowerCase().endsWith('.pdf') ? (
+                <iframe
+                  src={viewerDoc.url}
+                  title={viewerDoc.fileName}
+                  className="w-full h-[68dvh] rounded-lg border border-[#E7E5E4] bg-white"
+                />
+              ) : (
+                <img
+                  src={viewerDoc.url}
+                  alt={viewerDoc.fileName}
+                  className="max-h-[68dvh] max-w-full object-contain rounded-lg border border-[#E7E5E4] bg-white"
+                />
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -979,9 +979,12 @@ export const AdminSupportTicketsPage: React.FC = () => {
                 {/* Messages & Internal Notes Thread */}
                 <div className="space-y-3 max-h-[360px] overflow-y-auto p-3 rounded-xl bg-[#F9F8F4] border border-[#E8E5D9]">
                   {(activeTicket.messages || []).map((msg: any, idx: number) => {
+                    const roleUpper = String(msg.senderRole || msg.sender || '').toUpperCase();
                     const isInternal = msg.visibility === 'INTERNAL';
-                    const isAdminMsg = msg.sender === 'ADMIN' || msg.sender === 'AGENT';
-                    const isSystem = msg.sender === 'SYSTEM';
+                    const isSystem = roleUpper === 'SYSTEM' || msg.visibility === 'SYSTEM';
+                    const isAdminMsg =
+                      !isSystem &&
+                      (roleUpper === 'ADMIN' || roleUpper === 'AGENT' || roleUpper === 'SUPPORT_AGENT');
 
                     return (
                       <div

@@ -245,18 +245,19 @@ export const ProjectsPage: React.FC = () => {
                   >
                     Add All to Cart
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
+                  <button
+                    type="button"
+                    aria-label={`Delete shopping list ${activeProject.title}`}
+                    title="Delete shopping list"
                     onClick={() => {
                       if (window.confirm('Delete this project list?')) {
                         deleteProject(activeProject.id);
                       }
                     }}
-                    className="text-red-600 hover:bg-red-50 p-2"
+                    className="inline-flex items-center justify-center rounded-lg p-2 text-red-600 hover:text-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </Button>
+                  </button>
                 </div>
               </div>
 
@@ -295,8 +296,11 @@ export const ProjectsPage: React.FC = () => {
                       <div className="flex items-center gap-2.5 sm:gap-3 flex-shrink-0">
                         <span className="font-bold text-slate-900">{formatCurrency(mat.totalCost)}</span>
                         <button
+                          type="button"
+                          aria-label={`Remove ${mat.productName} from shopping list`}
+                          title="Remove item"
                           onClick={() => removeMaterialFromProject(activeProject.id, mat.id)}
-                          className="text-slate-300 hover:text-red-600 p-1"
+                          className="inline-flex items-center justify-center rounded-lg p-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

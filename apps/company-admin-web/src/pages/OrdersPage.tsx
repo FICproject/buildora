@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Building2,
@@ -48,8 +49,10 @@ const ORDER_TABS = [
 
 export const OrdersPage: React.FC = () => {
   const pushToast = useToastStore((s) => s.push);
+  const [searchParams] = useSearchParams();
+  const initialOrderParam = searchParams.get('order') || '';
   const [activeTab, setActiveTab] = useState('ALL');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialOrderParam);
   const [orders, setOrders] = useState<any[]>([]);
   const [returnsList, setReturnsList] = useState<any[]>([]);
   const [kpis, setKpis] = useState<any>(null);

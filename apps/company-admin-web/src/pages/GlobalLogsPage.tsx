@@ -471,7 +471,7 @@ export const GlobalLogsPage: React.FC = () => {
                           {formatDateTime(log.createdAt)}
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
-                          <Badge variant="info">{log.module}</Badge>
+                          <Badge variant="neutral">{log.module}</Badge>
                         </td>
                         <td className="py-2.5 px-3 max-w-[230px]">
                           <p className="font-semibold text-[#25251F] line-clamp-2">
@@ -648,7 +648,7 @@ export const GlobalLogsPage: React.FC = () => {
                     {selectedLog.previousValues
                       ? JSON.stringify(selectedLog.previousValues, null, 2)
                       : selectedLog.previousQuantity !== null &&
-                          selectedLog.previousQuantity !== undefined
+                        selectedLog.previousQuantity !== undefined
                         ? `stock: ${selectedLog.previousQuantity}`
                         : '—'}
                   </pre>
@@ -659,7 +659,7 @@ export const GlobalLogsPage: React.FC = () => {
                     {selectedLog.updatedValues
                       ? JSON.stringify(selectedLog.updatedValues, null, 2)
                       : selectedLog.updatedQuantity !== null &&
-                          selectedLog.updatedQuantity !== undefined
+                        selectedLog.updatedQuantity !== undefined
                         ? `stock: ${selectedLog.updatedQuantity} (delta: ${selectedLog.quantityDelta})`
                         : '—'}
                   </pre>

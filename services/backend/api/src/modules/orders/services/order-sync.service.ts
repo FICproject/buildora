@@ -54,6 +54,33 @@ function resolveProductWarehouseMeta(product: any, vendorId: string) {
   };
 }
 
+const UNPAID_CANCEL_ELIGIBLE = new Set(['', 'PENDING', 'UNPAID', 'AUTHORIZED', 'INITIATED']);
+
+export function resolvePaymentStatusOnOrderCancel(order: {
+  paymentStatus?: string;
+  refundStatus?: string;
+}): string {
+  const payStatus = String(order?.paymentStatus || 'PENDING').trim().toUpperCase();
+  const refundStatus = String(order?.refundStatus || '').trim().toUpperCase();
+
+  if (payStatus === 'REFUNDED' || refundStatus === 'REFUNDED') {
+    return 'REFUNDED';
+  }
+  if (payStatus === 'REFUND_INITIATED' || payStatus === 'REFUND_PENDING') {
+    return payStatus;
+  }
+  if (['PAID', 'SUCCESS', 'CAPTURED'].includes(payStatus)) {
+    return payStatus;
+  }
+  if (payStatus === 'FAILED' || payStatus === 'PAYMENT_FAILED') {
+    return payStatus;
+  }
+  if (UNPAID_CANCEL_ELIGIBLE.has(payStatus)) {
+    return 'CANCELLED';
+  }
+  return payStatus || 'CANCELLED';
+}
+
 export const ALLOWED_VENDOR_ORDER_TRANSITIONS: Record<string, string[]> = {
   NEW: ['VENDOR_ACCEPTED', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'PREPARING', 'PICKING_IN_PROGRESS', 'PROCESSING'],
   VENDOR_ACCEPTED: ['PREPARING', 'PICKING_IN_PROGRESS', 'PROCESSING', 'PACKING_IN_PROGRESS', 'PACKED', 'READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'REJECTED', 'CANCELLED'],
@@ -833,8 +860,21 @@ class OrderSyncService {
           if (custOrder.paymentStatus === 'PAID' && custOrder.paymentMethod !== 'COD') {
             custOrder.refundStatus = 'REFUND_INITIATED';
             (vendorOrder as any).refundStatus = 'REFUND_INITIATED';
+          } else if ((custOrder.walletUsed || 0) > 0 && custOrder.paymentMethod === 'COD') {
+            custOrder.paymentStatus = 'REFUNDED';
+            custOrder.refundStatus = 'REFUNDED';
+          } else {
+            custOrder.paymentStatus = resolvePaymentStatusOnOrderCancel(custOrder);
           }
         }
+        (vendorOrder as any).paymentStatus = resolvePaymentStatusOnOrderCancel({
+          paymentStatus: (vendorOrder as any).paymentStatus || custOrder.paymentStatus,
+          refundStatus: (vendorOrder as any).refundStatus || custOrder.refundStatus,
+        });
+        if (custOrder.refundStatus && !(vendorOrder as any).refundStatus) {
+          (vendorOrder as any).refundStatus = custOrder.refundStatus;
+        }
+        await platformPersistenceService.upsert(PlatformOrderModel, vendorOrder);
       }
 
       await platformPersistenceService.upsert(PlatformOrderModel, custOrder);

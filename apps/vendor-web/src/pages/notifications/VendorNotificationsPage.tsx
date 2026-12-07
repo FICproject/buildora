@@ -14,7 +14,9 @@ import {
 } from 'lucide-react';
 import { VendorNotification } from '@buildora/types';
 import { useVendorNotificationStore } from '../../store/useVendorNotificationStore';
+import { useVendorAuthStore } from '../../store/useVendorAuthStore';
 import { toast } from '../../store/useToastStore';
+import { navigateFromVendorNotification } from '../../utils/notificationNavigation';
 import {
   Badge,
   Button,
@@ -65,6 +67,7 @@ function formatNotificationTime(iso?: string): string {
 
 export const VendorNotificationsPage: React.FC = () => {
   const navigate = useNavigate();
+  const vendorStatus = useVendorAuthStore((s) => s.vendor?.status);
   const {
     notifications,
     unreadCount,
@@ -90,13 +93,20 @@ export const VendorNotificationsPage: React.FC = () => {
   }, [fetchNotifications, filterType, readStatus]);
 
   const getIcon = (type: string) => {
-    switch (type) {
+    switch (String(type || '').toUpperCase()) {
       case 'ORDER':
+      case 'ORDERS':
+      case 'RETURN':
         return <ShoppingCart className="w-4 h-4 text-[#943D24]" />;
       case 'STOCK':
       case 'INVENTORY':
+      case 'LOW_STOCK':
         return <Boxes className="w-4 h-4 text-[#D99B16]" />;
       case 'SETTLEMENT':
+      case 'SETTLEMENTS':
+      case 'PAYMENT':
+      case 'PAYOUT':
+      case 'FINANCE':
         return <IndianRupee className="w-4 h-4 text-[#15966B]" />;
       default:
         return <Info className="w-4 h-4 text-[#78716C]" />;
@@ -157,17 +167,13 @@ export const VendorNotificationsPage: React.FC = () => {
   };
 
   const handleRowClick = async (item: VendorNotification) => {
-    const isRead = Boolean(item.isRead ?? item.read);
-    if (!isRead) {
-      try {
-        await markAsRead(item.id);
-      } catch {
-        // non-blocking
-      }
-    }
-    if (item.actionUrl && item.actionUrl !== '/notifications') {
-      navigate(item.actionUrl);
-    }
+    await navigateFromVendorNotification({
+      item,
+      navigate,
+      markAsRead,
+      vendorStatus,
+      onError: (msg) => toast.error(msg),
+    });
   };
 
   const isFiltering = filterType !== 'ALL' || readStatus !== 'ALL';
@@ -257,6 +263,7 @@ export const VendorNotificationsPage: React.FC = () => {
               key={t.id}
               type="button"
               data-testid={`notif-category-tab-${t.id}`}
+              aria-pressed={filterType === t.id}
               onClick={() => setFilterType(t.id)}
               className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                 filterType === t.id
@@ -275,6 +282,7 @@ export const VendorNotificationsPage: React.FC = () => {
               key={st.id}
               type="button"
               data-testid={`notif-status-filter-${st.id}`}
+              aria-pressed={readStatus === st.id}
               onClick={() => setReadStatus(st.id)}
               className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                 readStatus === st.id

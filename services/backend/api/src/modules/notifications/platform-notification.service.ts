@@ -568,6 +568,7 @@ export class PlatformNotificationService implements OnModuleInit {
       readAt: notif.readAt,
       isCleared: Boolean(notif.isCleared),
       archivedAt: notif.archivedAt,
+      clearedAt: notif.isCleared ? notif.archivedAt || new Date().toISOString() : undefined,
       actionUrl: notif.actionUrl,
       deliveryStatus: { inApp: 'DELIVERED', email: 'DISABLED', sms: 'DISABLED' },
       createdAt: notif.createdAt || new Date().toISOString(),
@@ -713,9 +714,24 @@ export class PlatformNotificationService implements OnModuleInit {
       target.read = true;
       target.isRead = true;
       target.readAt = new Date().toISOString();
-      await platformPersistenceService.upsert(PlatformNotificationModel, target);
+      await platformPersistenceService.upsert(PlatformNotificationModel, target, 'id', {
+        throwOnError: platformPersistenceService.isDbConnected(),
+        retries: 2,
+      });
+      if (role === 'CUSTOMER') {
+        realtimeBus.emitToCustomer(
+          recipientId,
+          'notification.updated',
+          { id: target.id, read: true, isRead: true, readAt: target.readAt },
+          tenantId
+        );
+      }
     }
-    return target;
+    return {
+      ...target,
+      read: true,
+      isRead: true,
+    };
   }
 
   async markAllRead(tenantId: string, role: NotificationRecipientRole, recipientId: string): Promise<number> {
@@ -731,8 +747,19 @@ export class PlatformNotificationService implements OnModuleInit {
         n.isRead = true;
         n.readAt = now;
         updated++;
-        await platformPersistenceService.upsert(PlatformNotificationModel, n);
+        await platformPersistenceService.upsert(PlatformNotificationModel, n, 'id', {
+          throwOnError: platformPersistenceService.isDbConnected(),
+          retries: 2,
+        });
       }
+    }
+    if (updated > 0 && role === 'CUSTOMER') {
+      realtimeBus.emitToCustomer(
+        recipientId,
+        'notification.updated',
+        { markAllRead: true, markedCount: updated },
+        tenantId
+      );
     }
     return updated;
   }

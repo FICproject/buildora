@@ -1409,17 +1409,25 @@ export const api = {
   async getNotifications(): Promise<{ items: any[]; unreadCount: number }> {
     return request<{ items: any[]; unreadCount: number }>(
       '/notifications',
-      {},
+      { cache: 'no-store' },
       { items: [], unreadCount: 0 }
     );
   },
 
   async markNotificationRead(id: string) {
-    return request<any>(`/notifications/${id}/read`, { method: 'PATCH' }, { success: false });
+    return request<any>(
+      `/notifications/${encodeURIComponent(id)}/read`,
+      { method: 'PATCH' },
+      { success: false }
+    );
   },
 
   async markAllNotificationsRead() {
     return postJson<any>('/notifications/mark-all-read', {});
+  },
+
+  async clearAllNotifications() {
+    return request<any>('/notifications/clear-all', { method: 'DELETE' }, { success: false });
   },
 
   // Knowledge Hub & FAQ

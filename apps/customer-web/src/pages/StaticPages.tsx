@@ -68,18 +68,48 @@ export const ContactPage: React.FC = () => {
   const cityState = storeCfg?.city ? `${storeCfg.city}, ${storeCfg.state || 'Karnataka'}` : 'Bengaluru, Karnataka';
 
   const [sent, setSent] = useState(false);
+  const [ticketNumber, setTicketNumber] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({ name: '', phone: '', email: '', subject: '', message: '' });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
+    setSubmitting(true);
     try {
-      await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'}/contact`, {
+      let token = '';
+      try {
+        const raw = localStorage.getItem('buildora-auth-storage');
+        token = raw ? JSON.parse(raw)?.state?.token || '' : '';
+      } catch {
+        token = '';
+      }
+      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'}/contact`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-tenant-id': import.meta.env.VITE_DEFAULT_TENANT_ID || 'tenant-buildora-blr',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify(formData),
       });
-    } catch {}
-    setSent(true);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        setSubmitError(
+          Array.isArray(json?.message)
+            ? json.message.join(', ')
+            : json?.message || 'Unable to submit your query. Please try again.'
+        );
+        return;
+      }
+      setTicketNumber(json?.data?.ticketNumber || null);
+      setSent(true);
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Network error while submitting your query.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -121,11 +151,20 @@ export const ContactPage: React.FC = () => {
             <div className="py-12 text-center space-y-3 text-emerald-800">
               <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
               <h3 className="font-bold text-base">Message Sent Successfully!</h3>
-              <p className="text-xs text-slate-600">Our customer team will reply via SMS/Email within 30 minutes.</p>
+              <p className="text-xs text-slate-600">
+                {ticketNumber
+                  ? `Ticket ${ticketNumber} has been created and routed to our Company Admin support team.`
+                  : 'Our customer team will reply via SMS/Email within 30 minutes.'}
+              </p>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
               <h3 className="font-bold text-slate-900 text-sm">Send a Direct Message</h3>
+              {submitError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                  {submitError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
@@ -167,7 +206,7 @@ export const ContactPage: React.FC = () => {
                 className="w-full p-2.5 border rounded-lg h-24"
                 required
               />
-              <Button variant="primary" size="md" type="submit" className="w-full font-bold">
+              <Button variant="primary" size="md" type="submit" isLoading={submitting} className="w-full font-bold">
                 Submit Inquiry
               </Button>
             </form>

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { CartItem, Product, ProductVariant, Coupon, DeliverySpeed } from '@buildora/types';
-import { calculateBulkDiscount, calculateCartSummary, UnloadingServiceOptions } from '@buildora/utils';
+import { calculateBulkDiscount, calculateCartSummary, normalizeProductPackaging, UnloadingServiceOptions } from '@buildora/utils';
 import { api } from '../services/api';
 import { useStoreConfigStore } from './useStoreConfigStore';
 
@@ -142,6 +142,7 @@ export const useCartStore = create<CartStoreState>()(
             const bulkDiscount = calculateBulkDiscount(initialQty, product.bulkPricing);
             const effectiveUnit = effectivePrice * (1 - bulkDiscount / 100);
 
+            const normalizedPkg = normalizeProductPackaging(product);
             const newItem: CartItem = {
               productId: product.id,
               variantId,
@@ -151,7 +152,7 @@ export const useCartStore = create<CartStoreState>()(
               slug: product.slug,
               brand: product.brand,
               image: variant?.image || product.images[0] || '',
-              unit: variant?.name || product.unit,
+              unit: variant?.name || normalizedPkg.unit || product.unit,
               price: effectivePrice,
               mrp: effectiveMrp,
               gstRate: product.gstRate,

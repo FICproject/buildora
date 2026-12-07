@@ -51,9 +51,9 @@ export function App() {
           <Route index element={<DashboardPage />} />
           <Route path="vendors" element={<VendorsPage />} />
           {/* Unified Products & Inventory Routes */}
-          <Route path="product-approvals" element={<ProductApprovalsPage />} />
+          <Route path="product-approvals" element={<ProductApprovalsPage initialTab="APPROVED" />} />
           <Route path="products" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="ALL" />} />
-          <Route path="products/pending" element={<ProductApprovalsPage />} />
+          <Route path="products/pending" element={<ProductApprovalsPage initialTab="PENDING_APPROVAL" />} />
           <Route path="products/approved" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="APPROVED" />} />
           <Route path="products/rejected" element={<CatalogProductsPage initialSection="PRODUCTS" initialStatusFilter="REJECTED" />} />
           <Route path="products/warehouses" element={<Navigate to="/warehouses" replace />} />

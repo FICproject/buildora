@@ -444,19 +444,8 @@ export const CartPage: React.FC = () => {
 
                       {/* QUANTITY Column */}
                       <div className="sm:col-span-3 flex items-center justify-end gap-1.5 sm:gap-2">
-                      {/* Compact Green Stepper Pill matching Reference Screenshot 2 */}
+                      {/* Compact Green Stepper Pill */}
                       <div className="inline-flex items-center rounded-lg bg-emerald-700 text-white shadow-xs overflow-hidden select-none">
-                        {/* -5 stepper (if qty > 5) */}
-                        {item.quantity > 5 && (
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.productId, item.quantity - 5, item.variantId)}
-                            className="px-1.5 py-1 text-[10px] font-bold hover:bg-emerald-800 transition-colors border-r border-emerald-600/60 cursor-pointer"
-                            title="Decrease by 5"
-                          >
-                            &laquo;
-                          </button>
-                        )}
                         {/* -1 stepper */}
                         <button
                           type="button"
@@ -467,13 +456,14 @@ export const CartPage: React.FC = () => {
                               updateQuantity(item.productId, item.quantity - 1, item.variantId);
                             }
                           }}
-                          className="px-2 py-1 text-xs font-bold hover:bg-emerald-800 transition-colors cursor-pointer"
-                          title="Decrease by 1"
+                          className="px-2.5 py-1 text-xs font-bold hover:bg-emerald-800 transition-colors cursor-pointer"
+                          title="Decrease quantity"
+                          aria-label={`Decrease quantity of ${item.name}`}
                         >
                           -
                         </button>
                         {/* Current Quantity */}
-                        <span className="px-2 py-1 text-xs font-black min-w-[20px] text-center bg-emerald-800/80">
+                        <span className="px-2.5 py-1 text-xs font-black min-w-[24px] text-center bg-emerald-800/80">
                           {item.quantity}
                         </span>
                         {/* +1 stepper */}
@@ -481,22 +471,12 @@ export const CartPage: React.FC = () => {
                           type="button"
                           onClick={() => updateQuantity(item.productId, item.quantity + 1, item.variantId)}
                           disabled={item.quantity >= item.maxStock}
-                          className="px-2 py-1 text-xs font-bold hover:bg-emerald-800 transition-colors cursor-pointer disabled:opacity-40"
-                          title="Increase by 1"
+                          className="px-2.5 py-1 text-xs font-bold hover:bg-emerald-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          title="Increase quantity"
+                          aria-label={`Increase quantity of ${item.name}`}
                         >
                           +
                         </button>
-                        {/* +5 stepper (if stock permits) */}
-                        {item.quantity + 5 <= item.maxStock && (
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.productId, item.quantity + 5, item.variantId)}
-                            className="px-1.5 py-1 text-[10px] font-bold hover:bg-emerald-800 transition-colors border-l border-emerald-600/60 cursor-pointer"
-                            title="Increase by 5"
-                          >
-                            &raquo;
-                          </button>
-                        )}
                       </div>
 
                       {/* Trash Button */}

@@ -100,11 +100,12 @@ export const VendorReportsPage: React.FC = () => {
         title="Reports & Analytics"
         description="Review sales trends, order fulfillment, product performance, inventory health, and settlement summaries."
         actions={
-          <>
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
             <select
               value={dateRange}
               onChange={(e) => setDateRange(e.target.value)}
-              className="portal-input w-40 py-1.5 text-xs"
+              aria-label="Filter report date range"
+              className="h-[36px] w-40 px-3 text-xs font-medium bg-white border border-[#E7E5E4] rounded-lg text-[#292524] focus:outline-none focus:border-[#943D24]"
             >
               <option value="7d">Last 7 Days</option>
               <option value="30d">Last 30 Days</option>
@@ -115,10 +116,11 @@ export const VendorReportsPage: React.FC = () => {
               size="sm"
               onClick={exportCsv}
               leftIcon={<Download className="w-3.5 h-3.5" />}
+              className="h-[36px] shrink-0 whitespace-nowrap"
             >
               Export CSV
             </Button>
-          </>
+          </div>
         }
       />
 

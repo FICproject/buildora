@@ -233,7 +233,7 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
       return (
         <div
           className={`rounded-xl border border-[#F59E0B]/40 bg-[#FFFBEB] ${
-            compact ? 'p-2.5' : 'p-3'
+            compact ? 'p-2.5' : 'p-3 min-h-[124px] flex flex-col justify-center'
           }`}
         >
           <div className="flex items-start gap-2">
@@ -254,7 +254,7 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
     return (
       <div
         className={`rounded-xl border border-[#E8E5D9] bg-[#FAF9F5] ${
-          compact ? 'p-2.5' : 'p-3'
+          compact ? 'p-2.5' : 'p-3 min-h-[124px] flex flex-col justify-between'
         } space-y-1.5`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -331,11 +331,10 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
             <button
               type="button"
               onClick={() => setViewMode('GRID')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                viewMode === 'GRID'
-                  ? 'bg-[#EFD30B] text-[#1A1A19]'
-                  : 'text-[#6F6E65] hover:text-[#1A1A19]'
-              }`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${viewMode === 'GRID'
+                ? 'bg-[#EFD30B] text-[#1A1A19]'
+                : 'text-[#6F6E65] hover:text-[#1A1A19]'
+                }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
               Cards
@@ -343,11 +342,10 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
             <button
               type="button"
               onClick={() => setViewMode('LIST')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                viewMode === 'LIST'
-                  ? 'bg-[#EFD30B] text-[#1A1A19]'
-                  : 'text-[#6F6E65] hover:text-[#1A1A19]'
-              }`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${viewMode === 'LIST'
+                ? 'bg-[#EFD30B] text-[#1A1A19]'
+                : 'text-[#6F6E65] hover:text-[#1A1A19]'
+                }`}
             >
               <List className="w-3.5 h-3.5" />
               List
@@ -355,11 +353,10 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
             <button
               type="button"
               onClick={() => setViewMode('GROUPED')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                viewMode === 'GROUPED'
-                  ? 'bg-[#EFD30B] text-[#1A1A19]'
-                  : 'text-[#6F6E65] hover:text-[#1A1A19]'
-              }`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${viewMode === 'GROUPED'
+                ? 'bg-[#EFD30B] text-[#1A1A19]'
+                : 'text-[#6F6E65] hover:text-[#1A1A19]'
+                }`}
             >
               <FolderKanban className="w-3.5 h-3.5" />
               Grouped by Vendor
@@ -381,8 +378,8 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
       {/* Dynamic Top Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card className="p-4 border-[#E8E5D9] bg-white">
-          <div className="flex items-start justify-between gap-2">
-            <div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C8A80]">
                 Total Vendors with Warehouses
               </p>
@@ -395,15 +392,15 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
                   : 'Registered owning vendors'}
               </p>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-[#FAF9F5] border border-[#E8E5D9] flex items-center justify-center text-[#1A1A19]">
-              <Store className="w-4 h-4" />
+            <div className="w-9 h-9 min-w-[2.25rem] min-h-[2.25rem] aspect-square shrink-0 rounded-[50%] bg-[#FAF9F5] border border-[#E8E5D9] flex items-center justify-center text-[#1A1A19]">
+              <Store className="w-4 h-4 shrink-0" />
             </div>
           </div>
         </Card>
 
         <Card className="p-4 border-[#E8E5D9] bg-white">
-          <div className="flex items-start justify-between gap-2">
-            <div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C8A80]">
                 Total Registered Vendor Warehouses
               </p>
@@ -414,15 +411,15 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
                   : 'Across all vendor portals'}
               </p>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-[#FEF9D2] border border-[#EFD30B]/50 flex items-center justify-center text-[#1A1A19]">
-              <WarehouseIcon className="w-4 h-4" />
+            <div className="w-9 h-9 min-w-[2.25rem] min-h-[2.25rem] aspect-square shrink-0 rounded-[50%] bg-[#FEF9D2] border border-[#EFD30B]/50 flex items-center justify-center text-[#1A1A19]">
+              <WarehouseIcon className="w-4 h-4 shrink-0" />
             </div>
           </div>
         </Card>
 
         <Card className="p-4 border-[#E8E5D9] bg-white">
-          <div className="flex items-start justify-between gap-2">
-            <div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C8A80]">
                 Active Vendor Warehouses
               </p>
@@ -431,15 +428,15 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
                 Active pickup status recorded by vendor
               </p>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-center text-[#16845B]">
-              <ShieldCheck className="w-4 h-4" />
+            <div className="w-9 h-9 min-w-[2.25rem] min-h-[2.25rem] aspect-square shrink-0 rounded-[50%] bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-center text-[#16845B]">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
             </div>
           </div>
         </Card>
 
         <Card className="p-4 border-[#E8E5D9] bg-white">
-          <div className="flex items-start justify-between gap-2">
-            <div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C8A80]">
                 Inactive Vendor Warehouses
               </p>
@@ -450,8 +447,8 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
                 Marked inactive in vendor portal
               </p>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#DC4444]">
-              <Building2 className="w-4 h-4" />
+            <div className="w-9 h-9 min-w-[2.25rem] min-h-[2.25rem] aspect-square shrink-0 rounded-[50%] bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#DC4444]">
+              <Building2 className="w-4 h-4 shrink-0" />
             </div>
           </div>
         </Card>
@@ -637,80 +634,92 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
             return (
               <Card
                 key={w.id}
-                className="p-5 flex flex-col justify-between gap-4 border-[#E8E5D9] hover:border-[#1A1A19]/40 transition-colors bg-white"
+                noPadding
+                className="border-[#E8E5D9] hover:border-[#1A1A19]/40 transition-colors bg-white h-full"
               >
-                <div className="space-y-3.5">
-                  {/* Warehouse Header */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h2 className="text-sm font-bold text-[#1A1A19] leading-snug break-words">
+                <div className="p-5 flex flex-col justify-between gap-4 h-full">
+                  <div className="space-y-3.5">
+                    {/* Warehouse Header */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h2
+                          className="text-sm font-bold text-[#1A1A19] leading-snug line-clamp-2 min-h-[2.5rem]"
+                          title={w.warehouseName || w.name}
+                        >
                           {w.warehouseName || w.name}
                         </h2>
+                        <p
+                          className="text-[11px] font-mono text-[#6F6E65] mt-1 truncate"
+                          title={`ID: ${w.warehouseId || w.code || w.id}`}
+                        >
+                          ID: {w.warehouseId || w.code || w.id}
+                        </p>
+                      </div>
+                      <div className="shrink-0 flex flex-col items-end gap-1">
+                        <Badge variant={active ? 'success' : 'error'}>
+                          {active ? 'ACTIVE' : 'INACTIVE'}
+                        </Badge>
                         {w.isPrimary && <Badge variant="warning">Primary</Badge>}
                       </div>
-                      <p className="text-[11px] font-mono text-[#6F6E65] mt-1 break-all">
-                        ID: {w.warehouseId || w.code || w.id}
-                      </p>
                     </div>
-                    <Badge variant={active ? 'success' : 'error'}>
-                      {active ? 'ACTIVE' : 'INACTIVE'}
-                    </Badge>
-                  </div>
 
-                  {/* Vendor Ownership Section */}
-                  {renderOwnershipBlock(w)}
+                    {/* Vendor Ownership Section */}
+                    {renderOwnershipBlock(w)}
 
-                  {/* Pickup Address & Location Info */}
-                  <div className="space-y-1.5 text-xs text-[#4C4B44]">
-                    <div className="flex items-start gap-2">
-                      <MapPin className="w-3.5 h-3.5 text-[#8C8A80] shrink-0 mt-0.5" />
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8C8A80]">
-                          Pickup Address
-                        </p>
-                        <p className="text-xs text-[#25251F] leading-relaxed break-words">
-                          {w.address || w.addressSnapshot || 'Address not provided'}
-                        </p>
+                    {/* Pickup Address & Location Info */}
+                    <div className="space-y-2 text-xs text-[#4C4B44]">
+                      <div className="flex items-start gap-2">
+                        <MapPin className="w-3.5 h-3.5 text-[#8C8A80] shrink-0 mt-0.5" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8C8A80]">
+                            Pickup Address
+                          </p>
+                          <p
+                            className="text-xs text-[#25251F] leading-relaxed line-clamp-2 min-h-[2.5rem]"
+                            title={w.address || w.addressSnapshot || 'Address not provided'}
+                          >
+                            {w.address || w.addressSnapshot || 'Address not provided'}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E8E5D9]/80 text-[11px]">
-                      <div>
-                        <span className="block text-[10px] text-[#8C8A80]">Pincode</span>
-                        <span className="font-mono font-semibold text-[#1A1A19]">
-                          {w.pincode || '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-[#8C8A80]">City</span>
-                        <span className="font-medium text-[#1A1A19] truncate block">
-                          {w.city || '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-[#8C8A80]">State</span>
-                        <span className="font-medium text-[#1A1A19] truncate block">
-                          {w.state || '—'}
-                        </span>
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E8E5D9]/80 text-[11px]">
+                        <div className="min-w-0">
+                          <span className="block text-[10px] text-[#8C8A80]">Pincode</span>
+                          <span className="font-mono font-semibold text-[#1A1A19] truncate block">
+                            {w.pincode || '—'}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-[10px] text-[#8C8A80]">City</span>
+                          <span className="font-medium text-[#1A1A19] truncate block">
+                            {w.city || '—'}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-[10px] text-[#8C8A80]">State</span>
+                          <span className="font-medium text-[#1A1A19] truncate block">
+                            {w.state || '—'}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Read-Only Footer Actions */}
-                <div className="pt-3 border-t border-[#E8E5D9] flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-[#8C8A80]">
-                    Added {formatRegDate(w.registrationDate || w.createdAt)}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setSelectedWarehouse(w)}
-                    className="shrink-0"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    View Details
-                  </Button>
+                  {/* Read-Only Footer Actions */}
+                  <div className="mt-auto pt-3 border-t border-[#E8E5D9] flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-[#8C8A80]">
+                      Added {formatRegDate(w.registrationDate || w.createdAt)}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setSelectedWarehouse(w)}
+                      className="shrink-0"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      View Details
+                    </Button>
+                  </div>
                 </div>
               </Card>
             );
@@ -934,9 +943,8 @@ export const InventoryPage: React.FC<{ defaultTab?: string }> = () => {
         title={selectedWarehouse?.warehouseName || selectedWarehouse?.name || 'Warehouse Details'}
         subtitle={
           selectedWarehouse
-            ? `Read-Only Vendor Warehouse Profile • ID: ${
-                selectedWarehouse.warehouseId || selectedWarehouse.code || selectedWarehouse.id
-              }`
+            ? `Read-Only Vendor Warehouse Profile • ID: ${selectedWarehouse.warehouseId || selectedWarehouse.code || selectedWarehouse.id
+            }`
             : undefined
         }
       >

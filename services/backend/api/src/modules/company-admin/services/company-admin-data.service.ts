@@ -1,6 +1,7 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { checkBengaluruServiceability } from '@buildora/constants';
+import { normalizeProductPackaging } from '@buildora/utils';
 import {
   isTradeLicenseRequired,
   maskAadhaar as sharedMaskAadhaar,
@@ -22,6 +23,7 @@ import {
   NotificationTemplateModel,
   DispatchAssignmentModel,
   VendorInvoiceModel,
+  CompanySystemAlertModel,
 } from '../../../database/platform-persistence.service';
 import { taxonomyService } from '../../catalogue/services/taxonomy.service';
 import {
@@ -353,11 +355,15 @@ export class CompanyAdminDataService implements OnModuleInit {
     tenantId: string;
     title: string;
     message: string;
-    type: 'ORDER' | 'VENDOR' | 'INVENTORY' | 'FINANCE' | 'SYSTEM';
+    type: 'ORDER' | 'VENDOR' | 'INVENTORY' | 'FINANCE' | 'SYSTEM' | 'SUPPORT' | 'SUPPORT_ESCALATION';
     severity: 'INFO' | 'WARNING' | 'CRITICAL';
     isRead: boolean;
     createdAt: string;
     link?: string;
+    actionUrl?: string;
+    ticketId?: string;
+    ticketNumber?: string;
+    sourceType?: string;
   }> = [];
 
   constructor() {
@@ -1308,6 +1314,7 @@ export class CompanyAdminDataService implements OnModuleInit {
         dbTemplates,
         dbDispatches,
         dbInvoices,
+        dbAlerts,
       ] = await Promise.all([
         companyAdminPersistenceService.loadCollection<CompanyTenantRecord>(CompanyTenantModel),
         companyAdminPersistenceService.loadCollection<CompanyAdminUserRecord>(CompanyAdminUserModel),
@@ -1328,6 +1335,7 @@ export class CompanyAdminDataService implements OnModuleInit {
         platformPersistenceService.loadAll<NotificationTemplateRecord>(NotificationTemplateModel),
         platformPersistenceService.loadAll<any>(DispatchAssignmentModel),
         platformPersistenceService.loadAll<any>(VendorInvoiceModel),
+        platformPersistenceService.loadAll<any>(CompanySystemAlertModel),
       ]);
 
       for (const t of tenants) this.tenants.set(t.id, t);
@@ -1367,6 +1375,29 @@ export class CompanyAdminDataService implements OnModuleInit {
       if (dbTemplates.length > 0) this.notificationTemplates.splice(0, this.notificationTemplates.length, ...dbTemplates);
       for (const d of dbDispatches) if (d?.orderId) this.dispatchAssignments.set(d.orderId, d);
       if (dbInvoices.length > 0) vendorInvoices.splice(0, vendorInvoices.length, ...dbInvoices);
+      if (dbAlerts.length > 0) {
+        const byId = new Map<string, any>();
+        for (const a of dbAlerts) {
+          if (a?.id) byId.set(a.id, a);
+        }
+        for (const existing of this.notificationAlerts) {
+          if (existing?.id && !byId.has(existing.id)) {
+            byId.set(existing.id, existing);
+            void platformPersistenceService.upsert(CompanySystemAlertModel, existing);
+          }
+        }
+        this.notificationAlerts.splice(
+          0,
+          this.notificationAlerts.length,
+          ...Array.from(byId.values()).sort(
+            (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+          )
+        );
+      } else {
+        for (const a of this.notificationAlerts) {
+          void platformPersistenceService.upsert(CompanySystemAlertModel, a);
+        }
+      }
       this.logger.log('Company Admin & Platform configuration collections hydrated from MongoDB.');
     } catch (err: any) {
       this.logger.warn(`Mongo hydration skipped: ${err.message}`);
@@ -2169,6 +2200,7 @@ export class CompanyAdminDataService implements OnModuleInit {
 
         merged.push({
           ...vp,
+          approvalStatus,
           stock: totalStock,
           stockCount: totalStock,
           totalStock,
@@ -2335,10 +2367,22 @@ export class CompanyAdminDataService implements OnModuleInit {
       for (const vh of product.versionHistory) {
         approvalHistory.push({
           action: vh.action || 'UPDATED',
-          status: vh.action || product.approvalStatus,
+          status: vh.status || vh.action || product.approvalStatus,
           timestamp: vh.timestamp,
           actor: vh.actor,
           remarks: vh.notes || vh.reason,
+        });
+      }
+      if (
+        product.isSuspended &&
+        approvalHistory[approvalHistory.length - 1]?.status !== 'SUSPENDED'
+      ) {
+        approvalHistory.push({
+          action: 'SUSPENDED',
+          status: 'SUSPENDED',
+          timestamp: product.suspendedAt || product.updatedAt,
+          actor: product.suspendedBy,
+          remarks: product.suspendedReason || product.suspensionReason || 'Suspended by Company Admin',
         });
       }
     } else {
@@ -2376,12 +2420,13 @@ export class CompanyAdminDataService implements OnModuleInit {
           remarks: product.resubmissionReason,
         });
       }
-      if (product.isSuspended || product.suspendedAt || product.suspensionReason) {
+      if (product.isSuspended || product.suspendedAt || product.suspendedReason || product.suspensionReason) {
         approvalHistory.push({
           action: 'SUSPENDED',
           status: 'SUSPENDED',
           timestamp: product.suspendedAt || product.updatedAt,
-          remarks: product.suspensionReason,
+          actor: product.suspendedBy,
+          remarks: product.suspendedReason || product.suspensionReason || 'Suspended by Company Admin',
         });
       }
     }
@@ -3924,7 +3969,11 @@ export class CompanyAdminDataService implements OnModuleInit {
         });
       }
     }
-    return list;
+    return list.sort(
+      (a, b) =>
+        new Date(b.updatedAt || b.createdAt || 0).getTime() -
+        new Date(a.updatedAt || a.createdAt || 0).getTime()
+    );
   }
 
   getTenantPromotions(tenantId: string) {
@@ -4176,12 +4225,20 @@ export class CompanyAdminDataService implements OnModuleInit {
       tenantId: vp.tenantId,
     });
 
+    const pkgNormalized = normalizeProductPackaging({
+      unit: vp.unit || 'Unit',
+      packSize: vp.packSize || vp.unit || 'Standard',
+      size: vp.size || vp.packSize || vp.unit || '',
+      specifications: vp.specifications || {},
+      categoryAttributes: vp.categoryAttributes || {},
+    });
+
     const mapped: any = {
       id: idx >= 0 ? dbStore.products[idx].id : cleanId || vp.id,
       tenantId: vp.tenantId || 'tenant-buildora-blr',
       name: vp.name,
-      slug: vp.slug || vp.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       sku: vp.sku,
+      slug: vp.slug || vp.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       brand: vp.brand || 'Buildora Verified',
       brandId: tax.brandId || vp.brandId,
       brandSlug: (vp.brand || 'buildora').toLowerCase().replace(/[^a-z0-9]+/g, '-'),
@@ -4201,7 +4258,7 @@ export class CompanyAdminDataService implements OnModuleInit {
       subcategory: tax.productTypeName || vp.subcategory || vp.categoryName || 'General',
       subcategorySlug: tax.productTypeSlug || vp.subcategorySlug || vp.categoryId || 'general',
       productType: vp.productType || tax.productTypeName || vp.productTypeName || vp.subcategory || '',
-      size: vp.size || vp.packSize || vp.unit || '',
+      size: pkgNormalized.size || vp.size || pkgNormalized.packSize || pkgNormalized.unit || '',
       description: vp.description || '',
       descriptionHtml: vp.descriptionHtml || undefined,
       shortDescription: vp.shortDescription || '',
@@ -4209,8 +4266,8 @@ export class CompanyAdminDataService implements OnModuleInit {
       faqs: Array.isArray(vp.faqs) ? vp.faqs : [],
       returnPolicy: vp.returnPolicy || undefined,
       returnExchangePolicy: vp.returnExchangePolicy || undefined,
-      unit: vp.unit || 'Unit',
-      packSize: vp.packSize || vp.unit || 'Standard',
+      unit: pkgNormalized.unit || 'Unit',
+      packSize: pkgNormalized.packSize || 'Standard',
       mrp,
       price: sellingPrice,
       discount: mrp > sellingPrice ? Math.round(((mrp - sellingPrice) / mrp) * 100) : 0,
@@ -4235,7 +4292,7 @@ export class CompanyAdminDataService implements OnModuleInit {
       imageItems: Array.isArray(vp.imageItems) ? vp.imageItems : undefined,
       primaryImageId: vp.primaryImageId || undefined,
       categoryAttributes: vp.categoryAttributes || {},
-      specifications: vp.specifications || {},
+      specifications: pkgNormalized.specifications || vp.specifications || {},
       attributes: vp.attributes || [],
       bulkPricing: vp.bulkPricing || [],
       variants: vp.variants || [],
@@ -4437,9 +4494,250 @@ export class CompanyAdminDataService implements OnModuleInit {
       }
     }
 
-    return Array.from(deduped.values()).sort((a, b) =>
+    const customers = Array.from(deduped.values()).sort((a, b) =>
       String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
     );
+
+    return this.attachCustomerOrderMetrics(tenantId, customers);
+  }
+
+  private getParentOrderKey(order: any): string {
+    return String(
+      order?.parentOrderId || order?.customerOrderId || order?.orderNumber || order?.id || ''
+    ).trim();
+  }
+
+  private isCountableCustomerOrder(order: any): boolean {
+    const status = String(order?.status || '').toUpperCase();
+    const paymentStatus = String(order?.paymentStatus || '').toUpperCase();
+    if (
+      status === 'CANCELLED' ||
+      status === 'FAILED' ||
+      status === 'PAYMENT_FAILED' ||
+      paymentStatus === 'FAILED' ||
+      paymentStatus === 'PAYMENT_FAILED'
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  private getDedupedParentOrders(tenantId: string): any[] {
+    const rawOrders = this.getTenantOrders(tenantId);
+    const byParent = new Map<string, any>();
+    for (const o of rawOrders) {
+      const key = this.getParentOrderKey(o);
+      if (!key) continue;
+      if (!byParent.has(key)) {
+        byParent.set(key, o);
+      }
+    }
+    return Array.from(byParent.values());
+  }
+
+  getCustomerOrders(tenantId: string, customer: CompanyCustomerRecord): any[] {
+    const custId = String(customer?.id || '').trim();
+    const custUserId = String((customer as any)?.userId || (customer as any)?.customerId || '').trim();
+    const custPhone = this.normalizeCustomerPhone(customer?.phone);
+    const custEmail = String(customer?.email || '').trim().toLowerCase();
+
+    return this.getDedupedParentOrders(tenantId).filter((o) => {
+      const oCustId = String(o?.customerId || '').trim();
+      const oPhone = this.normalizeCustomerPhone(o?.customerPhone || o?.deliveryAddress?.mobile);
+      const oEmail = String(o?.customerEmail || '').trim().toLowerCase();
+
+      if (oCustId && (oCustId === custId || (custUserId && oCustId === custUserId))) {
+        return true;
+      }
+      if (custPhone && oPhone && oPhone === custPhone) {
+        return true;
+      }
+      if (custEmail && oEmail && oEmail === custEmail) {
+        return true;
+      }
+      return false;
+    });
+  }
+
+  attachCustomerOrderMetrics(
+    tenantId: string,
+    customers: CompanyCustomerRecord[]
+  ): CompanyCustomerRecord[] {
+    const parentOrders = this.getDedupedParentOrders(tenantId);
+
+    return customers.map((c) => {
+      const custId = String(c?.id || '').trim();
+      const custUserId = String((c as any)?.userId || (c as any)?.customerId || '').trim();
+      const custPhone = this.normalizeCustomerPhone(c?.phone);
+      const custEmail = String(c?.email || '').trim().toLowerCase();
+
+      const matched = parentOrders.filter((o) => {
+        if (!this.isCountableCustomerOrder(o)) return false;
+        const oCustId = String(o?.customerId || '').trim();
+        const oPhone = this.normalizeCustomerPhone(o?.customerPhone || o?.deliveryAddress?.mobile);
+        const oEmail = String(o?.customerEmail || '').trim().toLowerCase();
+
+        if (oCustId && (oCustId === custId || (custUserId && oCustId === custUserId))) {
+          return true;
+        }
+        if (custPhone && oPhone && oPhone === custPhone) {
+          return true;
+        }
+        if (custEmail && oEmail && oEmail === custEmail) {
+          return true;
+        }
+        return false;
+      });
+
+      const computedOrders = matched.length;
+      const computedSpend = matched.reduce(
+        (sum, o) => sum + Number(o?.totalAmount ?? o?.grandTotal ?? 0),
+        0
+      );
+
+      if ((c as any).isMockSeed && computedOrders === 0) {
+        return c;
+      }
+
+      return {
+        ...c,
+        totalOrders: computedOrders,
+        totalSpend: computedSpend,
+      };
+    });
+  }
+
+  private async syncAlertsFromMongoIfConnected(tenantId?: string): Promise<void> {
+    try {
+      await databaseService.ensureConnected();
+    } catch {
+      return;
+    }
+    if (!platformPersistenceService.isDbConnected()) return;
+    try {
+      const query = tenantId ? { tenantId } : {};
+      const dbAlerts = await CompanySystemAlertModel.find(query).lean().exec();
+      if (!Array.isArray(dbAlerts) || dbAlerts.length === 0) return;
+
+      const dbById = new Map<string, any>();
+      for (const dbDoc of dbAlerts) {
+        if (!dbDoc?.id) continue;
+        const clean = { ...dbDoc };
+        delete (clean as any)._id;
+        delete (clean as any).__v;
+        dbById.set(clean.id, clean);
+      }
+
+      // Merge DB truth into in-memory notificationAlerts without losing alerts created while offline
+      for (let i = 0; i < this.notificationAlerts.length; i++) {
+        const cur = this.notificationAlerts[i];
+        const persisted = dbById.get(cur.id);
+        if (persisted) {
+          this.notificationAlerts[i] = {
+            ...cur,
+            ...persisted,
+            isRead: Boolean(persisted.isRead),
+          };
+          dbById.delete(cur.id);
+        }
+      }
+      for (const extra of dbById.values()) {
+        this.notificationAlerts.push({
+          ...extra,
+          isRead: Boolean(extra.isRead),
+        });
+      }
+      this.notificationAlerts.sort(
+        (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      );
+    } catch (err: any) {
+      this.logger.warn(`Failed syncing system alerts from MongoDB: ${err.message}`);
+    }
+  }
+
+  getTenantAlerts(tenantId: string) {
+    return this.notificationAlerts.filter((a) => a.tenantId === tenantId);
+  }
+
+  async getTenantAlertsAsync(tenantId: string) {
+    await this.syncAlertsFromMongoIfConnected(tenantId);
+    return this.getTenantAlerts(tenantId);
+  }
+
+  getUnreadAlertCount(tenantId: string): number {
+    return this.getTenantAlerts(tenantId).filter((a) => !a.isRead).length;
+  }
+
+  async getUnreadAlertCountAsync(tenantId: string): Promise<number> {
+    const alerts = await this.getTenantAlertsAsync(tenantId);
+    return alerts.filter((a) => !a.isRead).length;
+  }
+
+  async markSystemAlertRead(
+    tenantId: string,
+    alertId: string,
+    actor?: { id?: string; sub?: string; name?: string }
+  ) {
+    await this.syncAlertsFromMongoIfConnected(tenantId);
+    let alert = this.notificationAlerts.find(
+      (a) => a.id === alertId && a.tenantId === tenantId
+    );
+    if (!alert) {
+      throw new NotFoundException(`System alert "${alertId}" not found.`);
+    }
+
+    if (!alert.isRead) {
+      const nowIso = new Date().toISOString();
+      alert.isRead = true;
+      (alert as any).readAt = nowIso;
+      if (actor?.sub || actor?.id) {
+        (alert as any).readBy = actor.sub || actor.id;
+      }
+      if (actor?.name) {
+        (alert as any).readByName = actor.name;
+      }
+      await databaseService.ensureConnected().catch(() => {});
+      await platformPersistenceService.upsert(CompanySystemAlertModel, alert, 'id', {
+        throwOnError: platformPersistenceService.isDbConnected(),
+        retries: 2,
+      });
+    }
+
+    return {
+      alert,
+      unreadCount: this.getUnreadAlertCount(tenantId),
+    };
+  }
+
+  async markAllSystemAlertsRead(
+    tenantId: string,
+    actor?: { id?: string; sub?: string; name?: string }
+  ) {
+    await this.syncAlertsFromMongoIfConnected(tenantId);
+    const nowIso = new Date().toISOString();
+    let updatedCount = 0;
+    await databaseService.ensureConnected().catch(() => {});
+    for (const a of this.notificationAlerts) {
+      if (a.tenantId === tenantId && !a.isRead) {
+        a.isRead = true;
+        (a as any).readAt = nowIso;
+        if (actor?.sub || actor?.id) {
+          (a as any).readBy = actor.sub || actor.id;
+        }
+        if (actor?.name) {
+          (a as any).readByName = actor.name;
+        }
+        updatedCount += 1;
+        await platformPersistenceService.upsert(CompanySystemAlertModel, a, 'id', {
+          throwOnError: platformPersistenceService.isDbConnected(),
+          retries: 2,
+        });
+      }
+    }
+    return {
+      updatedCount,
+      unreadCount: this.getUnreadAlertCount(tenantId),
+    };
   }
 }
 

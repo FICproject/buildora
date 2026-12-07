@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Header,
   Body,
@@ -72,6 +73,7 @@ import {
   getAttributeTemplatesForCategory,
   resolveCanonicalCategoryHierarchy,
 } from '@buildora/constants';
+import { normalizeProductPackaging } from '@buildora/utils';
 import { dbStore } from '../../../database/store';
 import { databaseService } from '../../../database/database.service';
 import { vendorSecurityService } from '../services/vendor-security.service';
@@ -591,6 +593,49 @@ export function findVendorByIdentifier(identifier: string): BackendVendorRecord 
     if (v.businessInfo?.phone?.replace(/\D/g, '').slice(-10) === digitsOnly && digitsOnly.length === 10) return v;
   }
   return undefined;
+}
+
+function findVendorKycDocumentById(vendor: any, docId: string): any | null {
+  if (!vendor || !docId) return null;
+  const candidateArrays = [
+    vendor.kycDocuments,
+    vendor.registrationData?.documents,
+    vendor.businessInfo?.documents,
+  ];
+  for (const list of candidateArrays) {
+    if (!Array.isArray(list)) continue;
+    for (const d of list) {
+      if (!d) continue;
+      if (d.id === docId) return d;
+      if (Array.isArray(d.previousVersions)) {
+        const pv = d.previousVersions.find((x: any) => x && x.id === docId);
+        if (pv) return pv;
+      }
+    }
+  }
+  return null;
+}
+
+function sendResolvedKycDocument(
+  res: Response,
+  resolved: { filePath: string; buffer?: Buffer; mimeType: string; fileSize: number; originalFileName: string },
+  download: boolean
+) {
+  const safeName = resolved.originalFileName.replace(/["\\\r\n]/g, '_');
+  const encodedName = encodeURIComponent(safeName);
+  res.setHeader('Content-Type', resolved.mimeType);
+  res.setHeader(
+    'Content-Disposition',
+    `${download ? 'attachment' : 'inline'}; filename="${safeName}"; filename*=UTF-8''${encodedName}`
+  );
+  res.setHeader('Content-Length', String(resolved.fileSize));
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Type');
+  if (resolved.buffer) {
+    return res.send(resolved.buffer);
+  }
+  return res.sendFile(resolved.filePath);
 }
 
 // Helper to resolve vendor from Authorization Header (verifies signed JWT first)
@@ -2092,6 +2137,14 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
   const resolvedSubcategorySlug = hierarchy.productTypeSlug || vp.subcategorySlug;
   const resolvedBrandId = hierarchy.brandId || anyVp.brandId || '';
 
+  const normalizedPkg = normalizeProductPackaging({
+    unit: vp.unit,
+    packSize: vp.packSize,
+    size: vp.size,
+    specifications: vp.specifications,
+    categoryAttributes: anyVp.categoryAttributes,
+  });
+
   if (custProd) {
     custProd.name = vp.name;
     custProd.description = vp.description;
@@ -2129,8 +2182,8 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
       custProd.brand = vp.brand;
       custProd.brandSlug = (vp.brandSlug || vp.brand).toLowerCase().replace(/\s+/g, '-');
     }
-    if (vp.unit) custProd.unit = vp.unit;
-    if (vp.packSize) custProd.packSize = vp.packSize;
+    if (normalizedPkg.unit) custProd.unit = normalizedPkg.unit;
+    if (normalizedPkg.packSize) custProd.packSize = normalizedPkg.packSize;
     if (vp.isNewLaunch !== undefined) {
       custProd.isNewLaunch = vp.isNewLaunch;
     }
@@ -2140,10 +2193,10 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
       custProd.newLaunchCollectionTitle = anyVp.newLaunchCollectionTitle || undefined;
       if (anyVp.newLaunchCollectionId) custProd.isNewLaunch = true;
     }
-    if (vp.specifications) {
+    if (normalizedPkg.specifications) {
       custProd.specifications = {
         ...custProd.specifications,
-        ...vp.specifications
+        ...normalizedPkg.specifications
       };
     }
     if (vp.productType) {
@@ -2154,13 +2207,18 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
       };
       custProd.productType = vp.productType;
     }
-    if (vp.size) {
+    if (normalizedPkg.size) {
       custProd.specifications = {
         ...custProd.specifications,
-        'Size': vp.size
+        'Size': normalizedPkg.size
       };
-      custProd.size = vp.size;
+      custProd.size = normalizedPkg.size;
     }
+    const finalPkg = normalizeProductPackaging(custProd);
+    custProd.unit = finalPkg.unit;
+    custProd.packSize = finalPkg.packSize;
+    if (finalPkg.size !== undefined) custProd.size = finalPkg.size;
+    custProd.specifications = finalPkg.specifications;
     if (vp.variants && vp.variants.length > 0) {
       custProd.variants = vp.variants;
     }
@@ -2174,14 +2232,21 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
       custProd.isBulkEligible = vp.isBulkEligible;
     }
   } else {
-    const specs: Record<string, string> = { ...(vp.specifications || {}) };
+    const specs: Record<string, string> = { ...(normalizedPkg.specifications || {}) };
     if (vp.productType) {
       specs['Type'] = vp.productType;
       specs['Product Type'] = vp.productType;
     }
-    if (vp.size) {
-      specs['Size'] = vp.size;
+    if (normalizedPkg.size) {
+      specs['Size'] = normalizedPkg.size;
     }
+    const finalPkg = normalizeProductPackaging({
+      unit: normalizedPkg.unit || vp.unit,
+      packSize: normalizedPkg.packSize || vp.packSize || normalizedPkg.size,
+      size: normalizedPkg.size,
+      specifications: specs,
+      categoryAttributes: anyVp.categoryAttributes,
+    });
     const newCustomerProd: Product & Record<string, any> = {
       id: targetId,
       vendorId: vp.vendorId,
@@ -2217,8 +2282,8 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
       price: vp.price,
       mrp: vp.mrp,
       discount: vp.discount,
-      unit: vp.unit,
-      packSize: vp.packSize || vp.size,
+      unit: finalPkg.unit || vp.unit,
+      packSize: finalPkg.packSize || vp.packSize || normalizedPkg.size,
       gstRate: vp.gstRate,
       rating: vp.rating,
       reviewCount: vp.reviewCount,
@@ -2234,14 +2299,14 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
       variants: vp.variants,
       attributes: vp.attributes,
       categoryAttributes: anyVp.categoryAttributes || {},
-      specifications: specs,
+      specifications: finalPkg.specifications || specs,
       deliverySpeedAvailable: vp.deliverySpeedAvailable,
       applications: [],
       installationTips: [],
       safetyInstructions: []
     };
     if (vp.productType) newCustomerProd.productType = vp.productType;
-    if (vp.size) newCustomerProd.size = vp.size;
+    if (finalPkg.size) newCustomerProd.size = finalPkg.size;
     dbStore.products.unshift(newCustomerProd);
   }
 }
@@ -3970,7 +4035,7 @@ export class VendorController implements OnModuleInit {
   }
 
   @Get('uploads/docs/:filename')
-  serveUploadedDocument(
+  async serveUploadedDocument(
     @Param('filename') filename: string,
     @Res() res: Response,
     @Headers('authorization') authHeader?: string,
@@ -3981,9 +4046,29 @@ export class VendorController implements OnModuleInit {
     const cleanFilename = filename.split('?')[0];
     let authorized = false;
 
+    const vendorMatchesFile = (v: any) => {
+      const lists = [v?.kycDocuments, v?.registrationData?.documents, v?.businessInfo?.documents];
+      return lists.some(
+        (arr) =>
+          Array.isArray(arr) &&
+          arr.some(
+            (d: any) =>
+              d?.storageKey === cleanFilename ||
+              String(d?.fileUrl || '').includes(cleanFilename) ||
+              (Array.isArray(d?.previousVersions) &&
+                d.previousVersions.some(
+                  (pv: any) =>
+                    pv?.storageKey === cleanFilename || String(pv?.fileUrl || '').includes(cleanFilename)
+                ))
+          )
+      );
+    };
+
     if (token) {
       const decoded = companyAdminSecurityService.verifyDocumentAccessToken(token);
-      const ownerVendor = vendorRecords.get(decoded.vendorId);
+      const ownerVendor =
+        vendorRecords.get(decoded.vendorId) ||
+        (await vendorPersistenceService.loadVendorById(decoded.vendorId, vendorRecords));
       if (!ownerVendor || (ownerVendor.tenantId || DEFAULT_TENANT_ID) !== decoded.tenantId) {
         throw new ForbiddenException('Access denied: Document tenant mismatch.');
       }
@@ -4004,40 +4089,21 @@ export class VendorController implements OnModuleInit {
       }
       authorized = true;
     } else if (authHeader) {
+      let adminVerified = false;
       try {
         const admin = companyAdminSecurityService.verifyAccessToken(authHeader);
         companyAdminSecurityService.assertPermission(admin, 'vendors:read');
-        const matchingVendor = Array.from(vendorRecords.values()).find((v) =>
-          (v.kycDocuments || []).some(
-            (d: any) =>
-              d.storageKey === cleanFilename ||
-              String(d.fileUrl || '').includes(cleanFilename) ||
-              (Array.isArray(d.previousVersions) &&
-                d.previousVersions.some(
-                  (pv: any) =>
-                    pv.storageKey === cleanFilename || String(pv.fileUrl || '').includes(cleanFilename)
-                ))
-          )
-        );
+        adminVerified = true;
+        const matchingVendor = Array.from(vendorRecords.values()).find((v) => vendorMatchesFile(v));
         if (matchingVendor && (matchingVendor.tenantId || DEFAULT_TENANT_ID) !== admin.tenantId) {
           throw new ForbiddenException('Tenant isolation violation: Document belongs to another company.');
         }
         authorized = true;
       } catch (err) {
-        if (err instanceof ForbiddenException) throw err;
-        // Fallback: check authenticated vendor ownership
-        const vendor = getVendorFromAuthHeader(authHeader);
-        const ownsDoc = (vendor.kycDocuments || []).some(
-          (d: any) =>
-            d.storageKey === cleanFilename ||
-            String(d.fileUrl || '').includes(cleanFilename) ||
-            (Array.isArray(d.previousVersions) &&
-              d.previousVersions.some(
-                (pv: any) =>
-                  pv.storageKey === cleanFilename || String(pv.fileUrl || '').includes(cleanFilename)
-              ))
-        );
-        if (!ownsDoc) {
+        if (adminVerified || err instanceof ForbiddenException) throw err;
+        // Strict authenticated vendor ownership check (never silently falls back to DEFAULT_VENDOR_ID)
+        const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+        if (!vendorMatchesFile(vendor)) {
           throw new ForbiddenException('Ownership violation: You cannot access another vendor’s KYC documents.');
         }
         authorized = true;
@@ -4048,55 +4114,40 @@ export class VendorController implements OnModuleInit {
       throw new UnauthorizedException('Authentication or a valid signed access token is required to view KYC documents.');
     }
 
-    const { filePath, mimeType, fileSize } = storageService.getDocumentFilePath(cleanFilename);
-    res.setHeader('Content-Type', mimeType);
-    res.setHeader('Content-Disposition', `${download === 'true' ? 'attachment' : 'inline'}; filename="${cleanFilename}"`);
-    res.setHeader('Content-Length', String(fileSize));
-    res.setHeader('Cache-Control', 'no-store, private');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    return res.sendFile(filePath);
+    const resolved = await storageService.getDocumentFileAsync(cleanFilename);
+    return sendResolvedKycDocument(
+      res,
+      { ...resolved, originalFileName: cleanFilename },
+      download === 'true' || download === '1'
+    );
   }
 
   @Get('kyc-documents/:docId/file')
-  serveOwnKycDocument(
+  async serveOwnKycDocument(
     @Param('docId') docId: string,
     @Res() res: Response,
     @Headers('authorization') authHeader?: string,
     @Query('download') download?: string
   ) {
-    const vendor = getVendorFromAuthHeader(authHeader);
-    const docs: any[] = vendor.kycDocuments || [];
-    let targetDoc: any = null;
-    for (const d of docs) {
-      if (d.id === docId) {
-        targetDoc = d;
-        break;
-      }
-      if (Array.isArray(d.previousVersions)) {
-        const pv = d.previousVersions.find((x: any) => x.id === docId);
-        if (pv) {
-          targetDoc = pv;
-          break;
-        }
-      }
-    }
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const targetDoc = findVendorKycDocumentById(vendor, docId);
     if (!targetDoc) {
+      const ownedByAnotherVendor = Array.from(vendorRecords.values()).some(
+        (other) => other.id !== vendor.id && Boolean(findVendorKycDocumentById(other, docId))
+      );
+      if (ownedByAnotherVendor) {
+        throw new ForbiddenException('Access denied: You are not authorized to access another vendor’s KYC document.');
+      }
       throw new NotFoundException('KYC document not found in your vendor profile.');
     }
 
-    const resolved = storageService.resolveDocumentFile(targetDoc);
-    const safeName = resolved.originalFileName.replace(/["\\\r\n]/g, '_');
-    res.setHeader('Content-Type', resolved.mimeType);
-    res.setHeader('Content-Disposition', `${download === 'true' ? 'attachment' : 'inline'}; filename="${safeName}"`);
-    res.setHeader('Content-Length', String(resolved.fileSize));
-    res.setHeader('Cache-Control', 'no-store, private');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    return res.sendFile(resolved.filePath);
+    const resolved = await storageService.resolveDocumentFileAsync(targetDoc);
+    return sendResolvedKycDocument(res, resolved, download === 'true' || download === '1');
   }
 
   @Get('kyc-documents')
   async getOwnKycDocuments(@Headers('authorization') authHeader?: string) {
-    const vendor = getVendorFromAuthHeader(authHeader);
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     const serialized = serializeVendorProfile(vendor);
     return {
       success: true,
@@ -4112,7 +4163,7 @@ export class VendorController implements OnModuleInit {
     @Param('docId') docId: string,
     @Headers('authorization') authHeader?: string
   ) {
-    const vendor = getVendorFromAuthHeader(authHeader);
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     const serialized = serializeVendorProfile(vendor);
     const doc = (serialized.kycDocuments || []).find(
       (d: any) => d.id === docId || d.requestId === docId
@@ -4169,7 +4220,7 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string,
     @Req() req?: Request
   ) {
-    const vendor = getVendorFromAuthHeader(authHeader);
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     if (!file) {
       throw new BadRequestException('Please attach a valid KYC document (PDF, JPG, JPEG, PNG, or WEBP up to 5 MB).');
     }
@@ -4526,7 +4577,7 @@ export class VendorController implements OnModuleInit {
     @Headers('authorization') authHeader?: string,
     @Req() req?: Request
   ) {
-    const vendor = getVendorFromAuthHeader(authHeader);
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     if (!file) {
       throw new BadRequestException('Please attach an image file (JPG, JPEG, PNG, or WEBP) under field "logo".');
     }
@@ -5916,6 +5967,13 @@ export class VendorController implements OnModuleInit {
     const resolvedPackSize = Array.isArray(fieldValidation.validatedAttributes.packSize)
       ? fieldValidation.validatedAttributes.packSize[0]
       : fieldValidation.validatedAttributes.packSize;
+    const normalizedPkg = normalizeProductPackaging({
+      unit: body.unit || 'Piece',
+      packSize: body.packSize || resolvedPackSize || fieldValidation.specificationEntries['Pack Size'] || body.unit || '1 Unit',
+      size: body.size || body.unit || '',
+      specifications: mergedSpecifications,
+      categoryAttributes: fieldValidation.validatedAttributes,
+    });
 
     const richFields = this.normalizeAndValidateRichFields(body, null, isDraft, true);
 
@@ -5967,8 +6025,8 @@ export class VendorController implements OnModuleInit {
       sellingPrice: Number(body.price),
       mrp: Number(body.mrp),
       discount: Math.round(((Number(body.mrp) - Number(body.price)) / Number(body.mrp)) * 100),
-      unit: body.unit || 'Piece',
-      packSize: body.packSize || resolvedPackSize || fieldValidation.specificationEntries['Pack Size'] || body.unit || '1 Unit',
+      unit: normalizedPkg.unit || body.unit || 'Piece',
+      packSize: normalizedPkg.packSize || body.packSize || resolvedPackSize || fieldValidation.specificationEntries['Pack Size'] || body.unit || '1 Unit',
       gstRate: Number(body.gstRate) || 18,
       rating: 5.0,
       reviewCount: 0,
@@ -5986,14 +6044,14 @@ export class VendorController implements OnModuleInit {
       newLaunchCollectionSlug: matchedNewLaunchCollection?.slug || undefined,
       newLaunchCollectionTitle: matchedNewLaunchCollection?.title || undefined,
       productType: body.productType || '',
-      size: body.size || body.unit || '',
+      size: normalizedPkg.size ?? (body.size || body.unit || ''),
       bulkPricing: body.bulkPricing || [
         { minQuantity: 10, discountPercentage: 5, unitPrice: Math.round(Number(body.price) * 0.95) }
       ],
       variants: body.variants || [],
       attributes: body.attributes || [],
       categoryAttributes: fieldValidation.validatedAttributes,
-      specifications: mergedSpecifications,
+      specifications: normalizedPkg.specifications || mergedSpecifications,
       applications: Array.isArray(body.applications) ? body.applications : [],
       deliverySpeedAvailable: body.deliverySpeedAvailable || ['ASAP_60', 'STANDARD'],
       approvalStatus,
@@ -6336,6 +6394,17 @@ export class VendorController implements OnModuleInit {
           ...(body.specifications || {}),
         };
       }
+      const stagedPkg = normalizeProductPackaging({
+        unit: staged.unit ?? existing.unit,
+        packSize: staged.packSize ?? existing.packSize,
+        size: (staged as any).size ?? (existing as any).size,
+        specifications: staged.specifications ?? existing.specifications,
+        categoryAttributes: staged.categoryAttributes ?? existing.categoryAttributes,
+      });
+      staged.unit = stagedPkg.unit;
+      staged.packSize = stagedPkg.packSize;
+      if (stagedPkg.size !== undefined) (staged as any).size = stagedPkg.size;
+      if (stagedPkg.specifications) staged.specifications = stagedPkg.specifications;
       const revisionNowIso = new Date().toISOString();
       existing.pendingRevision = { ...(existing.pendingRevision || {}), ...staged };
       existing.revisionStatus = 'PENDING_APPROVAL';
@@ -6477,6 +6546,17 @@ export class VendorController implements OnModuleInit {
         ...(body.specifications || {}),
       };
     }
+    const existingPkg = normalizeProductPackaging({
+      unit: existing.unit,
+      packSize: existing.packSize,
+      size: (existing as any).size,
+      specifications: existing.specifications,
+      categoryAttributes: existing.categoryAttributes,
+    });
+    existing.unit = existingPkg.unit || existing.unit;
+    existing.packSize = existingPkg.packSize || existing.packSize;
+    if (existingPkg.size !== undefined) (existing as any).size = existingPkg.size;
+    existing.specifications = existingPkg.specifications || existing.specifications;
     if (body.newLaunchCollectionId !== undefined) {
       existing.newLaunchCollectionId = matchedEditNewLaunchCol?.id || undefined;
       existing.newLaunchCollectionSlug = matchedEditNewLaunchCol?.slug || undefined;
@@ -11642,44 +11722,366 @@ export class VendorController implements OnModuleInit {
   // ==========================================
   // 19. NOTIFICATIONS (UNIFIED + REALTIME)
   // ==========================================
-  @Get('notifications')
-  async getNotifications(@Headers('authorization') authHeader?: string) {
-    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
-    const unified = platformNotificationService.listForRecipient(tenantId, 'VENDOR', vendor.id);
-    const legacy = vendorNotifications.filter((n) => n.vendorId === vendor.id);
+  private buildVendorNotificationFeed(tenantId: string, vendorId: string) {
+    const unified = platformNotificationService.listForRecipient(tenantId, 'VENDOR', vendorId);
+    const legacy = vendorNotifications.filter(
+      (n) =>
+        n.vendorId === vendorId &&
+        !(n as any).isCleared &&
+        !(n as any).archivedAt &&
+        platformNotificationService.checkAccess(n.id, tenantId, 'VENDOR', vendorId) !==
+          'OWNED_CLEARED'
+    );
     const seen = new Set(unified.items.map((n) => n.id));
     const combined = [
       ...unified.items,
       ...legacy.filter((n) => !seen.has(n.id)),
-    ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    ]
+      .filter((n: any) => !n.isCleared && !n.archivedAt)
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+    const isItemRead = (n: any) => Boolean(n?.isRead ?? n?.read);
+    const unreadCount = combined.filter((n) => !isItemRead(n)).length;
+    const readCount = combined.length - unreadCount;
+    return { combined, unreadCount, readCount, totalCount: combined.length, isItemRead };
+  }
+
+  private matchesVendorNotificationCategory(n: any, rawFilter?: string): boolean {
+    const filter = String(rawFilter || 'ALL').trim().toUpperCase();
+    if (!filter || filter === 'ALL') return true;
+    const itemType = String(n?.type || '').trim().toUpperCase();
+    if (filter === 'ORDER' || filter === 'ORDERS') {
+      return itemType === 'ORDER' || itemType === 'ORDERS' || itemType === 'RETURN';
+    }
+    if (filter === 'STOCK' || filter === 'STOCK_ALERTS' || filter === 'INVENTORY') {
+      return itemType === 'STOCK' || itemType === 'INVENTORY' || itemType === 'LOW_STOCK';
+    }
+    if (
+      filter === 'SETTLEMENT' ||
+      filter === 'SETTLEMENTS' ||
+      filter === 'FINANCE' ||
+      filter === 'PAYMENT'
+    ) {
+      return (
+        itemType === 'SETTLEMENT' ||
+        itemType === 'SETTLEMENTS' ||
+        itemType === 'PAYMENT' ||
+        itemType === 'PAYOUT' ||
+        itemType === 'FINANCE'
+      );
+    }
+    return itemType === filter;
+  }
+
+  @Get('notifications')
+  async getNotifications(
+    @Headers('authorization') authHeader?: string,
+    @Query('type') type?: string,
+    @Query('category') category?: string,
+    @Query('readStatus') readStatus?: string,
+    @Query('unreadOnly') unreadOnly?: string,
+    @Query('search') search?: string,
+    @Query('sortDir') sortDir?: string,
+    @Query('page') pageStr?: string,
+    @Query('limit') limitStr?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const { combined, unreadCount, readCount, totalCount, isItemRead } =
+      this.buildVendorNotificationFeed(tenantId, vendor.id);
+
+    const effectiveType = type || category || 'ALL';
+    const effectiveRead =
+      readStatus || (unreadOnly === 'true' || unreadOnly === '1' ? 'UNREAD' : 'ALL');
+    const upperRead = String(effectiveRead).trim().toUpperCase();
+    const cleanSearch = String(search || '').trim().toLowerCase();
+
+    let filtered = combined.filter((n: any) =>
+      this.matchesVendorNotificationCategory(n, effectiveType)
+    );
+
+    if (upperRead === 'UNREAD') {
+      filtered = filtered.filter((n) => !isItemRead(n));
+    } else if (upperRead === 'READ') {
+      filtered = filtered.filter((n) => isItemRead(n));
+    }
+
+    if (cleanSearch) {
+      filtered = filtered.filter((n: any) => {
+        const metaStr = n?.metadata ? JSON.stringify(n.metadata) : '';
+        return (
+          String(n?.title || '').toLowerCase().includes(cleanSearch) ||
+          String(n?.message || '').toLowerCase().includes(cleanSearch) ||
+          String(n?.type || '').toLowerCase().includes(cleanSearch) ||
+          metaStr.toLowerCase().includes(cleanSearch)
+        );
+      });
+    }
+
+    const dir = String(sortDir || 'desc').trim().toLowerCase() === 'asc' ? 1 : -1;
+    filtered.sort((a: any, b: any) => {
+      const aTs = String(a?.createdAt || '');
+      const bTs = String(b?.createdAt || '');
+      return aTs.localeCompare(bTs) * dir;
+    });
+
+    const filteredTotal = filtered.length;
+    const rawPage = Number(pageStr);
+    const rawLimit = Number(limitStr);
+    const hasPagination =
+      Number.isFinite(rawPage) && rawPage >= 1 && Number.isFinite(rawLimit) && rawLimit >= 1;
+    const page = hasPagination ? Math.floor(rawPage) : 1;
+    const limit = hasPagination ? Math.min(100, Math.floor(rawLimit)) : Math.max(1, filteredTotal);
+    const data = hasPagination ? filtered.slice((page - 1) * limit, page * limit) : filtered;
 
     return {
       success: true,
-      unreadCount: combined.filter((n) => !n.read).length,
-      data: combined
+      unreadCount,
+      readCount,
+      totalCount,
+      filteredTotal,
+      meta: {
+        total: filteredTotal,
+        page,
+        limit: hasPagination ? limit : filteredTotal,
+        totalPages: hasPagination ? Math.max(1, Math.ceil(filteredTotal / limit)) : 1,
+      },
+      data,
     };
   }
 
+  @Patch('notifications/:id/read')
   @Put('notifications/:id/read')
   async markNotificationRead(
     @Param('id') id: string,
     @Headers('authorization') authHeader?: string
   ) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    await platformNotificationService.markRead(id, vendor.tenantId || DEFAULT_TENANT_ID, 'VENDOR', vendor.id);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    await platformNotificationService.markRead(id, tenantId, 'VENDOR', vendor.id);
     const notif = vendorNotifications.find((n) => n.id === id && n.vendorId === vendor.id);
-    if (notif) notif.read = true;
-    return { success: true };
+    if (notif) {
+      notif.read = true;
+      (notif as any).isRead = true;
+    }
+    const { unreadCount, readCount, totalCount } = this.buildVendorNotificationFeed(
+      tenantId,
+      vendor.id
+    );
+    return { success: true, unreadCount, readCount, totalCount };
   }
 
+  @Patch('notifications/read-all')
   @Put('notifications/read-all')
   async markAllNotificationsRead(@Headers('authorization') authHeader?: string) {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
-    await platformNotificationService.markAllRead(vendor.tenantId || DEFAULT_TENANT_ID, 'VENDOR', vendor.id);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const updatedCount = await platformNotificationService.markAllRead(
+      tenantId,
+      'VENDOR',
+      vendor.id
+    );
+    let legacyUpdated = 0;
     vendorNotifications.forEach((n) => {
-      if (n.vendorId === vendor.id) n.read = true;
+      if (n.vendorId === vendor.id && !n.read) {
+        n.read = true;
+        (n as any).isRead = true;
+        legacyUpdated += 1;
+      }
     });
-    return { success: true };
+    const { unreadCount, readCount, totalCount } = this.buildVendorNotificationFeed(
+      tenantId,
+      vendor.id
+    );
+    return {
+      success: true,
+      updatedCount: Number(updatedCount || 0) + legacyUpdated,
+      unreadCount,
+      readCount,
+      totalCount,
+    };
+  }
+
+  @Delete('notifications/clear-read')
+  async clearReadNotifications(@Headers('authorization') authHeader?: string) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const nowIso = new Date().toISOString();
+
+    const unifiedCleared = await platformNotificationService.clearRead(
+      tenantId,
+      'VENDOR',
+      vendor.id
+    );
+
+    let legacyCleared = 0;
+    for (const n of vendorNotifications) {
+      const anyN = n as any;
+      const isRead = Boolean(anyN.isRead ?? n.read);
+      if (n.vendorId === vendor.id && isRead && !anyN.isCleared && !anyN.archivedAt) {
+        const accessBefore = platformNotificationService.checkAccess(
+          n.id,
+          tenantId,
+          'VENDOR',
+          vendor.id
+        );
+        anyN.isCleared = true;
+        anyN.archivedAt = nowIso;
+        anyN.clearedAt = nowIso;
+        if (accessBefore === 'NOT_FOUND') {
+          await platformNotificationService.ensureShadowRecord(
+            {
+              ...anyN,
+              read: true,
+              isRead: true,
+              isCleared: true,
+              archivedAt: nowIso,
+            },
+            tenantId
+          );
+          legacyCleared += 1;
+        } else if (accessBefore === 'OWNED_ACTIVE') {
+          const clearedShadow = await platformNotificationService.clearOne(
+            n.id,
+            tenantId,
+            'VENDOR',
+            vendor.id
+          );
+          if (clearedShadow) legacyCleared += 1;
+        }
+      }
+    }
+
+    const { unreadCount, readCount, totalCount } = this.buildVendorNotificationFeed(
+      tenantId,
+      vendor.id
+    );
+    return {
+      success: true,
+      clearedCount: Number(unifiedCleared || 0) + legacyCleared,
+      unreadCount,
+      readCount,
+      totalCount,
+    };
+  }
+
+  @Delete('notifications/clear-all')
+  async clearAllNotifications(@Headers('authorization') authHeader?: string) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const nowIso = new Date().toISOString();
+
+    const unifiedCleared = await platformNotificationService.clearAll(
+      tenantId,
+      'VENDOR',
+      vendor.id
+    );
+
+    let legacyCleared = 0;
+    for (const n of vendorNotifications) {
+      const anyN = n as any;
+      if (n.vendorId === vendor.id && !anyN.isCleared && !anyN.archivedAt) {
+        const accessBefore = platformNotificationService.checkAccess(
+          n.id,
+          tenantId,
+          'VENDOR',
+          vendor.id
+        );
+        anyN.isCleared = true;
+        anyN.archivedAt = nowIso;
+        anyN.clearedAt = nowIso;
+        if (accessBefore === 'NOT_FOUND') {
+          await platformNotificationService.ensureShadowRecord(
+            {
+              ...anyN,
+              isCleared: true,
+              archivedAt: nowIso,
+            },
+            tenantId
+          );
+          legacyCleared += 1;
+        }
+      }
+    }
+
+    const { unreadCount, readCount, totalCount } = this.buildVendorNotificationFeed(
+      tenantId,
+      vendor.id
+    );
+    return {
+      success: true,
+      clearedCount: Number(unifiedCleared || 0) + legacyCleared,
+      unreadCount,
+      readCount,
+      totalCount,
+    };
+  }
+
+  @Delete('notifications/:id')
+  async clearNotification(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const cleanId = String(id || '').trim();
+    if (!cleanId) {
+      throw new BadRequestException('Notification ID is required.');
+    }
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+
+    const access = platformNotificationService.checkAccess(
+      cleanId,
+      tenantId,
+      'VENDOR',
+      vendor.id
+    );
+    const legacyMatch = vendorNotifications.find((n) => n.id === cleanId);
+
+    if (access === 'FORBIDDEN' || (legacyMatch && legacyMatch.vendorId !== vendor.id)) {
+      throw new ForbiddenException('You do not have permission to clear this notification.');
+    }
+
+    const nowIso = new Date().toISOString();
+    let clearedRecord = await platformNotificationService.clearOne(
+      cleanId,
+      tenantId,
+      'VENDOR',
+      vendor.id
+    );
+
+    if (legacyMatch && legacyMatch.vendorId === vendor.id) {
+      const anyLegacy = legacyMatch as any;
+      const wasLegacyCleared = Boolean(anyLegacy.isCleared || anyLegacy.archivedAt);
+      anyLegacy.isCleared = true;
+      anyLegacy.archivedAt = nowIso;
+      anyLegacy.clearedAt = nowIso;
+      if (!clearedRecord && !wasLegacyCleared && access === 'NOT_FOUND') {
+        clearedRecord = await platformNotificationService.ensureShadowRecord(
+          {
+            ...anyLegacy,
+            isCleared: true,
+            archivedAt: nowIso,
+          },
+          tenantId
+        );
+      }
+    }
+
+    if (!clearedRecord) {
+      throw new NotFoundException('Notification not found or has already been cleared.');
+    }
+
+    const { unreadCount, readCount, totalCount } = this.buildVendorNotificationFeed(
+      tenantId,
+      vendor.id
+    );
+    return {
+      success: true,
+      id: cleanId,
+      data: clearedRecord,
+      unreadCount,
+      readCount,
+      totalCount,
+    };
   }
 }

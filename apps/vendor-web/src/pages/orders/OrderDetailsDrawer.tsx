@@ -62,7 +62,7 @@ export function getOrderStatusBadgeVariant(
   status?: string
 ): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
   const st = String(status || '').toUpperCase();
-  if (['DELIVERED', 'COMPLETED'].includes(st)) return 'success';
+  if (['DELIVERED', 'COMPLETED', 'ACCEPTED', 'VENDOR_ACCEPTED'].includes(st)) return 'success';
   if (['REJECTED', 'CANCELLED', 'FAILED_ATTEMPT'].includes(st)) return 'danger';
   if (
     ['READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'PICKED_UP', 'DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(
@@ -276,6 +276,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({
               <>
                 <Button
                   size="sm"
+                  variant="success"
                   onClick={() => onAccept(order)}
                   isLoading={isBusy}
                   disabled={hasStockIssue || isPaymentBlocking}

@@ -36,7 +36,7 @@ const REJECTION_QUICK_REASONS = [
 ];
 
 export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
-  initialTab = 'PENDING_APPROVAL',
+  initialTab = 'APPROVED',
 }) => {
   const pushToast = useToastStore((s) => s.push);
 
@@ -70,7 +70,8 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
   }>({ mainCategories: [], childCategories: [] });
 
   useEffect(() => {
-    setActiveTab(initialTab || 'PENDING_APPROVAL');
+    setActiveTab(initialTab || 'APPROVED');
+    setSelectedIds([]);
     setPage(1);
   }, [initialTab]);
 
@@ -310,6 +311,7 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
           type="button"
           onClick={() => {
             setActiveTab('PENDING_APPROVAL');
+            setSelectedIds([]);
             setPage(1);
           }}
           className={`text-left p-4 rounded-xl border transition-all ${
@@ -330,6 +332,7 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
           type="button"
           onClick={() => {
             setActiveTab('APPROVED');
+            setSelectedIds([]);
             setPage(1);
           }}
           className={`text-left p-4 rounded-xl border transition-all ${
@@ -350,6 +353,7 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
           type="button"
           onClick={() => {
             setActiveTab('REJECTED');
+            setSelectedIds([]);
             setPage(1);
           }}
           className={`text-left p-4 rounded-xl border transition-all ${
@@ -370,6 +374,7 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
           type="button"
           onClick={() => {
             setActiveTab('ALL');
+            setSelectedIds([]);
             setPage(1);
           }}
           className={`text-left p-4 rounded-xl border transition-all ${
@@ -501,12 +506,24 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
             <p className="text-sm font-semibold text-[#1A1A19]">
               {activeTab === 'PENDING_APPROVAL'
                 ? 'No products pending approval'
-                : 'No submissions match your filters'}
+                : activeTab === 'APPROVED' &&
+                    !search &&
+                    mainCategoryId === 'ALL' &&
+                    childCategoryId === 'ALL' &&
+                    !submittedDate
+                  ? 'No approved products found'
+                  : 'No submissions match your filters'}
             </p>
             <p className="text-xs text-[#6F6E65]">
               {activeTab === 'PENDING_APPROVAL'
                 ? 'All vendor product submissions have been reviewed.'
-                : 'Try adjusting your search keyword, category filter, or submission date.'}
+                : activeTab === 'APPROVED' &&
+                    !search &&
+                    mainCategoryId === 'ALL' &&
+                    childCategoryId === 'ALL' &&
+                    !submittedDate
+                  ? 'Approved vendor products eligible for the storefront will appear here.'
+                  : 'Try adjusting your search keyword, category filter, or submission date.'}
             </p>
           </div>
         ) : (

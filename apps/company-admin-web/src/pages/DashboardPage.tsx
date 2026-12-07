@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import { adminApi, formatINR, formatDate, formatDateTime } from '../services/adminApi';
 import { useAdminAuthStore } from '../store/useAdminAuthStore';
-import { PageHeader, Card, Badge, Button, statusBadgeVariant } from '../components/ui';
+import { PageHeader, Card, Badge, Button, statusBadgeVariant, useToastStore } from '../components/ui';
+import { navigateFromAdminNotification } from '../utils/notificationNavigation';
 
 const DATE_PRESETS = [
   { id: 'today', label: 'Today' },
@@ -121,6 +122,7 @@ export const DashboardPage: React.FC = () => {
       }
     };
     window.addEventListener('buildora:admin:realtime', refreshSilently);
+    window.addEventListener('buildora:admin:alerts-updated', refreshSilently);
     window.addEventListener('focus', refreshSilently);
     document.addEventListener('visibilitychange', onVisibilityChange);
     const pollTimer = window.setInterval(() => {
@@ -130,6 +132,7 @@ export const DashboardPage: React.FC = () => {
     }, 15_000);
     return () => {
       window.removeEventListener('buildora:admin:realtime', refreshSilently);
+      window.removeEventListener('buildora:admin:alerts-updated', refreshSilently);
       window.removeEventListener('focus', refreshSilently);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.clearInterval(pollTimer);
@@ -596,16 +599,46 @@ export const DashboardPage: React.FC = () => {
                     <button
                       key={n.id}
                       type="button"
-                      onClick={() => navigate(n.link || '/support')}
-                      className="w-full text-left p-3 rounded-lg bg-[#F9F8F4] border border-[#E8E5D9] hover:border-[#EFD30B] hover:bg-[#FEFCE8]/60 flex items-start gap-2.5 text-xs transition-colors cursor-pointer"
+                      onClick={() => {
+                        void navigateFromAdminNotification({
+                          alert: n,
+                          navigate,
+                          hasPermission: useAdminAuthStore.getState().hasPermission,
+                          onMarkedRead: (id, res) => {
+                            const resolvedIsRead = Boolean(res?.isRead ?? res?.alert?.isRead ?? true);
+                            setData((prev: any) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    recentNotifications: (prev.recentNotifications || []).map((x: any) =>
+                                      x.id === id ? { ...x, isRead: resolvedIsRead } : x
+                                    ),
+                                  }
+                                : prev
+                            );
+                          },
+                          onError: (title, message) =>
+                            useToastStore.getState().push({ title, message, variant: 'error' }),
+                        });
+                      }}
+                      className={`w-full text-left p-3 rounded-lg border hover:border-[#EFD30B] flex items-start gap-2.5 text-xs transition-colors cursor-pointer ${
+                        n.isRead
+                          ? 'bg-white border-[#E8E5D9]'
+                          : 'bg-[#F9F8F4] border-[#EFD30B]/70'
+                      }`}
                     >
                       <Bell className="w-4 h-4 text-[#25251F] mt-0.5 shrink-0" />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <p className="font-semibold text-[#25251F] truncate">{n.title}</p>
-                          <span className="text-[11px] text-[#6F6E65] shrink-0">
-                            {formatDateTime(n.createdAt)}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Badge variant={n.isRead ? 'default' : 'warning'}>
+                              {n.isRead ? 'Read' : 'Unread'}
+                            </Badge>
+                            <span className="text-[11px] text-[#6F6E65]">
+                              {formatDateTime(n.createdAt)}
+                            </span>
+                          </div>
                         </div>
                         <p className="text-[#6F6E65] mt-0.5 line-clamp-2">{n.message}</p>
                       </div>

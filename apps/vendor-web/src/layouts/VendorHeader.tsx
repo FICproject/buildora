@@ -12,6 +12,8 @@ import {
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useVendorAuthStore } from '../store/useVendorAuthStore';
 import { useVendorNotificationStore } from '../store/useVendorNotificationStore';
+import { toast } from '../store/useToastStore';
+import { navigateFromVendorNotification } from '../utils/notificationNavigation';
 
 interface VendorHeaderProps {
   onOpenMobileMenu: () => void;
@@ -22,7 +24,10 @@ export const VendorHeader: React.FC<VendorHeaderProps> = ({ onOpenMobileMenu, ti
   const navigate = useNavigate();
   const location = useLocation();
   const { vendor, logout } = useVendorAuthStore();
-  const { notifications, unreadCount, markAsRead, markAllAsRead } = useVendorNotificationStore();
+  const { notifications, headerNotifications, unreadCount, markAsRead, markAllAsRead } =
+    useVendorNotificationStore();
+  const dropdownNotifications =
+    headerNotifications.length > 0 ? headerNotifications : notifications;
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -152,18 +157,21 @@ export const VendorHeader: React.FC<VendorHeaderProps> = ({ onOpenMobileMenu, ti
                 </div>
               </div>
               <div className="max-h-72 overflow-y-auto divide-y divide-[#E7E5E4]">
-                {notifications.length === 0 ? (
+                {dropdownNotifications.length === 0 ? (
                   <p className="text-xs text-[#78716C] text-center py-6">No notifications</p>
                 ) : (
-                  notifications.slice(0, 4).map((n) => (
+                  dropdownNotifications.slice(0, 4).map((n) => (
                     <div
                       key={n.id}
                       onClick={() => {
-                        if (!(n.isRead ?? n.read)) {
-                          void markAsRead(n.id);
-                        }
-                        setShowNotifications(false);
-                        if (n.actionUrl) navigate(n.actionUrl);
+                        void navigateFromVendorNotification({
+                          item: n,
+                          navigate,
+                          markAsRead,
+                          vendorStatus: vendor?.status,
+                          onError: (msg) => toast.error(msg),
+                          afterNavigate: () => setShowNotifications(false),
+                        });
                       }}
                       className={`p-3 text-xs cursor-pointer hover:bg-[#F8F7F5] transition-colors ${
                         !(n.isRead ?? n.read) ? 'bg-[#FEF9EB]/80' : ''

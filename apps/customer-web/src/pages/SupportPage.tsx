@@ -851,8 +851,9 @@ export const SupportPage: React.FC = () => {
               {/* Conversation Thread */}
               <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1">
                 {activeTicket.messages.map((msg, idx) => {
-                  const isMe = msg.sender === 'CUSTOMER';
-                  const isSystem = msg.sender === 'SYSTEM';
+                  const roleUpper = String(msg.senderRole || msg.sender || '').toUpperCase();
+                  const isSystem = roleUpper === 'SYSTEM' || msg.visibility === 'SYSTEM';
+                  const isMe = !isSystem && roleUpper === 'CUSTOMER';
                   return (
                     <div
                       key={msg.id || idx}
@@ -872,7 +873,7 @@ export const SupportPage: React.FC = () => {
                             {isMe ? 'You' : msg.senderName || 'BUILDORA 60 Support'}
                           </div>
                         )}
-                        <p className="whitespace-pre-wrap">{msg.message}</p>
+                        <p className="whitespace-pre-wrap">{msg.message || msg.text}</p>
 
                         {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1.5">

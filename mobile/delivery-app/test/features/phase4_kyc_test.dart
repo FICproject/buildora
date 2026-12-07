@@ -698,9 +698,9 @@ void main() {
       await tester.tap(find.byKey(const Key('kyc_retry_PROFILE_PHOTO')));
       await tester.pumpAndSettle();
 
-      // Uploaded document cards show file name & uploaded badges cleanly
+      // Uploaded document card shows file name & version badge cleanly
       expect(find.text('selfie.jpg'), findsOneWidget);
-      expect(find.text('Uploaded'), findsNWidgets(4));
+      expect(find.text('Uploaded'), findsOneWidget);
 
       // Navigate Back to Personal Info and verify values are preserved
       await tester.tap(find.byKey(const Key('kyc_back_btn')));
@@ -1170,13 +1170,8 @@ void main() {
 
         await tester.pumpWidget(
           UncontrolledProviderScope(
-            key: ValueKey('kyc_status_scope_${item.kycStatus}'),
             container: harness.container,
-            child: MaterialApp(
-              home: KycStatusScreen(
-                key: ValueKey('kyc_status_screen_${item.kycStatus}'),
-              ),
-            ),
+            child: const MaterialApp(home: KycStatusScreen()),
           ),
         );
         await tester.pumpAndSettle();

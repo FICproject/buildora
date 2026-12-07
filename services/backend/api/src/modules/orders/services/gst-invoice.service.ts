@@ -79,6 +79,24 @@ const STATE_NAME_TO_CODE: Record<string, string> = {
   wb: '19',
 };
 
+export function isVendorGstRegistered(vendor: any): boolean {
+  if (!vendor) return true;
+  const biz = vendor?.businessInfo || {};
+  const gstStatus = String(
+    vendor?.gstStatus || biz.gstStatus || vendor?.taxCompliance?.gstStatus || ''
+  )
+    .trim()
+    .toUpperCase();
+  if (gstStatus === 'NOT_REGISTERED') return false;
+  const rawGstin = String(biz.gstin || vendor?.taxCompliance?.gstin || '')
+    .trim()
+    .toUpperCase();
+  if (!rawGstin || rawGstin === 'UNREGISTERED' || rawGstin === 'NOT APPLICABLE' || rawGstin === 'N/A') {
+    return false;
+  }
+  return /^\d{2}[A-Z0-9]{13}$/.test(rawGstin);
+}
+
 export function round2(val: number): number {
   return Math.round((Number(val) + Number.EPSILON) * 100) / 100;
 }
@@ -345,11 +363,12 @@ class GstInvoiceService {
         ? vendor.storeName
         : undefined;
 
-    const sellerGstin = String(
-      biz.gstin || vendor?.taxCompliance?.gstin || 'UNREGISTERED'
-    )
-      .trim()
-      .toUpperCase();
+    const isSellerGstRegistered = isVendorGstRegistered(vendor);
+    const sellerGstin = isSellerGstRegistered
+      ? String(biz.gstin || vendor?.taxCompliance?.gstin || 'UNREGISTERED')
+          .trim()
+          .toUpperCase()
+      : 'UNREGISTERED';
 
     const sellerState = resolveStateAndCode(
       sellerAddr.state,
@@ -425,9 +444,9 @@ class GstInvoiceService {
       const hsnCode = String(
         rawItem.hsnCode || catalogProd?.hsnCode || fallbackMeta.hsnCode
       ).trim();
-      const gstRate = Number(
-        rawItem.gstRate ?? catalogProd?.gstRate ?? fallbackMeta.gstRate
-      );
+      const gstRate = isSellerGstRegistered
+        ? Number(rawItem.gstRate ?? catalogProd?.gstRate ?? fallbackMeta.gstRate)
+        : 0;
       const unit = String(
         rawItem.unit ||
           rawItem.unitLabel ||
@@ -969,9 +988,35 @@ class GstInvoiceService {
       const leftX = 32;
       let y = 32;
 
+      const splitVendorIds = Array.from(
+        new Set(
+          [
+            ...vendorSplits.map((sp) => sp.vendorId),
+            ...((masterOrder.items || []) as any[]).map((it) => it.vendorId),
+          ].filter(Boolean)
+        )
+      );
+      const vendorRecordsForOrder = splitVendorIds
+        .map((vid) => this.getVendorRecord(vid))
+        .filter(Boolean);
+      const hasGstRegisteredVendor =
+        vendorRecordsForOrder.length > 0
+          ? vendorRecordsForOrder.some((v) => isVendorGstRegistered(v))
+          : Number(masterOrder.gstTotal || 0) > 0;
+      const hasUnregisteredVendor = vendorRecordsForOrder.some((v) => !isVendorGstRegistered(v));
+      const storedGstTotal = Number(masterOrder.gstTotal || 0);
+
+      const headerSubtitle = !hasGstRegisteredVendor
+        ? 'CONSOLIDATED CUSTOMER STATEMENT — NON-GST SUPPLIER (NOT A GST TAX INVOICE)'
+        : hasUnregisteredVendor
+          ? 'CONSOLIDATED ORDER SUMMARY • MIXED SUPPLIER TAX TREATMENT (GST INCLUDED WHERE APPLICABLE)'
+          : invoices.length > 0
+            ? 'CONSOLIDATED ORDER SUMMARY • GST INCLUDED IN PRICING (TAX INVOICE GENERATED)'
+            : 'CONSOLIDATED ORDER SUMMARY • GST INCLUDED IN SUPPLIER PRICING (TAX INVOICE ON DISPATCH)';
+
       doc.rect(leftX, y, pageW, 50).fillAndStroke('#ea580c', '#ea580c');
       doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(15).text('BUILDORA 60 • ORDER SUMMARY', leftX + 14, y + 10);
-      doc.font('Helvetica').fontSize(8).fillColor('#ffedd5').text('CONSOLIDATED CUSTOMER STATEMENT — NOT A GST TAX INVOICE', leftX + 14, y + 30);
+      doc.font('Helvetica').fontSize(7.5).fillColor('#ffedd5').text(headerSubtitle, leftX + 14, y + 30, { width: 255 });
       doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(10).text(`Order #${masterOrder.orderNumber}`, leftX + 300, y + 11, { width: pageW - 314, align: 'right' });
       doc.font('Helvetica').fontSize(8).text(`Status: ${masterOrder.status}  |  Payment: ${masterOrder.paymentMethod} (${masterOrder.paymentStatus})`, leftX + 250, y + 29, { width: pageW - 264, align: 'right' });
       y += 62;
@@ -1012,9 +1057,24 @@ class GstInvoiceService {
       }
 
       y += 14;
+      const subtotalLabel = hasGstRegisteredVendor
+        ? hasUnregisteredVendor
+          ? 'Material Subtotal (Incl. Applicable GST)'
+          : 'Material Subtotal (Incl. GST)'
+        : 'Material Subtotal';
+      const gstSummaryRow: [string, number] = hasGstRegisteredVendor
+        ? [
+            hasUnregisteredVendor
+              ? 'Included GST (GST-Registered Suppliers)'
+              : 'Included GST (Across GST Suppliers)',
+            storedGstTotal,
+          ]
+        : storedGstTotal > 0
+          ? ['Stored Tax Component (Historical)', storedGstTotal]
+          : ['GST (Non-GST Supplier)', 0];
       const summaryLines: Array<[string, number]> = [
-        ['Material Subtotal', Number(masterOrder.subtotal || 0)],
-        ['GST Total (Across Suppliers)', Number(masterOrder.gstTotal || 0)],
+        [subtotalLabel, Number(masterOrder.subtotal || 0)],
+        gstSummaryRow,
         ['Delivery Fee', Number(masterOrder.deliveryFee || 0)],
         ['Unloading Fee', Number(masterOrder.unloadingFee || 0)],
         ['Coupon / Discount', -Math.abs(Number(masterOrder.discountTotal || 0))],

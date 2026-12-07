@@ -19,6 +19,7 @@ import {
   filterConfigsToDimensions,
   getAttributeTemplatesForCategory,
 } from '@buildora/constants';
+import { normalizeProductPackaging } from '@buildora/utils';
 import { vendorRecords, vendorProducts } from '../../vendors/controllers/vendor.controller';
 import { taxonomyService } from '../../catalogue/services/taxonomy.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
@@ -78,6 +79,7 @@ export function findVendorProduct(p: any, lookup?: Map<string, any>): any {
 }
 
 export function toCompactProductSummary(p: any) {
+  const pkg = normalizeProductPackaging(p);
   const images = Array.isArray(p.images) ? p.images.slice(0, 1) : [];
   const rawVariants = Array.isArray(p.variants)
     ? p.variants.slice(0, 2).map((v: any) => ({ id: v?.id }))
@@ -94,8 +96,8 @@ export function toCompactProductSummary(p: any) {
     discount: p.discount,
     rating: p.rating,
     reviewCount: p.reviewCount,
-    unit: p.unit,
-    packSize: p.packSize,
+    unit: pkg.unit || p.unit,
+    packSize: pkg.packSize || p.packSize,
     availableStock: p.availableStock,
     stockCount: p.stockCount,
     inStock: p.inStock,
@@ -188,7 +190,7 @@ export function enrichStorefrontProduct(
     ...publicProduct
   } = p;
 
-  return {
+  return normalizeProductPackaging({
     ...publicProduct,
     mainCategoryId: hierarchy.mainCategoryId || p.mainCategoryId,
     mainCategorySlug: hierarchy.mainCategorySlug || p.mainCategorySlug,
@@ -223,7 +225,7 @@ export function enrichStorefrontProduct(
     reservedStock: reserved,
     availableStock,
     inStock: availableStock > 0 && p.isActive !== false
-  };
+  });
 }
 
 @Controller('api/v1')

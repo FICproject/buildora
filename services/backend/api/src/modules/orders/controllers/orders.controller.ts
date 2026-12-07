@@ -35,7 +35,7 @@ import {
 } from '../../../database/platform-persistence.service';
 import { platformNotificationService } from '../../notifications/platform-notification.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
-import { orderSyncService } from '../services/order-sync.service';
+import { orderSyncService, resolvePaymentStatusOnOrderCancel } from '../services/order-sync.service';
 import {
   createAuthoritativeOrder,
   creditCustomerWalletRefund,
@@ -1026,6 +1026,19 @@ export class OrdersController {
           order.refundStatus = 'REFUND_INITIATED';
           order.gatewayRefundAmount = elig.refundPreview.gatewayRefund;
         }
+      }
+    }
+
+    // Transition unpaid paymentStatus (e.g. COD / unpaid online) to CANCELLED;
+    // preserve PAID / REFUNDED / FAILED states when payment or refund is in progress.
+    order.paymentStatus = resolvePaymentStatusOnOrderCancel(order);
+
+    for (const vo of vendorOrders) {
+      const anyVo = vo as any;
+      if (vo.orderNumber === order.orderNumber || anyVo.parentOrderId === order.id) {
+        anyVo.paymentStatus = order.paymentStatus;
+        if (order.refundStatus) anyVo.refundStatus = order.refundStatus;
+        await platformPersistenceService.upsert(PlatformOrderModel, vo);
       }
     }
 

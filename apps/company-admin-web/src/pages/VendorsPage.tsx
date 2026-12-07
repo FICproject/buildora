@@ -115,6 +115,7 @@ const VENDOR_TABS = [
   { id: 'APPROVED', label: 'Approved Vendors', countKey: 'APPROVED' },
   { id: 'REJECTED', label: 'Rejected', countKey: 'REJECTED' },
   { id: 'SUSPENDED', label: 'Suspended', countKey: 'SUSPENDED' },
+  { id: 'DRAFT', label: 'Draft / Incomplete', countKey: 'DRAFT' },
 ];
 
 export const VendorsPage: React.FC = () => {
@@ -526,6 +527,7 @@ export const VendorsPage: React.FC = () => {
     {
       label: 'Docs Awaiting Review',
       value: summary.documentsAwaitingVerification,
+      sublabel: 'pending KYC docs',
       icon: <FileCheck2 className="w-4 h-4" />,
       tone: 'bg-[#F2F0E8] text-[#25251F]',
       filter: 'PENDING_VERIFICATION',
@@ -735,7 +737,12 @@ export const VendorsPage: React.FC = () => {
                   {card.icon}
                 </div>
               </div>
-              <p className="text-xl font-bold text-[#25251F] mt-1.5">{card.value}</p>
+              <div className="flex items-baseline gap-1.5 mt-1.5">
+                <p className="text-xl font-bold text-[#25251F]">{card.value}</p>
+                {'sublabel' in card && card.sublabel && (
+                  <span className="text-[10px] text-[#6F6E65] truncate">{card.sublabel}</span>
+                )}
+              </div>
             </button>
           );
         })}

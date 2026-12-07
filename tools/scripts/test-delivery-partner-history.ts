@@ -19,7 +19,7 @@ import {
   imports: [DeliveryPartnersModule, RealtimeModule],
   controllers: [DeliveryController, VendorController],
 })
-class Phase10HistoryTestModule {}
+class Phase10HistoryTestModule { }
 
 async function reqJson(
   baseUrl: string,
@@ -584,7 +584,7 @@ async function run() {
       await deliveryPartnerPersistenceService.deleteByIdForTest(pid);
     }
     for (const vid of createdVoIds) {
-      await deliveryDispatchOfferService.deleteOfferForTest(vid).catch(() => {});
+      await deliveryDispatchOfferService.deleteOfferForTest(vid).catch(() => { });
       const idx = vendorOrders.findIndex((o) => o.id === vid);
       if (idx >= 0) vendorOrders.splice(idx, 1);
     }

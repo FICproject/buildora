@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UserCheck, Plus, BellRing, Settings, Shield } from 'lucide-react';
 import { adminApi, formatDateTime } from '../services/adminApi';
+import { useAdminAuthStore } from '../store/useAdminAuthStore';
+import { navigateFromAdminNotification } from '../utils/notificationNavigation';
 import {
   PageHeader,
   Card,
@@ -37,6 +39,14 @@ export const TeamAccessPage: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    const onRealtime = (evt: Event) => {
+      const eventName = String((evt as CustomEvent)?.detail?.event || '');
+      if (eventName.startsWith('support.') || eventName === 'notification.created') {
+        void loadData();
+      }
+    };
+    window.addEventListener('buildora:admin:realtime', onRealtime);
+    return () => window.removeEventListener('buildora:admin:realtime', onRealtime);
   }, []);
 
   const handleInvite = async (e: React.FormEvent) => {
@@ -203,7 +213,10 @@ export const TeamAccessPage: React.FC = () => {
 export const SupportNotificationsPage: React.FC = () => {
   const pushToast = useToastStore((s) => s.push);
   const navigate = useNavigate();
+  const hasPermission = useAdminAuthStore((s) => s.hasPermission);
   const [data, setData] = useState<any>({ alerts: [], tickets: [], templates: [] });
+  const [markingAllRead, setMarkingAllRead] = useState(false);
+  const [markingAlertIds, setMarkingAlertIds] = useState<Record<string, boolean>>({});
   const [tplModal, setTplModal] = useState(false);
   const [editingTplId, setEditingTplId] = useState<string | null>(null);
   const [tplForm, setTplForm] = useState({
@@ -215,13 +228,67 @@ export const SupportNotificationsPage: React.FC = () => {
     isActive: true,
   });
 
+  const syncHeaderUnreadCount = (alertsList: any[], explicitUnread?: number) => {
+    const unread =
+      typeof explicitUnread === 'number'
+        ? explicitUnread
+        : (alertsList || []).filter((a: any) => !a.isRead).length;
+    window.dispatchEvent(
+      new CustomEvent('buildora:admin:alerts-updated', { detail: { unreadCount: unread } })
+    );
+  };
+
   const loadData = async () => {
     const res = await adminApi.getSupportNotifications();
-    setData(res || { alerts: [], tickets: [], templates: [] });
+    const next = res || { alerts: [], tickets: [], templates: [] };
+    setData(next);
+    syncHeaderUnreadCount(next.alerts || [], res?.unreadCount);
+  };
+
+  const applyAlertReadLocally = (alertId: string, res?: any) => {
+    const backendAlert = res?.alert || res;
+    const resolvedIsRead = Boolean(backendAlert?.isRead ?? true);
+    const resolvedReadAt = backendAlert?.readAt || new Date().toISOString();
+    setData((prev: any) => {
+      const updatedAlerts = (prev?.alerts || []).map((x: any) =>
+        x.id === alertId
+          ? {
+              ...x,
+              ...(backendAlert && backendAlert.id === alertId ? backendAlert : {}),
+              isRead: resolvedIsRead,
+              readAt: x.readAt || resolvedReadAt,
+            }
+          : x
+      );
+      syncHeaderUnreadCount(
+        updatedAlerts,
+        typeof res?.unreadCount === 'number' ? res.unreadCount : undefined
+      );
+      return { ...prev, alerts: updatedAlerts };
+    });
   };
 
   useEffect(() => {
-    loadData();
+    void loadData();
+    const onRealtime = (evt: Event) => {
+      const eventName = String((evt as CustomEvent)?.detail?.event || '');
+      if (
+        eventName.startsWith('support.') ||
+        eventName === 'notification.created' ||
+        eventName === 'notification.updated'
+      ) {
+        void loadData();
+      }
+    };
+    const onAlertsUpdated = () => {
+      void loadData();
+    };
+    window.addEventListener('buildora:admin:realtime', onRealtime);
+    window.addEventListener('buildora:admin:alerts-updated', onAlertsUpdated);
+    return () => {
+      window.removeEventListener('buildora:admin:realtime', onRealtime);
+      window.removeEventListener('buildora:admin:alerts-updated', onAlertsUpdated);
+    };
   }, []);
 
   return (
@@ -241,13 +308,39 @@ export const SupportNotificationsPage: React.FC = () => {
             <Button
               size="sm"
               variant="outline"
+              disabled={markingAllRead || (data.alerts || []).every((a: any) => Boolean(a.isRead))}
               onClick={async () => {
-                await adminApi.markAllAlertsRead();
-                pushToast({ title: 'All Alerts Marked Read' });
-                loadData();
+                if (markingAllRead) return;
+                setMarkingAllRead(true);
+                try {
+                  const res: any = await adminApi.markAllAlertsRead();
+                  const readAtFallback = new Date().toISOString();
+                  setData((prev: any) => {
+                    const updatedAlerts = (prev?.alerts || []).map((a: any) => ({
+                      ...a,
+                      isRead: true,
+                      readAt: a.readAt || readAtFallback,
+                    }));
+                    syncHeaderUnreadCount(
+                      updatedAlerts,
+                      typeof res?.unreadCount === 'number' ? res.unreadCount : 0
+                    );
+                    return { ...prev, alerts: updatedAlerts };
+                  });
+                  pushToast({ title: 'All Alerts Marked Read' });
+                  await loadData();
+                } catch (err: any) {
+                  pushToast({
+                    title: 'Failed to mark alerts as read',
+                    message: err?.message || 'Please try again.',
+                    variant: 'error',
+                  });
+                } finally {
+                  setMarkingAllRead(false);
+                }
               }}
             >
-              Mark All Read
+              {markingAllRead ? 'Marking Read...' : 'Mark All Read'}
             </Button>
             <Button
               size="sm"
@@ -270,13 +363,63 @@ export const SupportNotificationsPage: React.FC = () => {
             {(data.alerts || []).map((a: any) => (
               <div
                 key={a.id}
-                className={`p-3 rounded-lg border ${
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  void navigateFromAdminNotification({
+                    alert: a,
+                    navigate,
+                    hasPermission,
+                    onMarkedRead: (id, res) => {
+                      applyAlertReadLocally(id, res);
+                    },
+                    onError: (title, message) => pushToast({ title, message, variant: 'error' }),
+                  });
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    (e.currentTarget as HTMLDivElement).click();
+                  }
+                }}
+                className={`w-full text-left p-3 rounded-lg border transition-colors cursor-pointer hover:border-[#EFD30B] ${
                   a.isRead ? 'bg-white border-[#E8E5D9]' : 'bg-[#F2F0E8] border-[#EFD30B]'
                 }`}
               >
-                <div className="flex flex-wrap justify-between gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-[#25251F]">{a.title}</span>
-                  <Badge variant={a.severity === 'WARNING' ? 'warning' : 'info'}>{a.type}</Badge>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Badge variant={a.severity === 'WARNING' ? 'warning' : 'info'}>{a.type}</Badge>
+                    {!a.isRead ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(markingAlertIds[a.id])}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          if (markingAlertIds[a.id]) return;
+                          setMarkingAlertIds((prev) => ({ ...prev, [a.id]: true }));
+                          try {
+                            const res: any = await adminApi.markAlertRead(a.id);
+                            applyAlertReadLocally(a.id, res);
+                            pushToast({ title: 'Alert marked as read' });
+                          } catch (err: any) {
+                            pushToast({
+                              title: 'Failed to mark alert as read',
+                              message: err?.message || 'Please try again.',
+                              variant: 'error',
+                            });
+                          } finally {
+                            setMarkingAlertIds((prev) => ({ ...prev, [a.id]: false }));
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded border border-[#E8E5D9] bg-white hover:bg-[#FAF9F5] text-[11px] font-medium text-[#25251F] cursor-pointer disabled:opacity-60"
+                      >
+                        {markingAlertIds[a.id] ? 'Saving...' : 'Mark as Read'}
+                      </button>
+                    ) : (
+                      <Badge variant="default">Read</Badge>
+                    )}
+                  </div>
                 </div>
                 <p className="text-[#6F6E65] mt-1">{a.message}</p>
               </div>
@@ -290,10 +433,10 @@ export const SupportNotificationsPage: React.FC = () => {
               <div key={t.id} className="py-3 flex flex-wrap justify-between items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-[#25251F] break-words">
-                    {t.subject || t.ticketNumber}
+                    {t.ticketNumber ? `${t.ticketNumber} • ` : ''}{t.subject || t.ticketNumber}
                   </p>
                   <p className="text-[#6F6E65]">
-                    {t.source} • Priority: {t.priority}
+                    {t.sourceType || t.source || 'CUSTOMER'} • {t.customerName || t.vendorName || 'Requester'} • Priority: {t.priority}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -305,7 +448,7 @@ export const SupportNotificationsPage: React.FC = () => {
                   >
                     Manage
                   </Button>
-                  {t.status !== 'RESOLVED' && (
+                  {t.status !== 'RESOLVED' && t.status !== 'CLOSED' && (
                     <Button
                       size="sm"
                       variant="success"
@@ -449,18 +592,47 @@ export const SupportNotificationsPage: React.FC = () => {
   );
 };
 
+const SUPPORT_PHONE_REGEX = /^[6-9][0-9]{9}$/;
+
+function validateSupportPhone(value: unknown): string | null {
+  const raw = String(value ?? '');
+  if (!raw) {
+    return 'Support phone is required and must be 10 digits starting with 6–9.';
+  }
+  if (/[^0-9]/.test(raw)) {
+    return 'Support phone must contain digits only (no spaces, letters, or symbols).';
+  }
+  if (raw.length !== 10) {
+    return `Support phone must be exactly 10 digits (currently ${raw.length}).`;
+  }
+  if (!SUPPORT_PHONE_REGEX.test(raw)) {
+    return 'Support phone must start with a digit between 6 and 9.';
+  }
+  return null;
+}
+
 export const CompanySettingsPage: React.FC = () => {
   const pushToast = useToastStore((s) => s.push);
   const [settings, setSettings] = useState<any>(null);
   const [saving, setSaving] = useState(false);
+  const [phoneTouched, setPhoneTouched] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'COMPANY' | 'PAYMENTS_TAX' | 'DELIVERY' | 'VENDOR_SECURITY'>('COMPANY');
 
   useEffect(() => {
     adminApi.getSettings().then(setSettings);
   }, []);
 
+  const phoneError = settings ? validateSupportPhone(settings.supportPhone) : null;
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPhoneTouched(true);
+    const currentPhoneErr = validateSupportPhone(settings?.supportPhone);
+    if (currentPhoneErr) {
+      setSettingsTab('COMPANY');
+      pushToast({ title: 'Invalid Support Phone', message: currentPhoneErr, variant: 'error' });
+      return;
+    }
     setSaving(true);
     try {
       const updated = await adminApi.updateSettings(settings);
@@ -543,10 +715,29 @@ export const CompanySettingsPage: React.FC = () => {
                 <div>
                   <label className="block font-semibold text-[#25251F] mb-1">Support Phone</label>
                   <input
+                    type="tel"
+                    inputMode="numeric"
                     value={settings.supportPhone || ''}
-                    onChange={(e) => setSettings({ ...settings, supportPhone: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                    onChange={(e) => {
+                      setPhoneTouched(true);
+                      setSettings({ ...settings, supportPhone: e.target.value });
+                    }}
+                    onBlur={() => setPhoneTouched(true)}
+                    placeholder="e.g. 9876543210"
+                    aria-invalid={Boolean(phoneTouched && phoneError)}
+                    className={`w-full px-3 py-2 bg-white border rounded-lg focus:outline-none ${
+                      phoneTouched && phoneError
+                        ? 'border-[#DC4444] focus:border-[#DC4444]'
+                        : 'border-[#E8E5D9] focus:border-[#EFD30B]'
+                    }`}
                   />
+                  {phoneTouched && phoneError ? (
+                    <p className="mt-1 text-[11px] text-[#DC4444] font-medium">{phoneError}</p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-[#6F6E65]">
+                      10-digit mobile number starting with 6, 7, 8, or 9.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block font-semibold text-[#25251F] mb-1">City</label>

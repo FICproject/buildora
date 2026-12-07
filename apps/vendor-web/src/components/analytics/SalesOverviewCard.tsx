@@ -185,9 +185,9 @@ export const SalesOverviewCard: React.FC<SalesOverviewCardProps> = ({
             description="Completed or active non-cancelled orders will populate the revenue curve."
           />
         ) : (
-          <div className="relative flex gap-2.5 h-64">
+          <div className="relative flex gap-2.5 h-72">
             {/* Y Axis labels */}
-            <div className="flex flex-col justify-between text-[11px] text-[#78716C] pt-10 pb-6 select-none min-w-[46px] text-right shrink-0">
+            <div className="flex flex-col justify-between text-[11px] text-[#78716C] pt-12 pb-7 select-none min-w-[46px] text-right shrink-0">
               {yTicks.map((t, i) => (
                 <span key={i} className="leading-none">
                   {formatAxisInr(t)}
@@ -196,10 +196,14 @@ export const SalesOverviewCard: React.FC<SalesOverviewCardProps> = ({
             </div>
 
             {/* Area Chart SVG + X labels */}
-            <div className="flex-1 overflow-x-auto scrollbar-none min-w-0">
+            <div
+              className={`flex-1 min-w-0 ${
+                series.length > 8 ? 'overflow-x-auto scrollbar-none' : 'overflow-visible'
+              }`}
+            >
               <div
-                style={{ minWidth: series.length > 6 ? `${series.length * 46}px` : undefined }}
-                className="relative h-full flex flex-col pt-10"
+                style={{ minWidth: series.length > 8 ? `${series.length * 46}px` : undefined }}
+                className="relative h-full flex flex-col pt-12"
               >
               {/* Callout badge over active/latest point */}
               {highlighted && (() => {
@@ -218,7 +222,7 @@ export const SalesOverviewCard: React.FC<SalesOverviewCardProps> = ({
                 return (
                   <div
                     style={posStyle}
-                    className={`absolute top-1 ${translateClass} bg-[#943D24] text-white text-[11px] font-bold px-2.5 py-1 rounded-md shadow-md whitespace-nowrap z-20 pointer-events-none`}
+                    className={`absolute top-1.5 ${translateClass} bg-[#943D24] text-white text-[11px] font-bold px-2.5 py-1 rounded-md shadow-md whitespace-nowrap z-20 pointer-events-none`}
                   >
                     ₹{highlighted.pt.revenue.toLocaleString('en-IN')}
                     <span className="ml-1.5 font-normal text-[#F6C453]">
@@ -296,7 +300,7 @@ export const SalesOverviewCard: React.FC<SalesOverviewCardProps> = ({
               </svg>
 
               {/* X Axis labels */}
-              <div className="h-6 shrink-0 flex items-center justify-between gap-1 text-[11px] text-[#78716C] px-1">
+              <div className="h-7 shrink-0 flex items-center justify-between gap-1 text-[11px] text-[#78716C] px-1">
                 {series.map((s, idx) => (
                   <button
                     key={s.key}

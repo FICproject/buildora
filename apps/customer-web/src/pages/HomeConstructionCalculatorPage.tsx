@@ -526,16 +526,18 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
               </div>
 
               {/* Form Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-start">
                 {/* 1. State */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                    1. State / UT
-                  </label>
+                <div className="space-y-1.5 min-w-0">
+                  <div className="min-h-[28px] flex items-center">
+                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                      1. State / UT
+                    </label>
+                  </div>
                   <select
                     value={selectedState}
                     onChange={(e) => setSelectedState(e.target.value)}
-                    className="w-full py-2.5 px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
+                    className="w-full h-[42px] px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
                   >
                     {SUPPORTED_INDIAN_LOCATIONS.map((s) => (
                       <option key={s.state} value={s.state}>
@@ -546,14 +548,16 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                 </div>
 
                 {/* 2. City */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                    2. City (Regional Rates)
-                  </label>
+                <div className="space-y-1.5 min-w-0">
+                  <div className="min-h-[28px] flex items-center">
+                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                      2. City (Regional Rates)
+                    </label>
+                  </div>
                   <select
                     value={selectedCity}
                     onChange={(e) => setSelectedCity(e.target.value)}
-                    className="w-full py-2.5 px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
+                    className="w-full h-[42px] px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
                   >
                     {availableCities.map((c) => (
                       <option key={c.name} value={c.name}>
@@ -564,8 +568,8 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                 </div>
 
                 {/* 3. Built-up Area */}
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="min-h-[28px] flex flex-wrap items-center justify-between gap-1.5">
                     <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                       3. Built-up Area
                     </label>
@@ -599,7 +603,7 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                       step={50}
                       value={builtUpArea}
                       onChange={(e) => setBuiltUpArea(Math.max(0, Number(e.target.value)))}
-                      className="w-full pl-3.5 pr-20 py-2.5 rounded-xl border border-slate-200 text-xs font-black text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
+                      className="w-full h-[42px] pl-3.5 pr-16 rounded-xl border border-slate-200 text-xs font-black text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
                     />
                     <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
                       {areaUnit === 'SQ_FT' ? 'Sq.Ft' : 'Sq.M'}
@@ -609,14 +613,16 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                 </div>
 
                 {/* 4. Property Type */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                    4. Property Type
-                  </label>
+                <div className="space-y-1.5 min-w-0">
+                  <div className="min-h-[28px] flex items-center">
+                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                      4. Property Type
+                    </label>
+                  </div>
                   <select
                     value={propertyType}
                     onChange={(e) => setPropertyType(e.target.value as ConstructionPropertyType)}
-                    className="w-full py-2.5 px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
+                    className="w-full h-[42px] px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
                   >
                     {Object.entries(PROPERTY_TYPE_MULTIPLIERS).map(([key, val]) => (
                       <option key={key} value={key}>
@@ -627,14 +633,16 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                 </div>
 
                 {/* 5. Number of Floors */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                    5. Number of Floors
-                  </label>
+                <div className="space-y-1.5 min-w-0">
+                  <div className="min-h-[28px] flex items-center">
+                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                      5. Number of Floors
+                    </label>
+                  </div>
                   <select
                     value={floors}
                     onChange={(e) => setFloors(Number(e.target.value))}
-                    className="w-full py-2.5 px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
+                    className="w-full h-[42px] px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
                   >
                     <option value={1}>Ground Floor Only (G+0)</option>
                     <option value={2}>Ground + 1 Floor (G+1)</option>
@@ -645,14 +653,16 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                 </div>
 
                 {/* 6. Construction Stage */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                    6. Construction Stage
-                  </label>
+                <div className="space-y-1.5 min-w-0">
+                  <div className="min-h-[28px] flex items-center">
+                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                      6. Construction Stage
+                    </label>
+                  </div>
                   <select
                     value={stage}
                     onChange={(e) => setStage(e.target.value as ConstructionStageType)}
-                    className="w-full py-2.5 px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
+                    className="w-full h-[42px] px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue-600 shadow-xs"
                   >
                     {Object.entries(STAGE_MULTIPLIERS).map(([key, val]) => (
                       <option key={key} value={key}>
@@ -663,11 +673,13 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                 </div>
 
                 {/* 7. Global Build Quality */}
-                <div className="space-y-1.5 sm:col-span-2">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                    7. Construction Quality Tier
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="space-y-1.5 min-w-0 sm:col-span-2">
+                  <div className="min-h-[28px] flex items-center">
+                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                      7. Construction Quality Tier
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     {[
                       { id: 'BASIC', label: 'Basic', tag: 'Economical', rate: 1650 },
                       { id: 'STANDARD', label: 'Standard', tag: 'Recommended', rate: 2050 },
@@ -679,7 +691,7 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                           key={tier.id}
                           type="button"
                           onClick={() => setGlobalQuality(tier.id as ConstructionQualityTier)}
-                          className={`py-2 px-3 rounded-xl border text-left transition-all ${
+                          className={`min-h-[42px] py-2 px-3 rounded-xl border text-left transition-all ${
                             active
                               ? 'bg-brand-blue-900 border-brand-blue-900 text-white shadow-xs'
                               : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'

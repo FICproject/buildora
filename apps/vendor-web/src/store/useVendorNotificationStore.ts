@@ -5,10 +5,15 @@ import { vendorApi } from '../services/vendorApi';
 export interface NotificationFilterParams {
   type?: string;
   readStatus?: 'ALL' | 'UNREAD' | 'READ';
+  search?: string;
+  sortDir?: 'asc' | 'desc';
+  page?: number;
+  limit?: number;
 }
 
 interface VendorNotificationState {
   notifications: VendorNotification[];
+  headerNotifications: VendorNotification[];
   unreadCount: number;
   readCount: number;
   totalCount: number;
@@ -26,9 +31,11 @@ interface VendorNotificationState {
 }
 
 const isItemRead = (n: VendorNotification) => Boolean(n.isRead ?? n.read);
+let activeFetchSeq = 0;
 
 export const useVendorNotificationStore = create<VendorNotificationState>((set, get) => ({
   notifications: [],
+  headerNotifications: [],
   unreadCount: 0,
   readCount: 0,
   totalCount: 0,
@@ -42,7 +49,12 @@ export const useVendorNotificationStore = create<VendorNotificationState>((set, 
     const nextFilters: NotificationFilterParams = {
       type: opts?.type ?? prevFilters.type ?? 'ALL',
       readStatus: opts?.readStatus ?? prevFilters.readStatus ?? 'ALL',
+      search: opts?.search !== undefined ? opts.search : prevFilters.search,
+      sortDir: opts?.sortDir ?? prevFilters.sortDir,
+      page: opts?.page,
+      limit: opts?.limit,
     };
+    const seq = ++activeFetchSeq;
     if (!opts?.silent) {
       set({ isLoading: true, error: null, activeFilters: nextFilters });
     } else {
@@ -50,15 +62,22 @@ export const useVendorNotificationStore = create<VendorNotificationState>((set, 
     }
     try {
       const feed = await vendorApi.getNotificationFeed(nextFilters);
-      set({
+      if (seq !== activeFetchSeq) return;
+      const isUnfiltered =
+        (!nextFilters.type || nextFilters.type === 'ALL') &&
+        (!nextFilters.readStatus || nextFilters.readStatus === 'ALL') &&
+        !nextFilters.search;
+      set((state) => ({
         notifications: feed.data,
+        headerNotifications: isUnfiltered ? feed.data : state.headerNotifications,
         unreadCount: feed.unreadCount,
         readCount: feed.readCount,
         totalCount: feed.totalCount,
         isLoading: false,
         error: null,
-      });
+      }));
     } catch (err: any) {
+      if (seq !== activeFetchSeq) return;
       set({
         isLoading: false,
         error: err?.message || 'Unable to load notifications.',
@@ -76,8 +95,15 @@ export const useVendorNotificationStore = create<VendorNotificationState>((set, 
         const updated = state.notifications
           .map((n) => (n.id === id ? { ...n, read: true, isRead: true, readAt: n.readAt || nowIso } : n))
           .filter((n) => (readStatusFilter === 'UNREAD' ? !isItemRead(n) : true));
+        const updatedHeader = state.headerNotifications.map((n) => ({
+          ...n,
+          read: true,
+          isRead: true,
+          readAt: n.readAt || nowIso,
+        }));
         return {
           notifications: updated,
+          headerNotifications: updatedHeader,
           unreadCount:
             typeof res?.unreadCount === 'number'
               ? res.unreadCount
@@ -113,8 +139,15 @@ export const useVendorNotificationStore = create<VendorNotificationState>((set, 
                 isRead: true,
                 readAt: n.readAt || nowIso,
               }));
+        const updatedHeader = state.headerNotifications.map((n) => ({
+          ...n,
+          read: true,
+          isRead: true,
+          readAt: n.readAt || nowIso,
+        }));
         return {
           notifications: updated,
+          headerNotifications: updatedHeader,
           unreadCount: 0,
           readCount:
             typeof res?.readCount === 'number' ? res.readCount : state.totalCount,
@@ -135,20 +168,25 @@ export const useVendorNotificationStore = create<VendorNotificationState>((set, 
     set({ busyAction: id });
     try {
       const res = await vendorApi.clearNotification(id);
+      if (res && res.success === false) {
+        throw new Error(res.message || 'Failed to clear notification.');
+      }
       set((state) => {
+        const removed = state.notifications.find((n) => n.id === id);
+        const wasRead = removed ? isItemRead(removed) : true;
         const remaining = state.notifications.filter((n) => n.id !== id);
+        const remainingHeader = state.headerNotifications.filter((n) => n.id !== id);
+        const fallbackUnread =
+          removed && !wasRead ? Math.max(0, state.unreadCount - 1) : state.unreadCount;
+        const fallbackRead =
+          removed && wasRead ? Math.max(0, state.readCount - 1) : state.readCount;
+        const fallbackTotal = removed ? Math.max(0, state.totalCount - 1) : state.totalCount;
         return {
           notifications: remaining,
-          unreadCount:
-            typeof res?.unreadCount === 'number'
-              ? res.unreadCount
-              : remaining.filter((n) => !isItemRead(n)).length,
-          readCount:
-            typeof res?.readCount === 'number'
-              ? res.readCount
-              : remaining.filter((n) => isItemRead(n)).length,
-          totalCount:
-            typeof res?.totalCount === 'number' ? res.totalCount : remaining.length,
+          headerNotifications: remainingHeader,
+          unreadCount: typeof res?.unreadCount === 'number' ? res.unreadCount : fallbackUnread,
+          readCount: typeof res?.readCount === 'number' ? res.readCount : fallbackRead,
+          totalCount: typeof res?.totalCount === 'number' ? res.totalCount : fallbackTotal,
           busyAction: null,
         };
       });
@@ -162,10 +200,15 @@ export const useVendorNotificationStore = create<VendorNotificationState>((set, 
     set({ busyAction: 'clear-read' });
     try {
       const res = await vendorApi.clearReadNotifications();
+      if (res && res.success === false) {
+        throw new Error(res.message || 'Failed to clear read notifications.');
+      }
       set((state) => {
         const remaining = state.notifications.filter((n) => !isItemRead(n));
+        const remainingHeader = state.headerNotifications.filter((n) => !isItemRead(n));
         return {
           notifications: remaining,
+          headerNotifications: remainingHeader,
           unreadCount:
             typeof res?.unreadCount === 'number'
               ? res.unreadCount
@@ -188,8 +231,12 @@ export const useVendorNotificationStore = create<VendorNotificationState>((set, 
     set({ busyAction: 'clear-all' });
     try {
       const res = await vendorApi.clearAllNotifications();
+      if (res && res.success === false) {
+        throw new Error(res.message || 'Failed to clear all notifications.');
+      }
       set({
         notifications: [],
+        headerNotifications: [],
         unreadCount: 0,
         readCount: 0,
         totalCount: 0,

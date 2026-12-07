@@ -269,24 +269,26 @@ export const HeroCarousel: React.FC = () => {
       </button>
 
       {/* Pagination Dots */}
-      <div className="absolute bottom-16 sm:bottom-20 left-0 right-0 z-30 flex items-center justify-center gap-1.5">
-        {slides.map((_, dotIdx) => {
-          const isCurrent = dotIdx === currentSlide % Math.max(1, slides.length);
-          return (
-            <button
-              key={dotIdx}
-              type="button"
-              onClick={() => setCurrentSlide(dotIdx)}
-              aria-label={`Jump to slide ${dotIdx + 1}`}
-              className={`h-2 rounded-full transition-all duration-300 ${
-                isCurrent
-                  ? 'w-6 bg-brand-orange-500 shadow-sm'
-                  : 'w-2 bg-white/40 hover:bg-white/70'
-              }`}
-            />
-          );
-        })}
-      </div>
+      {slides.length > 1 && (
+        <div className="absolute bottom-16 sm:bottom-20 left-0 right-0 z-30 flex items-center justify-center gap-1.5">
+          {slides.map((_, dotIdx) => {
+            const isCurrent = dotIdx === currentSlide % Math.max(1, slides.length);
+            return (
+              <button
+                key={dotIdx}
+                type="button"
+                onClick={() => setCurrentSlide(dotIdx)}
+                aria-label={`Jump to slide ${dotIdx + 1}`}
+                className={`h-2 rounded-full transition-all duration-300 ${
+                  isCurrent
+                    ? 'w-6 bg-brand-orange-500 shadow-sm'
+                    : 'w-2 bg-white/40 hover:bg-white/70'
+                }`}
+              />
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

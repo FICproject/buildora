@@ -121,7 +121,7 @@ export class NotificationsController {
       caller.tenantId,
       caller.role,
       caller.recipientId,
-      true
+      { unreadOnly: true }
     );
     return { success: true, data: { unreadCount: data.unreadCount } };
   }

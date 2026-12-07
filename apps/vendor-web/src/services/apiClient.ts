@@ -359,3 +359,98 @@ export async function apiRequest<T = any>(
 
   return execute();
 }
+
+export async function fetchAuthenticatedBlob(
+  path: string,
+  options: { timeoutMs?: number; fallbackErrorMessage?: string } = {}
+): Promise<{ blob: Blob; contentType: string }> {
+  if (!VENDOR_APP_CONFIG.isApiConfigured || !VENDOR_APP_CONFIG.apiBaseUrl) {
+    throw new ApiClientError('Unable to connect to the server. Please try again.', {
+      code: 'API_NOT_CONFIGURED'
+    });
+  }
+
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  const url = `${VENDOR_APP_CONFIG.apiBaseUrl}${cleanPath}`;
+  const timeoutMs = options.timeoutMs || VENDOR_APP_CONFIG.requestTimeoutMs;
+
+  const getStoredToken = (): string | null => {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || sessionStorage.getItem(TOKEN_STORAGE_KEY);
+  };
+
+  const executeFetch = async (token: string | null): Promise<Response> => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const headers: Record<string, string> = {
+        'X-Tenant-ID': VENDOR_APP_CONFIG.defaultTenantId,
+        'Cache-Control': 'no-cache',
+      };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        headers,
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      return res;
+    } catch (err) {
+      clearTimeout(timeoutId);
+      throw mapFriendlyApiError(err, options.fallbackErrorMessage);
+    }
+  };
+
+  let response = await executeFetch(getStoredToken());
+
+  if (response.status === 401) {
+    const nextToken = await refreshVendorAccessToken();
+    if (nextToken) {
+      response = await executeFetch(nextToken);
+    } else {
+      clearVendorSessionTokens();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('buildora:vendor:session-expired'));
+      }
+    }
+  }
+
+  if (!response.ok) {
+    const errContentType = response.headers.get('content-type') || '';
+    let rawMessage: string | undefined;
+    let backendCode: string | undefined;
+    if (errContentType.includes('application/json')) {
+      const parsed = await response.json().catch(() => null);
+      if (parsed && typeof parsed === 'object') {
+        rawMessage = Array.isArray(parsed.message) ? parsed.message[0] : parsed.message;
+        backendCode = typeof parsed.code === 'string' ? parsed.code : undefined;
+      }
+    }
+
+    if (response.status === 401) {
+      throw new ApiClientError(rawMessage || 'Your session has expired. Please sign in again.', {
+        status: 401,
+        code: backendCode || 'SESSION_EXPIRED',
+      });
+    }
+
+    throw new ApiClientError(
+      rawMessage || options.fallbackErrorMessage || `Unable to open KYC document (HTTP ${response.status}).`,
+      {
+        status: response.status,
+        code: backendCode,
+      }
+    );
+  }
+
+  const headerType = (response.headers.get('content-type') || '').split(';')[0].trim();
+  const rawBlob = await response.blob();
+  const resolvedType = headerType || rawBlob.type || 'application/octet-stream';
+  const blob =
+    rawBlob.type === resolvedType ? rawBlob : new Blob([rawBlob], { type: resolvedType });
+
+  return { blob, contentType: resolvedType };
+}

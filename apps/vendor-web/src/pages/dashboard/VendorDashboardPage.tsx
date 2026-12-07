@@ -17,6 +17,8 @@ import { vendorApi } from '../../services/vendorApi';
 import { useVendorOrderStore } from '../../store/useVendorOrderStore';
 import { useVendorInventoryStore } from '../../store/useVendorInventoryStore';
 import { useVendorNotificationStore } from '../../store/useVendorNotificationStore';
+import { useVendorAuthStore } from '../../store/useVendorAuthStore';
+import { navigateFromVendorNotification } from '../../utils/notificationNavigation';
 import { useVendorSettlementStore } from '../../store/useVendorSettlementStore';
 import {
   PageHeader,
@@ -366,7 +368,7 @@ export const VendorDashboardPage: React.FC = () => {
       </div>
 
       {/* Row 2: Section 1 (Orders Overview) & Section 2 (Sales Overview) */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 [&>*]:min-w-0">
         <OrdersOverviewCard
           loading={loading}
           error={analyticsError}
@@ -417,8 +419,8 @@ export const VendorDashboardPage: React.FC = () => {
       </div>
 
       {/* Row 3: Section 3 (Product & Brand Overview) & Section 4 (Top Brands by Sales) */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 [&>*]:min-w-0">
+        <div className="xl:col-span-2 min-w-0">
           <ProductBrandOverviewCard
             loading={loading}
             error={analyticsError}
@@ -446,7 +448,7 @@ export const VendorDashboardPage: React.FC = () => {
       </div>
 
       {/* Row 4: Orders Requiring Action & Low Stock Alerts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 [&>*]:min-w-0">
         <Card>
           <CardHeader
             title="Orders Requiring Action"
@@ -576,7 +578,7 @@ export const VendorDashboardPage: React.FC = () => {
       </div>
 
       {/* Row 5: Recent Orders, Recent Payments & Notifications */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 [&>*]:min-w-0">
         <Card>
           <CardHeader
             title="Recent Orders"
@@ -706,8 +708,13 @@ export const VendorDashboardPage: React.FC = () => {
                   <div
                     key={n.id}
                     onClick={() => {
-                      markAsRead(n.id);
-                      if (n.actionUrl) navigate(n.actionUrl);
+                      void navigateFromVendorNotification({
+                        item: n,
+                        navigate,
+                        markAsRead,
+                        vendorStatus: useVendorAuthStore.getState().vendor?.status,
+                        onError: (msg) => toast.error(msg),
+                      });
                     }}
                     className={`px-5 py-3.5 cursor-pointer hover:bg-[#F8F7F5] transition-colors ${
                       !n.read ? 'bg-[#FBF3F0]/50' : ''

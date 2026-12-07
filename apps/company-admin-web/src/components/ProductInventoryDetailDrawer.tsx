@@ -352,12 +352,59 @@ export const ProductInventoryDetailDrawer: React.FC<ProductInventoryDetailDrawer
             </form>
           )}
 
+          {/* Suspension Notice Banner */}
+          {product.isSuspended && (
+            <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#DC4444]/30 flex items-start gap-2.5 text-[#DC4444]">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="font-bold">Product Suspended (Hidden from Customer Storefront)</p>
+                {(product.suspendedReason || product.suspensionReason) && (
+                  <p className="text-[11px] text-[#991B1B] mt-0.5">
+                    Reason: {product.suspendedReason || product.suspensionReason}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* A. Product Information */}
           <section className="bg-white border border-[#E8E5D9] rounded-xl p-4 space-y-3">
             <h4 className="font-bold text-sm text-[#25251F] flex items-center gap-2">
               <Package className="w-4 h-4 text-[#1A1A19]" /> A. Product Information
             </h4>
             <div className="grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-[#6F6E65]">Operational Status</p>
+                <div className="mt-0.5">
+                  <Badge
+                    variant={statusBadgeVariant(
+                      product.isSuspended
+                        ? 'SUSPENDED'
+                        : product.approvalStatus === 'APPROVED'
+                          ? product.isActive
+                            ? 'LIVE'
+                            : 'HIDDEN'
+                          : product.approvalStatus || 'PENDING_APPROVAL'
+                    )}
+                  >
+                    {product.isSuspended
+                      ? 'SUSPENDED'
+                      : product.approvalStatus === 'APPROVED'
+                        ? product.isActive
+                          ? 'LIVE'
+                          : 'HIDDEN'
+                        : String(product.approvalStatus || 'PENDING_APPROVAL').replace(/_/g, ' ')}
+                  </Badge>
+                </div>
+              </div>
+              <div>
+                <p className="text-[#6F6E65]">Approval Status</p>
+                <div className="mt-0.5">
+                  <Badge variant={statusBadgeVariant(product.approvalStatus || 'PENDING_APPROVAL')}>
+                    {String(product.approvalStatus || 'PENDING_APPROVAL').replace(/_/g, ' ')}
+                  </Badge>
+                </div>
+              </div>
               <div>
                 <p className="text-[#6F6E65]">Product Name</p>
                 <p className="font-semibold text-[#25251F]">{product.name}</p>
@@ -518,26 +565,32 @@ export const ProductInventoryDetailDrawer: React.FC<ProductInventoryDetailDrawer
             </div>
 
             {packaging && (
-              <div className="p-3 rounded-lg bg-[#F9F8F4] border border-[#E8E5D9] grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div>
+              <div
+                className={`p-3 rounded-lg bg-[#F9F8F4] border border-[#E8E5D9] grid gap-2.5 ${
+                  packaging.unitMeasureLabel
+                    ? 'grid-cols-2 sm:grid-cols-4'
+                    : 'grid-cols-1 sm:grid-cols-3'
+                }`}
+              >
+                <div className="min-w-0">
                   <p className="text-[#6F6E65]">Available Quantity</p>
                   <p className="font-semibold text-[#25251F]">
                     {packaging.availableQuantity.toLocaleString('en-IN')}
                   </p>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="text-[#6F6E65]">Unit</p>
                   <p className="font-semibold text-[#25251F]">{packaging.unit}</p>
                 </div>
                 {packaging.unitMeasureLabel ? (
                   <>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[#6F6E65]">
                         {packaging.measureKind === 'VOLUME' ? 'Unit Volume' : 'Unit Weight'}
                       </p>
                       <p className="font-semibold text-[#25251F]">{packaging.unitMeasureLabel}</p>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[#6F6E65]">
                         {packaging.measureKind === 'VOLUME'
                           ? 'Total Available Volume'
@@ -547,7 +600,7 @@ export const ProductInventoryDetailDrawer: React.FC<ProductInventoryDetailDrawer
                     </div>
                   </>
                 ) : (
-                  <div className="col-span-2">
+                  <div className="min-w-0">
                     <p className="text-[#6F6E65]">Packaging / Size</p>
                     <p className="font-semibold text-[#25251F]">{packaging.packSizeLabel}</p>
                   </div>

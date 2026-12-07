@@ -3,11 +3,13 @@ import { api } from '../services/api';
 
 export interface SupportTicketMessage {
   id: string;
-  sender: 'CUSTOMER' | 'AGENT' | 'ADMIN' | 'SYSTEM' | 'VENDOR';
+  sender: string;
+  senderRole?: 'CUSTOMER' | 'AGENT' | 'ADMIN' | 'SUPPORT_AGENT' | 'SYSTEM' | 'VENDOR';
   senderName: string;
   message: string;
+  text?: string;
   timestamp: string;
-  visibility?: 'EXTERNAL' | 'INTERNAL';
+  visibility?: 'EXTERNAL' | 'INTERNAL' | 'SYSTEM';
   attachments?: any[];
 }
 

@@ -27,6 +27,7 @@ import { VENDOR_APP_CONFIG } from '../config';
 import {
   apiRequest,
   clearVendorSessionTokens,
+  fetchAuthenticatedBlob,
   mapFriendlyApiError,
   saveVendorSessionTokens,
   warmupBackend,
@@ -715,22 +716,13 @@ export const vendorApi = {
   },
 
   async fetchOwnKycDocumentBlob(docId: string, download = false): Promise<Blob> {
-    const rawToken =
-      typeof window !== 'undefined'
-        ? localStorage.getItem('buildora_vendor_token') || sessionStorage.getItem('buildora_vendor_token')
-        : null;
-    const res = await fetch(
-      `${API_BASE_URL}/vendor/kyc-documents/${encodeURIComponent(docId)}/file${download ? '?download=true' : ''}`,
+    const { blob } = await fetchAuthenticatedBlob(
+      `/vendor/kyc-documents/${encodeURIComponent(docId)}/file${download ? '?download=true' : ''}`,
       {
-        method: 'GET',
-        cache: 'no-store',
-        headers: rawToken ? { Authorization: `Bearer ${rawToken}` } : {},
+        fallbackErrorMessage: 'Unable to open KYC document.',
       }
     );
-    if (!res.ok) {
-      throw new Error(`Unable to open KYC document (HTTP ${res.status}).`);
-    }
-    return res.blob();
+    return blob;
   },
 
   async uploadRegistrationLogo(file: File) {
@@ -1277,27 +1269,75 @@ export const vendorApi = {
   // Notifications
   async getNotificationFeed(filters?: {
     type?: string;
+    category?: string;
     readStatus?: string;
+    search?: string;
+    sortDir?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
   }): Promise<{
     data: VendorNotification[];
     unreadCount: number;
     readCount: number;
     totalCount: number;
+    meta?: { total: number; page: number; limit: number; totalPages: number };
   }> {
+    const effectiveType = filters?.type || filters?.category || 'ALL';
     const q = new URLSearchParams();
-    if (filters?.type && filters.type !== 'ALL') q.set('type', filters.type);
+    if (effectiveType && effectiveType !== 'ALL') q.set('type', effectiveType);
     if (filters?.readStatus && filters.readStatus !== 'ALL') q.set('readStatus', filters.readStatus);
+    if (filters?.search?.trim()) q.set('search', filters.search.trim());
+    if (filters?.sortDir) q.set('sortDir', filters.sortDir);
+    if (filters?.page) q.set('page', String(filters.page));
+    if (filters?.limit) q.set('limit', String(filters.limit));
     const qs = q.toString() ? `?${q.toString()}` : '';
     const res = await apiRequest(`/vendor/notifications${qs}`, {
       method: 'GET',
       fallbackErrorMessage: 'Failed to load notifications.',
     });
-    const list: VendorNotification[] = Array.isArray(res?.data) ? res.data : [];
+    const rawList: VendorNotification[] = Array.isArray(res?.data) ? res.data : [];
+    const isItemRead = (n: VendorNotification) => Boolean(n.isRead ?? n.read);
+    const upperType = String(effectiveType || 'ALL').trim().toUpperCase();
+    const upperRead = String(filters?.readStatus || 'ALL').trim().toUpperCase();
+
+    let list = rawList;
+    if (upperType && upperType !== 'ALL') {
+      list = list.filter((n) => {
+        const itemType = String(n.type || '').trim().toUpperCase();
+        if (upperType === 'ORDER' || upperType === 'ORDERS') {
+          return itemType === 'ORDER' || itemType === 'ORDERS' || itemType === 'RETURN';
+        }
+        if (upperType === 'STOCK' || upperType === 'STOCK_ALERTS' || upperType === 'INVENTORY') {
+          return itemType === 'STOCK' || itemType === 'INVENTORY' || itemType === 'LOW_STOCK';
+        }
+        if (
+          upperType === 'SETTLEMENT' ||
+          upperType === 'SETTLEMENTS' ||
+          upperType === 'FINANCE' ||
+          upperType === 'PAYMENT'
+        ) {
+          return (
+            itemType === 'SETTLEMENT' ||
+            itemType === 'SETTLEMENTS' ||
+            itemType === 'PAYMENT' ||
+            itemType === 'PAYOUT' ||
+            itemType === 'FINANCE'
+          );
+        }
+        return itemType === upperType;
+      });
+    }
+    if (upperRead === 'UNREAD') {
+      list = list.filter((n) => !isItemRead(n));
+    } else if (upperRead === 'READ') {
+      list = list.filter((n) => isItemRead(n));
+    }
+
     const unreadCount =
       typeof res?.unreadCount === 'number'
         ? res.unreadCount
-        : list.filter((n) => !(n.isRead ?? n.read)).length;
-    const totalCount = typeof res?.totalCount === 'number' ? res.totalCount : list.length;
+        : rawList.filter((n) => !isItemRead(n)).length;
+    const totalCount = typeof res?.totalCount === 'number' ? res.totalCount : rawList.length;
     const readCount =
       typeof res?.readCount === 'number' ? res.readCount : Math.max(0, totalCount - unreadCount);
     return {
@@ -1305,6 +1345,7 @@ export const vendorApi = {
       unreadCount,
       readCount,
       totalCount,
+      meta: res?.meta,
     };
   },
 

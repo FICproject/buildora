@@ -2,7 +2,7 @@ import React from 'react';
 import { Loader2 } from 'lucide-react';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'accent' | 'outline' | 'ghost' | 'danger';
+  variant?: 'primary' | 'secondary' | 'accent' | 'outline' | 'ghost' | 'danger' | 'success';
   size?: 'sm' | 'md' | 'lg';
   isLoading?: boolean;
   leftIcon?: React.ReactNode;
@@ -36,6 +36,8 @@ export const Button: React.FC<ButtonProps> = ({
       'text-[#78716C] hover:text-[#943D24] hover:bg-[#F8F7F5] focus:ring-[#943D24]/30',
     danger:
       'bg-[#DC4545] text-white hover:bg-[#B83232] focus:ring-[#DC4545] border border-transparent',
+    success:
+      'bg-emerald-600 text-white hover:bg-emerald-700 active:bg-emerald-800 focus:ring-emerald-600 border border-transparent',
   };
 
   const sizeStyles = {

@@ -423,7 +423,7 @@ export const adminApi = {
     limit?: number;
   }) => {
     const q = new URLSearchParams();
-    q.set('status', params?.status || 'PENDING_APPROVAL');
+    q.set('status', params?.status || 'APPROVED');
     q.set('includeMeta', '1');
     q.set('sortBy', params?.sortBy || 'submittedAt');
     q.set('sortDir', params?.sortDir || 'desc');
@@ -1120,7 +1120,7 @@ export const adminApi = {
   // Support & Notifications
   getSupportNotifications: () => rawRequest<any>('/company-admin/support-notifications'),
   markAlertRead: (id: string) =>
-    rawRequest<any>(`/company-admin/alerts/${id}/read`, { method: 'PATCH' }),
+    rawRequest<any>(`/company-admin/alerts/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
   markAllAlertsRead: () => rawRequest<any>('/company-admin/alerts/read-all', { method: 'POST' }),
   updateTicket: (id: string, status: string, resolutionNote?: string) =>
     rawRequest<any>(`/company-admin/tickets/${id}`, {

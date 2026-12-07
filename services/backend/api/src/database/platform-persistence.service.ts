@@ -239,6 +239,14 @@ const VendorInvoiceSchema = new Schema(
   },
   { collection: 'vendor_invoices', strict: false }
 );
+const CompanySystemAlertSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    tenantId: { type: String, index: true },
+    isRead: { type: Boolean, default: false },
+  },
+  { collection: 'company_system_alerts', strict: false }
+);
 
 export const PlatformProductModel: Model<any> =
   mongoose.models.PlatformProduct || mongoose.model('PlatformProduct', PlatformProductSchema);
@@ -316,6 +324,8 @@ export const PlatformShipmentModel: Model<any> =
   mongoose.models.PlatformShipment || mongoose.model('PlatformShipment', PlatformShipmentSchema);
 export const VendorInvoiceModel: Model<any> =
   mongoose.models.VendorInvoice || mongoose.model('VendorInvoice', VendorInvoiceSchema);
+export const CompanySystemAlertModel: Model<any> =
+  mongoose.models.CompanySystemAlert || mongoose.model('CompanySystemAlert', CompanySystemAlertSchema);
 export const PlatformCustomerCartModel: Model<any> =
   mongoose.models.PlatformCustomerCart || mongoose.model('PlatformCustomerCart', PlatformCustomerCartSchema);
 const MembershipPlanSchema = new Schema(

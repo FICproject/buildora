@@ -164,9 +164,9 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
             description="Orders for the selected timeframe will appear here."
           />
         ) : (
-          <div className="relative flex gap-2 sm:gap-3 h-64">
+          <div className="relative flex gap-2 sm:gap-3 h-72">
             {/* Y-axis ticks */}
-            <div className="flex flex-col justify-between text-[11px] text-[#78716C] pr-1 pt-16 pb-6 select-none shrink-0">
+            <div className="flex flex-col justify-between text-[11px] text-[#78716C] pr-1 pt-20 pb-7 select-none shrink-0">
               {yTicks.map((t, i) => (
                 <span key={i} className="leading-none text-right min-w-[26px]">
                   {t}
@@ -174,14 +174,18 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
               ))}
             </div>
 
-            {/* Scrollable Bars canvas */}
-            <div className="flex-1 overflow-x-auto scrollbar-none min-w-0 pb-6">
+            {/* Bars canvas (only scroll horizontally when > 8 bars so hover tooltips stay unclipped) */}
+            <div
+              className={`flex-1 min-w-0 pb-7 ${
+                series.length > 8 ? 'overflow-x-auto scrollbar-none' : 'overflow-visible'
+              }`}
+            >
               <div
                 style={{ minWidth: series.length > 8 ? `${series.length * 46}px` : undefined }}
-                className="relative h-full pt-16 flex items-end gap-2 sm:gap-3 border-b border-[#E7E5E4]"
+                className="relative h-full pt-20 flex items-end gap-2 sm:gap-3 border-b border-[#E7E5E4]"
               >
               {/* Subtle horizontal gridlines */}
-              <div className="absolute inset-x-0 top-16 bottom-0 flex flex-col justify-between pointer-events-none">
+              <div className="absolute inset-x-0 top-20 bottom-0 flex flex-col justify-between pointer-events-none">
                 {yTicks.map((_, i) => (
                   <div key={i} className="border-t border-dashed border-[#E7E5E4]/70 w-full" />
                 ))}
@@ -209,10 +213,10 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
                     onClick={() => onBarClick(bucket)}
                     className="relative flex-1 min-w-0 h-full flex items-end justify-center cursor-pointer group z-10"
                   >
-                    {/* Hover tooltip */}
+                    {/* Hover tooltip placed within top clearance band */}
                     {isHovered && (
                       <div
-                        className={`absolute -top-14 ${tooltipAlignClass} bg-[#292524] text-white text-[11px] px-2.5 py-1.5 rounded-lg shadow-lg whitespace-nowrap z-30 pointer-events-none`}
+                        className={`absolute -top-16 ${tooltipAlignClass} bg-[#292524] text-white text-[11px] px-2.5 py-1.5 rounded-lg shadow-lg whitespace-nowrap z-30 pointer-events-none`}
                       >
                         <div className="font-bold">
                           {bucket.label}: {bucket.orderCount} order{bucket.orderCount === 1 ? '' : 's'}

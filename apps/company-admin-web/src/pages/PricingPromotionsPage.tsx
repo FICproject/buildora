@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Tags, Plus, Percent, Layers } from 'lucide-react';
+import { Tags, Plus, Percent, Layers, Trash2, Pencil } from 'lucide-react';
 import { adminApi, formatINR } from '../services/adminApi';
 import { PageHeader, Card, Badge, Button, Modal, statusBadgeVariant, useToastStore } from '../components/ui';
 
@@ -33,6 +33,8 @@ export const PricingPromotionsPage: React.FC = () => {
     endDate: '',
   });
   const [bulkModal, setBulkModal] = useState<any>(null);
+  const [deleteCouponTarget, setDeleteCouponTarget] = useState<any>(null);
+  const [deletingCoupon, setDeletingCoupon] = useState(false);
   const [bulkTiers, setBulkTiers] = useState<Array<{ minQty: number; pricePerUnit: number }>>([]);
 
   const loadData = async () => {
@@ -104,71 +106,89 @@ export const PricingPromotionsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Coupons */}
         <Card title="Storefront Coupons" subtitle="Live at Customer Website checkout">
-          <div className="divide-y divide-[#E8E5D9] text-xs">
-            {(data.coupons || []).map((c: any) => (
-              <div key={c.code} className="py-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <p className="font-mono font-bold text-[#1A1A19]">{c.code}</p>
-                    <Badge variant={c.isActive !== false ? 'success' : 'error'}>
-                      {c.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
-                    </Badge>
+          <div className="space-y-3 text-xs">
+            {(data.coupons || []).map((c: any) => {
+              const couponStatus = String(
+                c.status || (c.isActive !== false ? 'ACTIVE' : 'INACTIVE')
+              ).toUpperCase();
+              const isCouponActive = couponStatus === 'ACTIVE' && c.isActive !== false;
+              return (
+                <div
+                  key={c.code}
+                  className="rounded-xl border border-[#E8E5D9] bg-[#FAF9F5]/60 p-3.5 space-y-2.5"
+                >
+                  {/* Top Row: Code + Status Badge (left) & Active/Inactive Toggle (top-right) */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <p className="font-mono font-bold text-sm text-[#1A1A19]">{c.code}</p>
+                      <Badge variant={statusBadgeVariant(couponStatus)}>{couponStatus}</Badge>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0 min-w-[76px]"
+                      onClick={async () => {
+                        await adminApi.updateCoupon(c.code, { isActive: !isCouponActive });
+                        pushToast({ title: `Coupon ${isCouponActive ? 'Disabled' : 'Activated'}` });
+                        loadData();
+                      }}
+                    >
+                      {isCouponActive ? 'Disable' : 'Activate'}
+                    </Button>
                   </div>
-                  <p className="text-[#6F6E65]">{c.description}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <div className="text-right mr-1">
-                    <Badge variant="orange">
-                      {c.discountType === 'PERCENTAGE' ? `${c.discountValue}% OFF` : `${formatINR(c.discountValue)} OFF`}
-                    </Badge>
-                    <p className="text-[11px] text-[#6F6E65] mt-0.5">
-                      Min {formatINR(c.minOrderValue)}
-                    </p>
+
+                  {/* Description */}
+                  <p className="text-[#6F6E65] leading-relaxed">
+                    {c.description || 'No description provided.'}
+                  </p>
+
+                  {/* Bottom Row: Discount & Min Order (left) + Edit & Red Delete Icon (right) */}
+                  <div className="pt-2 border-t border-[#E8E5D9]/80 flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <Badge variant="orange">
+                        {c.discountType === 'PERCENTAGE'
+                          ? `${c.discountValue}% OFF`
+                          : `${formatINR(c.discountValue)} OFF`}
+                      </Badge>
+                      <span className="text-[11px] text-[#6F6E65]">
+                        Min {formatINR(c.minOrderValue)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditingCouponCode(c.code);
+                          setCouponForm({
+                            code: c.code,
+                            type: c.discountType || 'PERCENTAGE',
+                            value: c.discountValue || 10,
+                            minOrderValue: c.minOrderValue || 0,
+                            maxDiscount: c.maxDiscount || 0,
+                            description: c.description || '',
+                            isActive: c.isActive !== false,
+                          });
+                          setCouponModal(true);
+                        }}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Edit
+                      </Button>
+                      <button
+                        type="button"
+                        aria-label={`Delete coupon ${c.code}`}
+                        title={`Delete coupon ${c.code}`}
+                        onClick={() => setDeleteCouponTarget(c)}
+                        className="p-2 rounded-lg border border-[#FECACA] bg-white text-[#DC4444] hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setEditingCouponCode(c.code);
-                      setCouponForm({
-                        code: c.code,
-                        type: c.discountType || 'PERCENTAGE',
-                        value: c.discountValue || 10,
-                        minOrderValue: c.minOrderValue || 0,
-                        maxDiscount: c.maxDiscount || 0,
-                        description: c.description || '',
-                        isActive: c.isActive !== false,
-                      });
-                      setCouponModal(true);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      await adminApi.updateCoupon(c.code, { isActive: !(c.isActive !== false) });
-                      pushToast({ title: `Coupon ${c.isActive !== false ? 'Disabled' : 'Activated'}` });
-                      loadData();
-                    }}
-                  >
-                    {c.isActive !== false ? 'Disable' : 'Enable'}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      await adminApi.deleteCoupon(c.code);
-                      pushToast({ title: 'Coupon Deleted' });
-                      loadData();
-                    }}
-                  >
-                    Del
-                  </Button>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
 
@@ -438,6 +458,51 @@ export const PricingPromotionsPage: React.FC = () => {
                 }}
               >
                 Save Tiers
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Delete Coupon Confirmation Modal */}
+      <Modal
+        open={Boolean(deleteCouponTarget)}
+        onClose={() => {
+          if (!deletingCoupon) setDeleteCouponTarget(null);
+        }}
+        title="Delete Coupon"
+      >
+        {deleteCouponTarget && (
+          <div className="space-y-4 text-xs">
+            <p className="text-[#4C4B44] leading-relaxed">
+              Are you sure you want to delete coupon{' '}
+              <span className="font-mono font-bold text-[#1A1A19]">{deleteCouponTarget.code}</span>?
+              This action cannot be undone and customers will no longer be able to apply this code at checkout.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                disabled={deletingCoupon}
+                onClick={() => setDeleteCouponTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                loading={deletingCoupon}
+                onClick={async () => {
+                  setDeletingCoupon(true);
+                  try {
+                    await adminApi.deleteCoupon(deleteCouponTarget.code);
+                    pushToast({ title: 'Coupon Deleted' });
+                    setDeleteCouponTarget(null);
+                    loadData();
+                  } finally {
+                    setDeletingCoupon(false);
+                  }
+                }}
+              >
+                Delete Coupon
               </Button>
             </div>
           </div>

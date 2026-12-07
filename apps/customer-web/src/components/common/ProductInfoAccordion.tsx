@@ -14,6 +14,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { Product } from '@buildora/types';
+import { normalizeProductPackaging } from '@buildora/utils';
 
 const ALLOWED_TAGS = new Set(['p', 'br', 'b', 'strong', 'i', 'em', 'u', 'h2', 'h3', 'h4', 'ul', 'ol', 'li']);
 const DEFAULT_MANDATORY_PROTECTION_NOTE =
@@ -53,26 +54,36 @@ export const ProductInfoAccordion: React.FC<ProductInfoAccordionProps> = ({ prod
     ? product.highlights.map((h) => String(h || '').trim()).filter(Boolean)
     : [];
 
+  const normalizedProduct = normalizeProductPackaging(product);
+
   // 2. Technical Specifications (Category attributes, brand, SKU, specs)
   const specs: { label: string; value: string }[] = [];
-  if (product.brand) specs.push({ label: 'Brand', value: product.brand });
-  if (product.subcategory || product.category) {
+  if (normalizedProduct.brand) specs.push({ label: 'Brand', value: normalizedProduct.brand });
+  if (normalizedProduct.subcategory || normalizedProduct.category) {
     specs.push({
       label: 'Product Type',
-      value: product.subcategory ? `${product.category} • ${product.subcategory}` : product.category,
+      value: normalizedProduct.subcategory
+        ? `${normalizedProduct.category} • ${normalizedProduct.subcategory}`
+        : normalizedProduct.category,
     });
   }
-  if (product.packSize || product.unit) {
-    specs.push({ label: 'Size / Pack Size', value: product.packSize || product.unit });
+  if (normalizedProduct.packSize || normalizedProduct.unit) {
+    specs.push({
+      label: 'Size / Pack Size',
+      value: normalizedProduct.packSize || normalizedProduct.unit,
+    });
   }
-  if (product.sku) specs.push({ label: 'SKU / Item Code', value: product.sku });
-  if (product.warranty) specs.push({ label: 'Warranty', value: product.warranty });
-  if (product.certifications && product.certifications.length > 0) {
-    specs.push({ label: 'Certifications & Standards', value: product.certifications.join(', ') });
+  if (normalizedProduct.sku) specs.push({ label: 'SKU / Item Code', value: normalizedProduct.sku });
+  if (normalizedProduct.warranty) specs.push({ label: 'Warranty', value: normalizedProduct.warranty });
+  if (normalizedProduct.certifications && normalizedProduct.certifications.length > 0) {
+    specs.push({
+      label: 'Certifications & Standards',
+      value: normalizedProduct.certifications.join(', '),
+    });
   }
 
-  if (product.specifications && typeof product.specifications === 'object') {
-    Object.entries(product.specifications).forEach(([key, val]) => {
+  if (normalizedProduct.specifications && typeof normalizedProduct.specifications === 'object') {
+    Object.entries(normalizedProduct.specifications).forEach(([key, val]) => {
       if (val !== undefined && val !== null && String(val).trim() !== '') {
         const strVal = String(val).trim();
         if (!specs.some((s) => s.label.toLowerCase() === key.toLowerCase())) {
@@ -82,8 +93,8 @@ export const ProductInfoAccordion: React.FC<ProductInfoAccordionProps> = ({ prod
     });
   }
 
-  if (product.categoryAttributes && typeof product.categoryAttributes === 'object') {
-    Object.entries(product.categoryAttributes).forEach(([key, val]) => {
+  if (normalizedProduct.categoryAttributes && typeof normalizedProduct.categoryAttributes === 'object') {
+    Object.entries(normalizedProduct.categoryAttributes).forEach(([key, val]) => {
       if (val === undefined || val === null) return;
       let displayVal = '';
       if (Array.isArray(val)) displayVal = val.filter(Boolean).join(', ');
