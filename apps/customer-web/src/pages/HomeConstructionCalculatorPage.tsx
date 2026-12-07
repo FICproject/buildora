@@ -35,7 +35,6 @@ import {
   FileText,
   X,
   ExternalLink,
-  MessageSquare,
   Compass
 } from 'lucide-react';
 import {
@@ -1235,9 +1234,9 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                             : 'bg-white border-slate-200/90 hover:border-slate-300'
                         }`}
                       >
-                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div className="flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(225px,auto)] lg:items-center gap-4">
                           {/* Left: Icon, Category Name, Badges & Specs */}
-                          <div className="flex items-start gap-3.5">
+                          <div className="flex items-start gap-3.5 min-w-0">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold flex-shrink-0 mt-0.5"
                               style={{ backgroundColor: CATEGORY_BASE_CONFIG[cat.key].color }}
@@ -1321,7 +1320,7 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                             </button>
                           </div>
 
-                          {/* Right: Cost & Buy / Quote CTA */}
+                          {/* Right: Cost & Buy CTA */}
                           <div className="flex items-center justify-between lg:justify-end gap-4 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
                             <div className="text-left lg:text-right">
                               <span className="text-xs sm:text-sm font-black text-slate-900 block">
@@ -1333,7 +1332,7 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                             </div>
 
                             {/* Primary Action Button */}
-                            {cat.isDeliverable ? (
+                            {cat.isDeliverable && (
                               <Button
                                 variant="primary"
                                 size="sm"
@@ -1342,24 +1341,10 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                                   setSelectedBuyCategory(cat.key);
                                   setIsBuyModalOpen(true);
                                 }}
-                                className="font-bold text-xs bg-brand-orange-500 hover:bg-brand-orange-600 text-white"
+                                className="shrink-0 font-bold text-xs bg-brand-orange-500 hover:bg-brand-orange-600 text-white"
                                 leftIcon={<ShoppingCart className="w-3.5 h-3.5" />}
                               >
                                 Buy Materials
-                              </Button>
-                            ) : (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={isExcl}
-                                onClick={() => {
-                                  setQuoteCategory(cat.name);
-                                  setIsQuoteModalOpen(true);
-                                }}
-                                className="font-bold text-xs border-slate-300 text-slate-700 hover:bg-slate-50"
-                                leftIcon={<MessageSquare className="w-3.5 h-3.5" />}
-                              >
-                                Request Quote
                               </Button>
                             )}
                           </div>
