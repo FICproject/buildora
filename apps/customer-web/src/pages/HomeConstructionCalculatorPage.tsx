@@ -1234,9 +1234,9 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                             : 'bg-white border-slate-200/90 hover:border-slate-300'
                         }`}
                       >
-                        <div className="flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(225px,auto)] lg:items-center gap-4">
-                          {/* Left: Icon, Category Name, Badges & Specs */}
-                          <div className="flex items-start gap-3.5 min-w-0">
+                        <div className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[208px_minmax(0,1fr)] md:grid-cols-[208px_84px_minmax(0,1fr)_136px] lg:grid-cols-[minmax(0,1fr)_208px_84px_108px_136px] items-center gap-x-2.5 sm:gap-x-3 xl:gap-x-4 gap-y-3">
+                          {/* Col 1: Icon, Category Name, Badges & Specs */}
+                          <div className="col-span-2 md:col-span-4 lg:col-span-1 lg:col-start-1 flex items-start gap-3.5 min-w-0">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold flex-shrink-0 mt-0.5"
                               style={{ backgroundColor: CATEGORY_BASE_CONFIG[cat.key].color }}
@@ -1244,7 +1244,7 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                               <Icon className="w-5 h-5" />
                             </div>
 
-                            <div className="space-y-1">
+                            <div className="space-y-1 min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <h4 className="text-sm font-black text-slate-900">{cat.name}</h4>
                                 {cat.isDeliverable ? (
@@ -1273,17 +1273,16 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                             </div>
                           </div>
 
-                          {/* Middle: Basic / Standard / Premium Controls */}
-                          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                            {/* Quality Tier Selector */}
-                            <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-bold">
+                          {/* Col 2: Quality Tier Selector (+ Reset if overridden) */}
+                          <div className="col-start-1 lg:col-start-2 flex flex-col items-start gap-1 justify-self-start">
+                            <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[11px] sm:text-xs font-bold whitespace-nowrap">
                               {(['BASIC', 'STANDARD', 'PREMIUM'] as ConstructionQualityTier[]).map((q) => (
                                 <button
                                   key={q}
                                   type="button"
                                   disabled={isExcl}
                                   onClick={() => handleCategoryQualityChange(cat.key, q)}
-                                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                                  className={`px-2 sm:px-2.5 py-1 rounded-lg transition-all whitespace-nowrap ${
                                     cat.quality === q
                                       ? 'bg-brand-blue-900 text-white shadow-xs'
                                       : 'text-slate-600 hover:text-slate-900'
@@ -1294,23 +1293,24 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                               ))}
                             </div>
 
-                            {/* Reset override button if overridden */}
                             {cat.hasOverride && (
                               <button
                                 type="button"
                                 onClick={() => handleResetSingleOverride(cat.key)}
-                                className="text-[10px] font-bold text-slate-500 hover:text-brand-orange-600 underline"
+                                className="text-[10px] font-bold text-slate-500 hover:text-brand-orange-600 underline pl-1"
                                 title="Reset to global quality"
                               >
                                 Reset
                               </button>
                             )}
+                          </div>
 
-                            {/* Include/Exclude Toggle */}
+                          {/* Col 3: Include/Exclude Status Badge */}
+                          <div className="col-start-2 lg:col-start-3 justify-self-end sm:justify-self-start">
                             <button
                               type="button"
                               onClick={() => handleToggleExclude(cat.key)}
-                              className={`text-[11px] font-bold px-2 py-1 rounded-lg border transition-all ${
+                              className={`min-w-[72px] sm:min-w-[78px] text-center whitespace-nowrap text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-all ${
                                 isExcl
                                   ? 'bg-slate-200 text-slate-600 border-slate-300'
                                   : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -1320,19 +1320,22 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                             </button>
                           </div>
 
-                          {/* Right: Cost & Buy CTA */}
-                          <div className="flex items-center justify-between lg:justify-end gap-4 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
-                            <div className="text-left lg:text-right">
-                              <span className="text-xs sm:text-sm font-black text-slate-900 block">
-                                {isExcl ? '₹0' : formatCurrency(cat.cost)}
-                              </span>
-                              <span className="text-[10px] text-slate-500">
-                                {isExcl ? '0%' : `${cat.percentage}% of build`}
-                              </span>
-                            </div>
+                          {/* Mobile Divider between controls and cost/action row */}
+                          <div aria-hidden="true" className="col-span-2 md:hidden border-t border-slate-100" />
 
-                            {/* Primary Action Button */}
-                            {cat.isDeliverable && (
+                          {/* Col 4: Estimated Cost & Percentage */}
+                          <div className="col-start-1 md:col-start-3 lg:col-start-4 flex flex-col items-start md:items-end justify-self-start md:justify-self-end text-left md:text-right space-y-0.5">
+                            <span className="text-xs sm:text-sm font-black text-slate-900 leading-tight tabular-nums whitespace-nowrap">
+                              {isExcl ? '₹0' : formatCurrency(cat.cost)}
+                            </span>
+                            <span className="text-[10px] text-slate-500 leading-tight tabular-nums whitespace-nowrap">
+                              {isExcl ? '0%' : `${cat.percentage}% of build`}
+                            </span>
+                          </div>
+
+                          {/* Col 5: Primary Action Button (Deliverable Materials Only) */}
+                          {cat.isDeliverable && (
+                            <div className="col-start-2 md:col-start-4 lg:col-start-5 justify-self-end">
                               <Button
                                 variant="primary"
                                 size="sm"
@@ -1341,13 +1344,13 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                                   setSelectedBuyCategory(cat.key);
                                   setIsBuyModalOpen(true);
                                 }}
-                                className="shrink-0 font-bold text-xs bg-brand-orange-500 hover:bg-brand-orange-600 text-white"
+                                className="shrink-0 whitespace-nowrap font-bold text-xs bg-brand-orange-500 hover:bg-brand-orange-600 text-white"
                                 leftIcon={<ShoppingCart className="w-3.5 h-3.5" />}
                               >
                                 Buy Materials
                               </Button>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );

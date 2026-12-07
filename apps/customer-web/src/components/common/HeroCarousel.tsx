@@ -132,7 +132,7 @@ export const HeroCarousel: React.FC = () => {
 
   return (
     <div
-      className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-white/15 shadow-2xl bg-slate-900 min-h-[300px] sm:min-h-[340px] lg:min-h-0 aspect-[4/3] sm:aspect-[16/10] lg:aspect-auto lg:h-[390px] xl:h-[410px] flex flex-col justify-between group select-none w-full max-w-full"
+      className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-white/15 shadow-2xl bg-slate-900 min-h-[280px] sm:min-h-[310px] lg:min-h-0 aspect-[4/3] sm:aspect-[16/10] lg:aspect-auto lg:h-[340px] xl:h-[360px] flex flex-col justify-between group select-none w-full max-w-full"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
@@ -175,7 +175,7 @@ export const HeroCarousel: React.FC = () => {
             <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/40 to-transparent" />
 
             {/* Slide Content Overlay */}
-            <div className="absolute inset-0 p-5 sm:p-7 lg:p-8 flex flex-col justify-between z-20">
+            <div className="absolute inset-0 p-5 sm:p-6 lg:p-7 flex flex-col justify-between z-20">
               {/* Top Tag & Slide Counter */}
               <div className="flex items-center justify-between">
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm ${slide.tagColor}`}>
@@ -270,7 +270,7 @@ export const HeroCarousel: React.FC = () => {
 
       {/* Pagination Dots */}
       {slides.length > 1 && (
-        <div className="absolute bottom-16 sm:bottom-20 left-0 right-0 z-30 flex items-center justify-center gap-1.5">
+        <div className="absolute bottom-16 sm:bottom-[70px] left-0 right-0 z-30 flex items-center justify-center gap-1.5">
           {slides.map((_, dotIdx) => {
             const isCurrent = dotIdx === currentSlide % Math.max(1, slides.length);
             return (
