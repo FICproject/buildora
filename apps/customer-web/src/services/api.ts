@@ -1276,6 +1276,30 @@ export const api = {
     } | null>(`/wallet/topup/reconcile/${encodeURIComponent(transactionId)}`, { cache: 'no-store' }, null);
   },
 
+  async getWalletRewards() {
+    return request<{
+      walletBalance: number;
+      pointValueInr: number;
+      waitingPeriodDays: number;
+      totalPendingPoints: number;
+      totalBlockedPoints: number;
+      totalCreditedPoints: number;
+      legacyPointsBalance: number;
+      pendingCredits: any[];
+      history: any[];
+    }>('/wallet/rewards', { cache: 'no-store' }, {
+      walletBalance: 0,
+      pointValueInr: 1,
+      waitingPeriodDays: 3,
+      totalPendingPoints: 0,
+      totalBlockedPoints: 0,
+      totalCreditedPoints: 0,
+      legacyPointsBalance: 0,
+      pendingCredits: [],
+      history: [],
+    });
+  },
+
   // Support Tickets & Help Center
   async getSupportCategories(): Promise<any> {
     return request<any>('/support/categories', { cache: 'no-store' }, {

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowDownLeft,
   ArrowUpRight,
+  Award,
   CheckCircle2,
   Clock,
   Plus,
@@ -54,8 +56,10 @@ export const WalletPage: React.FC = () => {
   const [minLimit, setMinLimit] = useState<number>(100);
   const [maxLimit, setMaxLimit] = useState<number>(100000);
   const [pendingBalance, setPendingBalance] = useState<number>(0);
+  const [pendingRewardPoints, setPendingRewardPoints] = useState<number>(0);
+  const [totalCreditedRewardPoints, setTotalCreditedRewardPoints] = useState<number>(0);
   const [isTopupModalOpen, setIsTopupModalOpen] = useState(false);
-  const [activeFilter, setActiveFilter] = useState<'ALL' | 'CREDIT' | 'DEBIT' | 'REFUND'>('ALL');
+  const [activeFilter, setActiveFilter] = useState<'ALL' | 'CREDIT' | 'DEBIT' | 'REFUND' | 'REWARD'>('ALL');
   const [selectedTx, setSelectedTx] = useState<WalletTransaction | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -77,6 +81,8 @@ export const WalletPage: React.FC = () => {
       if (summary && typeof summary.currentBalance === 'number') {
         setWalletBalance(summary.currentBalance);
         setPendingBalance(Number(summary.pendingBalance || 0));
+        setPendingRewardPoints(Number(summary.pendingRewardPoints || 0));
+        setTotalCreditedRewardPoints(Number(summary.totalCreditedRewardPoints || 0));
         if (typeof summary.minTopupAmount === 'number') setMinLimit(summary.minTopupAmount);
         if (typeof summary.maxTopupAmount === 'number') setMaxLimit(summary.maxTopupAmount);
       }
@@ -378,6 +384,7 @@ export const WalletPage: React.FC = () => {
     }
     if (activeFilter === 'DEBIT') return tx.type === 'DEBIT';
     if (activeFilter === 'REFUND') return tx.category === 'REFUND';
+    if (activeFilter === 'REWARD') return tx.category === 'REWARD';
     return true;
   });
 
@@ -453,13 +460,26 @@ export const WalletPage: React.FC = () => {
               Pending Clearance: <strong>{formatCurrency(pendingBalance)}</strong>
             </span>
           </div>
+
+          {(pendingRewardPoints > 0 || totalCreditedRewardPoints > 0) && (
+            <Link
+              to="/account/rewards"
+              className="flex items-center justify-between gap-2 text-[11px] bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-1.5 rounded-xl text-amber-200 transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <Award className="w-3.5 h-3.5 text-amber-300" />
+                Rewards (3-day post-delivery): {pendingRewardPoints} pending
+              </span>
+              <span className="font-bold text-white">&rarr;</span>
+            </Link>
+          )}
         </div>
       </div>
 
       {/* Filter Tabs */}
       <div className="flex items-center justify-between gap-4 pt-2 border-b border-slate-100 pb-3">
         <div className="flex gap-2 overflow-x-auto no-scrollbar text-xs font-bold text-slate-600">
-          {(['ALL', 'CREDIT', 'DEBIT', 'REFUND'] as const).map((tab) => (
+          {(['ALL', 'CREDIT', 'DEBIT', 'REFUND', 'REWARD'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -476,7 +496,9 @@ export const WalletPage: React.FC = () => {
                   ? 'Verified Credits'
                   : tab === 'DEBIT'
                     ? 'Order Payments'
-                    : 'Site Refunds'}
+                    : tab === 'REFUND'
+                      ? 'Site Refunds'
+                      : 'Reward Credits'}
             </button>
           ))}
         </div>

@@ -4184,10 +4184,12 @@ export class CompanyAdminDataService implements OnModuleInit {
       tenantId: cleanTenant,
       banners: items.filter((i) => i.contentType === 'BANNER'),
       announcements: items.filter((i) => i.contentType === 'ANNOUNCEMENT'),
-      sections: items.filter((i) => i.contentType === 'HOMEPAGE_SECTION'),
-      deals: items.filter((i) => i.contentType === 'DEAL'),
-      newLaunches: items.filter((i) => i.contentType === 'NEW_LAUNCH'),
-      categoryNav: items.filter((i) => i.contentType === 'CATEGORY_NAV'),
+      // Deprecated Website Content types (removed from Admin WebsiteContentPage CMS) are excluded
+      // so orphaned DB blocks never resurface on storefront clients.
+      sections: [],
+      deals: [],
+      newLaunches: [],
+      categoryNav: [],
       updatedAt: new Date().toISOString(),
     };
   }

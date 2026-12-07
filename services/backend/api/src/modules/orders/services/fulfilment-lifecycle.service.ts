@@ -29,6 +29,7 @@ import { deliveryPartnerPersistenceService } from '../../delivery-partners/servi
 import { platformNotificationService } from '../../notifications/platform-notification.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
 import { gstInvoiceService } from './gst-invoice.service';
+import { rewardPointsService } from '../../rewards/reward-points.service';
 
 export interface VehicleCapacitySpec {
   code: string;
@@ -2431,6 +2432,11 @@ class FulfilmentLifecycleService {
       });
       await b.ensureFinancials(vo, masterOrder);
       invoices.push(inv);
+      await rewardPointsService.scheduleRewardsForDeliveredVendorOrder({
+        vendorOrder: vo,
+        masterOrder,
+        deliveredAtIso: nowIso,
+      });
 
       const tenantId = vo.tenantId || masterOrder?.tenantId || 'tenant-buildora-blr';
       realtimeBus.emitToVendor(

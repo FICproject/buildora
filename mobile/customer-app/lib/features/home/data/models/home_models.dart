@@ -306,7 +306,7 @@ class HomeCmsBlockModel extends HomeCmsBlock {
 
     final title =
         (json['title'] ?? payloadMap?['headline'] ?? '').toString().trim();
-    if (title.isEmpty) return null;
+    if (title.isEmpty || title.toLowerCase() == 'coming') return null;
 
     final id = (json['id'] ?? '$itemType-$title').toString().trim();
     if (id.isEmpty) return null;
@@ -379,23 +379,16 @@ class HomeStorefrontCmsContentModel extends HomeStorefrontCmsContent {
     if (data is! Map) return const HomeStorefrontCmsContentModel();
     final content = data['content'];
     if (content is! Map) return const HomeStorefrontCmsContentModel();
+    // Admin Website Content CMS actively manages ANNOUNCEMENT and BANNER only;
+    // ignore orphaned legacy NEW_LAUNCH, DEAL, and HOMEPAGE_SECTION CMS blocks.
     return HomeStorefrontCmsContentModel(
       announcements: HomeCmsBlockModel.parseList(
         content['announcements'],
         expectedType: 'ANNOUNCEMENT',
       ),
-      deals: HomeCmsBlockModel.parseList(
-        content['deals'],
-        expectedType: 'DEAL',
-      ),
-      newLaunches: HomeCmsBlockModel.parseList(
-        content['newLaunches'],
-        expectedType: 'NEW_LAUNCH',
-      ),
-      sections: HomeCmsBlockModel.parseList(
-        content['sections'],
-        expectedType: 'HOMEPAGE_SECTION',
-      ),
+      deals: const <HomeCmsBlock>[],
+      newLaunches: const <HomeCmsBlock>[],
+      sections: const <HomeCmsBlock>[],
     );
   }
 }

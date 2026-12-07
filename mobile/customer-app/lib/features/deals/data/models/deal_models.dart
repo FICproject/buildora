@@ -127,15 +127,10 @@ class DealsCatalogDataModel extends DealsCatalogData {
         .whereType<HomeProduct>()
         .toList();
 
-    final dealsContent = HomeCmsBlockModel.parseList(
-      json['dealsContent'],
-      expectedType: 'DEAL',
-    );
-
     return DealsCatalogDataModel(
       coupons: coupons,
       promotions: promotions,
-      dealsContent: dealsContent,
+      dealsContent: const <HomeCmsBlock>[],
       products: products,
     );
   }

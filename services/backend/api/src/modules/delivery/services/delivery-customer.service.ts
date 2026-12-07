@@ -18,6 +18,7 @@ import { dbStore } from '../../../database/store';
 import { platformNotificationService } from '../../notifications/platform-notification.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
 import { storageService } from '../../vendors/services/storage.service';
+import { rewardPointsService } from '../../rewards/reward-points.service';
 
 export const FAILED_DELIVERY_CATEGORIES = [
   'CUSTOMER_UNAVAILABLE',
@@ -489,6 +490,11 @@ class DeliveryCustomerService {
       completed: false,
     });
     await platformPersistenceService.upsert(PlatformOrderModel, vo);
+    await rewardPointsService.handleDeliveryDisputeEvent({
+      orderNumber: vo.orderNumber,
+      vendorOrderId: vo.id,
+      reason: `${rawCat.replace(/_/g, ' ')}: ${cleanDesc}`,
+    });
 
     const masterOrder = dbStore.orders.find(
       (o) => o.orderNumber === vo.orderNumber

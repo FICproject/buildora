@@ -466,32 +466,36 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                   child: Material(
                     color: Theme.of(context).colorScheme.surface,
                     borderRadius: AppRadius.lgAll,
-                    child: Container(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        borderRadius: AppRadius.lgAll,
-                        border: Border.all(
-                            color: Theme.of(context).colorScheme.outline),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Reward Points',
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${prof.rewardPoints} pts',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(
-                                  color: AppColors.brandOrange600,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                          ),
-                        ],
+                    child: InkWell(
+                      onTap: () => context.push(RouteNames.wallet),
+                      borderRadius: AppRadius.lgAll,
+                      child: Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          borderRadius: AppRadius.lgAll,
+                          border: Border.all(
+                              color: Theme.of(context).colorScheme.outline),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Reward Points',
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${prof.rewardPoints} pts',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(
+                                    color: AppColors.brandOrange600,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

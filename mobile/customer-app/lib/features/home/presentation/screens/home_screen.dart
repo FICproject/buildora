@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -25,14 +26,29 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(homeProvider.notifier).loadInitial();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(ref.read(homeProvider.notifier).retryBanners());
+    }
   }
 
   void _openSearch([String? query]) {
@@ -194,15 +210,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                       const SizedBox(height: AppSpacing.xxl),
 
-                      // 4. New Launch Highlights (`NEW_LAUNCH`) & New Launches Collections
-                      if (homeState.cmsContent.newLaunches.isNotEmpty) ...[
-                        ResponsiveContainer(
-                          child: HomeCmsNewLaunchHighlights(
-                            highlights: homeState.cmsContent.newLaunches,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
+                      // 4. New Launches Collections (orphaned NEW_LAUNCH CMS highlights omitted)
                       ResponsiveContainer(
                         child: NewLaunchesSection(
                           slice: homeState.newLaunches,
@@ -247,15 +255,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       if (homeState.popularProducts.data.isNotEmpty)
                         const SizedBox(height: AppSpacing.xxl),
 
-                      // 7. Featured Deal Blocks (`DEAL`), Promotional Offers & Deals
-                      if (homeState.cmsContent.deals.isNotEmpty) ...[
-                        ResponsiveContainer(
-                          child: HomeCmsDealBlocksSection(
-                            deals: homeState.cmsContent.deals,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xl),
-                      ],
+                      // 7. Promotional Offers & Deals (orphaned DEAL CMS highlights omitted)
                       ResponsiveContainer(
                         child: PromotionalOffersSection(
                           offersSlice: homeState.dealOffers,
@@ -280,13 +280,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         const SizedBox(height: AppSpacing.xxl),
                       ],
 
-                      // 8. Admin Custom Homepage Sections (`HOMEPAGE_SECTION`)
-                      if (homeState.cmsContent.sections.isNotEmpty)
-                        ResponsiveContainer(
-                          child: HomeCmsCustomSections(
-                            sections: homeState.cmsContent.sections,
-                          ),
-                        ),
+                      // Custom Admin HOMEPAGE_SECTION blocks omitted (deprecated in Admin CMS)
                     ],
 
                     // 8. Branded Navigation Footer Area

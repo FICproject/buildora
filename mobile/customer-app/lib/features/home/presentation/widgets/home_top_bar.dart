@@ -39,185 +39,15 @@ class HomeTopAppBar extends ConsumerWidget {
       // Trigger non-blocking saved addresses load so quick switcher populates.
       ref.read(addressListProvider.notifier).loadAddresses();
     }
-    final pinController = TextEditingController(
-      text: location.pincode,
-    );
-    final cityController = TextEditingController(
-      text: location.city.isNotEmpty ? location.city : AppConstants.defaultCity,
-    );
-    String? errorMsg;
 
     await BuildoraFeedback.showBottomSheet<void>(
       context: context,
       title: 'Delivery Location',
-      child: StatefulBuilder(
-        builder: (ctx, setSheetState) => Consumer(
-          builder: (ctx, sheetRef, _) {
-            final addressState = sheetRef.watch(addressListProvider);
-            final savedAddresses = addressState.addresses;
-            final activeId = addressState.selectedAddress?.id;
-
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (isAuth && savedAddresses.isNotEmpty) ...[
-                  Text(
-                    'Saved Delivery Addresses',
-                    style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 165),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: savedAddresses.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(height: AppSpacing.xs),
-                      itemBuilder: (_, idx) {
-                        final addr = savedAddresses[idx];
-                        final selected = addr.id == activeId;
-                        return InkWell(
-                          onTap: () async {
-                            await ref
-                                .read(addressListProvider.notifier)
-                                .selectDeliveryAddress(addr);
-                            if (ctx.mounted) Navigator.of(ctx).pop();
-                          },
-                          borderRadius: AppRadius.mdAll,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                              vertical: AppSpacing.sm,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? AppColors.brandBlue50
-                                  : AppColors.scaffoldBg,
-                              borderRadius: AppRadius.mdAll,
-                              border: Border.all(
-                                color: selected
-                                    ? AppColors.brandBlue700
-                                    : AppColors.border,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  selected
-                                      ? Icons.radio_button_checked_rounded
-                                      : Icons.radio_button_off_rounded,
-                                  size: 18,
-                                  color: selected
-                                      ? AppColors.brandBlue700
-                                      : AppColors.textMuted,
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${addr.typeDisplayLabel} • ${addr.pincode}',
-                                        style: Theme.of(ctx)
-                                            .textTheme
-                                            .labelMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      Text(
-                                        addr.formattedAddressLine,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(ctx)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color: AppColors.textSecondary,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                Text(
-                  'Enter your site delivery pincode or manage saved addresses.',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: pinController,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(6),
-                  ],
-                  decoration: InputDecoration(
-                    labelText: '6-Digit Pincode',
-                    hintText: 'e.g. 560072',
-                    errorText: errorMsg,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                TextField(
-                  controller: cityController,
-                  decoration: const InputDecoration(
-                    labelText: 'City',
-                    hintText: 'e.g. Bengaluru',
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                BuildoraPrimaryButton(
-                  label: 'Apply Pincode',
-                  onPressed: () async {
-                    final pin = pinController.text.trim();
-                    final city = cityController.text.trim().isEmpty
-                        ? AppConstants.defaultCity
-                        : cityController.text.trim();
-                    if (!AppConstants.isValidPincode(pin)) {
-                      setSheetState(
-                        () =>
-                            errorMsg = 'Enter a valid 6-digit Indian pincode.',
-                      );
-                      return;
-                    }
-                    await ref
-                        .read(homeProvider.notifier)
-                        .updateDeliveryLocation(city: city, pincode: pin);
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                  },
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                BuildoraOutlinedButton(
-                  label: isAuth
-                      ? 'Manage Saved Site Addresses'
-                      : 'Sign In to Use Saved Addresses',
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    context.push(RouteNames.addresses);
-                  },
-                ),
-              ],
-            );
-          },
-        ),
+      child: _LocationSelectorSheet(
+        initialLocation: location,
+        isAuthenticated: isAuth,
       ),
     );
-    pinController.dispose();
-    cityController.dispose();
   }
 
   @override
@@ -232,96 +62,86 @@ class HomeTopAppBar extends ConsumerWidget {
           AppSpacing.lg,
           AppSpacing.sm,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: BuildoraLogo(markSize: 28),
-                  ),
-                ),
-                const CartBadgeActionButton(
-                  buttonKey: Key('home_cart_button'),
-                ),
-                IconButton(
-                  key: const Key('home_notifications_button'),
-                  tooltip: 'Notifications',
-                  onPressed: () => context.push(RouteNames.notifications),
-                  icon: Badge(
-                    isLabelVisible: unreadNotificationCount > 0,
-                    label: Text(
-                      unreadNotificationCount > 99
-                          ? '99+'
-                          : '$unreadNotificationCount',
-                    ),
-                    backgroundColor: AppColors.brandOrange500,
-                    child: const Icon(
-                      Icons.notifications_none_rounded,
-                      color: AppColors.brandBlue900,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  key: const Key('home_account_shortcut'),
-                  tooltip: 'Account',
-                  onPressed: () => context.go(RouteNames.account),
-                  icon: const Icon(
-                    Icons.account_circle_outlined,
-                    color: AppColors.brandBlue900,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            InkWell(
-              key: const Key('home_location_selector'),
-              onTap: () => _openLocationSelector(context, ref),
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.brandBlue50,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  border: Border.all(
-                    color: AppColors.brandBlue500.withValues(alpha: 0.25),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.location_on_rounded,
-                      size: 16,
-                      color: AppColors.brandOrange600,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        location.shortDisplayText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            Theme.of(context).textTheme.labelMedium?.copyWith(
-                                  color: AppColors.brandBlue900,
-                                  fontWeight: FontWeight.w700,
-                                ),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const BuildoraLogo(markSize: 26),
+                  const SizedBox(height: 3),
+                  InkWell(
+                    key: const Key('home_location_selector'),
+                    onTap: () => _openLocationSelector(context, ref),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.location_on_rounded,
+                            size: 14,
+                            color: AppColors.brandOrange600,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              location.shortDisplayText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(
+                                    color: AppColors.brandBlue900,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 16,
+                            color: AppColors.brandBlue800,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: AppColors.brandBlue800,
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+            const CartBadgeActionButton(
+              buttonKey: Key('home_cart_button'),
+            ),
+            IconButton(
+              key: const Key('home_notifications_button'),
+              tooltip: 'Notifications',
+              onPressed: () => context.push(RouteNames.notifications),
+              icon: Badge(
+                isLabelVisible: unreadNotificationCount > 0,
+                label: Text(
+                  unreadNotificationCount > 99
+                      ? '99+'
+                      : '$unreadNotificationCount',
                 ),
+                backgroundColor: AppColors.brandOrange500,
+                child: const Icon(
+                  Icons.notifications_none_rounded,
+                  color: AppColors.brandBlue900,
+                ),
+              ),
+            ),
+            IconButton(
+              key: const Key('home_account_shortcut'),
+              tooltip: 'Account',
+              onPressed: () => context.go(RouteNames.account),
+              icon: const Icon(
+                Icons.account_circle_outlined,
+                color: AppColors.brandBlue900,
               ),
             ),
           ],
@@ -421,6 +241,210 @@ class _HomeSearchHeaderState extends State<HomeSearchHeader> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _LocationSelectorSheet extends ConsumerStatefulWidget {
+  final HomeDeliveryLocation initialLocation;
+  final bool isAuthenticated;
+
+  const _LocationSelectorSheet({
+    required this.initialLocation,
+    required this.isAuthenticated,
+  });
+
+  @override
+  ConsumerState<_LocationSelectorSheet> createState() =>
+      _LocationSelectorSheetState();
+}
+
+class _LocationSelectorSheetState
+    extends ConsumerState<_LocationSelectorSheet> {
+  late final TextEditingController _pinController;
+  late final TextEditingController _cityController;
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _pinController = TextEditingController(
+      text: widget.initialLocation.pincode,
+    );
+    _cityController = TextEditingController(
+      text: widget.initialLocation.city.isNotEmpty
+          ? widget.initialLocation.city
+          : AppConstants.defaultCity,
+    );
+  }
+
+  @override
+  void dispose() {
+    _pinController.dispose();
+    _cityController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final addressState = ref.watch(addressListProvider);
+    final savedAddresses = addressState.addresses;
+    final activeId = addressState.selectedAddress?.id;
+
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.isAuthenticated && savedAddresses.isNotEmpty) ...[
+            Text(
+              'Saved Delivery Addresses',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 165),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: savedAddresses.length,
+                separatorBuilder: (_, __) =>
+                    const SizedBox(height: AppSpacing.xs),
+                itemBuilder: (_, idx) {
+                  final addr = savedAddresses[idx];
+                  final selected = addr.id == activeId;
+                  return InkWell(
+                    onTap: () async {
+                      await ref
+                          .read(addressListProvider.notifier)
+                          .selectDeliveryAddress(addr);
+                      if (context.mounted) Navigator.of(context).pop();
+                    },
+                    borderRadius: AppRadius.mdAll,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? AppColors.brandBlue50
+                            : AppColors.scaffoldBg,
+                        borderRadius: AppRadius.mdAll,
+                        border: Border.all(
+                          color: selected
+                              ? AppColors.brandBlue700
+                              : AppColors.border,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            selected
+                                ? Icons.radio_button_checked_rounded
+                                : Icons.radio_button_off_rounded,
+                            size: 18,
+                            color: selected
+                                ? AppColors.brandBlue700
+                                : AppColors.textMuted,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${addr.typeDisplayLabel} • ${addr.pincode}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                Text(
+                                  addr.formattedAddressLine,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          Text(
+            'Enter your site delivery pincode or manage saved addresses.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _pinController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(6),
+            ],
+            decoration: InputDecoration(
+              labelText: '6-Digit Pincode',
+              hintText: 'e.g. 560072',
+              errorText: _errorMsg,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            controller: _cityController,
+            decoration: const InputDecoration(
+              labelText: 'City',
+              hintText: 'e.g. Bengaluru',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          BuildoraPrimaryButton(
+            label: 'Apply Pincode',
+            onPressed: () async {
+              final pin = _pinController.text.trim();
+              final city = _cityController.text.trim().isEmpty
+                  ? AppConstants.defaultCity
+                  : _cityController.text.trim();
+              if (!AppConstants.isValidPincode(pin)) {
+                setState(
+                  () => _errorMsg = 'Enter a valid 6-digit Indian pincode.',
+                );
+                return;
+              }
+              await ref
+                  .read(homeProvider.notifier)
+                  .updateDeliveryLocation(city: city, pincode: pin);
+              if (context.mounted) Navigator.of(context).pop();
+            },
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          BuildoraOutlinedButton(
+            label: widget.isAuthenticated
+                ? 'Manage Saved Site Addresses'
+                : 'Sign In to Use Saved Addresses',
+            onPressed: () {
+              Navigator.of(context).pop();
+              context.push(RouteNames.addresses);
+            },
+          ),
+        ],
       ),
     );
   }

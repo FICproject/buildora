@@ -195,7 +195,7 @@ class HomeCmsDealBlocksSection extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         SizedBox(
-          height: deals.any((d) => d.imageUrl.isNotEmpty) ? 186 : 132,
+          height: deals.any((d) => d.imageUrl.isNotEmpty) ? 210 : 148,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: deals.length,

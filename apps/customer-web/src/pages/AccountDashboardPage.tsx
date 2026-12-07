@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   User,
@@ -26,6 +26,7 @@ import { useWishlistStore } from '../store/useWishlistStore';
 import { formatCurrency } from '@buildora/utils';
 import { Button } from '../components/ui/Button';
 import { extractCustomerProfileFields } from '../utils/customerProfile';
+import { api } from '../services/api';
 
 export const AccountDashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -35,6 +36,18 @@ export const AccountDashboardPage: React.FC = () => {
   const { orders } = useOrderStore();
   const { projects } = useProjectStore();
   const { items: wishlistItems } = useWishlistStore();
+  const [rewardStats, setRewardStats] = useState({ pending: 0, credited: 0 });
+
+  useEffect(() => {
+    void api.getWalletRewards().then((res) => {
+      if (res) {
+        setRewardStats({
+          pending: Number(res.totalPendingPoints || 0),
+          credited: Number(res.totalCreditedPoints || 0),
+        });
+      }
+    });
+  }, []);
 
   const activeOrders = orders.filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED');
   const recentOrders = orders.slice(0, 3);
@@ -119,14 +132,17 @@ export const AccountDashboardPage: React.FC = () => {
             </div>
           </div>
           <div className="text-2xl font-black text-slate-900">
-            {user?.rewardPoints || 0} <span className="text-sm font-semibold text-slate-400">pts</span>
+            {rewardStats.credited > 0
+              ? rewardStats.credited.toLocaleString('en-IN')
+              : (user?.rewardPoints || 0).toLocaleString('en-IN')}{' '}
+            <span className="text-sm font-semibold text-slate-400">pts</span>
           </div>
           <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
             <Link to="/account/rewards" className="font-bold text-brand-blue-800 hover:underline">
-              Tier Benefits &rarr;
+              Reward Ledger &rarr;
             </Link>
             <span className="text-[10px] text-amber-700 font-semibold bg-amber-50 px-1.5 py-0.5 rounded">
-              Gold Club
+              {rewardStats.pending > 0 ? `${rewardStats.pending} pending` : 'Wallet Auto-Credit'}
             </span>
           </div>
         </div>

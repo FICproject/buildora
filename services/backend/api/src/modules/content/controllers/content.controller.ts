@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Param, Body, Headers, Query } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Headers, Header, Query } from '@nestjs/common';
 import { dbStore } from '../../../database/store';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { DEFAULT_TENANT_ID } from '../../vendors/controllers/vendor.controller';
@@ -6,6 +6,7 @@ import { DEFAULT_TENANT_ID } from '../../vendors/controllers/vendor.controller';
 @Controller('api/v1')
 export class ContentController {
   @Get('content/storefront')
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate')
   getPublishedStorefront(@Headers('x-tenant-id') tenantId?: string) {
     return {
       success: true,

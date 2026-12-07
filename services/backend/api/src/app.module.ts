@@ -24,6 +24,7 @@ import { CompanyAdminModule } from './modules/company-admin/company-admin.module
 import { DeliveryPartnersModule } from './modules/delivery-partners/delivery-partners.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
+import { RewardPointsService, rewardPointsService } from './modules/rewards/reward-points.service';
 
 @Module({
   imports: [CompanyAdminModule, DeliveryPartnersModule, RealtimeModule, SubscriptionsModule],
@@ -51,8 +52,9 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
   providers: [
     { provide: DatabaseService, useValue: databaseService },
     { provide: TaxonomyService, useValue: taxonomyService },
+    { provide: RewardPointsService, useValue: rewardPointsService },
     ConstructionCalculatorService
   ],
-  exports: [DatabaseService, TaxonomyService, ConstructionCalculatorService],
+  exports: [DatabaseService, TaxonomyService, RewardPointsService, ConstructionCalculatorService],
 })
 export class AppModule { }

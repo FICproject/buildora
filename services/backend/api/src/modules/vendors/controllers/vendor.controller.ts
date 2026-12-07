@@ -103,6 +103,7 @@ import { platformNotificationService } from '../../notifications/platform-notifi
 import { companyAdminSecurityService } from '../../company-admin/services/company-admin-security.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { orderSyncService } from '../../orders/services/order-sync.service';
+import { rewardPointsService } from '../../rewards/reward-points.service';
 import { gstInvoiceService } from '../../orders/services/gst-invoice.service';
 import {
   fulfilmentLifecycleService,
@@ -8786,6 +8787,12 @@ export class VendorController implements OnModuleInit {
     }
 
     await platformPersistenceService.upsert(PlatformReturnModel, ret);
+    await rewardPointsService.handleReturnOrRefundEvent({
+      orderNumber: ret.orderNumber,
+      vendorId: ret.vendorId,
+      returnStatus: ret.status,
+      reason: ret.rejectionReason,
+    });
     realtimeBus.emitToAdmin('order.status.updated', { returnId: ret.id, status: ret.status });
 
     return {

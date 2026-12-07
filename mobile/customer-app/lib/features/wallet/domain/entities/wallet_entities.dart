@@ -14,6 +14,7 @@ enum WalletTransactionCategory {
   topup,
   checkout,
   refund,
+  reward,
   cashback,
   referral,
   promo,
@@ -27,6 +28,7 @@ enum WalletTransactionCategory {
       'TOPUP' || 'TOP_UP' => WalletTransactionCategory.topup,
       'CHECKOUT' || 'ORDER' || 'PURCHASE' => WalletTransactionCategory.checkout,
       'REFUND' => WalletTransactionCategory.refund,
+      'REWARD' || 'REWARDS' => WalletTransactionCategory.reward,
       'CASHBACK' => WalletTransactionCategory.cashback,
       'REFERRAL' => WalletTransactionCategory.referral,
       'PROMO' || 'PROMOTIONAL' => WalletTransactionCategory.promo,
@@ -42,6 +44,7 @@ enum WalletTransactionCategory {
         WalletTransactionCategory.topup => 'Wallet Top-Up',
         WalletTransactionCategory.checkout => 'Order Payment',
         WalletTransactionCategory.refund => 'Refund Credit',
+        WalletTransactionCategory.reward => 'Reward Points Credit',
         WalletTransactionCategory.cashback => 'Cashback Credit',
         WalletTransactionCategory.referral => 'Referral Credit',
         WalletTransactionCategory.promo => 'Promotional Credit',
@@ -99,6 +102,9 @@ class WalletSummaryEntity {
   final double currentBalance;
   final double availableBalance;
   final double pendingBalance;
+  final int pendingRewardPoints;
+  final int blockedRewardPoints;
+  final int totalCreditedRewardPoints;
   final String currency;
   final double minTopupAmount;
   final double maxTopupAmount;
@@ -110,6 +116,9 @@ class WalletSummaryEntity {
     required this.currentBalance,
     required this.availableBalance,
     this.pendingBalance = 0,
+    this.pendingRewardPoints = 0,
+    this.blockedRewardPoints = 0,
+    this.totalCreditedRewardPoints = 0,
     this.currency = 'INR',
     this.minTopupAmount = 100,
     this.maxTopupAmount = 100000,

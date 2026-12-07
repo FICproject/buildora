@@ -213,6 +213,7 @@ class _CategoryIconBadge extends StatelessWidget {
       WalletTransactionCategory.topup => Icons.add_card_rounded,
       WalletTransactionCategory.checkout => Icons.shopping_bag_outlined,
       WalletTransactionCategory.refund => Icons.replay_circle_filled_outlined,
+      WalletTransactionCategory.reward => Icons.stars_rounded,
       WalletTransactionCategory.cashback ||
       WalletTransactionCategory.referral ||
       WalletTransactionCategory.promo =>

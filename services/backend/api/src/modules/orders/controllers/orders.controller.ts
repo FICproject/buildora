@@ -17,6 +17,7 @@ import { VendorReturnRequest } from '@buildora/types';
 import { gstInvoiceService } from '../services/gst-invoice.service';
 import { fulfilmentLifecycleService } from '../services/fulfilment-lifecycle.service';
 import { deliveryDispatchOfferService } from '../../delivery/services/delivery-dispatch-offer.service';
+import { rewardPointsService } from '../../rewards/reward-points.service';
 import { deliveryLocationService } from '../../delivery-partners/services/delivery-location.service';
 import {
   DEFAULT_TENANT_ID,
@@ -792,6 +793,10 @@ export class OrdersController {
     };
     order.updatedAt = nowIso;
     await platformPersistenceService.upsert(PlatformOrderModel, order);
+    await rewardPointsService.handleDeliveryDisputeEvent({
+      orderNumber: order.orderNumber,
+      reason: `${body.type || 'DAMAGED'}: ${body.description.trim()}`,
+    });
 
     await platformNotificationService.dispatch({
       tenantId: order.tenantId || DEFAULT_TENANT_ID,
@@ -911,6 +916,10 @@ export class OrdersController {
       order,
       `Customer cancelled order #${order.orderNumber} (${cleanReason})`
     );
+    await rewardPointsService.handleOrderCancelledOrRejected({
+      orderNumber: order.orderNumber,
+      reason: `Customer cancelled order #${order.orderNumber}: ${cleanReason}`,
+    });
 
     const tenantId = order.tenantId || DEFAULT_TENANT_ID;
     for (const vo of vendorOrders) {
@@ -1043,6 +1052,11 @@ export class OrdersController {
     }
 
     await platformPersistenceService.upsert(PlatformOrderModel, order);
+    await rewardPointsService.handleReturnOrRefundEvent({
+      orderNumber: order.orderNumber,
+      returnStatus: 'REQUESTED',
+      reason: body.reason,
+    });
     const enriched = this.enrichOrderPayload(order, { includeOtp: false });
 
     if (order.customerId) {
@@ -1187,6 +1201,11 @@ export class OrdersController {
     }
 
     await platformPersistenceService.upsert(PlatformOrderModel, order);
+    await rewardPointsService.handleReturnOrRefundEvent({
+      orderNumber: order.orderNumber,
+      returnStatus: 'REQUESTED',
+      reason: body.reason,
+    });
     realtimeBus.emitToAdmin(
       'order.status.updated',
       { orderNumber: order.orderNumber, status: 'RETURN_REQUESTED', returns: createdReturns },

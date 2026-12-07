@@ -34,7 +34,8 @@ import {
   timingSafeHexEqual,
 } from '../payments/razorpay.util';
 import { realtimeBus } from '../realtime/realtime-bus';
-import { DEFAULT_TENANT_ID } from '../vendors/controllers/vendor.controller';
+
+const DEFAULT_TENANT_ID = 'tenant-buildora-blr';
 
 export type MembershipTierCode = 'SILVER' | 'GOLD' | 'DIAMOND';
 export type MembershipRecordStatus =

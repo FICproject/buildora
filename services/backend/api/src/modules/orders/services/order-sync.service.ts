@@ -15,6 +15,7 @@ import { platformNotificationService } from '../../notifications/platform-notifi
 import { isProductCustomerVisible } from '../../products/controllers/products.controller';
 import { realtimeBus } from '../../realtime/realtime-bus';
 import { fulfilmentLifecycleService } from './fulfilment-lifecycle.service';
+import { rewardPointsService } from '../../rewards/reward-points.service';
 import {
   DEFAULT_TENANT_ID,
   DEFAULT_VENDOR_ID,
@@ -844,6 +845,12 @@ class OrderSyncService {
           custOrder,
           `Split #${vendorOrder.orderNumber} ${nextVendorStatus.toLowerCase()} by supplier`
         );
+        await rewardPointsService.handleOrderCancelledOrRejected({
+          orderNumber: vendorOrder.orderNumber,
+          vendorOrderId: vendorOrder.id,
+          vendorId: vendorOrder.vendorId,
+          reason: `Vendor order split ${nextVendorStatus.toLowerCase()} by supplier`,
+        });
         if (siblingOrders.every((vo) => vo.status === 'CANCELLED' || vo.status === 'REJECTED')) {
           if ((custOrder.walletUsed || 0) > 0 && !custOrder.walletRefundedOnCancel) {
             custOrder.walletRefundedOnCancel = true;

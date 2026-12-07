@@ -11,6 +11,8 @@ import '../models/home_models.dart';
 class HomeRemoteDataSource {
   static const Map<String, dynamic> _compactHeaders = <String, dynamic>{
     'x-buildora-view': 'mobile-home',
+    'Cache-Control': 'no-cache, no-store',
+    'Pragma': 'no-cache',
   };
 
   static const String _bannersCacheKey = 'banners';
@@ -37,7 +39,7 @@ class HomeRemoteDataSource {
   HomeStorefrontCmsContent? readCachedStorefrontCms() {
     final cached = _cache?.getHomeSectionJson(
       _bannersCacheKey,
-      maxAge: const Duration(minutes: 30),
+      maxAge: const Duration(minutes: 5),
     );
     if (cached == null) return null;
     final parsed = HomeStorefrontCmsContentModel.fromConfigJson(cached);
@@ -45,10 +47,15 @@ class HomeRemoteDataSource {
     return parsed;
   }
 
+  Future<void> invalidateStorefrontCmsCache() async {
+    _hasFetchedStoreConfig = false;
+    await _cache?.saveHomeSectionJson(_bannersCacheKey, const <String, dynamic>{});
+  }
+
   ({List<HomeBanner> banners, String? storeCity})? readCachedBanners() {
     final cached = _cache?.getHomeSectionJson(
       _bannersCacheKey,
-      maxAge: const Duration(minutes: 30),
+      maxAge: const Duration(minutes: 5),
     );
     if (cached == null) return null;
     return parseBannersPayload(cached);

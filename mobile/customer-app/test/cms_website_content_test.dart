@@ -1,10 +1,13 @@
 import 'package:customer_app/app.dart';
+import 'package:customer_app/common/widgets/buildora_logo.dart';
 import 'package:customer_app/config/app_config.dart';
 import 'package:customer_app/config/environment.dart';
 import 'package:customer_app/core/network/dio_client.dart';
 import 'package:customer_app/core/storage/secure_storage_service.dart';
 import 'package:customer_app/features/deals/data/models/deal_models.dart';
 import 'package:customer_app/features/home/data/models/home_models.dart';
+import 'package:customer_app/features/home/presentation/providers/home_providers.dart';
+import 'package:customer_app/features/home/presentation/widgets/home_top_bar.dart';
 import 'package:customer_app/providers/core_providers.dart';
 import 'package:customer_app/routing/app_router.dart';
 import 'package:customer_app/routing/route_names.dart';
@@ -24,7 +27,7 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-  group('Admin Website Content CMS (5 Blocks) Integration', () {
+  group('Admin Website Content CMS Audit, Sync & Header Alignment', () {
     late MockSecureStorage mockStorage;
     late Dio mainDio;
     late Dio refreshDio;
@@ -68,7 +71,7 @@ void main() {
     });
 
     test(
-        'Filters drafts, expired blocks, invalid CTAs & sorts strictly by Admin position',
+        'Filters drafts, expired blocks, placeholder "coming", ignores deprecated CMS types & sorts by Admin position',
         () {
       final parsed = HomeCmsBlockModel.parseList([
         {
@@ -87,19 +90,26 @@ void main() {
           'position': 1,
         },
         {
+          'id': 'placeholder-coming',
+          'contentType': 'NEW_LAUNCH',
+          'title': 'coming',
+          'status': 'PUBLISHED',
+          'position': 1,
+        },
+        {
           'id': 'pos-2',
-          'contentType': 'HOMEPAGE_SECTION',
-          'title': 'Second Position Section',
+          'contentType': 'ANNOUNCEMENT',
+          'title': 'Second Position Announcement',
           'ctaUrl': 'javascript:alert(1)',
           'status': 'PUBLISHED',
           'position': 2,
         },
         {
           'id': 'pos-1',
-          'contentType': 'HOMEPAGE_SECTION',
-          'title': 'First Position Section',
-          'ctaLabel': 'Explore Tools',
-          'ctaUrl': '/categories',
+          'contentType': 'ANNOUNCEMENT',
+          'title': 'First Position Announcement',
+          'ctaLabel': 'Explore Deals',
+          'ctaUrl': '/deals',
           'status': 'PUBLISHED',
           'position': 1,
           'publishedPayload': const {
@@ -114,11 +124,66 @@ void main() {
       expect(parsed[1].id, 'pos-2');
       // Unsafe CTA scheme sanitized cleanly
       expect(parsed[1].ctaUrl, '');
+
+      // Storefront CMS exposes active ANNOUNCEMENT blocks; deprecated DEAL / NEW_LAUNCH / HOMEPAGE_SECTION are cleared.
+      final storefront = HomeStorefrontCmsContentModel.fromConfigJson(const {
+        'content': {
+          'announcements': [
+            {
+              'id': 'ann-1',
+              'contentType': 'ANNOUNCEMENT',
+              'title': 'Monsoon Protection Offer',
+              'status': 'PUBLISHED',
+              'position': 1,
+            }
+          ],
+          'banners': [
+            {
+              'id': 'ban-1',
+              'contentType': 'BANNER',
+              'title': 'Direct Mill Supply',
+              'status': 'PUBLISHED',
+              'position': 1,
+            }
+          ],
+          'deals': [
+            {
+              'id': 'cnt-deal-1',
+              'contentType': 'DEAL',
+              'title': 'Steel & Cement Contractor Super Saver',
+              'status': 'PUBLISHED',
+              'position': 1,
+            }
+          ],
+          'newLaunches': [
+            {
+              'id': 'cnt-nl-1',
+              'contentType': 'NEW_LAUNCH',
+              'title': 'coming',
+              'status': 'PUBLISHED',
+              'position': 1,
+            }
+          ],
+          'sections': [
+            {
+              'id': 'sec-1',
+              'contentType': 'HOMEPAGE_SECTION',
+              'title': 'Orphan Section',
+              'status': 'PUBLISHED',
+              'position': 1,
+            }
+          ],
+        },
+      });
+      expect(storefront.announcements.length, 1);
+      expect(storefront.deals, isEmpty);
+      expect(storefront.newLaunches, isEmpty);
+      expect(storefront.sections, isEmpty);
     });
 
-    testWidgets(
-        'HomeScreen renders Announcement (with dismiss), Banner, New Launch Highlight, Deal Block & Custom Section',
-        (tester) async {
+    void registerCommonHomeEndpoints({
+      required List<Map<String, dynamic>> announcements,
+    }) {
       mainAdapter.onGet(
         '/config/store',
         (s) => s.reply(200, {
@@ -126,26 +191,7 @@ void main() {
           'data': {
             'city': 'Bengaluru',
             'content': {
-              'announcements': [
-                {
-                  'id': 'ann-live-1',
-                  'contentType': 'ANNOUNCEMENT',
-                  'title': 'Zero Delivery Fee on Cement Today',
-                  'subtitle': 'Use code BUILD60',
-                  'badge': 'FLASH',
-                  'ctaLabel': 'View Deals',
-                  'ctaUrl': '/deals',
-                  'status': 'PUBLISHED',
-                  'position': 1,
-                },
-                {
-                  'id': 'ann-draft',
-                  'contentType': 'ANNOUNCEMENT',
-                  'title': 'Unpublished Announcement',
-                  'status': 'UNPUBLISHED',
-                  'position': 2,
-                },
-              ],
+              'announcements': announcements,
               'banners': [
                 {
                   'id': 'ban-1',
@@ -159,12 +205,12 @@ void main() {
               ],
               'deals': [
                 {
-                  'id': 'deal-cms-1',
+                  'id': 'cnt-deal-1',
                   'contentType': 'DEAL',
-                  'title': 'Contractor Steel & Cement Saver',
-                  'subtitle': 'Flat 12% savings on bulk dispatches',
+                  'title': 'Steel & Cement Contractor Super Saver',
+                  'subtitle': 'Up to 12% extra volume discount',
                   'badge': 'SAVE 12%',
-                  'ctaLabel': 'Open Deals',
+                  'ctaLabel': 'View Bulk Deals',
                   'ctaUrl': '/deals',
                   'status': 'PUBLISHED',
                   'position': 1,
@@ -172,12 +218,12 @@ void main() {
               ],
               'newLaunches': [
                 {
-                  'id': 'nl-cms-1',
+                  'id': 'cnt-1796357468108',
                   'contentType': 'NEW_LAUNCH',
-                  'title': 'Waterproof Tile Adhesive Launch',
-                  'subtitle': 'Now stocked in Bengaluru hubs',
-                  'badge': 'NEW LAUNCH',
-                  'ctaLabel': 'See Collection',
+                  'title': 'coming',
+                  'subtitle': 'very useful things to get',
+                  'badge': 'NEW',
+                  'ctaLabel': 'launches',
                   'ctaUrl': '/new-launches',
                   'status': 'PUBLISHED',
                   'position': 1,
@@ -185,26 +231,12 @@ void main() {
               ],
               'sections': [
                 {
-                  'id': 'sec-cms-2',
-                  'contentType': 'HOMEPAGE_SECTION',
-                  'title': 'Site Delivery Second Block',
-                  'status': 'PUBLISHED',
-                  'position': 2,
-                },
-                {
                   'id': 'sec-cms-1',
                   'contentType': 'HOMEPAGE_SECTION',
-                  'title': 'B2B GST & Bulk Desk',
-                  'subtitle': 'Automated credit & site supervisor approvals',
-                  'badge': 'B2B PRO',
-                  'ctaLabel': 'Browse Catalog',
-                  'ctaUrl': '/products',
+                  'title': 'Orphan Custom Section',
                   'status': 'PUBLISHED',
                   'position': 1,
-                  'publishedPayload': {
-                    'highlights': ['GST ITC', 'Dedicated Desk']
-                  },
-                },
+                }
               ],
             },
           },
@@ -221,18 +253,43 @@ void main() {
         '/new-launches',
         (s) => s.reply(200, {
           'success': true,
-          'data': {'collections': [], 'products': []},
+          'data': {
+            'collections': [
+              {
+                'id': 'col-cab',
+                'name': 'Cabinet Hardware',
+                'slug': 'cabinet-hardware',
+                'productCount': 10,
+              }
+            ],
+            'products': [],
+          },
         }),
       );
       mainAdapter.onGet(
         '/deals',
-        (s) => s.reply(200, const {
+        (s) => s.reply(200, {
           'success': true,
           'data': {
-            'coupons': [],
+            'coupons': [
+              {
+                'id': 'cp-1',
+                'code': 'BUILD60',
+                'description': 'Flat Rs 300 off on first order',
+              }
+            ],
             'promotions': [],
             'dealsContent': [],
-            'products': [],
+            'products': [
+              {
+                'id': 'p-deal-1',
+                'name': 'UltraTech Super Cement 50kg',
+                'price': 395,
+                'mrp': 440,
+                'discountPercent': 10,
+                'unit': '50kg Bag',
+              }
+            ],
           },
         }),
       );
@@ -241,72 +298,168 @@ void main() {
         (s) => s.reply(200, {'success': true, 'data': []}),
         queryParameters: {'page': 1, 'limit': 24},
       );
+    }
+
+    testWidgets(
+        'HomeScreen hides orphaned NEW_LAUNCH/DEAL/SECTION blocks, preserves New Launches & Offers, aligns location under BUILDORA 60 & syncs unpublished announcements',
+        timeout: const Timeout(Duration(seconds: 15)),
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      registerCommonHomeEndpoints(
+        announcements: [
+          {
+            'id': 'cnt-announce-1',
+            'contentType': 'ANNOUNCEMENT',
+            'title': 'Monsoon Protection Offer: Zero Delivery Fee',
+            'subtitle': 'Valid across Bengaluru with promo BUILD60PRO',
+            'badge': 'LIVE PROMO',
+            'ctaLabel': 'Apply BUILD60PRO',
+            'ctaUrl': '/deals',
+            'status': 'PUBLISHED',
+            'position': 1,
+          },
+          {
+            'id': 'ann-unpub',
+            'contentType': 'ANNOUNCEMENT',
+            'title': 'Unpublished Announcement',
+            'status': 'UNPUBLISHED',
+            'position': 2,
+          },
+          {
+            'id': 'ann-exp',
+            'contentType': 'ANNOUNCEMENT',
+            'title': 'Expired Promo Announcement',
+            'status': 'PUBLISHED',
+            'endDate': '2020-01-01T00:00:00.000Z',
+            'position': 3,
+          },
+        ],
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          secureStorageProvider.overrideWithValue(mockStorage),
+          apiClientProvider.overrideWithValue(apiClient),
+          initialLocationProvider.overrideWithValue(RouteNames.home),
+        ],
+      );
+      addTearDown(container.dispose);
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            secureStorageProvider.overrideWithValue(mockStorage),
-            apiClientProvider.overrideWithValue(apiClient),
-            initialLocationProvider.overrideWithValue(RouteNames.home),
-          ],
+        UncontrolledProviderScope(
+          container: container,
           child: const BuildoraCustomerApp(),
         ),
       );
       await tester.pumpAndSettle();
 
-      // 1. Top Announcement Bar shown & draft hidden
+      // Header Alignment: location selector sits directly below BUILDORA 60 and above search bar
+      final logoRect = tester.getRect(find.byType(BuildoraLogo));
+      final locationRect =
+          tester.getRect(find.byKey(const Key('home_location_selector')));
+      final searchRect = tester.getRect(find.byType(HomeSearchHeader));
+      expect(locationRect.top, greaterThan(logoRect.bottom - 1));
+      expect(locationRect.bottom, lessThanOrEqualTo(searchRect.top));
+      expect((locationRect.left - logoRect.left).abs(), lessThan(4));
+
+      // Verify small & tablet widths have zero layout overflow
+      for (final size in [const Size(320, 640), const Size(800, 1100)]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpAndSettle();
+
+      // Location picker modal opens & updates location dynamically
+      await tester.tap(find.byKey(const Key('home_location_selector')));
+      await tester.pumpAndSettle();
+      expect(find.text('Delivery Location'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, '6-Digit Pincode'),
+        '400001',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'City'),
+        'Mumbai',
+      );
+      await tester.tap(find.text('Apply Pincode'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mumbai • 400001'), findsOneWidget);
+
+      // 1. Active Announcement Bar shown; draft/unpublished/expired hidden
       expect(
           find.byKey(const Key('home_top_announcement_bar')), findsOneWidget);
-      expect(find.text('Zero Delivery Fee on Cement Today'), findsOneWidget);
+      expect(find.text('Monsoon Protection Offer: Zero Delivery Fee'),
+          findsOneWidget);
       expect(find.text('Unpublished Announcement'), findsNothing);
+      expect(find.text('Expired Promo Announcement'), findsNothing);
 
-      // Dismiss works cleanly
-      await tester
-          .tap(find.byKey(const Key('dismiss_announcement_ann-live-1')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('home_top_announcement_bar')), findsNothing);
-
-      // 2. Hero Banner
+      // 2. Hero Banner shown; orphaned NEW_LAUNCH ("coming"), DEAL ("Super Saver"), SECTION never rendered
       expect(find.text('Direct Mill Supply Hero'), findsOneWidget);
+      expect(find.text('coming'), findsNothing);
+      expect(find.text('very useful things to get'), findsNothing);
+      expect(find.text('Featured Deal Highlights'), findsNothing);
+      expect(find.text('Steel & Cement Contractor Super Saver'), findsNothing);
+      expect(find.text('Orphan Custom Section'), findsNothing);
 
-      // Scroll through SliverList to verify 3. New Launch Highlight, 4. Deal Block & 5. Custom Sections
+      // Genuine sections remain preserved across scroll
       final scrollable = find.byType(Scrollable).first;
       await tester.scrollUntilVisible(
-        find.text('Waterproof Tile Adhesive Launch'),
+        find.text('New Launches'),
         220,
         scrollable: scrollable,
       );
-      expect(find.text('Waterproof Tile Adhesive Launch'), findsOneWidget);
+      expect(find.text('New Launches'), findsOneWidget);
+      expect(find.text('Cabinet Hardware'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('Contractor Steel & Cement Saver'),
+        find.text('Promotional Offers'),
         220,
         scrollable: scrollable,
       );
-      expect(find.text('Contractor Steel & Cement Saver'), findsOneWidget);
+      expect(find.text('Promotional Offers'), findsOneWidget);
+      expect(find.text('BUILD60'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('B2B GST & Bulk Desk'),
+        find.text('Deals & Site Savings'),
         220,
         scrollable: scrollable,
       );
-      expect(find.text('B2B GST & Bulk Desk'), findsOneWidget);
-      expect(find.text('GST ITC'), findsOneWidget);
+      expect(find.text('Deals & Site Savings'), findsOneWidget);
+      expect(find.text('UltraTech Super Cement 50kg'), findsOneWidget);
 
-      await tester.scrollUntilVisible(
-        find.text('Site Delivery Second Block'),
-        220,
-        scrollable: scrollable,
-      );
-      expect(find.text('Site Delivery Second Block'), findsOneWidget);
+      // Scroll back to top and simulate Admin unpublishing all announcements
+      await tester.drag(scrollable, const Offset(0, 800));
+      await tester.pumpAndSettle();
+
+      registerCommonHomeEndpoints(announcements: []);
+      await container
+          .read(homeRemoteDataSourceProvider)
+          .invalidateStorefrontCmsCache();
+      final retryFuture = container.read(homeProvider.notifier).retryBanners();
+      await tester.pumpAndSettle();
+      await retryFuture;
+
+      expect(find.byKey(const Key('home_top_announcement_bar')), findsNothing);
+      expect(find.text('Monsoon Protection Offer: Zero Delivery Fee'),
+          findsNothing);
     });
 
     testWidgets(
-        'DealsScreen displays Admin Featured Deal Blocks from dealsContent',
+        'DealsScreen ignores deprecated dealsContent while displaying active coupons & promotions',
         (tester) async {
       final parsedDeals = DealsCatalogDataModel.fromJson(const {
-        'coupons': [],
+        'coupons': [
+          {
+            'id': 'cp-1',
+            'code': 'BUILD60',
+            'description': 'Flat Rs 300 off',
+          }
+        ],
         'promotions': [],
         'dealsContent': [
           {
@@ -323,25 +476,27 @@ void main() {
         ],
         'products': [],
       });
-      expect(parsedDeals.dealsContent.length, 1);
-      expect(parsedDeals.isEmpty, isFalse);
+      expect(parsedDeals.dealsContent, isEmpty);
+      expect(parsedDeals.coupons.length, 1);
 
       mainAdapter.onGet(
         '/deals',
         (s) => s.reply(200, {
           'success': true,
           'data': {
-            'coupons': [],
+            'coupons': [
+              {
+                'id': 'cp-1',
+                'code': 'BUILD60',
+                'description': 'Flat Rs 300 off',
+              }
+            ],
             'promotions': [],
             'dealsContent': [
               {
                 'id': 'cms-deal-20',
                 'contentType': 'DEAL',
                 'title': 'Monsoon Concrete Bundle',
-                'subtitle': 'Special site pricing valid this week',
-                'badge': 'LIMITED',
-                'ctaLabel': 'Shop Now',
-                'ctaUrl': '/products',
                 'status': 'PUBLISHED',
                 'position': 1,
               }
@@ -364,9 +519,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Featured Deal Highlights'), findsOneWidget);
-      expect(find.text('Monsoon Concrete Bundle'), findsOneWidget);
-      expect(find.text('LIMITED'), findsOneWidget);
+      expect(find.text('Featured Deal Highlights'), findsNothing);
+      expect(find.text('Monsoon Concrete Bundle'), findsNothing);
+      expect(find.text('BUILD60'), findsWidgets);
     });
   });
 }

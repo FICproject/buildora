@@ -178,6 +178,9 @@ class HomeNotifier extends Notifier<HomeState> {
     // Sync CMS updates dynamically when Admin publishes/unpublishes Website Content.
     ref.listen<OrderSocketUiState>(orderSocketProvider, (_, nextSocket) {
       if (nextSocket.latestEvent?.eventName == 'content.published') {
+        unawaited(
+          ref.read(homeRemoteDataSourceProvider).invalidateStorefrontCmsCache(),
+        );
         unawaited(retryBanners());
       }
     });
@@ -272,6 +275,9 @@ class HomeNotifier extends Notifier<HomeState> {
     _activeToken = token;
 
     if (isRefresh) {
+      unawaited(
+        ref.read(homeRemoteDataSourceProvider).invalidateStorefrontCmsCache(),
+      );
       state = state.copyWith(
         isRefreshing: true,
         clearGlobalNetworkError: true,

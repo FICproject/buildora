@@ -24,6 +24,7 @@ import { companyAdminDataService } from '../../company-admin/services/company-ad
 import { CheckoutPricingInput, validateAndPriceCheckout } from '../../checkout/checkout-pricing.util';
 import { DEFAULT_TENANT_ID } from '../../vendors/controllers/vendor.controller';
 import { orderSyncService } from '../../orders/services/order-sync.service';
+import { rewardPointsService } from '../../rewards/reward-points.service';
 import {
   PaymentRecord,
   failOrCancelWalletTopup,
@@ -94,12 +95,19 @@ export class WalletController implements OnModuleInit {
       )
       .reduce((sum: number, tx: any) => sum + Number(tx.amount || 0), 0);
 
+    const rewardSummary = rewardPointsService.getCustomerRewardSummary(cust.sub);
+
     return {
       success: true,
       data: {
         currentBalance: balance,
         availableBalance: balance,
         pendingBalance: pendingAmount > 0 ? pendingAmount : isWalletSeedDemoCustomer(cust.sub) ? dbStore.pendingWalletBalance : 0,
+        pendingRewardPoints: rewardSummary.totalPendingPoints,
+        blockedRewardPoints: rewardSummary.totalBlockedPoints,
+        totalCreditedRewardPoints: rewardSummary.totalCreditedPoints,
+        rewardPointValueInr: rewardSummary.pointValueInr,
+        rewardWaitingPeriodDays: rewardSummary.waitingPeriodDays,
         currency: 'INR',
         minTopupAmount: limits.minAmount,
         maxTopupAmount: limits.maxAmount,
@@ -107,6 +115,15 @@ export class WalletController implements OnModuleInit {
         razorpayMode: creds.mode,
         lastUpdated: new Date().toISOString(),
       },
+    };
+  }
+
+  @Get('rewards')
+  getWalletRewards(@Headers('authorization') authHeader?: string) {
+    const cust = requireCustomer(authHeader);
+    return {
+      success: true,
+      data: rewardPointsService.getCustomerRewardSummary(cust.sub),
     };
   }
 
