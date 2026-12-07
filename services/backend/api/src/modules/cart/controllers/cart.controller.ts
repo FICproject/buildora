@@ -76,6 +76,15 @@ export function resolveCartCatalogEntry(productId: string, variantId?: string, t
   const rawMaxOrder = Number(variant?.maxOrderQuantity ?? prod.maxOrderQuantity ?? 0);
   const maxOrderQuantity = rawMaxOrder > 0 ? rawMaxOrder : undefined;
   const speeds = Array.isArray(prod.deliverySpeedAvailable) ? prod.deliverySpeedAvailable : [];
+  const rawRewardPts =
+    variant?.rewardPointsPerUnit ??
+    variant?.rewardPoints ??
+    prod.rewardPointsPerUnit ??
+    prod.rewardPoints ??
+    vp?.rewardPointsPerUnit ??
+    vp?.rewardPoints ??
+    0;
+  const rewardPointsPerUnit = Math.max(0, Math.floor(Number(rawRewardPts) || 0));
 
   return {
     productId: prod.id,
@@ -109,6 +118,7 @@ export function resolveCartCatalogEntry(productId: string, variantId?: string, t
     moq,
     maxOrderQuantity,
     maxStock,
+    rewardPointsPerUnit,
     inStock: maxStock > 0,
     isAsap60: speeds.some((s: any) => String(s).toUpperCase() === 'ASAP_60'),
     selectedOptions:
@@ -255,6 +265,8 @@ export function revalidateAndNormalizeCart(
       bulkDiscountPercentage,
       effectiveUnitPrice: discountedUnitPrice,
       totalPrice: Number((finalQty * discountedUnitPrice).toFixed(2)),
+      rewardPointsPerUnit: catalog.rewardPointsPerUnit,
+      totalEstimatedRewardPoints: catalog.rewardPointsPerUnit * finalQty,
     });
   }
 
@@ -284,6 +296,7 @@ export function buildCartSummarySnapshot(items: any[], tenantId?: string) {
       grandTotal: 0,
       walletUsed: 0,
       payableAmount: 0,
+      estimatedRewardPoints: 0,
       itemCount: 0,
       deliveryFeeStatus: 'CALCULATED_AT_CHECKOUT',
     };
@@ -324,6 +337,7 @@ export function buildCartSummarySnapshot(items: any[], tenantId?: string) {
     grandTotal: calc.grandTotal,
     walletUsed: 0,
     payableAmount: calc.discountedSubtotal,
+    estimatedRewardPoints: Number(calc.estimatedRewardPoints ?? 0),
     itemCount: calc.itemCount,
     freeDeliveryThreshold: Number(tenantCfg?.deliveryConfig?.freeShippingThreshold ?? 1000),
     deliveryFeeStatus: 'CALCULATED_AT_CHECKOUT',

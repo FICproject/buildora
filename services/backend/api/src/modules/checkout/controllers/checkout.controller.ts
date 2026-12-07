@@ -37,6 +37,7 @@ export class CheckoutController {
         coupon: res.coupon,
         deliverySpeed: body.deliverySpeed || 'ASAP_60',
         payableAmount: res.payableAmount,
+        estimatedRewardPoints: res.estimatedRewardPoints,
       },
     };
   }

@@ -912,6 +912,7 @@ class VendorProductModel extends Equatable {
     this.stockCount = 0,
     this.lowStockThreshold = 10,
     this.moq = 1,
+    this.rewardPointsPerUnit = 0,
     this.warehouseId,
     this.warehouseLocation,
     this.deliverySpeedAvailable = const <String>[],
@@ -976,6 +977,7 @@ class VendorProductModel extends Equatable {
   final int stockCount;
   final int lowStockThreshold;
   final int moq;
+  final int rewardPointsPerUnit;
   final String? warehouseId;
   final String? warehouseLocation;
   final List<String> deliverySpeedAvailable;
@@ -1147,6 +1149,8 @@ class VendorProductModel extends Equatable {
       stockCount: stock,
       lowStockThreshold: _toInt(json['lowStockThreshold']) ?? 10,
       moq: _toInt(json['moq']) ?? 1,
+      rewardPointsPerUnit:
+          _toInt(json['rewardPointsPerUnit']) ?? _toInt(json['rewardPoints']) ?? 0,
       warehouseId: json['warehouseId']?.toString(),
       warehouseLocation: json['warehouseLocation']?.toString(),
       deliverySpeedAvailable: _toStringList(json['deliverySpeedAvailable']),

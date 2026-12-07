@@ -63,6 +63,7 @@ class ProductWizardForm extends Equatable {
     this.stockCountText = '0',
     this.lowStockThresholdText = '10',
     this.moqText = '1',
+    this.rewardPointsText = '0',
     this.warehouseId = '',
     this.warehouseLocation = '',
     this.bulkPricing = const <BulkPricingTier>[],
@@ -102,6 +103,7 @@ class ProductWizardForm extends Equatable {
   final String stockCountText;
   final String lowStockThresholdText;
   final String moqText;
+  final String rewardPointsText;
   final String warehouseId;
   final String warehouseLocation;
   final List<BulkPricingTier> bulkPricing;
@@ -120,6 +122,10 @@ class ProductWizardForm extends Equatable {
   int? get parsedStock => int.tryParse(stockCountText.trim());
   int? get parsedLowStock => int.tryParse(lowStockThresholdText.trim());
   int? get parsedMoq => int.tryParse(moqText.trim());
+  int get parsedRewardPoints =>
+      rewardPointsText.trim().isEmpty
+          ? 0
+          : (int.tryParse(rewardPointsText.trim()) ?? 0);
 
   ProductWizardForm copyWith({
     String? mainCategoryId,
@@ -144,6 +150,7 @@ class ProductWizardForm extends Equatable {
     String? stockCountText,
     String? lowStockThresholdText,
     String? moqText,
+    String? rewardPointsText,
     String? warehouseId,
     String? warehouseLocation,
     List<BulkPricingTier>? bulkPricing,
@@ -183,6 +190,7 @@ class ProductWizardForm extends Equatable {
       lowStockThresholdText:
           lowStockThresholdText ?? this.lowStockThresholdText,
       moqText: moqText ?? this.moqText,
+      rewardPointsText: rewardPointsText ?? this.rewardPointsText,
       warehouseId: warehouseId ?? this.warehouseId,
       warehouseLocation: warehouseLocation ?? this.warehouseLocation,
       bulkPricing: bulkPricing ?? this.bulkPricing,
@@ -224,6 +232,7 @@ class ProductWizardForm extends Equatable {
         stockCountText,
         lowStockThresholdText,
         moqText,
+        rewardPointsText,
         warehouseId,
         warehouseLocation,
         bulkPricing,
@@ -493,6 +502,9 @@ class ProductWizardController extends Notifier<ProductWizardState> {
       stockCountText: p.stockCount.toString(),
       lowStockThresholdText: p.lowStockThreshold.toString(),
       moqText: (rev['moq'] ?? p.moq).toString(),
+      rewardPointsText:
+          (rev['rewardPointsPerUnit'] ?? rev['rewardPoints'] ?? p.rewardPointsPerUnit)
+              .toString(),
       warehouseId: rev['warehouseId']?.toString() ??
           (p.warehouseId ??
               (taxonomy.warehouses.isNotEmpty
@@ -865,6 +877,9 @@ class ProductWizardController extends Notifier<ProductWizardState> {
           moq: f.parsedMoq,
         );
         if (stockErr != null) return stockErr;
+        final rewardErr =
+            ProductValidators.validateRewardPointsPerUnit(f.rewardPointsText);
+        if (rewardErr != null) return rewardErr;
         return ProductValidators.validateBulkPricing(
           tiers: f.bulkPricing,
           basePrice: f.parsedPrice ?? 0,
@@ -962,6 +977,8 @@ class ProductWizardController extends Notifier<ProductWizardState> {
       'stockCount': f.parsedStock ?? 0,
       'lowStockThreshold': f.parsedLowStock ?? 10,
       'moq': f.parsedMoq ?? 1,
+      'rewardPointsPerUnit': f.parsedRewardPoints,
+      'rewardPoints': f.parsedRewardPoints,
       if (f.warehouseId.isNotEmpty) 'warehouseId': f.warehouseId,
       if (f.warehouseLocation.isNotEmpty)
         'warehouseLocation': f.warehouseLocation,

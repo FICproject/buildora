@@ -49,6 +49,8 @@ class CheckoutLineItem {
   final double totalAmount;
   final String vendorId;
   final String vendorName;
+  final int rewardPointsPerUnit;
+  final int totalEstimatedRewardPoints;
 
   const CheckoutLineItem({
     required this.productId,
@@ -66,6 +68,8 @@ class CheckoutLineItem {
     required this.totalAmount,
     required this.vendorId,
     this.vendorName = 'Buildora Verified Supplier',
+    this.rewardPointsPerUnit = 0,
+    this.totalEstimatedRewardPoints = 0,
   });
 }
 
@@ -110,6 +114,7 @@ class CheckoutSummaryBreakdown {
   final double grandTotal;
   final double payableAmount;
   final int itemCount;
+  final int estimatedRewardPoints;
 
   const CheckoutSummaryBreakdown({
     required this.subtotal,
@@ -124,6 +129,7 @@ class CheckoutSummaryBreakdown {
     required this.grandTotal,
     required this.payableAmount,
     required this.itemCount,
+    this.estimatedRewardPoints = 0,
   });
 }
 
@@ -171,6 +177,7 @@ class CheckoutValidationSnapshot {
   final CheckoutCoupon? coupon;
   final CheckoutDeliverySpeed deliverySpeed;
   final double payableAmount;
+  final int estimatedRewardPoints;
 
   const CheckoutValidationSnapshot({
     required this.isValid,
@@ -184,6 +191,7 @@ class CheckoutValidationSnapshot {
     this.coupon,
     this.deliverySpeed = CheckoutDeliverySpeed.asap60,
     this.payableAmount = 0,
+    this.estimatedRewardPoints = 0,
   });
 }
 

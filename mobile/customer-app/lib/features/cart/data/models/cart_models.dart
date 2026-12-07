@@ -115,6 +115,13 @@ class CartSummaryModel {
         json['itemCount'],
         fallback: fallbackItems.fold<int>(0, (s, i) => s + i.quantity),
       ),
+      estimatedRewardPoints: _toInt(
+        json['estimatedRewardPoints'],
+        fallback: fallbackItems.fold<int>(
+          0,
+          (s, i) => s + i.totalEstimatedRewardPoints,
+        ),
+      ),
       deliveryFeeStatus: deliveryStatus,
     );
   }
@@ -128,6 +135,7 @@ class CartSummaryModel {
     double effectiveSubtotal = 0;
     double gstTotal = 0;
     int itemCount = 0;
+    int estimatedRewardPoints = 0;
 
     for (final item in active) {
       rawSubtotal += item.price * item.quantity;
@@ -142,6 +150,7 @@ class CartSummaryModel {
         gstTotal += effTotal * (rate / (100 + rate));
       }
       itemCount += item.quantity;
+      estimatedRewardPoints += item.totalEstimatedRewardPoints;
     }
 
     final itemDiscount =
@@ -159,6 +168,7 @@ class CartSummaryModel {
       gstTotal: gstTotal.roundToDouble(),
       estimatedTotal: effectiveSubtotal.roundToDouble(),
       itemCount: itemCount,
+      estimatedRewardPoints: estimatedRewardPoints,
       deliveryFeeStatus: 'CALCULATED_AT_CHECKOUT',
     );
   }
@@ -238,6 +248,9 @@ class CartItemModel {
       maxStock: maxStock,
       bulkDiscountPercentage: _toDouble(json['bulkDiscountPercentage']),
       totalPrice: total,
+      rewardPointsPerUnit: _toInt(
+        json['rewardPointsPerUnit'] ?? json['rewardPoints'],
+      ).clamp(0, 100000),
       inStock: inStock,
       isAvailable: isAvailable,
       isAsap60: json['isAsap60'] as bool? ?? false,
@@ -271,6 +284,7 @@ class CartItemModel {
       'gstRate': item.gstRate,
       'quantity': item.quantity,
       'moq': item.moq,
+      'rewardPointsPerUnit': item.rewardPointsPerUnit,
       if (item.maxOrderQuantity != null)
         'maxOrderQuantity': item.maxOrderQuantity,
       'maxStock': item.maxStock,

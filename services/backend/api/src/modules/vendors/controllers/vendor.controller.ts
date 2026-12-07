@@ -64,6 +64,7 @@ import {
   sanitizeRichTextHtml,
   stripHtmlToText,
   validateAndEnforceReturnPolicy,
+  validateRewardPointsPerUnit,
 } from '@buildora/validation';
 import {
   SEED_PRODUCTS,
@@ -2207,6 +2208,9 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
       };
       custProd.productType = vp.productType;
     }
+    const syncedReward = Math.max(0, Math.floor(Number((anyVp.rewardPointsPerUnit ?? anyVp.rewardPoints ?? 0) || 0)));
+    custProd.rewardPointsPerUnit = syncedReward;
+    custProd.rewardPoints = syncedReward;
     if (normalizedPkg.size) {
       custProd.specifications = {
         ...custProd.specifications,
@@ -2295,6 +2299,8 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
       newLaunchCollectionId: anyVp.newLaunchCollectionId || undefined,
       newLaunchCollectionSlug: anyVp.newLaunchCollectionSlug || undefined,
       newLaunchCollectionTitle: anyVp.newLaunchCollectionTitle || undefined,
+      rewardPointsPerUnit: Math.max(0, Math.floor(Number((anyVp.rewardPointsPerUnit ?? anyVp.rewardPoints ?? 0) || 0))),
+      rewardPoints: Math.max(0, Math.floor(Number((anyVp.rewardPointsPerUnit ?? anyVp.rewardPoints ?? 0) || 0))),
       bulkPricing: vp.bulkPricing,
       variants: vp.variants,
       attributes: vp.attributes,
@@ -5861,6 +5867,22 @@ export class VendorController implements OnModuleInit {
     if (Number(body.price) > Number(body.mrp)) {
       throw new BadRequestException('Selling price cannot exceed MRP.');
     }
+    const rewardRes = validateRewardPointsPerUnit(body.rewardPointsPerUnit ?? body.rewardPoints);
+    if (!rewardRes.isValid) {
+      throw new BadRequestException(rewardRes.error);
+    }
+    const createVariants = Array.isArray(body.variants)
+      ? body.variants.map((v: any) => {
+          if (v && (v.rewardPointsPerUnit !== undefined || v.rewardPoints !== undefined)) {
+            const vr = validateRewardPointsPerUnit(v.rewardPointsPerUnit ?? v.rewardPoints);
+            if (!vr.isValid) {
+              throw new BadRequestException(`Variant "${v.name || v.sku || 'option'}": ${vr.error}`);
+            }
+            return { ...v, rewardPointsPerUnit: vr.value, rewardPoints: vr.value };
+          }
+          return v;
+        })
+      : [];
 
     const rawMainInput = body.mainCategoryId || body.mainCategorySlug || body.mainCategoryName;
     const rawCatInput = body.childCategoryId || body.categorySlug || body.categoryId || body.category;
@@ -6048,7 +6070,9 @@ export class VendorController implements OnModuleInit {
       bulkPricing: body.bulkPricing || [
         { minQuantity: 10, discountPercentage: 5, unitPrice: Math.round(Number(body.price) * 0.95) }
       ],
-      variants: body.variants || [],
+      variants: createVariants,
+      rewardPointsPerUnit: rewardRes.value,
+      rewardPoints: rewardRes.value,
       attributes: body.attributes || [],
       categoryAttributes: fieldValidation.validatedAttributes,
       specifications: normalizedPkg.specifications || mergedSpecifications,
@@ -6175,6 +6199,26 @@ export class VendorController implements OnModuleInit {
     const nextMrp = body.mrp !== undefined ? Number(body.mrp) : existing.mrp;
     if (nextPrice > nextMrp) {
       throw new BadRequestException('Selling price cannot exceed MRP.');
+    }
+    let validatedUpdateReward: number | undefined;
+    if (body.rewardPointsPerUnit !== undefined || body.rewardPoints !== undefined) {
+      const rewardCheck = validateRewardPointsPerUnit(body.rewardPointsPerUnit ?? body.rewardPoints);
+      if (!rewardCheck.isValid) {
+        throw new BadRequestException(rewardCheck.error);
+      }
+      validatedUpdateReward = rewardCheck.value;
+    }
+    if (Array.isArray(body.variants)) {
+      body.variants = body.variants.map((v: any) => {
+        if (v && (v.rewardPointsPerUnit !== undefined || v.rewardPoints !== undefined)) {
+          const vr = validateRewardPointsPerUnit(v.rewardPointsPerUnit ?? v.rewardPoints);
+          if (!vr.isValid) {
+            throw new BadRequestException(`Variant "${v.name || v.sku || 'option'}": ${vr.error}`);
+          }
+          return { ...v, rewardPointsPerUnit: vr.value, rewardPoints: vr.value };
+        }
+        return v;
+      });
     }
 
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
@@ -6357,6 +6401,8 @@ export class VendorController implements OnModuleInit {
         'unit',
         'packSize',
         'gstRate',
+        'rewardPointsPerUnit',
+        'rewardPoints',
         'deliverySpeedAvailable',
         'newLaunchCollectionId',
         'isNewLaunch',
@@ -6385,6 +6431,10 @@ export class VendorController implements OnModuleInit {
         staged.newLaunchCollectionSlug = matchedEditNewLaunchCol?.slug || undefined;
         staged.newLaunchCollectionTitle = matchedEditNewLaunchCol?.title || undefined;
         if (matchedEditNewLaunchCol) staged.isNewLaunch = true;
+      }
+      if (validatedUpdateReward !== undefined) {
+        staged.rewardPointsPerUnit = validatedUpdateReward;
+        staged.rewardPoints = validatedUpdateReward;
       }
       if (validatedEditAttrs) {
         staged.categoryAttributes = validatedEditAttrs.validatedAttributes;
@@ -6564,6 +6614,14 @@ export class VendorController implements OnModuleInit {
       if (matchedEditNewLaunchCol) existing.isNewLaunch = true;
     }
     existing.vendorId = vendor.id;
+    if (validatedUpdateReward !== undefined) {
+      existing.rewardPointsPerUnit = validatedUpdateReward;
+      existing.rewardPoints = validatedUpdateReward;
+    } else if (existing.rewardPointsPerUnit === undefined) {
+      const preserved = Math.max(0, Math.floor(Number(existing.rewardPoints ?? 0) || 0));
+      existing.rewardPointsPerUnit = preserved;
+      existing.rewardPoints = preserved;
+    }
     existing.sellingPrice = Number(existing.price);
     existing.discount = existing.mrp > existing.price
       ? Math.round(((existing.mrp - existing.price) / existing.mrp) * 100)

@@ -1,12 +1,12 @@
 import 'package:equatable/equatable.dart';
 
 enum NotificationCategoryFilter {
-  all('ALL', 'All'),
+  all('ALL', 'All Alerts'),
   order('ORDER', 'Orders'),
   product('PRODUCT', 'Products'),
-  stock('STOCK', 'Inventory'),
+  stock('STOCK', 'Stock Alerts'),
   warehouse('WAREHOUSE', 'Warehouses'),
-  settlement('SETTLEMENT', 'Finance'),
+  settlement('SETTLEMENT', 'Settlements'),
   support('SUPPORT', 'Support'),
   announcement('ANNOUNCEMENT', 'Announcements');
 
@@ -26,16 +26,31 @@ enum NotificationCategoryFilter {
         (metadata != null && metadata['warehouseId'] != null)) {
       return NotificationCategoryFilter.warehouse;
     }
+    if (url.startsWith('/inventory')) {
+      return NotificationCategoryFilter.stock;
+    }
+    if (url.startsWith('/settlements') || url.startsWith('/earnings')) {
+      return NotificationCategoryFilter.settlement;
+    }
+    if (url.startsWith('/orders')) {
+      return NotificationCategoryFilter.order;
+    }
     switch (norm) {
       case 'ORDER':
+      case 'ORDERS':
+      case 'RETURN':
         return NotificationCategoryFilter.order;
       case 'PRODUCT':
         return NotificationCategoryFilter.product;
       case 'STOCK':
       case 'INVENTORY':
+      case 'LOW_STOCK':
         return NotificationCategoryFilter.stock;
       case 'SETTLEMENT':
+      case 'SETTLEMENTS':
       case 'PAYMENT':
+      case 'PAYOUT':
+      case 'FINANCE':
         return NotificationCategoryFilter.settlement;
       case 'SUPPORT':
         return NotificationCategoryFilter.support;

@@ -594,6 +594,11 @@ class OrderSyncService {
             : Math.round(lineTotal * (gstRate / (100 + gstRate)));
         const taxableAmount = Math.max(0, lineTotal - gstAmt);
         const commAmt = Math.round((lineTotal * commissionRatePercent) / 100);
+        const rewardPointsPerUnit = Math.max(0, Math.floor(Number(it.rewardPointsPerUnit ?? 0) || 0));
+        const totalEstimatedRewardPoints = Math.max(
+          0,
+          Math.floor(Number(it.totalEstimatedRewardPoints ?? rewardPointsPerUnit * quantity) || 0)
+        );
         return {
           productId: it.productId,
           variantId: it.variantId,
@@ -610,6 +615,9 @@ class OrderSyncService {
           gstAmount: gstAmt,
           totalPrice: taxableAmount,
           totalAmount: lineTotal,
+          rewardPointsPerUnit,
+          totalEstimatedRewardPoints,
+          actualEligibleRewardPoints: totalEstimatedRewardPoints,
           priceIncludesGst: true,
           commissionRate: commissionRatePercent,
           commissionAmount: commAmt,
@@ -624,6 +632,10 @@ class OrderSyncService {
       const totalAmount = mappedItems.reduce((sum, it) => sum + Number(it.totalAmount || 0), 0);
       const platformFee = mappedItems.reduce((sum, it) => sum + Number(it.commissionAmount || 0), 0);
       const netPayout = Math.max(0, totalAmount - platformFee);
+      const estimatedRewardPoints = mappedItems.reduce(
+        (sum, it) => sum + Number(it.totalEstimatedRewardPoints || 0),
+        0
+      );
 
       const vOrder: VendorOrder & Record<string, any> = {
         id: `vord-${order.orderNumber}-${vendorId}`.replace(/[^a-zA-Z0-9_-]/g, ''),
@@ -665,6 +677,8 @@ class OrderSyncService {
         platformFee,
         netPayout,
         totalAmount,
+        estimatedRewardPoints,
+        creditedRewardPoints: 0,
         stockReservedOnly: Boolean(order.stockReservedOnly),
         stockReleased: false,
         paymentMethod: order.paymentMethod || 'COD',

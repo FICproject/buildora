@@ -35,6 +35,7 @@ class CartAddRequest {
   final double mrp;
   final double gstRate;
   final int moq;
+  final int rewardPointsPerUnit;
   final int? maxOrderQuantity;
   final int maxStock;
   final bool isAsap60;
@@ -57,6 +58,7 @@ class CartAddRequest {
     this.mrp = 0,
     this.gstRate = 18,
     this.moq = 1,
+    this.rewardPointsPerUnit = 0,
     this.maxOrderQuantity,
     this.maxStock = 0,
     this.isAsap60 = false,

@@ -4275,6 +4275,8 @@ export class CompanyAdminDataService implements OnModuleInit {
       stockCount,
       reservedStock,
       moq: vp.moq ?? 1,
+      rewardPointsPerUnit: Math.max(0, Math.floor(Number(vp.rewardPointsPerUnit ?? vp.rewardPoints ?? 0) || 0)),
+      rewardPoints: Math.max(0, Math.floor(Number(vp.rewardPointsPerUnit ?? vp.rewardPoints ?? 0) || 0)),
       inStock: Math.max(0, stockCount - reservedStock) > 0,
       rating: vp.rating ?? 4.6,
       reviewCount: vp.reviewCount ?? 0,

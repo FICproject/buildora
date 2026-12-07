@@ -383,6 +383,8 @@ export interface ProductVariant {
   warehouseId?: string;
   status?: 'ACTIVE' | 'INACTIVE';
   isAvailable?: boolean;
+  rewardPointsPerUnit?: number;
+  rewardPoints?: number;
 }
 
 export interface ProductFaq {
@@ -494,6 +496,8 @@ export interface Product {
   newLaunchCollectionId?: string;
   newLaunchCollectionSlug?: string;
   newLaunchCollectionTitle?: string;
+  rewardPointsPerUnit?: number;
+  rewardPoints?: number;
 }
 
 export interface NewLaunchCategory {
@@ -527,6 +531,8 @@ export interface CartItem {
   effectiveUnitPrice: number;
   totalPrice: number;
   maxStock: number;
+  rewardPointsPerUnit?: number;
+  totalEstimatedRewardPoints?: number;
   selectedOptions?: Record<string, string>;
   warehouseLocation?: string;
 }
@@ -583,6 +589,7 @@ export interface CustomerProfile {
 export interface OrderItem {
   productId: string;
   variantId?: string;
+  vendorId?: string;
   sku: string;
   name: string;
   slug: string;
@@ -593,6 +600,9 @@ export interface OrderItem {
   quantity: number;
   gstAmount: number;
   totalAmount: number;
+  rewardPointsPerUnit?: number;
+  totalEstimatedRewardPoints?: number;
+  actualEligibleRewardPoints?: number;
 }
 
 export interface Order {
@@ -632,6 +642,9 @@ export interface Order {
   walletUsed: number;
   grandTotal: number;
   payableAmount?: number;
+  estimatedRewardPoints?: number;
+  creditedRewardPoints?: number;
+  rewardPointsStatus?: 'NONE' | 'PENDING_DELIVERY' | 'PENDING_WAITING_PERIOD' | 'CREDITED' | 'PARTIAL' | 'REVERSED';
   isBusinessOrder: boolean;
   gstin?: string;
   companyName?: string;
@@ -679,9 +692,12 @@ export interface WalletTransaction {
   amount: number;
   currency?: string;
   description: string;
-  category: 'CASHBACK' | 'REFUND' | 'CHECKOUT' | 'TOPUP' | 'PROMO';
+  category: 'CASHBACK' | 'REFUND' | 'CHECKOUT' | 'TOPUP' | 'PROMO' | 'REWARD' | 'REVERSAL';
   status: WalletTransactionStatus;
   orderId?: string;
+  rewardPoints?: number;
+  rewardCreditId?: string;
+  fulfillmentRef?: string;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   paymentMethod?: string;
@@ -702,6 +718,41 @@ export interface RewardTransaction {
   description: string;
   orderId?: string;
   createdAt: string;
+}
+
+export type RewardCreditStatus = 'PENDING' | 'ELIGIBLE' | 'CREDITED' | 'CANCELLED' | 'SUSPENDED';
+
+export interface RewardCreditRecord {
+  id: string;
+  tenantId: string;
+  customerId: string;
+  orderId: string;
+  orderNumber: string;
+  vendorOrderId?: string;
+  vendorId?: string;
+  fulfillmentRef: string;
+  items: Array<{
+    productId: string;
+    variantId?: string;
+    sku: string;
+    productName: string;
+    quantity: number;
+    rewardPointsPerUnit: number;
+    estimatedRewardPoints: number;
+  }>;
+  eligibleRewardPoints: number;
+  conversionRateInrPerPoint: number;
+  walletCreditAmountInr: number;
+  deliveredAt: string;
+  creditEligibleAt: string;
+  creditedAt?: string;
+  cancelledAt?: string;
+  status: RewardCreditStatus;
+  suspensionReason?: string;
+  cancellationReason?: string;
+  walletTransactionId?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ProjectMaterialItem {
@@ -1457,6 +1508,8 @@ export interface VendorProduct {
   isActive: boolean;
   status?: 'ACTIVE' | 'DRAFT' | 'OUT_OF_STOCK';
   warehouseLocation?: string;
+  rewardPointsPerUnit?: number;
+  rewardPoints?: number;
   createdAt: string;
   updatedAt: string;
 }

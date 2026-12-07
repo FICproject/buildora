@@ -20,7 +20,8 @@ import {
   RefreshCw,
   Info,
   Calendar,
-  X
+  X,
+  Coins
 } from 'lucide-react';
 import { useCartStore } from '../store/useCartStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -666,6 +667,17 @@ export const CheckoutPage: React.FC = () => {
                 {formatCurrency(confirmedOrder.payableAmount || confirmedOrder.grandTotal)}
               </span>
             </div>
+            {(confirmedOrder.estimatedRewardPoints ?? 0) > 0 && (
+              <div className="mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 flex items-center justify-between gap-2 text-amber-950">
+                <div className="flex items-center gap-2">
+                  <Coins className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                  <span className="text-xs font-bold">
+                    +{confirmedOrder.estimatedRewardPoints!.toLocaleString('en-IN')} Reward Points
+                    <span className="font-normal text-amber-800"> (credited 3 days post-delivery)</span>
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1097,6 +1109,11 @@ export const CheckoutPage: React.FC = () => {
                   <div className="truncate pr-2">
                     <span className="font-bold text-slate-800 truncate block">{i.name}</span>
                     <span className="text-[11px] text-slate-400">Qty: {i.quantity} &bull; {formatCurrency(i.effectiveUnitPrice)}</span>
+                    {(i.rewardPointsPerUnit ?? 0) > 0 && (
+                      <span className="block text-[10px] font-semibold text-amber-700">
+                        +{((i.rewardPointsPerUnit ?? 0) * i.quantity).toLocaleString('en-IN')} pts ({i.rewardPointsPerUnit} pts/unit)
+                      </span>
+                    )}
                   </div>
                   <span className="font-bold text-slate-900 flex-shrink-0">{formatCurrency(i.totalPrice)}</span>
                 </div>
@@ -1155,6 +1172,24 @@ export const CheckoutPage: React.FC = () => {
                 <div className="pt-2 border-t border-dashed border-slate-200 flex justify-between items-baseline text-sm font-black text-slate-900">
                   <span>Final Amount Payable</span>
                   <span className="text-xl text-emerald-700">{formatCurrency(summary.payableAmount)}</span>
+                </div>
+              )}
+              {summary.estimatedRewardPoints > 0 && (
+                <div
+                  data-testid="checkout-reward-points-banner"
+                  className="mt-2 rounded-xl bg-amber-50 border border-amber-200/90 px-3 py-2.5 flex items-start justify-between gap-2 text-amber-950"
+                >
+                  <div className="flex items-start gap-2">
+                    <Coins className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-xs font-bold">
+                        You will earn {summary.estimatedRewardPoints.toLocaleString('en-IN')} Reward Points
+                      </div>
+                      <div className="text-[10px] text-amber-800 leading-snug">
+                        Credited to Buildora Wallet 3 days after successful delivery
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

@@ -23,7 +23,7 @@ import 'sanitized_rich_text_view.dart';
 
 /// Displays Breadcrumbs, Brand link, complete Product Name, verified Rating,
 /// Selling Price + MRP + Discount + GST note, Availability & Vendor Dispatch info.
-class ProductHeaderAndPricingSection extends StatelessWidget {
+class ProductHeaderAndPricingSection extends ConsumerWidget {
   final ProductDetailsViewState state;
   final String deliveryPincode;
   final String deliveryCity;
@@ -36,12 +36,18 @@ class ProductHeaderAndPricingSection extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final prod = state.product!;
     final price = state.effectivePrice;
     final mrp = state.effectiveMrp;
     final discount = state.effectiveDiscount;
     final status = state.availabilityStatus;
+    final perUnitPts = state.effectiveRewardPointsPerUnit;
+    final cartQty = ref.watch(
+      cartProvider.select((c) => c.quantityFor(prod.id, state.selectedVariant?.id)),
+    );
+    final rewardPreviewQty = cartQty > 0 ? cartQty : state.effectiveMinOrderQty;
+    final totalRewardPoints = perUnitPts * rewardPreviewQty;
 
     final (String availLabel, StatusBadgeTone availTone) = switch (status) {
       ProductAvailabilityStatus.inStock => (
@@ -220,6 +226,51 @@ class ProductHeaderAndPricingSection extends StatelessWidget {
                 color: AppColors.textSecondary,
               ),
         ),
+        if (perUnitPts > 0) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Container(
+            key: const Key('pdp_reward_points_banner'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: AppRadius.smAll,
+              border: Border.all(color: const Color(0xFFFDE68A)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.stars_rounded,
+                  size: 18,
+                  color: Color(0xFFD97706),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        rewardPreviewQty > 1
+                            ? 'Earn $totalRewardPoints Reward Points ($perUnitPts pts × $rewardPreviewQty)'
+                            : 'Earn $perUnitPts Reward Points per unit',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: const Color(0xFF92400E),
+                            ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        'Credited to Wallet 3 days after successful delivery',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: const Color(0xFFB45309),
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.md),
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),

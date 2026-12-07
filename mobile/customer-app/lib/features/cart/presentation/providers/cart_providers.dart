@@ -411,6 +411,7 @@ class CartNotifier extends Notifier<CartUiState> {
             maxOrderQuantity: req.maxOrderQuantity,
             maxStock: req.maxStock,
             totalPrice: req.price * initialQty,
+            rewardPointsPerUnit: req.rewardPointsPerUnit,
             isAsap60: req.isAsap60,
             selectedOptions: req.selectedOptions,
           ),

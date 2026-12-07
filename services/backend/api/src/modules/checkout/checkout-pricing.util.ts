@@ -156,6 +156,18 @@ export function validateAndPriceCheckout(
     let unit = primary.unit;
     let moq = Math.max(1, Number(primary.moq ?? 1));
     let maxOrderQty = Number(primary.maxOrderQuantity ?? 0) || undefined;
+    let rewardPointsPerUnit = Math.max(
+      0,
+      Math.floor(
+        Number(
+          primary.rewardPointsPerUnit ??
+            primary.rewardPoints ??
+            vendProd?.rewardPointsPerUnit ??
+            vendProd?.rewardPoints ??
+            0
+        ) || 0
+      )
+    );
 
     if (item.variantId) {
       const variant = (primary.variants || []).find((v: any) => v.id === item.variantId);
@@ -176,6 +188,10 @@ export function validateAndPriceCheckout(
       moq = Math.max(1, Number((variant as any).moq ?? moq));
       const vMax = Number((variant as any).maxOrderQuantity ?? 0);
       if (vMax > 0) maxOrderQty = vMax;
+      const vRewardRaw = (variant as any).rewardPointsPerUnit ?? (variant as any).rewardPoints;
+      if (vRewardRaw !== undefined && vRewardRaw !== null && vRewardRaw !== '') {
+        rewardPointsPerUnit = Math.max(0, Math.floor(Number(vRewardRaw) || 0));
+      }
     }
 
     const effectiveCap = maxOrderQty ? Math.min(availableStock, maxOrderQty) : availableStock;
@@ -196,6 +212,7 @@ export function validateAndPriceCheckout(
     const totalAmount = Math.round(effectiveUnitPrice * qty);
     const gstRate = vendorGstRegistered ? Number(primary.gstRate ?? 18) : 0;
     const gstAmount = gstRate > 0 ? Math.round(totalAmount * (gstRate / (100 + gstRate))) : 0;
+    const totalEstimatedRewardPoints = rewardPointsPerUnit * qty;
 
     enrichedItems.push({
       productId: primary.id,
@@ -226,6 +243,9 @@ export function validateAndPriceCheckout(
       totalAmount,
       totalPrice: totalAmount,
       quantity: qty,
+      rewardPointsPerUnit,
+      totalEstimatedRewardPoints,
+      actualEligibleRewardPoints: totalEstimatedRewardPoints,
       bulkPricing: primary.bulkPricing,
     });
   }
@@ -358,6 +378,7 @@ export function validateAndPriceCheckout(
         pickupCity: item.pickupCity || 'Bengaluru',
         vendorSubtotal: 0,
         itemCount: 0,
+        estimatedRewardPoints: 0,
         estimatedDeliveryTime: etaText,
         items: [],
       });
@@ -365,8 +386,14 @@ export function validateAndPriceCheckout(
     const g = vendorGroupMap.get(vId);
     g.vendorSubtotal += Number(item.totalAmount || 0);
     g.itemCount += Number(item.quantity || 1);
+    g.estimatedRewardPoints += Number(item.totalEstimatedRewardPoints || 0);
     g.items.push(item);
   }
+
+  const totalEstimatedRewardPoints = enrichedItems.reduce(
+    (sum, it) => sum + Number(it.totalEstimatedRewardPoints || 0),
+    0
+  );
 
   return {
     success: true as const,
@@ -389,5 +416,7 @@ export function validateAndPriceCheckout(
     coupon: validatedCoupon,
     summary,
     payableAmount,
+    estimatedRewardPoints: totalEstimatedRewardPoints,
+    totalEstimatedRewardPoints,
   };
 }

@@ -27,6 +27,74 @@ const Map<String, String> _policyLabels = {
   'NO_RETURN_NO_EXCHANGE': 'No Return / No Exchange',
 };
 
+final RegExp _multiDimRegex = RegExp(r'\d\s*[x×*]\s*\d', caseSensitive: false);
+final RegExp _massRegex = RegExp(
+  r'(?:^|\b)(\d+(?:\.\d+)?)\s*(kilograms?|kgs?|grams?|gms?|gm|g|tonnes?|tons?|mt)\b',
+  caseSensitive: false,
+);
+final RegExp _volRegex = RegExp(
+  r'(?:^|\b)(\d+(?:\.\d+)?)\s*(litres?|liters?|ltrs?|ltr|ml|l)\b',
+  caseSensitive: false,
+);
+final RegExp _countRegex = RegExp(
+  r'(?:^|\b)(\d+(?:\.\d+)?)\s*(tiles?|pcs?|pieces?|sheets?|rolls?|units?)\b',
+  caseSensitive: false,
+);
+final RegExp _genericPackRegex =
+    RegExp(r'^(standard|1 unit|unit)$', caseSensitive: false);
+
+({String dimension, double value})? _parsePackagingMeasure(dynamic raw) {
+  final str = raw?.toString().trim() ?? '';
+  if (str.isEmpty || _multiDimRegex.hasMatch(str)) return null;
+
+  final massMatch = _massRegex.firstMatch(str);
+  if (massMatch != null) {
+    final qty = double.tryParse(massMatch.group(1) ?? '');
+    if (qty == null || !qty.isFinite || qty <= 0) return null;
+    final unitToken = (massMatch.group(2) ?? '').toLowerCase();
+    final factor = unitToken.startsWith('g')
+        ? 0.001
+        : (unitToken.startsWith('t') || unitToken == 'mt')
+            ? 1000.0
+            : 1.0;
+    return (dimension: 'mass', value: qty * factor);
+  }
+
+  final volMatch = _volRegex.firstMatch(str);
+  if (volMatch != null) {
+    final qty = double.tryParse(volMatch.group(1) ?? '');
+    if (qty == null || !qty.isFinite || qty <= 0) return null;
+    final unitToken = (volMatch.group(2) ?? '').toLowerCase();
+    final factor = unitToken == 'ml' ? 0.001 : 1.0;
+    return (dimension: 'volume', value: qty * factor);
+  }
+
+  final countMatch = _countRegex.firstMatch(str);
+  if (countMatch != null) {
+    final qty = double.tryParse(countMatch.group(1) ?? '');
+    if (qty == null || !qty.isFinite || qty <= 0) return null;
+    return (dimension: 'count', value: qty);
+  }
+
+  return null;
+}
+
+bool _hasPackagingMeasureConflict(dynamic a, dynamic b) {
+  final mA = _parsePackagingMeasure(a);
+  final mB = _parsePackagingMeasure(b);
+  if (mA == null || mB == null) return false;
+  if (mA.dimension != mB.dimension) return false;
+  return (mA.value - mB.value).abs() > 1e-6;
+}
+
+String? _findMapKeyIgnoreCase(Map<String, dynamic> map, String target) {
+  final lower = target.toLowerCase();
+  for (final k in map.keys) {
+    if (k.trim().toLowerCase() == lower) return k;
+  }
+  return null;
+}
+
 /// Sanitizes untrusted HTML fragments from backend descriptions safely without script execution.
 class ProductHtmlSanitizer {
   ProductHtmlSanitizer._();
@@ -166,9 +234,82 @@ class ProductDetailModel {
         (json['productTypeSlug'] ?? json['subcategorySlug'] ?? '')
             .toString()
             .trim();
-    final packSize = (json['packSize'] ?? '').toString().trim();
-    final unit = (json['unit'] ?? '').toString().trim();
+    final rawPackSize = (json['packSize'] ?? '').toString().trim();
+    final rawUnit = (json['unit'] ?? '').toString().trim();
     final sku = (json['sku'] ?? '').toString().trim();
+
+    final rawSpecsMap = json['specifications'] is Map
+        ? Map<String, dynamic>.from(json['specifications'] as Map)
+        : <String, dynamic>{};
+    final rawCatAttrsMap = json['categoryAttributes'] is Map
+        ? Map<String, dynamic>.from(json['categoryAttributes'] as Map)
+        : <String, dynamic>{};
+
+    final rawAttrPack = rawCatAttrsMap['packSize'] is List
+        ? ((rawCatAttrsMap['packSize'] as List).isNotEmpty
+            ? (rawCatAttrsMap['packSize'] as List).first
+            : '')
+        : (rawCatAttrsMap['packSize'] ?? rawCatAttrsMap['packVolume'] ?? '');
+    final attrPackSize = rawAttrPack.toString().trim();
+    final packSizeSpecKey = _findMapKeyIgnoreCase(rawSpecsMap, 'Pack Size');
+    final packagingSpecKey = _findMapKeyIgnoreCase(rawSpecsMap, 'Packaging');
+    final sizeSpecKey = _findMapKeyIgnoreCase(rawSpecsMap, 'Size');
+
+    final isGenericPack =
+        rawPackSize.isEmpty || _genericPackRegex.hasMatch(rawPackSize);
+    final canonicalPackSize = attrPackSize.isNotEmpty
+        ? attrPackSize
+        : (!isGenericPack
+            ? rawPackSize
+            : (packSizeSpecKey != null &&
+                    (rawSpecsMap[packSizeSpecKey]?.toString().trim() ?? '')
+                        .isNotEmpty
+                ? rawSpecsMap[packSizeSpecKey].toString().trim()
+                : (packagingSpecKey != null &&
+                        (rawSpecsMap[packagingSpecKey]?.toString().trim() ?? '')
+                            .isNotEmpty
+                    ? rawSpecsMap[packagingSpecKey].toString().trim()
+                    : rawUnit)));
+
+    var unit = rawUnit;
+    var packSize = canonicalPackSize;
+    if (canonicalPackSize.isNotEmpty) {
+      if (unit.isEmpty || _hasPackagingMeasureConflict(canonicalPackSize, unit)) {
+        unit = canonicalPackSize;
+      }
+      if (packSizeSpecKey != null) {
+        final existing = rawSpecsMap[packSizeSpecKey]?.toString().trim() ?? '';
+        if (existing.isEmpty ||
+            _hasPackagingMeasureConflict(canonicalPackSize, existing) ||
+            attrPackSize.isNotEmpty) {
+          rawSpecsMap[packSizeSpecKey] = canonicalPackSize;
+        }
+      } else if (attrPackSize.isNotEmpty) {
+        rawSpecsMap['Pack Size'] = canonicalPackSize;
+      }
+      if (packagingSpecKey != null) {
+        final existingPkg =
+            rawSpecsMap[packagingSpecKey]?.toString().trim() ?? '';
+        if (existingPkg.isEmpty ||
+            _hasPackagingMeasureConflict(canonicalPackSize, existingPkg)) {
+          rawSpecsMap[packagingSpecKey] = canonicalPackSize;
+        }
+      }
+      final hasExplicitCategorySize = rawCatAttrsMap['size'] != null &&
+              rawCatAttrsMap['size'].toString().trim().isNotEmpty ||
+          rawCatAttrsMap['sizeOrLength'] != null &&
+              rawCatAttrsMap['sizeOrLength'].toString().trim().isNotEmpty ||
+          rawCatAttrsMap['sheetSize'] != null &&
+              rawCatAttrsMap['sheetSize'].toString().trim().isNotEmpty ||
+          rawSpecsMap['Sheet Size (Length x Width)'] != null;
+      if (!hasExplicitCategorySize && sizeSpecKey != null) {
+        final existingSz = rawSpecsMap[sizeSpecKey]?.toString().trim() ?? '';
+        if (existingSz.isEmpty ||
+            _hasPackagingMeasureConflict(canonicalPackSize, existingSz)) {
+          rawSpecsMap[sizeSpecKey] = canonicalPackSize;
+        }
+      }
+    }
 
     // 3. Attributes & Variants
     final attributes = <ProductAttributeGroup>[];
@@ -240,6 +381,11 @@ class ProductDetailModel {
           imageUrl:
               (rawVar['image'] ?? rawVar['imageUrl'] ?? '').toString().trim(),
           moq: _toInt(rawVar['moq'], fallback: 1).clamp(1, 9999),
+          rewardPointsPerUnit: rawVar['rewardPointsPerUnit'] != null ||
+                  rawVar['rewardPoints'] != null
+              ? _toInt(rawVar['rewardPointsPerUnit'] ?? rawVar['rewardPoints'])
+                  .clamp(0, 100000)
+              : null,
         ));
       }
     }
@@ -280,14 +426,14 @@ class ProductDetailModel {
       if (certs.isNotEmpty)
         addSpec('Certifications & Standards', certs.join(', '));
     }
-    if (json['specifications'] is Map) {
-      (json['specifications'] as Map).forEach((k, v) {
-        if (k != null && v != null) addSpec(k.toString(), v.toString());
+    if (rawSpecsMap.isNotEmpty) {
+      rawSpecsMap.forEach((k, v) {
+        if (v != null) addSpec(k.toString(), v.toString());
       });
     }
-    if (json['categoryAttributes'] is Map) {
-      (json['categoryAttributes'] as Map).forEach((k, v) {
-        if (k == null || v == null) return;
+    if (rawCatAttrsMap.isNotEmpty) {
+      rawCatAttrsMap.forEach((k, v) {
+        if (v == null) return;
         String display = '';
         if (v is List) {
           display = v
@@ -406,6 +552,9 @@ class ProductDetailModel {
       discount: discount,
       gstRate: gstRate,
       moq: _toInt(json['moq'], fallback: 1).clamp(1, 9999),
+      rewardPointsPerUnit: _toInt(
+        json['rewardPointsPerUnit'] ?? json['rewardPoints'],
+      ).clamp(0, 100000),
       unit: unit,
       packSize: packSize,
       availableStock: availableStock,

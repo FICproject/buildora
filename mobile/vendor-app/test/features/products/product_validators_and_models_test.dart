@@ -172,6 +172,50 @@ void main() {
       expect(model.discountPercent, 23);
       expect(model.rejectionHistory.single.reason,
           'Upload clearer reel label image');
+      expect(model.rewardPointsPerUnit, 0);
+    });
+
+    test(
+        'validates Reward Points Per Unit and parses rewardPointsPerUnit on VendorProductModel',
+        () {
+      expect(ProductValidators.validateRewardPointsPerUnit(''), isNull);
+      expect(ProductValidators.validateRewardPointsPerUnit('0'), isNull);
+      expect(ProductValidators.validateRewardPointsPerUnit('25'), isNull);
+      expect(
+        ProductValidators.validateRewardPointsPerUnit('-5'),
+        contains('whole number'),
+      );
+      expect(
+        ProductValidators.validateRewardPointsPerUnit('12.5'),
+        contains('whole number'),
+      );
+      expect(
+        ProductValidators.validateRewardPointsPerUnit('100001'),
+        contains('between 0 and'),
+      );
+
+      final withPoints = VendorProductModel.fromJson(const <String, dynamic>{
+        'id': 'vp-pts-1',
+        'vendorId': 'vendor-1',
+        'name': 'UltraTech Cement 50kg',
+        'sku': 'SKU-CEM-50',
+        'price': 390,
+        'mrp': 420,
+        'rewardPointsPerUnit': 10,
+      });
+      expect(withPoints.rewardPointsPerUnit, 10);
+
+      final fallbackPoints =
+          VendorProductModel.fromJson(const <String, dynamic>{
+        'id': 'vp-pts-2',
+        'vendorId': 'vendor-1',
+        'name': 'Astral CPVC Pipe',
+        'sku': 'SKU-CPVC-1',
+        'price': 250,
+        'mrp': 280,
+        'rewardPoints': 7,
+      });
+      expect(fallbackPoints.rewardPointsPerUnit, 7);
     });
   });
 }

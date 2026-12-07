@@ -12,7 +12,8 @@ import {
   Minus,
   Loader2,
   Scale,
-  ShoppingCart
+  ShoppingCart,
+  Coins
 } from 'lucide-react';
 import { Product, ProductVariant } from '@buildora/types';
 import { api } from '../services/api';
@@ -301,6 +302,20 @@ export const ProductDetailPage: React.FC = () => {
   });
   const cartQuantity = matchingCartItem?.quantity || 0;
   const targetCartVariantId = matchingCartItem?.variantId;
+  const activeRewardPointsPerUnit = Math.max(
+    0,
+    Math.floor(
+      Number(
+        (selectedVariant as any)?.rewardPointsPerUnit ??
+          (selectedVariant as any)?.rewardPoints ??
+          product.rewardPointsPerUnit ??
+          product.rewardPoints ??
+          0
+      ) || 0
+    )
+  );
+  const rewardPreviewQty = cartQuantity > 0 ? cartQuantity : minOrderQty;
+  const estimatedEarnedRewardPoints = activeRewardPointsPerUnit * rewardPreviewQty;
 
   const handleAttributeChange = (attrName: string, val: string) => {
     setStockAlert(null);
@@ -569,6 +584,24 @@ export const ProductDetailPage: React.FC = () => {
               <div className="text-xs text-slate-500">
                 Incl GST Shipping calculated at checkout.
               </div>
+
+              {activeRewardPointsPerUnit > 0 && (
+                <div
+                  data-testid="pdp-reward-points-banner"
+                  className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-2 text-xs text-amber-900"
+                >
+                  <Coins className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                  <span className="font-bold">
+                    Earn {estimatedEarnedRewardPoints.toLocaleString('en-IN')} Reward Points
+                    {rewardPreviewQty > 1
+                      ? ` (${activeRewardPointsPerUnit.toLocaleString('en-IN')} pts × ${rewardPreviewQty})`
+                      : ' per unit'}
+                  </span>
+                  <span className="text-[11px] text-amber-800/90">
+                    • Credited to Wallet 3 days after successful delivery
+                  </span>
+                </div>
+              )}
 
               {/* Bulk Price Link (if bulk pricing tiers are available) */}
               {product.bulkPricing && product.bulkPricing.length > 0 && (

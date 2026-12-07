@@ -61,6 +61,7 @@ class ProductDetailsScreen extends ConsumerWidget {
             mrp: state.effectiveMrp,
             gstRate: prod.gstRate ?? 18,
             moq: state.effectiveMinOrderQty,
+            rewardPointsPerUnit: state.effectiveRewardPointsPerUnit,
             maxStock: state.effectiveAvailableStock,
             isAsap60: prod.isAsap60,
             vendorId: prod.vendorId,

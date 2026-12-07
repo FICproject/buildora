@@ -44,6 +44,7 @@ import {
   MAX_PRODUCT_IMAGES,
   MAX_PRODUCT_DESCRIPTION_CHARS,
   validateAndEnforceReturnPolicy,
+  validateRewardPointsPerUnit,
   stripHtmlToText,
 } from '@buildora/validation';
 import {
@@ -315,6 +316,7 @@ export const VendorProductsPage: React.FC = () => {
   const [unit, setUnit] = useState('50 Kg Bag');
   const [moq, setMoq] = useState('1');
   const [gstRate, setGstRate] = useState('18');
+  const [rewardPointsPerUnit, setRewardPointsPerUnit] = useState('0');
   const [mrp, setMrp] = useState('420');
   const [price, setPrice] = useState('380');
   const [stock, setStock] = useState('250');
@@ -699,6 +701,7 @@ export const VendorProductsPage: React.FC = () => {
     setUnit('50 Kg Bag');
     setMoq('1');
     setGstRate('18');
+    setRewardPointsPerUnit('0');
     setMrp('');
     setPrice('');
     setStock('100');
@@ -774,6 +777,7 @@ export const VendorProductsPage: React.FC = () => {
     setUnit(normalizedEditPkg.unit || p.unit);
     setMoq(String((p as any).moq ?? 1));
     setGstRate(String(p.gstRate ?? 18));
+    setRewardPointsPerUnit(String((p as any).rewardPointsPerUnit ?? (p as any).rewardPoints ?? 0));
     setMrp(String(p.mrp ?? 0));
     setPrice(String(p.price ?? 0));
     setStock(String(resolvedStock));
@@ -1072,6 +1076,10 @@ export const VendorProductsPage: React.FC = () => {
     if (priceNum <= 0 || Number.isNaN(priceNum)) nextFieldErrors.price = 'Selling Price must be greater than 0.';
     if (mrpNum <= 0 || Number.isNaN(mrpNum)) nextFieldErrors.mrp = 'MRP must be greater than 0.';
     if (priceNum > mrpNum) nextFieldErrors.price = 'Selling Price cannot exceed MRP.';
+    const rewardValidation = validateRewardPointsPerUnit(rewardPointsPerUnit);
+    if (!rewardValidation.isValid && rewardValidation.error) {
+      nextFieldErrors.rewardPointsPerUnit = rewardValidation.error;
+    }
 
     const cleanedHighlights = highlights.map((h) => h.trim());
     const plainDescText = stripHtmlToText(descriptionHtml || description);
@@ -1119,7 +1127,7 @@ export const VendorProductsPage: React.FC = () => {
       setFormError(firstMsg);
       if (nextFieldErrors.name || nextFieldErrors.brand || Object.keys(validateDynamicFieldsClient()).some((k) => nextFieldErrors[k])) {
         setWizardStep(2);
-      } else if (nextFieldErrors.sku || nextFieldErrors.price || nextFieldErrors.mrp) {
+      } else if (nextFieldErrors.sku || nextFieldErrors.price || nextFieldErrors.mrp || nextFieldErrors.rewardPointsPerUnit) {
         setWizardStep(3);
       } else if (nextFieldErrors.images || nextFieldErrors.highlights || nextFieldErrors.description || nextFieldErrors.faqs || nextFieldErrors.returnPolicy) {
         setWizardStep(4);
@@ -1275,6 +1283,8 @@ export const VendorProductsPage: React.FC = () => {
         packSize: canonicalSavePack,
         moq: Math.max(1, Number(moq) || 1),
         gstRate: Number(gstRate),
+        rewardPointsPerUnit: rewardValidation.value,
+        rewardPoints: rewardValidation.value,
         mrp: mrpNum,
         price: priceNum,
         discount: mrpNum > priceNum ? Math.round(((mrpNum - priceNum) / mrpNum) * 100) : 0,
@@ -2456,6 +2466,27 @@ export const VendorProductsPage: React.FC = () => {
                   />
                 </div>
                 <div>
+                  <label className="portal-label">Reward Points Per Unit</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={rewardPointsPerUnit}
+                    onChange={(e) => {
+                      setRewardPointsPerUnit(e.target.value);
+                      setFieldErrors((p) => ({ ...p, rewardPointsPerUnit: '' }));
+                    }}
+                    placeholder="0"
+                    className="portal-input"
+                  />
+                  <p className="text-[11px] text-[#78716C] mt-1">
+                    Customers will receive these reward points after successful delivery and completion of the 3-day waiting period.
+                  </p>
+                  {fieldErrors.rewardPointsPerUnit && (
+                    <p className="text-[11px] text-[#DC4545] mt-1">{fieldErrors.rewardPointsPerUnit}</p>
+                  )}
+                </div>
+                <div>
                   <label className="portal-label">Available Stock (Units) *</label>
                   <input
                     type="number"
@@ -2699,6 +2730,7 @@ export const VendorProductsPage: React.FC = () => {
                   <div>MRP: <strong>₹{mrp || 0}</strong></div>
                   <div>GST Rate: <strong>{gstRate}%</strong></div>
                   <div>Unit / MOQ: <strong>{unit} (Min {moq})</strong></div>
+                  <div>Reward Points / Unit: <strong>{Number(rewardPointsPerUnit || 0)} pts</strong></div>
                   <div>Stock: <strong>{stock} units</strong></div>
                 </div>
               </div>

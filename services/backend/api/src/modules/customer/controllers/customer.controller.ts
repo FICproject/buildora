@@ -812,7 +812,7 @@ export class CustomerController {
         avatarUrl,
         mimeType: detected.mimeType,
         fileSize: file.buffer.length,
-        ...(this.getProfile(authHeader).data),
+        ...((await this.getProfile(authHeader)).data),
       },
     };
   }
@@ -861,7 +861,7 @@ export class CustomerController {
     return {
       success: true,
       message: 'Profile photo removed.',
-      data: this.getProfile(authHeader).data,
+      data: (await this.getProfile(authHeader)).data,
     };
   }
 

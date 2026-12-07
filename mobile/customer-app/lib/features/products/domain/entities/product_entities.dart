@@ -42,6 +42,7 @@ class ProductVariantItem {
   final String status;
   final String imageUrl;
   final int moq;
+  final int? rewardPointsPerUnit;
 
   const ProductVariantItem({
     required this.id,
@@ -56,6 +57,7 @@ class ProductVariantItem {
     this.status = 'ACTIVE',
     this.imageUrl = '',
     this.moq = 1,
+    this.rewardPointsPerUnit,
   });
 
   bool get isCombinable => isAvailable && status.toUpperCase() != 'INACTIVE';
@@ -173,6 +175,7 @@ class ProductDetail {
   final int discount;
   final double? gstRate;
   final int moq;
+  final int rewardPointsPerUnit;
   final String unit;
   final String packSize;
   final int availableStock;
@@ -222,6 +225,7 @@ class ProductDetail {
     this.discount = 0,
     this.gstRate,
     this.moq = 1,
+    this.rewardPointsPerUnit = 0,
     this.unit = '',
     this.packSize = '',
     this.availableStock = 0,

@@ -165,6 +165,51 @@ class CartPriceSummaryCard extends StatelessWidget {
                 ),
               ),
             ],
+            if (summary.estimatedRewardPoints > 0) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                key: const Key('cart_estimated_reward_points_banner'),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: AppRadius.smAll,
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.stars_rounded,
+                      size: 16,
+                      color: Color(0xFFD97706),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Estimated Reward Points: +${summary.estimatedRewardPoints} pts',
+                            style:
+                                Theme.of(context).textTheme.labelMedium?.copyWith(
+                                      color: const Color(0xFF92400E),
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                          ),
+                          Text(
+                            'Credited to Wallet 3 days post-delivery',
+                            style:
+                                Theme.of(context).textTheme.labelSmall?.copyWith(
+                                      color: const Color(0xFFB45309),
+                                    ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
             Text(
               'Final payable total, delivery fee, coupons, and GST invoice breakdown are validated and confirmed by the server at checkout.',

@@ -1540,3 +1540,42 @@ export function validateAndEnforceReturnPolicy(
     },
   };
 }
+
+export const MAX_REWARD_POINTS_PER_UNIT = 100000;
+
+export function validateRewardPointsPerUnit(raw: unknown): {
+  isValid: boolean;
+  value: number;
+  error?: string;
+} {
+  if (raw === undefined || raw === null || raw === '') {
+    return { isValid: true, value: 0 };
+  }
+  const str = typeof raw === 'string' ? raw.trim() : String(raw);
+  if (str === '') {
+    return { isValid: true, value: 0 };
+  }
+  if (!/^\d+$/.test(str)) {
+    return {
+      isValid: false,
+      value: 0,
+      error: 'Reward Points Per Unit must be a non-negative whole number (e.g., 0, 10).',
+    };
+  }
+  const parsed = Number(str);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    return {
+      isValid: false,
+      value: 0,
+      error: 'Reward Points Per Unit must be a valid non-negative whole number.',
+    };
+  }
+  if (parsed > MAX_REWARD_POINTS_PER_UNIT) {
+    return {
+      isValid: false,
+      value: 0,
+      error: `Reward Points Per Unit cannot exceed ${MAX_REWARD_POINTS_PER_UNIT.toLocaleString('en-IN')}.`,
+    };
+  }
+  return { isValid: true, value: parsed };
+}

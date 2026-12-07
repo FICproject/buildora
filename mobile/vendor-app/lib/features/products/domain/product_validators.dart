@@ -112,6 +112,23 @@ abstract final class ProductValidators {
     return null;
   }
 
+  static const int maxRewardPointsPerUnit = 100000;
+
+  /// Validates Reward Points Per Unit: blank defaults to 0; rejects negatives,
+  /// decimals, non-digits, or values above [maxRewardPointsPerUnit].
+  static String? validateRewardPointsPerUnit(String rawText) {
+    final trimmed = rawText.trim();
+    if (trimmed.isEmpty) return null;
+    if (!RegExp(r'^\d+$').hasMatch(trimmed)) {
+      return 'Reward Points Per Unit must be a whole number (0 or greater).';
+    }
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null || parsed < 0 || parsed > maxRewardPointsPerUnit) {
+      return 'Reward Points Per Unit must be between 0 and $maxRewardPointsPerUnit.';
+    }
+    return null;
+  }
+
   static String stripHtmlToText(String html) {
     return html
         .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')

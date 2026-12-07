@@ -496,6 +496,12 @@ export async function createAuthoritativeOrder(params: {
       walletUsed,
       grandTotal: priced.summary.grandTotal,
       payableAmount: finalPayable,
+      estimatedRewardPoints: Number(priced.totalEstimatedRewardPoints ?? priced.summary.estimatedRewardPoints ?? 0),
+      creditedRewardPoints: 0,
+      rewardPointsStatus:
+        Number(priced.totalEstimatedRewardPoints ?? priced.summary.estimatedRewardPoints ?? 0) > 0
+          ? 'PENDING_DELIVERY'
+          : 'NONE',
       isBusinessOrder: Boolean(params.body.isBusinessOrder),
       gstin: params.body.isBusinessOrder && params.body.gstin ? String(params.body.gstin).trim().toUpperCase() : undefined,
       companyName: params.body.isBusinessOrder && params.body.companyName ? String(params.body.companyName).trim() : undefined,

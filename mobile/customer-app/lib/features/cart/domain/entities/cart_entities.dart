@@ -63,6 +63,7 @@ class CartPriceSummary {
   final double estimatedTotal;
   final double? freeDeliveryThreshold;
   final int itemCount;
+  final int estimatedRewardPoints;
   final String deliveryFeeStatus;
 
   const CartPriceSummary({
@@ -79,6 +80,7 @@ class CartPriceSummary {
     this.estimatedTotal = 0,
     this.freeDeliveryThreshold,
     this.itemCount = 0,
+    this.estimatedRewardPoints = 0,
     this.deliveryFeeStatus = 'CALCULATED_AT_CHECKOUT',
   });
 
@@ -111,6 +113,7 @@ class CartItemEntity {
   final int maxStock;
   final double bulkDiscountPercentage;
   final double totalPrice;
+  final int rewardPointsPerUnit;
   final bool inStock;
   final bool isAvailable;
   final bool isAsap60;
@@ -143,6 +146,7 @@ class CartItemEntity {
     this.maxStock = 0,
     this.bulkDiscountPercentage = 0,
     required this.totalPrice,
+    this.rewardPointsPerUnit = 0,
     this.inStock = true,
     this.isAvailable = true,
     this.isAsap60 = false,
@@ -181,6 +185,8 @@ class CartItemEntity {
   double get lineMrpTotal =>
       (mrp > effectiveUnitPrice ? mrp : effectiveUnitPrice) * quantity;
 
+  int get totalEstimatedRewardPoints => rewardPointsPerUnit * quantity;
+
   CartItemEntity copyWith({
     int? quantity,
     double? price,
@@ -188,6 +194,7 @@ class CartItemEntity {
     double? mrp,
     double? bulkDiscountPercentage,
     double? totalPrice,
+    int? rewardPointsPerUnit,
     int? maxStock,
     int? moq,
     int? maxOrderQuantity,
@@ -230,6 +237,7 @@ class CartItemEntity {
       bulkDiscountPercentage:
           bulkDiscountPercentage ?? this.bulkDiscountPercentage,
       totalPrice: totalPrice ?? (nextUnit * nextQty),
+      rewardPointsPerUnit: rewardPointsPerUnit ?? this.rewardPointsPerUnit,
       inStock: inStock ?? this.inStock,
       isAvailable: isAvailable ?? this.isAvailable,
       isAsap60: isAsap60,

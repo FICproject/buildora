@@ -50,6 +50,14 @@ class CheckoutModels {
       vendorName: (json['vendorName'] ?? 'Buildora Verified Supplier')
           .toString()
           .trim(),
+      rewardPointsPerUnit: _toInt(
+        json['rewardPointsPerUnit'] ?? json['rewardPoints'],
+      ).clamp(0, 100000),
+      totalEstimatedRewardPoints: _toInt(
+        json['totalEstimatedRewardPoints'],
+        fallback: _toInt(json['rewardPointsPerUnit'] ?? json['rewardPoints']) *
+            _toInt(json['quantity'], fallback: 1),
+      ).clamp(0, 100000000),
     );
   }
 
@@ -100,6 +108,11 @@ class CheckoutModels {
             rawSummary['grandTotal'],
       ),
       itemCount: _toInt(rawSummary['itemCount']),
+      estimatedRewardPoints: _toInt(
+        data['estimatedRewardPoints'] ??
+            data['totalEstimatedRewardPoints'] ??
+            rawSummary['estimatedRewardPoints'],
+      ).clamp(0, 100000000),
     );
 
     final validatedItems = <CheckoutLineItem>[];
@@ -182,6 +195,7 @@ class CheckoutModels {
       coupon: tryParseCoupon(data['coupon']),
       deliverySpeed: speed,
       payableAmount: summary.payableAmount,
+      estimatedRewardPoints: summary.estimatedRewardPoints,
     );
   }
 

@@ -112,6 +112,22 @@ const PlatformWalletTxnSchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true }, customerId: { type: String, index: true } },
   { collection: 'platform_wallet_txns', strict: false }
 );
+const PlatformRewardCreditSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    tenantId: { type: String, index: true },
+    customerId: { type: String, index: true },
+    orderId: { type: String, index: true },
+    orderNumber: { type: String, index: true },
+    vendorOrderId: { type: String, index: true },
+    status: { type: String, index: true },
+    creditEligibleAt: { type: String, index: true },
+  },
+  { collection: 'platform_reward_credits', strict: false }
+);
+PlatformRewardCreditSchema.index({ status: 1, creditEligibleAt: 1 });
+PlatformRewardCreditSchema.index({ customerId: 1, status: 1 });
+PlatformRewardCreditSchema.index({ orderNumber: 1, vendorOrderId: 1 });
 const PlatformCustomerCartSchema = new Schema(
   { id: { type: String, required: true, unique: true, index: true }, customerId: { type: String, index: true } },
   { collection: 'platform_customer_carts', strict: false }
@@ -286,6 +302,9 @@ export const PlatformWarehouseModel: Model<any> =
   mongoose.models.PlatformWarehouse || mongoose.model('PlatformWarehouse', PlatformWarehouseSchema);
 export const PlatformWalletTxnModel: Model<any> =
   mongoose.models.PlatformWalletTxn || mongoose.model('PlatformWalletTxn', PlatformWalletTxnSchema);
+export const PlatformRewardCreditModel: Model<any> =
+  mongoose.models.PlatformRewardCredit ||
+  mongoose.model('PlatformRewardCredit', PlatformRewardCreditSchema);
 export const MainCategoryModel: Model<any> =
   mongoose.models.MainCategory || mongoose.model('MainCategory', MainCategorySchema);
 export const ChildCategoryModel: Model<any> =

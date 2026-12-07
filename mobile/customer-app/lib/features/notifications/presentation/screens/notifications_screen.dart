@@ -478,7 +478,8 @@ class _NotificationCard extends StatelessWidget {
               border: Border.all(
                 color: item.read
                     ? AppColors.border
-                    : AppColors.brandBlue500.withValues(alpha: 0.35),
+                    : AppColors.brandBlue500.withValues(alpha: 0.45),
+                width: item.read ? 1 : 1.5,
               ),
             ),
             child: Row(
@@ -511,6 +512,28 @@ class _NotificationCard extends StatelessWidget {
                                   letterSpacing: 0.4,
                                 ),
                           ),
+                          if (!item.read) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.brandOrange500,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                              ),
+                              child: const Text(
+                                'Unread',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
                           const Spacer(),
                           Text(
                             formattedTime,

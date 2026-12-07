@@ -553,5 +553,32 @@ void main() {
       expect(methods, contains('DELETE /notifications/device-token'));
       verify(() => push.clearTokenOnLogout()).called(1);
     });
+
+    test('maps Orders, Stock Alerts, and Settlements notification aliases accurately', () {
+      expect(NotificationCategoryFilter.all.label, 'All Alerts');
+      expect(NotificationCategoryFilter.stock.label, 'Stock Alerts');
+      expect(NotificationCategoryFilter.settlement.label, 'Settlements');
+
+      expect(
+        NotificationCategoryFilter.fromType('LOW_STOCK'),
+        NotificationCategoryFilter.stock,
+      );
+      expect(
+        NotificationCategoryFilter.fromType('SYSTEM', actionUrl: '/inventory'),
+        NotificationCategoryFilter.stock,
+      );
+      expect(
+        NotificationCategoryFilter.fromType('RETURN'),
+        NotificationCategoryFilter.order,
+      );
+      expect(
+        NotificationCategoryFilter.fromType('SETTLEMENTS'),
+        NotificationCategoryFilter.settlement,
+      );
+      expect(
+        NotificationCategoryFilter.fromType('FINANCE'),
+        NotificationCategoryFilter.settlement,
+      );
+    });
   });
 }

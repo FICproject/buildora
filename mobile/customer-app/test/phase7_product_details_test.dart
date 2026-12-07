@@ -724,4 +724,63 @@ void main() {
     expect(find.text('Browse Catalogue'), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
+
+  test(
+      'ProductDetailModel reconciles packSize vs conflicting Packaging/Size while preserving dimensional sizes',
+      () {
+    final normalized = ProductDetailModel.tryFromJson(<String, dynamic>{
+      'id': 'prod-cement-25',
+      'name': 'UltraTech Weather Plus 25kg',
+      'price': 360,
+      'mrp': 400,
+      'packSize': '25 Kg',
+      'unit': '50 Kg Bag',
+      'specifications': <String, dynamic>{
+        'Pack Size': '25 Kg',
+        'Packaging': '50 Kg Bag',
+        'Size': '50 Kg Bag',
+      },
+      'categoryAttributes': <String, dynamic>{
+        'packSize': '25 Kg',
+      },
+    });
+    expect(normalized, isNotNull);
+    expect(normalized!.packSize, '25 Kg');
+    expect(normalized.unit, '25 Kg');
+    expect(
+      normalized.specifications
+          .firstWhere((s) => s.label == 'Size / Pack Size')
+          .value,
+      '25 Kg',
+    );
+    expect(
+      normalized.specifications
+          .firstWhere((s) => s.label == 'Packaging')
+          .value,
+      '25 Kg',
+    );
+    expect(
+      normalized.specifications.firstWhere((s) => s.label == 'Size').value,
+      '25 Kg',
+    );
+
+    final tileProduct = ProductDetailModel.tryFromJson(<String, dynamic>{
+      'id': 'prod-tile-box',
+      'name': 'Kajaria Double Charge GVT',
+      'price': 65,
+      'packSize': '4 Tiles / Box',
+      'unit': '4 Tiles / Box',
+      'specifications': <String, dynamic>{
+        'Size': '600 mm x 600 mm',
+      },
+      'categoryAttributes': <String, dynamic>{
+        'size': '600 mm x 600 mm',
+      },
+    });
+    expect(tileProduct, isNotNull);
+    expect(
+      tileProduct!.specifications.firstWhere((s) => s.label == 'Size').value,
+      '600 mm x 600 mm',
+    );
+  });
 }

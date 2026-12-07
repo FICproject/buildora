@@ -65,6 +65,8 @@ export interface CartCalculationInput {
     gstRate?: number;
     bulkDiscountPercentage?: number;
     unit?: string;
+    rewardPointsPerUnit?: number;
+    rewardPoints?: number;
     isHeavy?: boolean;
     isFragile?: boolean;
     isOversized?: boolean;
@@ -251,6 +253,14 @@ export function calculateCartSummary(input: CartCalculationInput) {
   const availableWallet = Math.max(0, input.walletBalanceToUse || 0);
   const walletUsed = Math.min(grandTotal, availableWallet);
   const payableAmount = Math.max(0, grandTotal - walletUsed);
+  const estimatedRewardPoints = (input.items || []).reduce((acc, curr) => {
+    const qty = Math.max(0, Math.floor(Number(curr.quantity || 0)));
+    const pts = Math.max(
+      0,
+      Math.floor(Number(curr.rewardPointsPerUnit ?? curr.rewardPoints ?? 0) || 0)
+    );
+    return acc + pts * qty;
+  }, 0);
 
   return {
     subtotal: Math.round(subtotal),
@@ -265,6 +275,7 @@ export function calculateCartSummary(input: CartCalculationInput) {
     grandTotal: Math.round(grandTotal),
     walletUsed: Math.round(walletUsed),
     payableAmount: Math.round(payableAmount),
+    estimatedRewardPoints,
     itemCount: (input.items || []).reduce((acc, curr) => acc + (curr.quantity || 1), 0)
   };
 }

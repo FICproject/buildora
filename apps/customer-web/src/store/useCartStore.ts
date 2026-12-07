@@ -97,6 +97,13 @@ export const useCartStore = create<CartStoreState>()(
           const effectivePrice = variant ? variant.price : product.price;
           const effectiveMrp = variant ? variant.mrp : product.mrp;
           const variantId = variant?.id;
+          const rawRewardPts =
+            (variant as any)?.rewardPointsPerUnit ??
+            (variant as any)?.rewardPoints ??
+            product.rewardPointsPerUnit ??
+            product.rewardPoints ??
+            0;
+          const rewardPointsPerUnit = Math.max(0, Math.floor(Number(rawRewardPts) || 0));
           const maxStock = Math.max(0, Number(variant ? variant.stock : product.stockCount) || 0);
           const moq = Math.max(1, Number((variant as any)?.moq ?? product.moq ?? 1));
 
@@ -134,7 +141,9 @@ export const useCartStore = create<CartStoreState>()(
               bulkPricing: bulkTiers,
               bulkDiscountPercentage: bulkDiscount,
               effectiveUnitPrice: Math.round(effectiveUnit),
-              totalPrice: Math.round(effectiveUnit * newQty)
+              totalPrice: Math.round(effectiveUnit * newQty),
+              rewardPointsPerUnit,
+              totalEstimatedRewardPoints: rewardPointsPerUnit * newQty,
             };
             didMutate = true;
           } else {
@@ -162,6 +171,8 @@ export const useCartStore = create<CartStoreState>()(
               bulkDiscountPercentage: bulkDiscount,
               effectiveUnitPrice: Math.round(effectiveUnit),
               totalPrice: Math.round(effectiveUnit * initialQty),
+              rewardPointsPerUnit,
+              totalEstimatedRewardPoints: rewardPointsPerUnit * initialQty,
               maxStock,
               selectedOptions: variant?.attributes || (variant ? { Option: variant.name } : undefined)
             };
@@ -220,12 +231,15 @@ export const useCartStore = create<CartStoreState>()(
             if (item.productId === productId && (item.variantId || undefined) === (variantId || undefined)) {
               const bulkDiscount = calculateBulkDiscount(clampedQty, item.bulkPricing);
               const effectiveUnit = item.price * (1 - bulkDiscount / 100);
+              const ptsPerUnit = Math.max(0, Math.floor(Number(item.rewardPointsPerUnit ?? 0) || 0));
               return {
                 ...item,
                 quantity: clampedQty,
                 bulkDiscountPercentage: bulkDiscount,
                 effectiveUnitPrice: Math.round(effectiveUnit),
-                totalPrice: Math.round(effectiveUnit * clampedQty)
+                totalPrice: Math.round(effectiveUnit * clampedQty),
+                rewardPointsPerUnit: ptsPerUnit,
+                totalEstimatedRewardPoints: ptsPerUnit * clampedQty,
               };
             }
             return item;
@@ -262,6 +276,20 @@ export const useCartStore = create<CartStoreState>()(
                 bulkPricing: srv.bulkPricing ?? prev?.bulkPricing,
                 bulkDiscountPercentage: Number(srv.bulkDiscountPercentage ?? prev?.bulkDiscountPercentage ?? 0),
                 totalPrice: Number(srv.totalPrice ?? Number(srv.effectiveUnitPrice || 0) * Number(srv.quantity || 1)),
+                rewardPointsPerUnit: Math.max(
+                  0,
+                  Math.floor(Number(srv.rewardPointsPerUnit ?? prev?.rewardPointsPerUnit ?? 0) || 0)
+                ),
+                totalEstimatedRewardPoints: Math.max(
+                  0,
+                  Math.floor(
+                    Number(
+                      srv.totalEstimatedRewardPoints ??
+                        (Number(srv.rewardPointsPerUnit ?? prev?.rewardPointsPerUnit ?? 0) *
+                          Number(srv.quantity || 1))
+                    ) || 0
+                  )
+                ),
               } as CartItem;
             });
             const adjustments = Array.isArray(res.data.adjustments) ? res.data.adjustments : [];

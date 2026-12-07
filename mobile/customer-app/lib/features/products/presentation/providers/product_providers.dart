@@ -79,6 +79,11 @@ class ProductDetailsViewState {
 
   int get effectiveMinOrderQty => selectedVariant?.moq ?? product?.moq ?? 1;
 
+  int get effectiveRewardPointsPerUnit =>
+      selectedVariant?.rewardPointsPerUnit ??
+      product?.rewardPointsPerUnit ??
+      0;
+
   bool get isVariantCombinationUnavailable {
     final prod = product;
     if (prod == null || prod.variants.isEmpty) return false;

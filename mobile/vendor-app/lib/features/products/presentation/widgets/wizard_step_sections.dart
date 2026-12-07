@@ -1,7 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -59,6 +58,7 @@ class WizardStep1BasicInfo extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue:
               taxonomy.mainCategories.any((m) => m.id == form.mainCategoryId)
                   ? form.mainCategoryId
@@ -66,6 +66,8 @@ class WizardStep1BasicInfo extends StatelessWidget {
           decoration: const InputDecoration(
             labelText: 'Main Category *',
             border: OutlineInputBorder(),
+            contentPadding:
+                EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           ),
           items: taxonomy.mainCategories
               .map(
@@ -81,12 +83,15 @@ class WizardStep1BasicInfo extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: children.any((c) => c.id == form.childCategoryId)
               ? form.childCategoryId
               : null,
           decoration: const InputDecoration(
             labelText: 'Child Category *',
             border: OutlineInputBorder(),
+            contentPadding:
+                EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           ),
           items: children
               .map(
@@ -103,12 +108,15 @@ class WizardStep1BasicInfo extends StatelessWidget {
         if (types.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: types.any((t) => t.id == form.productTypeId)
                 ? form.productTypeId
                 : null,
             decoration: const InputDecoration(
               labelText: 'Product Type *',
               border: OutlineInputBorder(),
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             ),
             items: types
                 .map(
@@ -126,6 +134,7 @@ class WizardStep1BasicInfo extends StatelessWidget {
         if (taxonomy.newLaunchCollections.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: taxonomy.newLaunchCollections
                     .any((c) => c.id == form.newLaunchCollectionId)
                 ? form.newLaunchCollectionId
@@ -133,6 +142,8 @@ class WizardStep1BasicInfo extends StatelessWidget {
             decoration: const InputDecoration(
               labelText: 'New Launch Collection (Optional)',
               border: OutlineInputBorder(),
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             ),
             items: <DropdownMenuItem<String>>[
               const DropdownMenuItem<String>(
@@ -199,12 +210,15 @@ class WizardStep1BasicInfo extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         if (taxonomy.brands.isNotEmpty) ...<Widget>[
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: taxonomy.brands.any((b) => b.name == form.brand)
                 ? form.brand
                 : null,
             decoration: const InputDecoration(
               labelText: 'Registered Brand (Quick Pick)',
               border: OutlineInputBorder(),
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             ),
             items: taxonomy.brands
                 .map(
@@ -241,12 +255,15 @@ class WizardStep1BasicInfo extends StatelessWidget {
           children: <Widget>[
             Expanded(
               child: DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: kDefaultProductUnits.contains(form.unit)
                     ? form.unit
                     : 'Unit',
                 decoration: const InputDecoration(
                   labelText: 'Unit of Sale *',
                   border: OutlineInputBorder(),
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                 ),
                 items: kDefaultProductUnits
                     .map(
@@ -780,12 +797,15 @@ class _WizardStep3PricingAndStockState
           children: <Widget>[
             Expanded(
               child: DropdownButtonFormField<int>(
+                isExpanded: true,
                 initialValue: cfg.gstSlabs.contains(form.gstRate)
                     ? form.gstRate
                     : cfg.gstSlabs.first,
                 decoration: const InputDecoration(
                   labelText: 'GST Slab (%) *',
                   border: OutlineInputBorder(),
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                 ),
                 items: cfg.gstSlabs
                     .map(
@@ -865,9 +885,30 @@ class _WizardStep3PricingAndStockState
             ),
           ],
         ),
+        const SizedBox(height: AppSpacing.md),
+        TextFormField(
+          key: ValueKey<String>(
+              'reward_points_${widget.state.isInitialized}'),
+          initialValue: form.rewardPointsText,
+          keyboardType: TextInputType.number,
+          inputFormatters: <TextInputFormatter>[
+            FilteringTextInputFormatter.digitsOnly,
+          ],
+          decoration: const InputDecoration(
+            labelText: 'Reward Points Per Unit',
+            hintText: '0',
+            helperText:
+                'Customers will receive these reward points after successful delivery and completion of the 3-day waiting period.',
+            helperMaxLines: 2,
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (val) => widget.controller
+              .updateForm((f) => f.copyWith(rewardPointsText: val)),
+        ),
         if (widget.state.taxonomy.warehouses.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: widget.state.taxonomy.warehouses
                     .any((w) => w.id == form.warehouseId)
                 ? form.warehouseId
@@ -875,6 +916,8 @@ class _WizardStep3PricingAndStockState
             decoration: const InputDecoration(
               labelText: 'Dispatch Warehouse',
               border: OutlineInputBorder(),
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             ),
             items: widget.state.taxonomy.warehouses
                 .map(
@@ -1288,10 +1331,13 @@ class _WizardStep4MediaContentPolicyState
             style: AppTextStyles.titleMedium),
         const SizedBox(height: AppSpacing.sm),
         DropdownButtonFormField<ReturnExchangePolicyType>(
+          isExpanded: true,
           initialValue: policy.policyType,
           decoration: const InputDecoration(
             labelText: 'Policy Type',
             border: OutlineInputBorder(),
+            contentPadding:
+                EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           ),
           items: ReturnExchangePolicyType.values
               .map(
@@ -1548,6 +1594,12 @@ class WizardStep5PreviewAndSubmit extends StatelessWidget {
                 _summaryRow('GST / Unit', '${form.gstRate}% · ${form.unit}'),
                 _summaryRow('Stock / MOQ',
                     '${form.parsedStock ?? 0} · MOQ ${form.parsedMoq ?? 1}'),
+                _summaryRow(
+                  'Reward Points / Unit',
+                  form.parsedRewardPoints > 0
+                      ? '${form.parsedRewardPoints} pts (credited 3 days post-delivery)'
+                      : '0 pts (disabled)',
+                ),
                 _summaryRow('Images',
                     '${form.imageItems.length} / ${ProductValidators.maxProductImages} uploaded'),
                 _summaryRow(
