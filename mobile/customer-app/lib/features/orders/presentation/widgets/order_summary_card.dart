@@ -7,6 +7,7 @@ import '../../../../constants/app_constants.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../domain/entities/order_entities.dart';
+import 'order_reward_summary_card.dart';
 
 /// Compact mobile-first summary card for My Orders list.
 /// Displays the parent order with clear multi-vendor badge & Track / View Details CTAs.
@@ -197,6 +198,15 @@ class OrderSummaryCard extends StatelessWidget {
               ),
             ],
           ),
+          if (order.rewardSummary.hasRewards &&
+              order.rewardSummary.totalRewardPoints > 0) ...[
+            const SizedBox(height: AppSpacing.sm),
+            OrderRewardSummaryCard(
+              orderNumber: order.orderNumber,
+              summary: order.rewardSummary,
+              compact: true,
+            ),
+          ],
         ],
       ),
     );

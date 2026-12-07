@@ -10,11 +10,14 @@ import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_dimensions.dart';
 import '../../../../theme/app_spacing.dart';
+import '../../../filters/presentation/widgets/filter_bottom_sheet.dart';
+import '../../../filters/presentation/widgets/sort_bottom_sheet.dart';
 import '../../domain/entities/new_launch_entities.dart';
 import '../providers/new_launches_providers.dart';
 
 /// Main New Launches showcase screen (`RouteNames.newLaunches`) displaying curated
-/// promotional campaigns and published approved launch products.
+/// promotional campaigns and published approved launch products with Website search,
+/// sort, and multi-dimension filtering parity.
 class NewLaunchesScreen extends ConsumerStatefulWidget {
   const NewLaunchesScreen({super.key});
 
@@ -23,6 +26,8 @@ class NewLaunchesScreen extends ConsumerStatefulWidget {
 }
 
 class _NewLaunchesScreenState extends ConsumerState<NewLaunchesScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -31,6 +36,12 @@ class _NewLaunchesScreenState extends ConsumerState<NewLaunchesScreen> {
         ref.read(newLaunchesProvider.notifier).loadOverview();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -72,9 +83,11 @@ class _NewLaunchesScreenState extends ConsumerState<NewLaunchesScreen> {
     }
 
     final collections = state.data.collections;
-    final products = state.data.products;
+    final rawProducts = state.data.products;
+    final filteredProducts = state.filteredProducts;
+    final notifier = ref.read(newLaunchesProvider.notifier);
 
-    if (collections.isEmpty && products.isEmpty) {
+    if (collections.isEmpty && rawProducts.isEmpty) {
       return BuildoraEmptyState(
         icon: Icons.rocket_launch_outlined,
         title: 'No New Launches Yet',
@@ -84,6 +97,10 @@ class _NewLaunchesScreenState extends ConsumerState<NewLaunchesScreen> {
       );
     }
 
+    final chips = state.activeFilters.toFilterChips(
+      state.filterConfig?.dimensions ?? const [],
+    );
+
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
@@ -92,6 +109,108 @@ class _NewLaunchesScreenState extends ConsumerState<NewLaunchesScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (rawProducts.isNotEmpty) ...[
+              TextField(
+                key: const Key('new_launches_search_input'),
+                controller: _searchCtrl,
+                decoration: InputDecoration(
+                  hintText: 'Search in New Launches...',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: state.searchQuery.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Clear search',
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            notifier.setSearchQuery('');
+                          },
+                        )
+                      : null,
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: AppRadius.mdAll,
+                  ),
+                ),
+                onChanged: notifier.setSearchQuery,
+                onSubmitted: notifier.setSearchQuery,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ActionChip(
+                    key: const Key('new_launches_filter_btn'),
+                    avatar: const Icon(Icons.tune_rounded, size: 16),
+                    label: Text(
+                      state.activeFilters.activeFilterCount > 0
+                          ? 'Filters (${state.activeFilters.activeFilterCount})'
+                          : 'Filters',
+                    ),
+                    onPressed: () async {
+                      final cfg = await notifier.resolveFilterConfig();
+                      if (!context.mounted) return;
+                      FilterBottomSheet.show(
+                        context,
+                        initialFilters: state.activeFilters,
+                        filterConfig: cfg ?? state.filterConfig,
+                        onApply: notifier.applyFilters,
+                      );
+                    },
+                  ),
+                  ActionChip(
+                    key: const Key('new_launches_sort_btn'),
+                    avatar: const Icon(Icons.swap_vert_rounded, size: 16),
+                    label: Text('Sort: ${state.activeFilters.sortBy.label}'),
+                    onPressed: () {
+                      SortBottomSheet.show(
+                        context,
+                        selectedOption: state.activeFilters.sortBy,
+                        onSelect: notifier.setSortOption,
+                      );
+                    },
+                  ),
+                  FilterChip(
+                    key: const Key('new_launches_asap_chip'),
+                    label: const Text('60-Min Delivery'),
+                    selected: state.activeFilters.asapOnly,
+                    onSelected: (_) => notifier.toggleAsapOnly(),
+                  ),
+                  FilterChip(
+                    key: const Key('new_launches_instock_chip'),
+                    label: const Text('In Stock'),
+                    selected: state.activeFilters.inStockOnly,
+                    onSelected: (_) => notifier.toggleInStockOnly(),
+                  ),
+                ],
+              ),
+              if (chips.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final chip in chips)
+                      Chip(
+                        label: Text(
+                          chip.label,
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    TextButton(
+                      key: const Key('new_launches_reset_filters_btn'),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        notifier.resetFilters();
+                      },
+                      child: const Text('Reset Filters'),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+            ],
             if (collections.isNotEmpty) ...[
               Text(
                 'Promotional Launch Campaigns',
@@ -108,16 +227,28 @@ class _NewLaunchesScreenState extends ConsumerState<NewLaunchesScreen> {
               ],
               const SizedBox(height: AppSpacing.md),
             ],
-            if (products.isNotEmpty) ...[
+            if (rawProducts.isNotEmpty) ...[
               Text(
-                'Latest Approved Products (${products.length})',
+                'Latest Approved Products (${filteredProducts.length})',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.sm),
-              StorefrontProductGrid(
-                products: products,
-                fallbackRoute: RouteNames.newLaunches,
-              ),
+              if (filteredProducts.isEmpty)
+                BuildoraEmptyState(
+                  icon: Icons.filter_alt_off_outlined,
+                  title: 'No Matching Launch Products',
+                  subtitle: 'Try resetting search or active filters.',
+                  actionLabel: 'Reset Filters',
+                  onAction: () {
+                    _searchCtrl.clear();
+                    notifier.resetFilters();
+                  },
+                )
+              else
+                StorefrontProductGrid(
+                  products: filteredProducts,
+                  fallbackRoute: RouteNames.newLaunches,
+                ),
             ],
           ],
         ),

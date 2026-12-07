@@ -645,6 +645,7 @@ export interface Order {
   estimatedRewardPoints?: number;
   creditedRewardPoints?: number;
   rewardPointsStatus?: 'NONE' | 'PENDING_DELIVERY' | 'PENDING_WAITING_PERIOD' | 'CREDITED' | 'PARTIAL' | 'REVERSED';
+  rewardSummary?: OrderRewardSummary;
   isBusinessOrder: boolean;
   gstin?: string;
   companyName?: string;
@@ -721,6 +722,46 @@ export interface RewardTransaction {
 }
 
 export type RewardCreditStatus = 'PENDING' | 'ELIGIBLE' | 'CREDITED' | 'CANCELLED' | 'SUSPENDED';
+
+export type CustomerOrderRewardDisplayStatus =
+  | 'NONE'
+  | 'PENDING'
+  | 'DELIVERED_VERIFICATION_PENDING'
+  | 'ELIGIBLE_FOR_CREDIT'
+  | 'CREDITED'
+  | 'PARTIAL'
+  | 'CANCELLED_NOT_ELIGIBLE';
+
+export interface OrderRewardItemBreakdown {
+  productId: string;
+  variantId?: string;
+  sku?: string;
+  productName: string;
+  quantity: number;
+  rewardPointsPerUnit: number;
+  totalPoints: number;
+  vendorId?: string;
+}
+
+export interface OrderRewardSummary {
+  hasRewards: boolean;
+  status: CustomerOrderRewardDisplayStatus;
+  statusLabel: string;
+  statusMessage: string;
+  totalRewardPoints: number;
+  creditedRewardPoints: number;
+  pendingRewardPoints: number;
+  blockedRewardPoints: number;
+  pointValueInr: number;
+  walletCreditAmountInr: number;
+  waitingPeriodDays: number;
+  deliveredAt?: string;
+  creditEligibleAt?: string;
+  creditedAt?: string;
+  walletTransactionId?: string;
+  reason?: string;
+  items: OrderRewardItemBreakdown[];
+}
 
 export interface RewardCreditRecord {
   id: string;

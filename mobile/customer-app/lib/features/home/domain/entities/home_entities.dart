@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../products/domain/entities/product_entities.dart';
 
 /// Promotional banner configured in Storefront Config (`/api/v1/config/store`).
 class HomeBanner extends Equatable {
@@ -100,6 +101,16 @@ class HomeProduct extends Equatable {
   final String? defaultVariantId;
   final String vendorId;
   final String vendorName;
+  final int rewardPointsPerUnit;
+  final List<String> imageUrls;
+  final List<BulkPricingTier> bulkPricing;
+  final int variantCount;
+  final bool allVariantsOutOfStock;
+  final String specSubtitle;
+  final double gstRate;
+  final List<String> deliverySpeedAvailable;
+  final DateTime? dealStartDate;
+  final DateTime? dealEndDate;
 
   const HomeProduct({
     required this.id,
@@ -110,6 +121,7 @@ class HomeProduct extends Equatable {
     required this.unit,
     this.brand = '',
     this.imageUrl = '',
+    this.imageUrls = const [],
     this.discountPercent = 0,
     this.rating = 0,
     this.reviewCount = 0,
@@ -124,12 +136,34 @@ class HomeProduct extends Equatable {
     this.moq = 1,
     this.maxOrderQuantity,
     this.hasMultipleVariants = false,
+    this.variantCount = 0,
+    this.allVariantsOutOfStock = false,
     this.defaultVariantId,
     this.vendorId = '',
     this.vendorName = '',
+    this.rewardPointsPerUnit = 0,
+    this.bulkPricing = const [],
+    this.specSubtitle = '',
+    this.gstRate = 18,
+    this.deliverySpeedAvailable = const [],
+    this.dealStartDate,
+    this.dealEndDate,
   });
 
+  bool get isEffectivelyOutOfStock =>
+      !inStock || availableStock <= 0 || allVariantsOutOfStock;
+
   bool get hasValidDiscount => discountPercent > 0 && mrp > price && price > 0;
+
+  bool isActiveDealAt(DateTime now) {
+    if (!inStock) return false;
+    if (!(isDealOfTheDay || (discountPercent >= 10 && mrp > price))) {
+      return false;
+    }
+    if (dealStartDate != null && dealStartDate!.isAfter(now)) return false;
+    if (dealEndDate != null && !dealEndDate!.isAfter(now)) return false;
+    return true;
+  }
 
   @override
   List<Object?> get props => [
@@ -184,16 +218,29 @@ class HomeDealOffer extends Equatable {
   final String code;
   final String title;
   final String description;
+  final DateTime? startDate;
+  final DateTime? endDate;
+  final List<String> applicableProductIds;
 
   const HomeDealOffer({
     required this.id,
     required this.code,
     required this.title,
     this.description = '',
+    this.startDate,
+    this.endDate,
+    this.applicableProductIds = const [],
   });
 
+  bool isCurrentlyActive(DateTime now) {
+    if (startDate != null && startDate!.isAfter(now)) return false;
+    if (endDate != null && !endDate!.isAfter(now)) return false;
+    return true;
+  }
+
   @override
-  List<Object?> get props => [id, code, title, description];
+  List<Object?> get props =>
+      [id, code, title, description, startDate, endDate, applicableProductIds];
 }
 
 /// Customer selected delivery location / address summary displayed in Top App Bar.
@@ -202,6 +249,10 @@ class HomeDeliveryLocation extends Equatable {
   final String label;
   final String city;
   final String pincode;
+  final String locality;
+  final int? etaMinutes;
+  final String etaText;
+  final bool isServiceable;
   final String? fullAddress;
   final bool hasSelection;
 
@@ -210,6 +261,10 @@ class HomeDeliveryLocation extends Equatable {
     required this.label,
     this.city = '',
     this.pincode = '',
+    this.locality = '',
+    this.etaMinutes,
+    this.etaText = '',
+    this.isServiceable = true,
     this.fullAddress,
     this.hasSelection = true,
   });
@@ -219,6 +274,10 @@ class HomeDeliveryLocation extends Equatable {
         label = 'Select Location',
         city = '',
         pincode = '',
+        locality = '',
+        etaMinutes = null,
+        etaText = '',
+        isServiceable = true,
         fullAddress = null,
         hasSelection = false;
 
@@ -230,9 +289,27 @@ class HomeDeliveryLocation extends Equatable {
     return 'Select Location';
   }
 
+  String? get compactEtaBadge {
+    if (!hasSelection) return null;
+    if (!isServiceable) return 'Check area';
+    if (etaMinutes != null && etaMinutes! > 0) return '${etaMinutes}m';
+    if (etaText.trim().isNotEmpty) return etaText.trim();
+    return null;
+  }
+
   @override
-  List<Object?> get props =>
-      [id, label, city, pincode, fullAddress, hasSelection];
+  List<Object?> get props => [
+        id,
+        label,
+        city,
+        pincode,
+        locality,
+        etaMinutes,
+        etaText,
+        isServiceable,
+        fullAddress,
+        hasSelection,
+      ];
 }
 
 /// Published Admin Website Content block (`ANNOUNCEMENT`, `DEAL`, `NEW_LAUNCH`, `HOMEPAGE_SECTION`).
@@ -282,12 +359,18 @@ class HomeStorefrontCmsContent extends Equatable {
   final List<HomeCmsBlock> deals;
   final List<HomeCmsBlock> newLaunches;
   final List<HomeCmsBlock> sections;
+  final double freeDeliveryThreshold;
+  final bool codEnabled;
+  final double codMaxOrderValue;
 
   const HomeStorefrontCmsContent({
     this.announcements = const [],
     this.deals = const [],
     this.newLaunches = const [],
     this.sections = const [],
+    this.freeDeliveryThreshold = 1000,
+    this.codEnabled = true,
+    this.codMaxOrderValue = 50000,
   });
 
   bool get isEmpty =>
@@ -297,5 +380,13 @@ class HomeStorefrontCmsContent extends Equatable {
       sections.isEmpty;
 
   @override
-  List<Object?> get props => [announcements, deals, newLaunches, sections];
+  List<Object?> get props => [
+        announcements,
+        deals,
+        newLaunches,
+        sections,
+        freeDeliveryThreshold,
+        codEnabled,
+        codMaxOrderValue,
+      ];
 }

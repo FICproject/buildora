@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import {
+  OrderRewardItemBreakdown,
+  OrderRewardSummary,
   RewardCreditRecord,
   WalletTransaction,
 } from '@buildora/types';
@@ -606,7 +608,7 @@ export class RewardPointsService implements OnModuleInit, OnModuleDestroy {
         currency: 'INR',
         category: 'REWARD',
         status: 'COMPLETED',
-        description: `Reward Points Credited (+${pointsToCredit} pts) for Order #${rec.orderNumber} after 3-day verification`,
+        description: `Reward points credited for successfully delivered products (+${pointsToCredit} pts, Order #${rec.orderNumber}).`,
         orderId: rec.orderNumber,
         rewardPoints: pointsToCredit,
         rewardCreditId: rec.id,
@@ -636,8 +638,8 @@ export class RewardPointsService implements OnModuleInit, OnModuleDestroy {
           recipientRole: 'CUSTOMER',
           recipientId: customerId,
           type: 'PAYMENT',
-          title: `Reward Points Credited (+${pointsToCredit} pts → ₹${creditAmountInr.toLocaleString('en-IN')})`,
-          message: `${pointsToCredit.toLocaleString('en-IN')} Reward Points (worth ₹${creditAmountInr.toLocaleString('en-IN')}) for Order #${rec.orderNumber} have been credited to your Buildora Wallet after the 3-day verification period.`,
+          title: 'Your reward points have been credited to your Buildora Wallet!',
+          message: `Your reward points have been credited to your Buildora Wallet! Order #${rec.orderNumber}: +${pointsToCredit.toLocaleString('en-IN')} pts (₹${creditAmountInr.toLocaleString('en-IN')}).`,
           severity: 'SUCCESS',
           actionUrl: '/account/wallet',
           metadata: {
@@ -726,6 +728,373 @@ export class RewardPointsService implements OnModuleInit, OnModuleDestroy {
     }
 
     return { evaluated, credited, updated };
+  }
+
+  private buildOrderRewardBreakdown(items: any[]): OrderRewardItemBreakdown[] {
+    const breakdown: OrderRewardItemBreakdown[] = [];
+    for (const it of items || []) {
+      const qty = Math.max(1, normalizeInt(it.quantity || 1));
+      const perUnit = normalizeInt(
+        it.rewardPointsPerUnit ?? it.rewardPoints ?? 0
+      );
+      const totalEstimated = normalizeInt(
+        it.totalEstimatedRewardPoints ??
+          it.actualEligibleRewardPoints ??
+          perUnit * qty
+      );
+      if (perUnit <= 0 && totalEstimated <= 0) continue;
+      const effectivePerUnit =
+        perUnit > 0 ? perUnit : Math.floor(totalEstimated / qty);
+      const totalPts = effectivePerUnit > 0 ? effectivePerUnit * qty : totalEstimated;
+      breakdown.push({
+        productId: String(it.productId || it.id || ''),
+        variantId: it.variantId ? String(it.variantId) : undefined,
+        sku: it.sku ? String(it.sku) : undefined,
+        productName: String(
+          it.name || it.productName || 'Construction Material'
+        ),
+        quantity: qty,
+        rewardPointsPerUnit: effectivePerUnit,
+        totalPoints: totalPts,
+        vendorId: it.vendorId ? String(it.vendorId) : undefined,
+      });
+    }
+    return breakdown;
+  }
+
+  /**
+   * Computes customer-facing reward breakdown & 5-state eligibility status
+   * for an order or individual vendor split using preserved snapshot values.
+   */
+  getOrderRewardSummary(params: {
+    order: any;
+    vendorSplits?: any[];
+    split?: any;
+    returns?: any[];
+    nowMs?: number;
+  }): OrderRewardSummary {
+    const nowMs = params.nowMs ?? Date.now();
+    const order = params.order || {};
+    const split = params.split;
+    const rawItems = split
+      ? Array.isArray(split.items)
+        ? split.items
+        : []
+      : Array.isArray(order.items)
+        ? order.items
+        : [];
+    const items = this.buildOrderRewardBreakdown(rawItems);
+    const totalFromItems = items.reduce((s, it) => s + it.totalPoints, 0);
+    const totalRewardPoints =
+      totalFromItems > 0
+        ? totalFromItems
+        : normalizeInt(
+            split?.estimatedRewardPoints ?? order.estimatedRewardPoints ?? 0
+          );
+
+    if (totalRewardPoints <= 0) {
+      return {
+        hasRewards: false,
+        status: 'NONE',
+        statusLabel: 'No Rewards',
+        statusMessage: '',
+        totalRewardPoints: 0,
+        creditedRewardPoints: 0,
+        pendingRewardPoints: 0,
+        blockedRewardPoints: 0,
+        pointValueInr: REWARD_POINT_INR_VALUE,
+        walletCreditAmountInr: 0,
+        waitingPeriodDays: REWARD_WAITING_PERIOD_DAYS,
+        items: [],
+      };
+    }
+
+    const orderNum = String(order.orderNumber || '');
+    const matchingRecords = rewardCredits.filter((r) => {
+      if (r.orderNumber !== orderNum && r.orderId !== order.id) return false;
+      if (!split) return true;
+      return (
+        (split.vendorOrderId && r.vendorOrderId === split.vendorOrderId) ||
+        (split.id && r.vendorOrderId === split.id) ||
+        (split.vendorId && r.vendorId === split.vendorId)
+      );
+    });
+
+    const creditedRecords = matchingRecords.filter(
+      (r) => r.status === 'CREDITED'
+    );
+    const eligibleRecords = matchingRecords.filter(
+      (r) => r.status === 'ELIGIBLE'
+    );
+    const pendingRecords = matchingRecords.filter(
+      (r) => r.status === 'PENDING'
+    );
+    const suspendedRecords = matchingRecords.filter(
+      (r) => r.status === 'SUSPENDED'
+    );
+    const cancelledRecords = matchingRecords.filter(
+      (r) => r.status === 'CANCELLED'
+    );
+
+    const creditedRewardPoints =
+      creditedRecords.length > 0
+        ? creditedRecords.reduce(
+            (s, r) => s + normalizeInt(r.eligibleRewardPoints),
+            0
+          )
+        : split
+          ? normalizeInt(split.creditedRewardPoints ?? 0)
+          : normalizeInt(order.creditedRewardPoints ?? 0);
+    const blockedRewardPoints = suspendedRecords.reduce(
+      (s, r) => s + normalizeInt(r.eligibleRewardPoints),
+      0
+    );
+    const pendingRewardPoints =
+      pendingRecords.reduce(
+        (s, r) => s + normalizeInt(r.eligibleRewardPoints),
+        0
+      ) +
+      eligibleRecords.reduce(
+        (s, r) => s + normalizeInt(r.eligibleRewardPoints),
+        0
+      );
+
+    const effectiveStatus = String(
+      split?.status || order.status || 'ORDER_PLACED'
+    ).toUpperCase();
+    const payStatus = String(
+      split?.paymentStatus || order.paymentStatus || ''
+    ).toUpperCase();
+    const refundStatus = String(order.refundStatus || '').toUpperCase();
+    const returns = Array.isArray(params.returns) ? params.returns : [];
+    const hasOpenReturn = returns.some((rt: any) =>
+      OPEN_RETURN_STATUSES.has(String(rt?.status || '').toUpperCase())
+    );
+    const hasRefundedReturn = returns.some(
+      (rt: any) => String(rt?.status || '').toUpperCase() === 'REFUNDED'
+    );
+
+    const deliveredAt = split
+      ? split.deliveredAt || matchingRecords[0]?.deliveredAt
+      : order.deliveredAt ||
+        order.actualDeliveryTime ||
+        matchingRecords[0]?.deliveredAt;
+    const creditEligibleAt =
+      matchingRecords.find((r) => r.creditEligibleAt)?.creditEligibleAt ||
+      (deliveredAt && Number.isFinite(Date.parse(deliveredAt))
+        ? new Date(
+            Date.parse(deliveredAt) + REWARD_WAITING_PERIOD_MS
+          ).toISOString()
+        : undefined);
+    const latestCredited = creditedRecords[0];
+
+    const isOrderCancelled =
+      ['CANCELLED', 'REJECTED', 'RETURNED', 'REFUNDED'].includes(
+        effectiveStatus
+      ) ||
+      payStatus === 'FAILED' ||
+      payStatus === 'REFUNDED' ||
+      refundStatus === 'REFUNDED' ||
+      (matchingRecords.length > 0 &&
+        cancelledRecords.length === matchingRecords.length);
+
+    // 5. CANCELLED / NOT ELIGIBLE
+    if (isOrderCancelled && creditedRewardPoints === 0) {
+      const reason =
+        cancelledRecords.find((r) => r.cancellationReason)?.cancellationReason ||
+        order.cancellationReason ||
+        (payStatus === 'FAILED'
+          ? 'Payment failed or invalid.'
+          : refundStatus === 'REFUNDED' ||
+              payStatus === 'REFUNDED' ||
+              hasRefundedReturn
+            ? 'Order was returned or refunded.'
+            : 'Order was cancelled before reward credit clearance.');
+      return {
+        hasRewards: true,
+        status: 'CANCELLED_NOT_ELIGIBLE',
+        statusLabel: 'Cancelled / Not Eligible',
+        statusMessage: reason,
+        totalRewardPoints,
+        creditedRewardPoints: 0,
+        pendingRewardPoints: 0,
+        blockedRewardPoints: 0,
+        pointValueInr: REWARD_POINT_INR_VALUE,
+        walletCreditAmountInr: 0,
+        waitingPeriodDays: REWARD_WAITING_PERIOD_DAYS,
+        deliveredAt,
+        reason,
+        items,
+      };
+    }
+
+    const activeSplits = Array.isArray(params.vendorSplits)
+      ? params.vendorSplits
+      : [];
+    const hasUndeliveredRewardSplit =
+      !split &&
+      activeSplits.some((sp: any) => {
+        const spSt = String(sp?.status || '').toUpperCase();
+        const spHasRewards =
+          Array.isArray(sp?.items) &&
+          sp.items.some(
+            (i: any) =>
+              normalizeInt(
+                i.rewardPointsPerUnit ?? i.totalEstimatedRewardPoints ?? 0
+              ) > 0
+          );
+        return (
+          spHasRewards &&
+          ![
+            'DELIVERED',
+            'COMPLETED',
+            'CANCELLED',
+            'REJECTED',
+            'RETURNED',
+            'REFUNDED',
+          ].includes(spSt)
+        );
+      });
+
+    // 4. CREDITED (full) or PARTIAL (multi-vendor partial delivery)
+    if (creditedRewardPoints > 0) {
+      const remainingOpen =
+        pendingRewardPoints > 0 ||
+        blockedRewardPoints > 0 ||
+        hasUndeliveredRewardSplit;
+      if (remainingOpen) {
+        return {
+          hasRewards: true,
+          status: 'PARTIAL',
+          statusLabel: 'Partially Credited',
+          statusMessage:
+            'Credited for eligible delivered items; remaining supplier items await delivery or 3-day verification.',
+          totalRewardPoints,
+          creditedRewardPoints,
+          pendingRewardPoints,
+          blockedRewardPoints,
+          pointValueInr: REWARD_POINT_INR_VALUE,
+          walletCreditAmountInr: creditedRewardPoints * REWARD_POINT_INR_VALUE,
+          waitingPeriodDays: REWARD_WAITING_PERIOD_DAYS,
+          deliveredAt,
+          creditEligibleAt,
+          creditedAt: latestCredited?.creditedAt,
+          walletTransactionId: latestCredited?.walletTransactionId,
+          items,
+        };
+      }
+      return {
+        hasRewards: true,
+        status: 'CREDITED',
+        statusLabel: 'Credited',
+        statusMessage:
+          'Your reward points have been credited to your Buildora Wallet.',
+        totalRewardPoints,
+        creditedRewardPoints,
+        pendingRewardPoints: 0,
+        blockedRewardPoints: 0,
+        pointValueInr: REWARD_POINT_INR_VALUE,
+        walletCreditAmountInr: creditedRewardPoints * REWARD_POINT_INR_VALUE,
+        waitingPeriodDays: REWARD_WAITING_PERIOD_DAYS,
+        deliveredAt,
+        creditEligibleAt,
+        creditedAt: latestCredited?.creditedAt,
+        walletTransactionId: latestCredited?.walletTransactionId,
+        items,
+      };
+    }
+
+    // 3. ELIGIBLE FOR CREDIT
+    const isWindowElapsed =
+      creditEligibleAt &&
+      Number.isFinite(Date.parse(creditEligibleAt)) &&
+      nowMs >= Date.parse(creditEligibleAt);
+    if (
+      (eligibleRecords.length > 0 ||
+        (['DELIVERED', 'COMPLETED'].includes(effectiveStatus) &&
+          payStatus === 'PAID' &&
+          !hasOpenReturn &&
+          suspendedRecords.length === 0 &&
+          isWindowElapsed)) &&
+      pendingRewardPoints + blockedRewardPoints >= 0
+    ) {
+      const eligiblePts =
+        eligibleRecords.reduce(
+          (s, r) => s + normalizeInt(r.eligibleRewardPoints),
+          0
+        ) || totalRewardPoints;
+      return {
+        hasRewards: true,
+        status: 'ELIGIBLE_FOR_CREDIT',
+        statusLabel: 'Eligible for Credit',
+        statusMessage: 'Your reward points are ready to be credited.',
+        totalRewardPoints,
+        creditedRewardPoints: 0,
+        pendingRewardPoints: eligiblePts,
+        blockedRewardPoints: 0,
+        pointValueInr: REWARD_POINT_INR_VALUE,
+        walletCreditAmountInr: eligiblePts * REWARD_POINT_INR_VALUE,
+        waitingPeriodDays: REWARD_WAITING_PERIOD_DAYS,
+        deliveredAt,
+        creditEligibleAt,
+        items,
+      };
+    }
+
+    // 2. DELIVERED - VERIFICATION PENDING
+    const isDelivered =
+      ['DELIVERED', 'COMPLETED', 'PARTIALLY_DELIVERED'].includes(
+        effectiveStatus
+      ) ||
+      pendingRecords.length > 0 ||
+      suspendedRecords.length > 0;
+    if (isDelivered) {
+      const holdReason =
+        suspendedRecords.find((r) => r.suspensionReason)?.suspensionReason ||
+        (hasOpenReturn
+          ? 'Held while return request is under review.'
+          : undefined);
+      const pendingDisplayPts =
+        pendingRecords.reduce(
+          (s, r) => s + normalizeInt(r.eligibleRewardPoints),
+          0
+        ) || totalRewardPoints;
+      return {
+        hasRewards: true,
+        status: 'DELIVERED_VERIFICATION_PENDING',
+        statusLabel: 'Delivered – Verification Pending',
+        statusMessage:
+          holdReason ||
+          'Your reward points will be credited after the 3-day verification period.',
+        totalRewardPoints,
+        creditedRewardPoints: 0,
+        pendingRewardPoints: blockedRewardPoints > 0 ? 0 : pendingDisplayPts,
+        blockedRewardPoints,
+        pointValueInr: REWARD_POINT_INR_VALUE,
+        walletCreditAmountInr: totalRewardPoints * REWARD_POINT_INR_VALUE,
+        waitingPeriodDays: REWARD_WAITING_PERIOD_DAYS,
+        deliveredAt,
+        creditEligibleAt,
+        reason: holdReason,
+        items,
+      };
+    }
+
+    // 1. PENDING (order placed / in progress, not yet delivered)
+    return {
+      hasRewards: true,
+      status: 'PENDING',
+      statusLabel: 'Pending',
+      statusMessage: 'Reward points will be credited after successful delivery.',
+      totalRewardPoints,
+      creditedRewardPoints: 0,
+      pendingRewardPoints: totalRewardPoints,
+      blockedRewardPoints: 0,
+      pointValueInr: REWARD_POINT_INR_VALUE,
+      walletCreditAmountInr: totalRewardPoints * REWARD_POINT_INR_VALUE,
+      waitingPeriodDays: REWARD_WAITING_PERIOD_DAYS,
+      items,
+    };
   }
 
   getCustomerRewardSummary(customerId: string) {

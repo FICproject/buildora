@@ -13,6 +13,7 @@ import '../../../../theme/app_spacing.dart';
 import '../../domain/entities/address_entities.dart';
 import '../../domain/repositories/address_repository.dart';
 import '../providers/address_providers.dart';
+import '../widgets/osm_location_pin_picker.dart';
 
 /// Add / Edit Delivery Address screen with backend PIN lookup & serviceability check,
 /// required/optional indicators, keyboard safety, and recoverable-error preservation.
@@ -50,6 +51,8 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   late DeliveryAddressType _addressType;
   late bool _isDefault;
   CustomerAddress? _resolvedExisting;
+  double? _latitude;
+  double? _longitude;
 
   bool get _isEditing =>
       _resolvedExisting != null ||
@@ -84,6 +87,8 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
     _addressType = a?.type ?? DeliveryAddressType.home;
     final hasAnySaved = ref.read(addressListProvider).addresses.isNotEmpty;
     _isDefault = a?.isDefault ?? !hasAnySaved;
+    _latitude = a?.latitude;
+    _longitude = a?.longitude;
 
     if (a != null && AppConstants.isValidPincode(a.pincode)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -176,6 +181,8 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
                 : 'India',
             deliveryInstructions: _instructionsController.text.trim(),
             isDefault: _isDefault,
+            latitude: _latitude,
+            longitude: _longitude,
           ),
         );
     if (!mounted) return;
@@ -368,6 +375,68 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
                                     ),
                                   ),
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                OutlinedButton.icon(
+                                  key: const Key('address_pick_map_pin_btn'),
+                                  icon: const Icon(
+                                    Icons.pin_drop_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    _latitude != null && _longitude != null
+                                        ? 'Update Map Pin'
+                                        : 'Pin Site on Map',
+                                  ),
+                                  onPressed: () async {
+                                    final picked =
+                                        await OsmLocationPinPickerSheet.show(
+                                      context,
+                                      initialLatitude: _latitude,
+                                      initialLongitude: _longitude,
+                                    );
+                                    if (!mounted || picked == null) return;
+                                    setState(() {
+                                      _latitude = picked.latitude;
+                                      _longitude = picked.longitude;
+                                      if (_pincodeController.text.trim().isEmpty) {
+                                        _pincodeController.text =
+                                            picked.pincode;
+                                      }
+                                      if (_areaController.text.trim().isEmpty) {
+                                        _areaController.text = picked.locality;
+                                      }
+                                      if (_cityController.text.trim().isEmpty) {
+                                        _cityController.text = picked.city;
+                                      }
+                                      if (_stateController.text.trim().isEmpty) {
+                                        _stateController.text = picked.state;
+                                      }
+                                    });
+                                    if (AppConstants.isValidPincode(
+                                        _pincodeController.text)) {
+                                      await _lookupPincode(applyIfEmpty: false);
+                                    }
+                                  },
+                                ),
+                                if (_latitude != null && _longitude != null)
+                                  Text(
+                                    'GPS: ${_latitude!.toStringAsFixed(4)}, ${_longitude!.toStringAsFixed(4)}',
+                                    key: const Key('address_coordinates_badge'),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: AppColors.actionGreen,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
                               ],
                             ),
                             if (formState.pincodeLookupError != null) ...[

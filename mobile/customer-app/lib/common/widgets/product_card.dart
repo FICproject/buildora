@@ -4,17 +4,21 @@ import 'package:flutter/material.dart';
 import '../../constants/app_constants.dart';
 import '../../core/animations/app_animations.dart';
 import '../../features/cart/presentation/widgets/cart_quantity_selector.dart';
+import '../../features/products/domain/entities/product_entities.dart';
 import '../../features/wishlist/presentation/widgets/animated_wishlist_button.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
+import 'bulk_pricing_sheet.dart';
 import 'status_badge.dart';
 
-/// Mobile-first BUILDORA 60 product card with image, ASAP/discount badges,
-/// animated wishlist toggle, pricing + unit display, and Add-to-Cart / quantity stepper.
-class BuildoraProductCard extends StatelessWidget {
+/// Mobile-first BUILDORA 60 product card with multi-image swipe carousel,
+/// ASAP/discount badges, animated wishlist toggle, (Incl GST), bulk slab trigger,
+/// free delivery hint, spec subtitle, and Add-to-Cart / "{N} Options" CTA.
+class BuildoraProductCard extends StatefulWidget {
   final String name;
   final String? brand;
   final String? imageUrl;
+  final List<String> imageUrls;
   final double sellingPrice;
   final double mrp;
   final String unit;
@@ -28,9 +32,15 @@ class BuildoraProductCard extends StatelessWidget {
   final int minOrderQuantity;
   final int? maxOrderQuantity;
   final bool hasMultipleVariants;
+  final int variantCount;
   final double? rating;
   final bool showWishlistButton;
   final bool showCartActions;
+  final int rewardPointsPerUnit;
+  final List<BulkPricingTier> bulkPricing;
+  final double? freeDeliveryThreshold;
+  final String? specSubtitle;
+  final bool showGstLabel;
   final VoidCallback? onTap;
   final VoidCallback? onToggleWishlist;
   final VoidCallback? onAddToCart;
@@ -45,6 +55,7 @@ class BuildoraProductCard extends StatelessWidget {
     required this.unit,
     this.brand,
     this.imageUrl,
+    this.imageUrls = const [],
     this.availableStock = 10,
     this.isAsap60 = true,
     this.isWishlisted = false,
@@ -55,9 +66,15 @@ class BuildoraProductCard extends StatelessWidget {
     this.minOrderQuantity = 1,
     this.maxOrderQuantity,
     this.hasMultipleVariants = false,
+    this.variantCount = 0,
     this.rating,
     this.showWishlistButton = true,
     this.showCartActions = true,
+    this.rewardPointsPerUnit = 0,
+    this.bulkPricing = const [],
+    this.freeDeliveryThreshold,
+    this.specSubtitle,
+    this.showGstLabel = true,
     this.onTap,
     this.onToggleWishlist,
     this.onAddToCart,
@@ -65,18 +82,85 @@ class BuildoraProductCard extends StatelessWidget {
     this.onDecrement,
   });
 
+  @override
+  State<BuildoraProductCard> createState() => _BuildoraProductCardState();
+}
+
+class _BuildoraProductCardState extends State<BuildoraProductCard> {
+  PageController? _imagePageController;
+  int _activeImageIdx = 0;
+
+  List<String> get _effectiveImages {
+    final cleaned = widget.imageUrls
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (cleaned.isNotEmpty) return cleaned;
+    final single = (widget.imageUrl ?? '').trim();
+    return single.isNotEmpty ? <String>[single] : const <String>[];
+  }
+
   int get _discountPercent {
-    if (mrp <= sellingPrice || mrp <= 0) return 0;
-    return (((mrp - sellingPrice) / mrp) * 100).round();
+    if (widget.mrp <= widget.sellingPrice || widget.mrp <= 0) return 0;
+    return (((widget.mrp - widget.sellingPrice) / widget.mrp) * 100).round();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_effectiveImages.length > 1) {
+      _imagePageController = PageController();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant BuildoraProductCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final multi = _effectiveImages.length > 1;
+    if (multi && _imagePageController == null) {
+      _imagePageController = PageController();
+      _activeImageIdx = 0;
+    } else if (!multi && _imagePageController != null) {
+      _imagePageController?.dispose();
+      _imagePageController = null;
+      _activeImageIdx = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _imagePageController?.dispose();
+    super.dispose();
+  }
+
+  Widget _buildSingleImage(String url) {
+    return CachedNetworkImage(
+      imageUrl: url,
+      fit: BoxFit.cover,
+      placeholder: (_, __) => const Center(
+        child: SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+      errorWidget: (_, __, ___) => const Icon(
+        Icons.inventory_2_outlined,
+        color: AppColors.textMuted,
+        size: 32,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final outOfStock = availableStock <= 0;
+    final outOfStock = widget.availableStock <= 0;
+    final images = _effectiveImages;
+    final discount = _discountPercent;
 
     return GestureDetector(
-      onTap: onTap,
+      onTap: widget.onTap,
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.surfaceWhite,
@@ -88,7 +172,7 @@ class BuildoraProductCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Product Image + Top Badges
+            // Product Image Carousel + Top Badges
             Stack(
               children: [
                 ClipRRect(
@@ -97,54 +181,80 @@ class BuildoraProductCard extends StatelessWidget {
                     aspectRatio: 1.45,
                     child: Container(
                       color: AppColors.surfaceSubtle,
-                      child: (imageUrl != null && imageUrl!.isNotEmpty)
-                          ? CachedNetworkImage(
-                              imageUrl: imageUrl!,
-                              fit: BoxFit.cover,
-                              placeholder: (_, __) => const Center(
-                                child: SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                ),
-                              ),
-                              errorWidget: (_, __, ___) => const Icon(
-                                Icons.inventory_2_outlined,
-                                color: AppColors.textMuted,
-                                size: 32,
-                              ),
-                            )
-                          : const Icon(
+                      child: images.isEmpty
+                          ? const Icon(
                               Icons.inventory_2_outlined,
                               color: AppColors.textMuted,
                               size: 32,
-                            ),
+                            )
+                          : images.length == 1
+                              ? _buildSingleImage(images.first)
+                              : PageView.builder(
+                                  key: Key('card_image_pager_${widget.name}'),
+                                  controller: _imagePageController,
+                                  itemCount: images.length,
+                                  onPageChanged: (i) =>
+                                      setState(() => _activeImageIdx = i),
+                                  itemBuilder: (_, idx) =>
+                                      _buildSingleImage(images[idx]),
+                                ),
                     ),
                   ),
                 ),
-                if (_discountPercent > 0)
+                if (images.length > 1)
+                  Positioned(
+                    bottom: 6,
+                    left: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.48),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: List.generate(images.length.clamp(0, 5), (i) {
+                          final active = i == _activeImageIdx;
+                          return Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                            width: active ? 8 : 4,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.55),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
+                  ),
+                if (discount > 0)
                   Positioned(
                     top: 6,
                     left: 6,
                     child: StatusBadge(
-                      label: '$_discountPercent% OFF',
+                      label: '$discount% OFF',
                       tone: StatusBadgeTone.orange,
                     ),
                   ),
-                if (showWishlistButton)
+                if (widget.showWishlistButton)
                   Positioned(
                     top: 4,
                     right: 4,
                     child: AnimatedWishlistButton(
-                      isWishlisted: isWishlisted,
-                      isLoading: isWishlistLoading,
-                      hasError: hasWishlistError,
+                      isWishlisted: widget.isWishlisted,
+                      isLoading: widget.isWishlistLoading,
+                      hasError: widget.hasWishlistError,
                       size: 32,
-                      onPressed: onToggleWishlist,
+                      onPressed: widget.onToggleWishlist,
                     ),
                   ),
-                if (rating != null && rating! > 0)
+                if (widget.rating != null && widget.rating! > 0)
                   Positioned(
                     bottom: 6,
                     right: 6,
@@ -168,7 +278,7 @@ class BuildoraProductCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 2),
                           Text(
-                            rating!.toStringAsFixed(1),
+                            widget.rating!.toStringAsFixed(1),
                             style: Theme.of(context)
                                 .textTheme
                                 .labelSmall
@@ -188,7 +298,7 @@ class BuildoraProductCard extends StatelessWidget {
             // ASAP 60 & Brand (single-line height preserved cleanly)
             Row(
               children: [
-                if (isAsap60)
+                if (widget.isAsap60)
                   const Flexible(
                     fit: FlexFit.loose,
                     child: StatusBadge(
@@ -197,12 +307,14 @@ class BuildoraProductCard extends StatelessWidget {
                       icon: Icons.bolt_rounded,
                     ),
                   ),
-                if (isAsap60 && brand != null && brand!.isNotEmpty)
+                if (widget.isAsap60 &&
+                    widget.brand != null &&
+                    widget.brand!.isNotEmpty)
                   const SizedBox(width: 6),
-                if (brand != null && brand!.isNotEmpty)
+                if (widget.brand != null && widget.brand!.isNotEmpty)
                   Expanded(
                     child: Text(
-                      brand!,
+                      widget.brand!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelSmall,
@@ -212,7 +324,7 @@ class BuildoraProductCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
 
-            // Product Title & Pack Info
+            // Product Title, Spec/Pack Info, Price (Incl GST), Bulk Trigger, Free Delivery Hint
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,7 +335,7 @@ class BuildoraProductCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        name,
+                        widget.name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -233,7 +345,14 @@ class BuildoraProductCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Per $unit',
+                        [
+                          'Per ${widget.unit}',
+                          if (widget.rewardPointsPerUnit > 0)
+                            '+${widget.rewardPointsPerUnit} pts',
+                          if (widget.specSubtitle != null &&
+                              widget.specSubtitle!.trim().isNotEmpty)
+                            widget.specSubtitle!.trim(),
+                        ].join(' • '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -242,36 +361,77 @@ class BuildoraProductCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(
-                        child: Text(
-                          AppConstants.formatInr(sellingPrice),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              AppConstants.formatInr(widget.sellingPrice),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
                                     fontWeight: FontWeight.w800,
                                   ),
-                        ),
-                      ),
-                      if (mrp > sellingPrice) ...[
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            AppConstants.formatInr(mrp),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style:
-                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                            ),
+                          ),
+                          if (widget.mrp > widget.sellingPrice) ...[
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                AppConstants.formatInr(widget.mrp),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
                                       decoration: TextDecoration.lineThrough,
                                       color: AppColors.textMuted,
                                     ),
+                              ),
+                            ),
+                          ],
+                          if (widget.showGstLabel) ...[
+                            const SizedBox(width: 4),
+                            const Text(
+                              '(Incl GST)',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                color: AppColors.textMuted,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (widget.bulkPricing.isNotEmpty)
+                        BulkPriceTriggerChip(
+                          productName: widget.name,
+                          basePrice: widget.sellingPrice,
+                          unit: widget.unit,
+                          tiers: widget.bulkPricing,
+                          compact: true,
+                        ),
+                      if (widget.freeDeliveryThreshold != null &&
+                          widget.freeDeliveryThreshold! > 0)
+                        Text(
+                          'Free Delivery on ${AppConstants.formatInr(widget.freeDeliveryThreshold!)}+',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            color: AppColors.actionGreen,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ],
                     ],
                   ),
                 ],
@@ -293,7 +453,7 @@ class BuildoraProductCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
               )
-            else if (!showCartActions)
+            else if (!widget.showCartActions)
               Container(
                 height: 32,
                 alignment: Alignment.center,
@@ -309,12 +469,12 @@ class BuildoraProductCard extends StatelessWidget {
                       ),
                 ),
               )
-            else if (hasMultipleVariants)
+            else if (widget.hasMultipleVariants)
               SizedBox(
                 width: double.infinity,
                 height: 36,
                 child: OutlinedButton(
-                  onPressed: isCartLoading ? null : onAddToCart,
+                  onPressed: widget.isCartLoading ? null : widget.onAddToCart,
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(
                         color: AppColors.actionGreen, width: 1.3),
@@ -328,16 +488,20 @@ class BuildoraProductCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Flexible(
+                      Flexible(
                         child: Text(
-                          'SELECT OPTION',
+                          widget.variantCount > 1
+                              ? '${widget.variantCount} Options'
+                              : 'SELECT OPTION',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 11.5, fontWeight: FontWeight.w800),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
-                      if (cartQuantity > 0) ...[
+                      if (widget.cartQuantity > 0) ...[
                         const SizedBox(width: 5),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -347,7 +511,7 @@ class BuildoraProductCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            '$cartQuantity',
+                            '${widget.cartQuantity}',
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 10,
@@ -363,26 +527,29 @@ class BuildoraProductCard extends StatelessWidget {
             else
               AnimatedSwitcher(
                 duration: reduceMotion ? Duration.zero : BuildoraMotion.fast,
-                child: cartQuantity > 0
+                child: widget.cartQuantity > 0
                     ? SizedBox(
                         key: const ValueKey<String>('stepper'),
                         width: double.infinity,
                         child: CartQuantitySelector(
-                          quantity: cartQuantity,
+                          quantity: widget.cartQuantity,
                           minQuantity: math.min(
-                            minOrderQuantity,
-                            maxOrderQuantity != null && maxOrderQuantity! > 0
-                                ? math.min(availableStock, maxOrderQuantity!)
-                                : availableStock,
+                            widget.minOrderQuantity,
+                            widget.maxOrderQuantity != null &&
+                                    widget.maxOrderQuantity! > 0
+                                ? math.min(widget.availableStock,
+                                    widget.maxOrderQuantity!)
+                                : widget.availableStock,
                           ),
-                          maxQuantity:
-                              maxOrderQuantity != null && maxOrderQuantity! > 0
-                                  ? math.min(availableStock, maxOrderQuantity!)
-                                  : availableStock,
-                          isLoading: isCartLoading,
+                          maxQuantity: widget.maxOrderQuantity != null &&
+                                  widget.maxOrderQuantity! > 0
+                              ? math.min(widget.availableStock,
+                                  widget.maxOrderQuantity!)
+                              : widget.availableStock,
+                          isLoading: widget.isCartLoading,
                           compact: true,
-                          onDecrement: onDecrement,
-                          onIncrement: onIncrement,
+                          onDecrement: widget.onDecrement,
+                          onIncrement: widget.onIncrement,
                         ),
                       )
                     : SizedBox(
@@ -390,7 +557,9 @@ class BuildoraProductCard extends StatelessWidget {
                         width: double.infinity,
                         height: 36,
                         child: OutlinedButton(
-                          onPressed: isCartLoading ? null : onAddToCart,
+                          onPressed: widget.isCartLoading
+                              ? null
+                              : widget.onAddToCart,
                           style: OutlinedButton.styleFrom(
                             side: const BorderSide(
                               color: AppColors.actionGreen,
@@ -403,7 +572,7 @@ class BuildoraProductCard extends StatelessWidget {
                               borderRadius: AppRadius.smAll,
                             ),
                           ),
-                          child: isCartLoading
+                          child: widget.isCartLoading
                               ? const SizedBox(
                                   width: 16,
                                   height: 16,

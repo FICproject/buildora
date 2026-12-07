@@ -450,7 +450,7 @@ void main() {
 
       // New Launches switching collection updates displayed products
       await tester.scrollUntilVisible(
-        find.text('New Launches'),
+        find.text('Soft-Close Cabinet Hinge'),
         250,
         scrollable: mainScrollable,
       );
@@ -461,29 +461,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Stainless Pull-Out Basket'), findsOneWidget);
 
-      // Featured, Popular, and Promotional Offers
-      await tester.scrollUntilVisible(
-        find.text('Featured Products'),
-        250,
-        scrollable: mainScrollable,
-      );
-      expect(find.text('Featured Products'), findsOneWidget);
-      expect(find.text('Havells FRLS Copper Wire'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('Popular Products'),
-        250,
-        scrollable: mainScrollable,
-      );
-      expect(find.text('Popular Products'), findsOneWidget);
-      expect(find.text('Astral CPVC Pipe 1 Inch'), findsOneWidget);
-
+      // Promotional Offers, Featured Products, and Best Sellers (ordered per Customer Website)
       await tester.scrollUntilVisible(
         find.text('SITE500'),
         250,
         scrollable: mainScrollable,
       );
       expect(find.text('SITE500'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Featured Products'),
+        250,
+        scrollable: mainScrollable,
+      );
+      expect(find.text('Featured Products'), findsOneWidget);
+      expect(find.text('Havells FRLS Copper Wire'), findsAtLeastNWidgets(1));
+
+      await tester.scrollUntilVisible(
+        find.text('Best Sellers'),
+        250,
+        scrollable: mainScrollable,
+      );
+      expect(find.text('Best Sellers'), findsOneWidget);
+      expect(find.text('Contractor Best Sellers'), findsNothing);
+      expect(
+        find.text(
+            'Most reordered materials by builders and interior contractors this week.'),
+        findsNothing,
+      );
+      expect(find.text('Astral CPVC Pipe 1 Inch'), findsOneWidget);
 
       // Bottom Navigation 5 tabs exist & switch cleanly
       expect(find.text('Home'), findsOneWidget);

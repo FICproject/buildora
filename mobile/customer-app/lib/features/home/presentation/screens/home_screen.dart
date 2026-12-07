@@ -2,9 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../common/widgets/app_buttons.dart';
 import '../../../../common/widgets/network_error_banner.dart';
 import '../../../../core/network/connectivity_provider.dart';
+import '../../../../providers/core_providers.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_dimensions.dart';
@@ -13,6 +13,9 @@ import '../providers/home_providers.dart';
 import '../widgets/home_banner_carousel.dart';
 import '../widgets/home_category_sections.dart';
 import '../widgets/home_cms_sections.dart';
+import '../widgets/home_deal_of_the_day_section.dart';
+import '../widgets/home_discovery_feed_section.dart';
+import '../widgets/home_knowledge_section.dart';
 import '../widgets/home_new_launches_and_offers.dart';
 import '../widgets/home_product_section.dart';
 import '../widgets/home_top_bar.dart';
@@ -28,10 +31,13 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen>
     with WidgetsBindingObserver {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(homeProvider.notifier).loadInitial();
@@ -40,8 +46,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 360) {
+      unawaited(ref.read(homeProvider.notifier).loadMoreDiscoveryProducts());
+    }
   }
 
   @override
@@ -76,6 +92,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           color: AppColors.brandOrange500,
           onRefresh: notifier.refreshAll,
           child: CustomScrollView(
+            controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               // Sticky App Bar + Delivery Location
@@ -185,9 +202,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
                       // 1. Promotional Banner Carousel
                       ResponsiveContainer(
-                        child: HomeBannerCarousel(
-                          slice: homeState.banners,
-                          onRetry: notifier.retryBanners,
+                        child: Consumer(
+                          builder: (_, cRef, __) {
+                            final shell = cRef.watch(appShellProvider);
+                            return HomeBannerCarousel(
+                              slice: homeState.banners,
+                              onRetry: notifier.retryBanners,
+                              etaMinutes: shell.etaMinutes,
+                              isServiceable: shell.isServiceable,
+                              storeCity: homeState.deliveryLocation.city.isNotEmpty
+                                  ? homeState.deliveryLocation.city
+                                  : shell.city,
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(height: AppSpacing.xl),
@@ -201,7 +228,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           homeState.quickCategories.isLoading)
                         const SizedBox(height: AppSpacing.xl),
 
-                      // 3. Explore Categories Grid
+                      // 3. Deal of the Day (above Explore Categories; hidden with zero blank space if inactive/empty)
+                      if (homeState.dealOfTheDayProducts.any(
+                        (p) => p.isActiveDealAt(DateTime.now()),
+                      )) ...[
+                        ResponsiveContainer(
+                          child: HomeDealOfTheDaySection(
+                            products: homeState.dealOfTheDayProducts,
+                            dealEndsAt: homeState.dealOfTheDayEndsAt,
+                            onProductTap: context.openProductDetail,
+                            onDealExpired: notifier.refreshExpiredDeals,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xl),
+                      ],
+
+                      // 4. Explore Categories Grid
                       ResponsiveContainer(
                         child: ExploreCategoriesSection(
                           slice: homeState.exploreCategories,
@@ -210,7 +252,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       ),
                       const SizedBox(height: AppSpacing.xxl),
 
-                      // 4. New Launches Collections (orphaned NEW_LAUNCH CMS highlights omitted)
+                      // 5. New Launches Collections (orphaned NEW_LAUNCH CMS highlights omitted)
                       ResponsiveContainer(
                         child: NewLaunchesSection(
                           slice: homeState.newLaunches,
@@ -223,7 +265,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       ),
                       const SizedBox(height: AppSpacing.xxl),
 
-                      // 5. Featured Products
+                      // 6. Active Promotional Offers
+                      ResponsiveContainer(
+                        child: PromotionalOffersSection(
+                          offersSlice: homeState.dealOffers,
+                        ),
+                      ),
+                      if (homeState.dealOffers.data.isNotEmpty)
+                        const SizedBox(height: AppSpacing.xl),
+
+                      // 7. Featured Products & Best Sellers
                       ResponsiveContainer(
                         child: HomeProductSection(
                           title: 'Featured Products',
@@ -239,11 +290,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       ),
                       const SizedBox(height: AppSpacing.xxl),
 
-                      // 6. Popular Products (Best Sellers)
                       ResponsiveContainer(
                         child: HomeProductSection(
-                          title: 'Popular Products',
-                          subtitle: 'Most ordered by contractors and builders',
+                          title: 'Best Sellers',
+                          subtitle: null,
                           onViewAll: () =>
                               context.push(RouteNames.productListing),
                           slice: homeState.popularProducts,
@@ -255,15 +305,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       if (homeState.popularProducts.data.isNotEmpty)
                         const SizedBox(height: AppSpacing.xxl),
 
-                      // 7. Promotional Offers & Deals (orphaned DEAL CMS highlights omitted)
-                      ResponsiveContainer(
-                        child: PromotionalOffersSection(
-                          offersSlice: homeState.dealOffers,
-                        ),
+                      // 7.5 Knowledge Hub & Construction Tips
+                      const ResponsiveContainer(
+                        child: HomeKnowledgeSection(),
                       ),
-                      if (homeState.dealOffers.data.isNotEmpty)
-                        const SizedBox(height: AppSpacing.xl),
 
+                      // 8. Deals & Site Savings
                       if (homeState.dealProducts.data.isNotEmpty) ...[
                         ResponsiveContainer(
                           child: HomeProductSection(
@@ -277,68 +324,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             hideWhenEmpty: true,
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.xxl),
+                        const SizedBox(height: AppSpacing.xl),
                       ],
-
-                      // Custom Admin HOMEPAGE_SECTION blocks omitted (deprecated in Admin CMS)
                     ],
-
-                    // 8. Branded Navigation Footer Area
-                    ResponsiveContainer(
-                      child: Container(
-                        padding: const EdgeInsets.all(AppSpacing.xl),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceWhite,
-                          borderRadius: AppRadius.xlAll,
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'BUILDORA 60 • Build Smart. Deliver Fast.',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(
-                                    color: AppColors.brandBlue900,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Vendor-direct fulfilment with genuine supplier inventory and GST tax invoices.',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            Wrap(
-                              spacing: AppSpacing.sm,
-                              runSpacing: AppSpacing.sm,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                BuildoraButton(
-                                  label: 'Full Catalogue',
-                                  fullWidth: false,
-                                  variant: BuildoraButtonVariant.outline,
-                                  height: 40,
-                                  onPressed: () =>
-                                      context.push(RouteNames.productListing),
-                                ),
-                                BuildoraTextButton(
-                                  label: 'Need Help? Support',
-                                  onPressed: () =>
-                                      context.push(RouteNames.support),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
                   ]),
                 ),
               ),
+
+              // 8. Continuous Randomized Product Discovery Feed (replaces old footer card)
+              if (homeState.globalNetworkError == null &&
+                  (homeState.discoveryProducts.isNotEmpty ||
+                      homeState.isDiscoveryLoading ||
+                      homeState.discoveryError != null)) ...[
+                SliverToBoxAdapter(
+                  child: ResponsiveContainer(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      child: HomeDiscoveryFeedHeader(
+                        totalCount: homeState.discoveryProducts.length,
+                      ),
+                    ),
+                  ),
+                ),
+                if (homeState.discoveryProducts.isNotEmpty)
+                  HomeDiscoveryFeedSliverGrid(
+                    products: homeState.discoveryProducts,
+                  ),
+                SliverToBoxAdapter(
+                  child: ResponsiveContainer(
+                    child: HomeDiscoveryFeedFooter(
+                      isInitialLoading: homeState.isDiscoveryLoading,
+                      isLoadingMore: homeState.isDiscoveryLoadingMore,
+                      hasMore: homeState.discoveryHasMore,
+                      hasProducts: homeState.discoveryProducts.isNotEmpty,
+                      errorMessage: homeState.discoveryError,
+                      onRetry: () =>
+                          notifier.loadMoreDiscoveryProducts(retry: true),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

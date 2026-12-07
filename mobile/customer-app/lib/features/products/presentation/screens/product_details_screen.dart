@@ -262,6 +262,7 @@ class ProductDetailsScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.lg),
             RelatedProductsHorizontalSection(
               categoryName: prod.childCategoryName,
+              categorySlug: prod.childCategorySlug,
               products: state.relatedProducts,
               isLoading: state.isLoadingRelated,
             ),

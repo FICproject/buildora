@@ -14,8 +14,10 @@ import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../addresses/domain/entities/address_entities.dart';
+import '../../../addresses/domain/repositories/address_repository.dart';
 import '../../../addresses/presentation/providers/address_providers.dart';
 import '../../../cart/presentation/providers/cart_providers.dart';
+import '../../../cart/presentation/widgets/cart_charge_info_modals.dart';
 import '../../../wallet/presentation/providers/wallet_providers.dart';
 import '../../domain/entities/checkout_entities.dart';
 import '../providers/checkout_providers.dart';
@@ -36,10 +38,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   final Set<String> _collapsedVendorIds = <String>{};
   String? _gstInlineError;
   bool _initialLoadTriggered = false;
+  bool _saveGstToProfile = true;
 
   @override
   void initState() {
     super.initState();
+    final existingCheckout = ref.read(checkoutProvider);
+    if (existingCheckout.gstin.isNotEmpty) {
+      _gstinController.text = existingCheckout.gstin;
+    }
+    if (existingCheckout.companyName.isNotEmpty) {
+      _companyController.text = existingCheckout.companyName;
+    }
+    _saveGstToProfile = existingCheckout.saveGstToProfile;
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapCheckout());
   }
 
@@ -85,6 +96,25 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
   }
 
+  Future<void> _openInlineAddAddress() async {
+    final created = await showModalBottomSheet<CustomerAddress>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.surfaceWhite,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => const _InlineAddAddressSheet(),
+    );
+    if (!mounted || created == null) return;
+    await ref.read(addressListProvider.notifier).selectDeliveryAddress(created);
+    if (!mounted) return;
+    if (ref.read(checkoutProvider).submittedOrder == null) {
+      await ref.read(checkoutProvider.notifier).validateCurrentCheckout();
+    }
+  }
+
   Future<void> _applyCoupon() async {
     final raw = _couponController.text.trim();
     if (raw.isEmpty) {
@@ -119,9 +149,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         });
         return;
       }
-      if (company.length < 2) {
+      if (company.isNotEmpty && company.length < 2) {
         setState(() {
-          _gstInlineError = 'Enter registered business / firm name.';
+          _gstInlineError =
+              'Business / contractor name must be at least 2 characters.';
         });
         return;
       }
@@ -132,6 +163,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           isBusinessOrder: enabled,
           gstin: enabled ? gstin : '',
           companyName: enabled ? company : '',
+          saveToProfile: _saveGstToProfile,
         );
     if (!mounted) return;
     BuildoraFeedback.showSnackbar(
@@ -388,34 +420,61 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.xs,
+            runSpacing: 2,
             children: [
-              const Icon(
-                Icons.location_on_rounded,
-                size: 18,
-                color: AppColors.brandBlue700,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  'Delivery Address',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-              ),
-              TextButton(
-                key: const Key('checkout_change_address_btn'),
-                onPressed: _openAddressPicker,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                    vertical: 4,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.location_on_rounded,
+                    size: 18,
+                    color: AppColors.brandBlue700,
                   ),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text(selectedAddress == null ? 'Select' : 'Change'),
+                  const SizedBox(width: AppSpacing.xs),
+                  Flexible(
+                    child: Text(
+                      'Delivery Address',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: AppSpacing.xs,
+                children: [
+                  TextButton(
+                    key: const Key('checkout_inline_add_address_btn'),
+                    onPressed: _openInlineAddAddress,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xs,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('+ Add'),
+                  ),
+                  TextButton(
+                    key: const Key('checkout_change_address_btn'),
+                    onPressed: _openAddressPicker,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xs,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(selectedAddress == null ? 'Select' : 'Change'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -870,9 +929,27 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             BuildoraTextField(
-              label: 'Business / Contractor Name',
+              label: 'Business / Contractor Name (Optional)',
               hint: 'e.g. Sri Venkateswara Builders',
               controller: _companyController,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Material(
+              color: Colors.transparent,
+              child: CheckboxListTile(
+                key: const Key('checkout_save_gst_checkbox'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _saveGstToProfile,
+                onChanged: (v) {
+                  setState(() => _saveGstToProfile = v ?? true);
+                },
+                title: const Text(
+                  'Save GSTIN to profile for future orders',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ),
             ),
             if (_gstInlineError != null) ...[
               const SizedBox(height: AppSpacing.xs),
@@ -883,16 +960,39 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     ),
               ),
             ],
-            const SizedBox(height: AppSpacing.md),
-            Align(
-              alignment: Alignment.centerRight,
-              child: BuildoraButton(
-                label: 'Save GST Details',
-                fullWidth: false,
-                height: 40,
-                variant: BuildoraButtonVariant.outline,
-                onPressed: () => _applyGstDetails(true),
-              ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                TextButton(
+                  key: const Key('checkout_open_gstin_modal_btn'),
+                  onPressed: () async {
+                    final res = await BuildoraGstinModal.show(
+                      context,
+                      initialGstin: _gstinController.text,
+                      initialCompanyName: _companyController.text,
+                      initialSaveToProfile: _saveGstToProfile,
+                    );
+                    if (!mounted || res == null) return;
+                    setState(() {
+                      _gstinController.text = res.gstin;
+                      _companyController.text = res.companyName;
+                      _saveGstToProfile = res.saveToProfile;
+                    });
+                    await _applyGstDetails(true);
+                  },
+                  child: const Text('Open GST Modal'),
+                ),
+                BuildoraButton(
+                  label: 'Save GST Details',
+                  fullWidth: false,
+                  height: 40,
+                  variant: BuildoraButtonVariant.outline,
+                  onPressed: () => _applyGstDetails(true),
+                ),
+              ],
             ),
           ],
         ],
@@ -1088,11 +1188,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 ? 'FREE'
                 : AppConstants.formatInr(summary.deliveryFee),
             valueColor: summary.deliveryFee <= 0 ? AppColors.success : null,
+            infoButtonKey: const Key('checkout_delivery_info_btn'),
+            onInfoTap: () => BuildoraDeliveryChargeDialog.show(context),
           ),
           if (summary.handlingFee > 0)
             _PriceLine(
               label: 'Handling Charge',
               value: AppConstants.formatInr(summary.handlingFee),
+              infoButtonKey: const Key('checkout_handling_info_btn'),
+              onInfoTap: () => BuildoraHandlingChargeDialog.show(context),
             ),
           if (summary.unloadingFee > 0)
             _PriceLine(
@@ -1523,11 +1627,15 @@ class _PriceLine extends StatelessWidget {
   final String label;
   final String value;
   final Color? valueColor;
+  final VoidCallback? onInfoTap;
+  final Key? infoButtonKey;
 
   const _PriceLine({
     required this.label,
     required this.value,
     this.valueColor,
+    this.onInfoTap,
+    this.infoButtonKey,
   });
 
   @override
@@ -1537,11 +1645,33 @@ class _PriceLine extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
                   ),
+                ),
+                if (onInfoTap != null) ...[
+                  const SizedBox(width: 4),
+                  InkWell(
+                    key: infoButtonKey,
+                    onTap: onInfoTap,
+                    borderRadius: BorderRadius.circular(12),
+                    child: const Padding(
+                      padding: EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.info_outline_rounded,
+                        size: 15,
+                        color: AppColors.brandBlue700,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           Text(
@@ -1743,6 +1873,209 @@ class _OrderConfirmedView extends StatelessWidget {
                   label: 'Continue Shopping',
                   variant: BuildoraButtonVariant.outline,
                   onPressed: onContinueShopping,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineAddAddressSheet extends ConsumerStatefulWidget {
+  const _InlineAddAddressSheet();
+
+  @override
+  ConsumerState<_InlineAddAddressSheet> createState() =>
+      _InlineAddAddressSheetState();
+}
+
+class _InlineAddAddressSheetState
+    extends ConsumerState<_InlineAddAddressSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _mobileCtrl = TextEditingController();
+  final _pincodeCtrl = TextEditingController();
+  final _buildingCtrl = TextEditingController();
+  final _streetCtrl = TextEditingController();
+  final _areaCtrl = TextEditingController();
+  final _cityCtrl = TextEditingController(text: 'Bengaluru');
+  final _stateCtrl = TextEditingController(text: 'Karnataka');
+  DeliveryAddressType _type = DeliveryAddressType.other;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _mobileCtrl.dispose();
+    _pincodeCtrl.dispose();
+    _buildingCtrl.dispose();
+    _streetCtrl.dispose();
+    _areaCtrl.dispose();
+    _cityCtrl.dispose();
+    _stateCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false) || _submitting) return;
+    setState(() => _submitting = true);
+    final res = await ref.read(addressFormProvider.notifier).submit(
+          payload: AddressInputPayload(
+            type: _type,
+            recipientName: _nameCtrl.text.trim(),
+            mobile: _mobileCtrl.text.trim(),
+            building: _buildingCtrl.text.trim(),
+            street: _streetCtrl.text.trim(),
+            area: _areaCtrl.text.trim(),
+            city: _cityCtrl.text.trim(),
+            state: _stateCtrl.text.trim(),
+            pincode: _pincodeCtrl.text.trim(),
+            isDefault: ref.read(addressListProvider).addresses.isEmpty,
+          ),
+        );
+    if (!mounted) return;
+    setState(() => _submitting = false);
+    if (res.success && res.address != null) {
+      Navigator.of(context).pop(res.address);
+    } else if (res.message != null) {
+      BuildoraFeedback.showSnackbar(
+        context,
+        message: res.message!,
+        tone: BuildoraFeedbackTone.error,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Keep autoDispose AddressFormNotifier mounted across async submit.
+    ref.watch(addressFormProvider);
+    return SafeArea(
+      key: const Key('checkout_inline_address_sheet'),
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: AppSpacing.lg,
+          right: AppSpacing.lg,
+          top: AppSpacing.lg,
+          bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.lg,
+        ),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.add_location_alt_outlined,
+                      color: AppColors.brandOrange600,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Add Site Address',
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: 6,
+                  children: DeliveryAddressType.values
+                      .map(
+                        (t) => ChoiceChip(
+                          label: Text(t.displayLabel),
+                          selected: _type == t,
+                          onSelected: (_) => setState(() => _type = t),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                BuildoraTextField(
+                  key: const Key('inline_addr_name'),
+                  controller: _nameCtrl,
+                  label: 'Site Contact Name *',
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                BuildoraTextField(
+                  key: const Key('inline_addr_mobile'),
+                  controller: _mobileCtrl,
+                  label: 'Mobile Number *',
+                  keyboardType: TextInputType.phone,
+                  validator: (v) =>
+                      v == null || v.trim().length < 10 ? 'Enter 10 digits' : null,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  children: [
+                    Expanded(
+                      child: BuildoraTextField(
+                        key: const Key('inline_addr_pincode'),
+                        controller: _pincodeCtrl,
+                        label: 'Pincode *',
+                        keyboardType: TextInputType.number,
+                        validator: (v) => !AppConstants.isValidPincode(v ?? '')
+                            ? 'Invalid PIN'
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: BuildoraTextField(
+                        key: const Key('inline_addr_city'),
+                        controller: _cityCtrl,
+                        label: 'City *',
+                        validator: (v) =>
+                            v == null || v.trim().isEmpty ? 'Required' : null,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                BuildoraTextField(
+                  key: const Key('inline_addr_building'),
+                  controller: _buildingCtrl,
+                  label: 'Building / Site Gate *',
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                BuildoraTextField(
+                  key: const Key('inline_addr_street'),
+                  controller: _streetCtrl,
+                  label: 'Street / Road *',
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                BuildoraTextField(
+                  key: const Key('inline_addr_area'),
+                  controller: _areaCtrl,
+                  label: 'Area / Locality *',
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                BuildoraPrimaryButton(
+                  key: const Key('inline_addr_save_btn'),
+                  label: _submitting ? 'Saving...' : 'Save & Use Address',
+                  isLoading: _submitting,
+                  onPressed: _submitting ? null : _save,
                 ),
               ],
             ),

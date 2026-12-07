@@ -44,7 +44,7 @@ enum WalletTransactionCategory {
         WalletTransactionCategory.topup => 'Wallet Top-Up',
         WalletTransactionCategory.checkout => 'Order Payment',
         WalletTransactionCategory.refund => 'Refund Credit',
-        WalletTransactionCategory.reward => 'Reward Points Credit',
+        WalletTransactionCategory.reward => 'Product Purchase Reward',
         WalletTransactionCategory.cashback => 'Cashback Credit',
         WalletTransactionCategory.referral => 'Referral Credit',
         WalletTransactionCategory.promo => 'Promotional Credit',
@@ -138,6 +138,7 @@ class WalletTransactionEntity {
   final WalletTransactionStatus status;
   final String description;
   final String? orderId;
+  final int rewardPoints;
   final String? paymentMethod;
   final String? paymentChannelDetails;
   final String? razorpayOrderId;
@@ -156,8 +157,9 @@ class WalletTransactionEntity {
     this.currency = 'INR',
     required this.category,
     required this.status,
-    required this.description,
+    this.description = '',
     this.orderId,
+    this.rewardPoints = 0,
     this.paymentMethod,
     this.paymentChannelDetails,
     this.razorpayOrderId,

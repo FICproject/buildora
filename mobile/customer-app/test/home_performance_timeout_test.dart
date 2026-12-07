@@ -472,11 +472,16 @@ void main() {
       );
       expect(find.text('TMT Steel'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('JSW Steel Rebar 12mm'),
+        find.text('Featured Products'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('JSW Steel Rebar 12mm'), findsOneWidget);
+      await tester.drag(
+        find.byType(Scrollable).first,
+        const Offset(0, -200),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('JSW Steel Rebar 12mm'), findsAtLeastNWidgets(1));
     });
   });
 }

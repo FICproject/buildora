@@ -150,6 +150,12 @@ class _WalletTransactionDetailScreenState
           child: Column(
             children: [
               _DetailRow(label: 'Category', value: tx.category.displayLabel),
+              if (tx.rewardPoints > 0)
+                _DetailRow(
+                  label: 'Reward Points',
+                  value:
+                      '+${tx.rewardPoints} pts (= ${AppConstants.formatInr(tx.amount)})',
+                ),
               _DetailRow(label: 'Reference ID', value: tx.referenceNumber),
               _DetailRow(
                 label: 'Closing Balance',

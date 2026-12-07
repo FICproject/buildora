@@ -1,3 +1,5 @@
+import '../../../products/domain/entities/product_entities.dart';
+
 /// Product suggestion returned by `/api/v1/search?q=...`.
 class SearchSuggestionProduct {
   final String id;
@@ -112,6 +114,7 @@ class CatalogProductItem {
   final String brand;
   final String brandSlug;
   final String imageUrl;
+  final List<String> imageUrls;
   final double price;
   final double mrp;
   final int discount;
@@ -133,9 +136,16 @@ class CatalogProductItem {
   final int moq;
   final int? maxOrderQuantity;
   final bool hasMultipleVariants;
+  final int variantCount;
+  final bool allVariantsOutOfStock;
   final String? defaultVariantId;
   final String vendorId;
   final String vendorName;
+  final int rewardPointsPerUnit;
+  final List<BulkPricingTier> bulkPricing;
+  final String specSubtitle;
+  final double gstRate;
+  final List<String> deliverySpeedAvailable;
 
   const CatalogProductItem({
     required this.id,
@@ -145,6 +155,7 @@ class CatalogProductItem {
     this.brand = '',
     this.brandSlug = '',
     this.imageUrl = '',
+    this.imageUrls = const [],
     required this.price,
     this.mrp = 0,
     this.discount = 0,
@@ -166,10 +177,20 @@ class CatalogProductItem {
     this.moq = 1,
     this.maxOrderQuantity,
     this.hasMultipleVariants = false,
+    this.variantCount = 0,
+    this.allVariantsOutOfStock = false,
     this.defaultVariantId,
     this.vendorId = '',
     this.vendorName = '',
+    this.rewardPointsPerUnit = 0,
+    this.bulkPricing = const [],
+    this.specSubtitle = '',
+    this.gstRate = 18,
+    this.deliverySpeedAvailable = const [],
   });
+
+  bool get isEffectivelyOutOfStock =>
+      !inStock || availableStock <= 0 || allVariantsOutOfStock;
 }
 
 /// Paginated response wrapper matching NestJS `/api/v1/products` (`{ data, meta }`).

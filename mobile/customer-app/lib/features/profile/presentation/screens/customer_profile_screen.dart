@@ -420,7 +420,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
 
-            // 2. Wallet & Rewards Snapshot Strip
+            // 2. Buildora Cash & My Orders Quick Strip
             Row(
               children: [
                 Expanded(
@@ -467,7 +467,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                     color: Theme.of(context).colorScheme.surface,
                     borderRadius: AppRadius.lgAll,
                     child: InkWell(
-                      onTap: () => context.push(RouteNames.wallet),
+                      onTap: () => context.push(RouteNames.orders),
                       borderRadius: AppRadius.lgAll,
                       child: Container(
                         padding: const EdgeInsets.all(AppSpacing.md),
@@ -480,17 +480,19 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Reward Points',
+                              'My Orders',
                               style: Theme.of(context).textTheme.labelSmall,
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${prof.rewardPoints} pts',
+                              'Orders & Rewards',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: Theme.of(context)
                                   .textTheme
-                                  .titleLarge
+                                  .titleMedium
                                   ?.copyWith(
-                                    color: AppColors.brandOrange600,
+                                    color: AppColors.brandBlue800,
                                     fontWeight: FontWeight.w800,
                                   ),
                             ),

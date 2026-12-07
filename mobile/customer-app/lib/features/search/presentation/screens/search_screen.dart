@@ -9,6 +9,7 @@ import '../../../../core/animations/app_animations.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
+import '../../../home/presentation/providers/home_providers.dart';
 import '../providers/search_providers.dart';
 
 /// Dedicated mobile Search screen featuring autofocused input, local Recent Searches,
@@ -131,7 +132,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  static const List<String> _popularTerms = [
+    'Cement',
+    'Wires',
+    'CPVC Pipes',
+    'Waterproofing',
+    'Vitrified Tiles',
+    'Marine Plywood',
+    'Interior Paint',
+    'Power Tools',
+  ];
+
   Widget _buildEmptyQueryView(List<String> recentSearches) {
+    final exploreCats = ref.watch(
+      homeProvider.select((s) => s.exploreCategories.data),
+    );
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
@@ -182,10 +197,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               );
             }).toList(),
           ),
-          const SizedBox(height: AppSpacing.xl),
+          const SizedBox(height: AppSpacing.lg),
         ] else
           const Padding(
-            padding: EdgeInsets.only(bottom: AppSpacing.lg),
+            padding: EdgeInsets.only(bottom: AppSpacing.md),
             child: BuildoraEmptyState(
               icon: Icons.search_rounded,
               title: 'Find Construction Materials',
@@ -193,6 +208,106 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   'Search by product name, brand, category, product type, or SKU code.',
             ),
           ),
+        // Popular Searches matching SmartSearchBar.tsx
+        Row(
+          children: [
+            const Icon(
+              Icons.local_fire_department_rounded,
+              size: 17,
+              color: AppColors.brandOrange500,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              'Popular Searches',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          key: const Key('search_popular_terms'),
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          children: _popularTerms.map((term) {
+            return ActionChip(
+              key: Key('popular_term_$term'),
+              label: Text(term),
+              onPressed: () {
+                _controller.text = term;
+                setState(() {});
+                _submitSearchQuery(term);
+              },
+            );
+          }).toList(),
+        ),
+        if (exploreCats.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Shop by Category',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              TextButton(
+                onPressed: () => context.push(RouteNames.productListing),
+                child: const Text('View All →'),
+              ),
+            ],
+          ),
+          Wrap(
+            key: const Key('search_shop_by_category'),
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: exploreCats.take(6).map((c) {
+              return ActionChip(
+                avatar: const Icon(Icons.category_outlined, size: 15),
+                label: Text(c.name),
+                onPressed: () => context.push(
+                  '/categories/${Uri.encodeComponent(c.slug)}',
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.lg),
+        InkWell(
+          key: const Key('search_new_launches_banner'),
+          onTap: () => context.push(RouteNames.newLaunches),
+          borderRadius: AppRadius.lgAll,
+          child: Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: AppColors.brandOrange50,
+              borderRadius: AppRadius.lgAll,
+              border: Border.all(
+                color: AppColors.brandOrange500.withValues(alpha: 0.35),
+              ),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.new_releases_outlined, color: AppColors.brandOrange600),
+                SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'Newly Launched Materials — Explore latest catalog arrivals',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: AppColors.brandOrange600),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(

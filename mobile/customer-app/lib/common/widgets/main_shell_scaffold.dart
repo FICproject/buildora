@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/navigation/presentation/providers/navigation_providers.dart';
 import '../../theme/app_colors.dart';
+import 'bottom_sticky_cart_bar.dart';
 
 /// Persistent 5-tab mobile bottom navigation shell (`Home`, `Categories`,
 /// `Wishlist`, `Orders`, `Account`) with safe-area padding & Android back support.
@@ -28,8 +29,12 @@ class MainShellScaffold extends ConsumerWidget {
         body: navigationShell,
         bottomNavigationBar: SafeArea(
           top: false,
-          child: NavigationBar(
-            selectedIndex: navigationShell.currentIndex,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (navigationShell.currentIndex <= 2) const BottomStickyCartBar(),
+              NavigationBar(
+                selectedIndex: navigationShell.currentIndex,
             onDestinationSelected: (index) {
               ref.read(selectedNavTabProvider.notifier).setTab(index);
               navigationShell.goBranch(
@@ -71,6 +76,8 @@ class MainShellScaffold extends ConsumerWidget {
                 selectedIcon:
                     Icon(Icons.person_rounded, color: AppColors.brandBlue900),
                 label: 'Account',
+              ),
+            ],
               ),
             ],
           ),

@@ -10,6 +10,7 @@ import '../../../../common/widgets/status_badge.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
+import '../../../orders/domain/entities/order_entities.dart';
 import '../../domain/entities/support_entities.dart';
 import '../providers/support_providers.dart';
 
@@ -19,6 +20,7 @@ import '../providers/support_providers.dart';
 /// and displays backend-assigned ticket reference number on success.
 class SupportTicketCreateScreen extends ConsumerStatefulWidget {
   final String? initialOrderId;
+  final String? initialProductId;
   final String? initialCategory;
   final String? initialPaymentId;
   final String? initialMembershipTxId;
@@ -26,6 +28,7 @@ class SupportTicketCreateScreen extends ConsumerStatefulWidget {
   const SupportTicketCreateScreen({
     super.key,
     this.initialOrderId,
+    this.initialProductId,
     this.initialCategory,
     this.initialPaymentId,
     this.initialMembershipTxId,
@@ -41,10 +44,14 @@ class _SupportTicketCreateScreenState
   final _formKey = GlobalKey<FormState>();
   final _subjectCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
+  final _affectedQtyCtrl = TextEditingController(text: '1');
 
   late String _category;
-  String _priority = 'MEDIUM';
+  String? _issueTypeId;
+  String _priority = 'NORMAL';
+  String _preferredContactMethod = 'IN_APP';
   String? _selectedOrderId;
+  String? _relatedProductId;
   SupportTicketEntity? _createdTicket;
 
   @override
@@ -53,6 +60,9 @@ class _SupportTicketCreateScreenState
     _category = (widget.initialCategory ?? 'ORDER').trim().toUpperCase();
     _selectedOrderId = widget.initialOrderId?.trim().isNotEmpty == true
         ? widget.initialOrderId!.trim()
+        : null;
+    _relatedProductId = widget.initialProductId?.trim().isNotEmpty == true
+        ? widget.initialProductId!.trim()
         : null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -66,6 +76,7 @@ class _SupportTicketCreateScreenState
   void dispose() {
     _subjectCtrl.dispose();
     _descCtrl.dispose();
+    _affectedQtyCtrl.dispose();
     super.dispose();
   }
 
@@ -105,9 +116,15 @@ class _SupportTicketCreateScreenState
         await ref.read(supportCreateTicketProvider.notifier).submitTicket(
               category: _category,
               priority: _priority,
+              issueTypeId: _issueTypeId,
               subject: _subjectCtrl.text,
               description: _descCtrl.text,
               orderId: _selectedOrderId,
+              relatedProductId: _relatedProductId,
+              affectedQuantity: _relatedProductId != null
+                  ? int.tryParse(_affectedQtyCtrl.text.trim())
+                  : null,
+              preferredContactMethod: _preferredContactMethod,
               paymentId: widget.initialPaymentId,
               membershipTransactionId: widget.initialMembershipTxId,
             );
@@ -147,11 +164,62 @@ class _SupportTicketCreateScreenState
     if (categories.isNotEmpty && !categories.any((c) => c.code == _category)) {
       _category = categories.first.code;
     }
+    final selectedCatInfo = categories.cast<SupportCategoryInfo?>().firstWhere(
+          (c) => c?.code == _category,
+          orElse: () => null,
+        );
+    final issueTypes = selectedCatInfo?.issueTypes ?? const <SupportIssueTypeInfo>[];
+    if (issueTypes.isNotEmpty &&
+        !issueTypes.any((it) => it.id == _issueTypeId)) {
+      _issueTypeId = issueTypes.first.id;
+    } else if (issueTypes.isEmpty) {
+      _issueTypeId = null;
+    }
+
+    final prioOptions = state.metadata.priorities.isNotEmpty
+        ? state.metadata.priorities
+        : const [
+            SupportPriorityOption(code: 'LOW', label: 'Low (General)'),
+            SupportPriorityOption(code: 'NORMAL', label: 'Normal (Standard)'),
+            SupportPriorityOption(code: 'HIGH', label: 'High (Urgent Site Need)'),
+            SupportPriorityOption(
+              code: 'URGENT',
+              label: 'Urgent (Dispatch / Safety Critical)',
+            ),
+          ];
+    if (!prioOptions.any((p) => p.code == _priority)) {
+      _priority = prioOptions.any((p) => p.code == 'NORMAL')
+          ? 'NORMAL'
+          : (prioOptions.any((p) => p.code == 'MEDIUM')
+              ? 'MEDIUM'
+              : prioOptions.first.code);
+    }
 
     final orderOptions = <String>{
       if (_selectedOrderId != null) _selectedOrderId!,
       ...state.customerOrders.map((o) => o.orderNumber),
     }.toList();
+    final selectedOrderObj = _selectedOrderId == null
+        ? null
+        : state.customerOrders.cast<CustomerOrderEntity?>().firstWhere(
+              (o) =>
+                  o?.orderNumber == _selectedOrderId ||
+                  o?.id == _selectedOrderId,
+              orElse: () => null,
+            );
+    final orderItems = selectedOrderObj?.items ?? const <OrderItemSnapshot>[];
+    final validSelectedProductId = _relatedProductId != null &&
+            (orderItems.isEmpty ||
+                orderItems.any((it) => it.productId == _relatedProductId))
+        ? _relatedProductId
+        : null;
+    final showsRefundBanner = _category == 'REFUND' ||
+        _category == 'ORDER' ||
+        _category == 'PRODUCT' ||
+        (_issueTypeId ?? '').toUpperCase().contains('REFUND') ||
+        (_issueTypeId ?? '').toUpperCase().contains('DAMAGED');
+    final refundBannerText = state.metadata.refundPolicySummary ??
+        'Refund & return requests undergo specialist review before approval. Raising a ticket does not auto-approve a refund.';
 
     return Scaffold(
       key: const Key('support_ticket_create_screen_root'),
@@ -207,6 +275,7 @@ class _SupportTicketCreateScreenState
                             if (categories.isNotEmpty)
                               DropdownButtonFormField<String>(
                                 key: const Key('ticket_category_dropdown'),
+                                isExpanded: true,
                                 initialValue: _category,
                                 decoration: const InputDecoration(
                                   labelText: 'Issue Category *',
@@ -220,12 +289,18 @@ class _SupportTicketCreateScreenState
                                     )
                                     .toList(),
                                 onChanged: (v) {
-                                  if (v != null) setState(() => _category = v);
+                                  if (v != null) {
+                                    setState(() {
+                                      _category = v;
+                                      _issueTypeId = null;
+                                    });
+                                  }
                                 },
                               )
                             else
                               DropdownButtonFormField<String>(
                                 key: const Key('ticket_category_dropdown'),
+                                isExpanded: true,
                                 initialValue: _category,
                                 decoration: const InputDecoration(
                                   labelText: 'Issue Category *',
@@ -254,47 +329,146 @@ class _SupportTicketCreateScreenState
                                       child: Text('General Inquiry')),
                                 ],
                                 onChanged: (v) {
-                                  if (v != null) setState(() => _category = v);
+                                  if (v != null) {
+                                    setState(() {
+                                      _category = v;
+                                      _issueTypeId = null;
+                                    });
+                                  }
                                 },
                               ),
-                            const SizedBox(height: AppSpacing.md),
-                            if (state.metadata.priorities.isNotEmpty ||
-                                categories.isEmpty) ...[
+                            if (issueTypes.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.md),
                               DropdownButtonFormField<String>(
-                                key: const Key('ticket_priority_dropdown'),
-                                initialValue: _priority,
+                                key: const Key('ticket_issue_type_dropdown'),
+                                isExpanded: true,
+                                initialValue: _issueTypeId,
                                 decoration: const InputDecoration(
-                                  labelText: 'Urgency / Priority',
+                                  labelText: 'Issue Type *',
                                 ),
-                                items: (state.metadata.priorities.isNotEmpty
-                                        ? state.metadata.priorities
-                                        : const [
-                                            SupportPriorityOption(
-                                                code: 'LOW', label: 'Low'),
-                                            SupportPriorityOption(
-                                                code: 'MEDIUM',
-                                                label: 'Medium'),
-                                            SupportPriorityOption(
-                                                code: 'HIGH',
-                                                label:
-                                                    'High (Urgent Site Issue)'),
-                                          ])
+                                items: issueTypes
                                     .map(
-                                      (p) => DropdownMenuItem(
-                                        value: p.code,
-                                        child: Text(p.label),
+                                      (it) => DropdownMenuItem(
+                                        value: it.id,
+                                        child: Text(it.label),
                                       ),
                                     )
                                     .toList(),
                                 onChanged: (v) {
-                                  if (v != null) setState(() => _priority = v);
+                                  if (v != null) {
+                                    final found = issueTypes
+                                        .cast<SupportIssueTypeInfo?>()
+                                        .firstWhere(
+                                          (it) => it?.id == v,
+                                          orElse: () => null,
+                                        );
+                                    setState(() {
+                                      _issueTypeId = v;
+                                      if (found?.defaultPriority != null &&
+                                          prioOptions.any((p) =>
+                                              p.code ==
+                                              found!.defaultPriority)) {
+                                        _priority = found!.defaultPriority!;
+                                      }
+                                    });
+                                  }
                                 },
                               ),
-                              const SizedBox(height: AppSpacing.md),
                             ],
+                            if (showsRefundBanner) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              Container(
+                                key: const Key('ticket_refund_policy_banner'),
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                decoration: BoxDecoration(
+                                  color: AppColors.warningBg,
+                                  borderRadius: AppRadius.mdAll,
+                                  border: Border.all(
+                                    color: AppColors.warningBorder,
+                                  ),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(
+                                      Icons.verified_user_outlined,
+                                      size: 18,
+                                      color: AppColors.brandOrange700,
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        refundBannerText,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color: AppColors.brandOrange700,
+                                              height: 1.35,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.md),
+                            DropdownButtonFormField<String>(
+                              key: const Key('ticket_priority_dropdown'),
+                              isExpanded: true,
+                              initialValue: _priority,
+                              decoration: const InputDecoration(
+                                labelText: 'Urgency / Priority',
+                              ),
+                              items: prioOptions
+                                  .map(
+                                    (p) => DropdownMenuItem(
+                                      value: p.code,
+                                      child: Text(p.label),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) setState(() => _priority = v);
+                              },
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            DropdownButtonFormField<String>(
+                              key: const Key('ticket_contact_method_dropdown'),
+                              isExpanded: true,
+                              initialValue: _preferredContactMethod,
+                              decoration: const InputDecoration(
+                                labelText: 'Preferred Contact Method',
+                              ),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'IN_APP',
+                                  child: Text('In-App Ticket Updates'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'PHONE',
+                                  child: Text('Phone Call'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'WHATSAPP',
+                                  child: Text('WhatsApp'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'EMAIL',
+                                  child: Text('Email'),
+                                ),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setState(() => _preferredContactMethod = v);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: AppSpacing.md),
                             if (orderOptions.isNotEmpty) ...[
                               DropdownButtonFormField<String?>(
                                 key: const Key('ticket_order_dropdown'),
+                                isExpanded: true,
                                 initialValue: _selectedOrderId,
                                 decoration: const InputDecoration(
                                   labelText: 'Related Order (Optional)',
@@ -311,10 +485,58 @@ class _SupportTicketCreateScreenState
                                     ),
                                   ),
                                 ],
-                                onChanged: (v) =>
-                                    setState(() => _selectedOrderId = v),
+                                onChanged: (v) => setState(() {
+                                  _selectedOrderId = v;
+                                  _relatedProductId = null;
+                                  _affectedQtyCtrl.text = '1';
+                                }),
                               ),
                               const SizedBox(height: AppSpacing.md),
+                              if (orderItems.isNotEmpty) ...[
+                                DropdownButtonFormField<String?>(
+                                  key: const Key('ticket_product_dropdown'),
+                                  isExpanded: true,
+                                  initialValue: validSelectedProductId,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Affected Item in Order',
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem<String?>(
+                                      value: null,
+                                      child: Text(
+                                        'Whole Order / Specific Item Optional',
+                                      ),
+                                    ),
+                                    ...orderItems.map(
+                                      (item) => DropdownMenuItem<String?>(
+                                        value: item.productId,
+                                        child: Text(
+                                          '${item.name} (Qty: ${item.quantity})',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  onChanged: (v) => setState(() {
+                                    _relatedProductId = v;
+                                    if (v != null &&
+                                        _affectedQtyCtrl.text.trim().isEmpty) {
+                                      _affectedQtyCtrl.text = '1';
+                                    }
+                                  }),
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                              ],
+                              if (validSelectedProductId != null) ...[
+                                BuildoraTextField(
+                                  key: const Key('ticket_affected_qty_field'),
+                                  label: 'Affected Quantity',
+                                  hint: 'e.g. 1',
+                                  controller: _affectedQtyCtrl,
+                                  keyboardType: TextInputType.number,
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                              ],
                             ],
                             if (widget.initialPaymentId != null &&
                                 widget.initialPaymentId!.isNotEmpty) ...[

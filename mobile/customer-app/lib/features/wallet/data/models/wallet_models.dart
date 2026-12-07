@@ -45,6 +45,7 @@ class WalletModels {
       status: WalletTransactionStatus.fromBackend(json['status']),
       description: (json['description'] ?? '').toString().trim(),
       orderId: json['orderId']?.toString().trim(),
+      rewardPoints: _toInt(json['rewardPoints']),
       paymentMethod: json['paymentMethod']?.toString().trim(),
       paymentChannelDetails: json['paymentChannelDetails']?.toString().trim(),
       razorpayOrderId: json['razorpayOrderId']?.toString().trim(),

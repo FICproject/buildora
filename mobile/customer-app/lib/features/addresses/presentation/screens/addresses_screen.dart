@@ -151,6 +151,12 @@ class _AddressesScreenState extends ConsumerState<AddressesScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            key: const Key('addresses_serviceability_link'),
+            tooltip: 'Delivery Zones & Serviceability',
+            icon: const Icon(Icons.radar_rounded),
+            onPressed: () => context.push(RouteNames.serviceability),
+          ),
           if (isAuth)
             IconButton(
               tooltip: 'Refresh addresses',
@@ -310,6 +316,10 @@ class _AddressesScreenState extends ConsumerState<AddressesScreen> {
                         isBusy: state.isMutating &&
                             state.mutatingAddressId == addr.id,
                         selectionMode: widget.selectionMode,
+                        serviceabilityInfo:
+                            state.selectedAddress?.id == addr.id
+                                ? state.selectedServiceability
+                                : null,
                         onSelect: () => _handleSelectForDelivery(addr),
                         onSetDefault: () => _handleSetDefault(addr),
                         onEdit: () => _openEditAddress(addr),
@@ -330,6 +340,10 @@ class _AddressesScreenState extends ConsumerState<AddressesScreen> {
                         isBusy: state.isMutating &&
                             state.mutatingAddressId == addr.id,
                         selectionMode: widget.selectionMode,
+                        serviceabilityInfo:
+                            state.selectedAddress?.id == addr.id
+                                ? state.selectedServiceability
+                                : null,
                         onSelect: () => _handleSelectForDelivery(addr),
                         onSetDefault: () => _handleSetDefault(addr),
                         onEdit: () => _openEditAddress(addr),
@@ -351,6 +365,7 @@ class _AddressCard extends StatelessWidget {
   final bool isSelected;
   final bool isBusy;
   final bool selectionMode;
+  final PincodeServiceabilityInfo? serviceabilityInfo;
   final VoidCallback onSelect;
   final VoidCallback onSetDefault;
   final VoidCallback onEdit;
@@ -361,11 +376,17 @@ class _AddressCard extends StatelessWidget {
     required this.isSelected,
     required this.isBusy,
     required this.selectionMode,
+    this.serviceabilityInfo,
     required this.onSelect,
     required this.onSetDefault,
     required this.onEdit,
     required this.onDelete,
   });
+
+  bool get _isKnownBengaluruZone {
+    final pin = address.pincode.trim();
+    return RegExp(r'^(560|562)\d{3}$').hasMatch(pin);
+  }
 
   IconData _typeIcon() => switch (address.type) {
         DeliveryAddressType.home => Icons.home_outlined,
@@ -451,6 +472,27 @@ class _AddressCard extends StatelessWidget {
                   label: 'DEFAULT',
                   tone: StatusBadgeTone.info,
                   icon: Icons.check_circle_outline_rounded,
+                ),
+              if (serviceabilityInfo != null)
+                StatusBadge(
+                  label: serviceabilityInfo!.isServiceable
+                      ? 'SERVICEABLE • ${serviceabilityInfo!.etaMinutes > 0 ? "${serviceabilityInfo!.etaMinutes}M" : "60M"}'
+                      : 'CHECK SERVICEABILITY',
+                  tone: serviceabilityInfo!.isServiceable
+                      ? StatusBadgeTone.success
+                      : StatusBadgeTone.warning,
+                )
+              else if (_isKnownBengaluruZone)
+                const StatusBadge(
+                  label: 'SERVICEABLE',
+                  tone: StatusBadgeTone.success,
+                  icon: Icons.bolt_rounded,
+                ),
+              if (address.latitude != null && address.longitude != null)
+                const StatusBadge(
+                  label: 'MAP PIN SAVED',
+                  tone: StatusBadgeTone.neutral,
+                  icon: Icons.pin_drop_outlined,
                 ),
             ],
           ),

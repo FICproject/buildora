@@ -1,3 +1,4 @@
+import '../../../products/data/models/product_parsing_helpers.dart';
 import '../../domain/entities/search_entities.dart';
 
 double _toDouble(dynamic value, {double fallback = 0}) {
@@ -57,24 +58,40 @@ class CatalogProductModel {
     final rawRating = _toDouble(json['rating'], fallback: 0);
     final rating = rawRating > 0 ? rawRating : null;
 
+    final extractedImages = ProductJsonParsingHelpers.extractImageUrls(json);
+    final primaryImage = extractedImages.isNotEmpty
+        ? extractedImages.first
+        : _extractProductImageUrl(json);
+
     final totalStock = _toInt(json['stockCount'] ?? json['stock'], fallback: 0);
     final reserved = _toInt(json['reservedStock'], fallback: 0);
     final availableStock = json['availableStock'] != null
         ? _toInt(json['availableStock'], fallback: 0).clamp(0, 999999)
         : (totalStock - reserved).clamp(0, 999999);
-    final inStock = (json['inStock'] as bool?) ?? (availableStock > 0);
 
-    final deliverySpeeds = json['deliverySpeedAvailable'];
-    final isAsap60 = deliverySpeeds is List &&
-        deliverySpeeds.any((e) => e.toString().toUpperCase() == 'ASAP_60');
+    final speeds = ProductJsonParsingHelpers.extractDeliverySpeeds(json);
+    final isAsap60 = speeds.contains('ASAP_60');
     final rawVariants =
         json['variants'] is List ? (json['variants'] as List) : const [];
+    final allVariantsOos =
+        ProductJsonParsingHelpers.areAllVariantsOutOfStock(rawVariants);
+    final inStock =
+        ((json['inStock'] as bool?) ?? (availableStock > 0)) && !allVariantsOos;
     final hasMultiVariants = rawVariants.length > 1;
     final firstVariantId = rawVariants.length == 1 && rawVariants.first is Map
         ? (rawVariants.first['id'] ?? '').toString().trim()
         : null;
     final rawMoq = _toInt(json['moq'], fallback: 1);
     final rawMaxOrder = _toInt(json['maxOrderQuantity'], fallback: 0);
+    final rewardPts =
+        _toInt(json['rewardPointsPerUnit'] ?? json['rewardPoints'], fallback: 0)
+            .clamp(0, 100000);
+    final bulkPricing = ProductJsonParsingHelpers.extractBulkPricing(
+      json,
+      fallbackUnitPrice: price,
+    );
+    final specSubtitle = ProductJsonParsingHelpers.extractSpecSubtitle(json);
+    final gstRate = _toDouble(json['gstRate'], fallback: 18);
 
     return CatalogProductItem(
       id: id,
@@ -83,7 +100,8 @@ class CatalogProductModel {
       sku: (json['sku'] ?? '').toString().trim(),
       brand: (json['brand'] ?? '').toString().trim(),
       brandSlug: (json['brandSlug'] ?? '').toString().trim(),
-      imageUrl: _extractProductImageUrl(json),
+      imageUrl: primaryImage,
+      imageUrls: extractedImages,
       price: price,
       mrp: mrp,
       discount: discount,
@@ -119,11 +137,18 @@ class CatalogProductModel {
       moq: rawMoq < 1 ? 1 : rawMoq,
       maxOrderQuantity: rawMaxOrder > 0 ? rawMaxOrder : null,
       hasMultipleVariants: hasMultiVariants,
+      variantCount: rawVariants.length,
+      allVariantsOutOfStock: allVariantsOos,
       defaultVariantId: firstVariantId != null && firstVariantId.isNotEmpty
           ? firstVariantId
           : null,
       vendorId: (json['vendorId'] ?? '').toString().trim(),
       vendorName: (json['vendorName'] ?? '').toString().trim(),
+      rewardPointsPerUnit: rewardPts,
+      bulkPricing: bulkPricing,
+      specSubtitle: specSubtitle,
+      gstRate: gstRate > 0 ? gstRate : 18,
+      deliverySpeedAvailable: speeds,
     );
   }
 }

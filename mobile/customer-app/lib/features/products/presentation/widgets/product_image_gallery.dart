@@ -238,7 +238,72 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
             ),
           ),
         ],
+        const SizedBox(height: AppSpacing.sm),
+        const Wrap(
+          key: Key('pdp_gallery_guarantee_badges'),
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: [
+            _GalleryGuaranteeChip(
+              icon: Icons.verified_rounded,
+              label: 'Brand Certified Fresh Stock',
+              tint: AppColors.actionGreen,
+              bg: AppColors.successBg,
+            ),
+            _GalleryGuaranteeChip(
+              icon: Icons.receipt_long_outlined,
+              label: 'Instant B2B GST ITC Invoicing',
+              tint: AppColors.brandBlue800,
+              bg: AppColors.brandBlue50,
+            ),
+          ],
+        ),
       ],
+    );
+  }
+}
+
+class _GalleryGuaranteeChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color tint;
+  final Color bg;
+
+  const _GalleryGuaranteeChip({
+    required this.icon,
+    required this.label,
+    required this.tint,
+    required this.bg,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: AppRadius.smAll,
+        border: Border.all(color: tint.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: tint),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: tint,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

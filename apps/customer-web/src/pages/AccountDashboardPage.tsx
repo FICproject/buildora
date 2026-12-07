@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   User,
   Package,
   MapPin,
   Wallet,
-  Award,
   Bell,
   FolderKanban,
   LifeBuoy,
@@ -26,7 +25,6 @@ import { useWishlistStore } from '../store/useWishlistStore';
 import { formatCurrency } from '@buildora/utils';
 import { Button } from '../components/ui/Button';
 import { extractCustomerProfileFields } from '../utils/customerProfile';
-import { api } from '../services/api';
 
 export const AccountDashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -36,18 +34,6 @@ export const AccountDashboardPage: React.FC = () => {
   const { orders } = useOrderStore();
   const { projects } = useProjectStore();
   const { items: wishlistItems } = useWishlistStore();
-  const [rewardStats, setRewardStats] = useState({ pending: 0, credited: 0 });
-
-  useEffect(() => {
-    void api.getWalletRewards().then((res) => {
-      if (res) {
-        setRewardStats({
-          pending: Number(res.totalPendingPoints || 0),
-          credited: Number(res.totalCreditedPoints || 0),
-        });
-      }
-    });
-  }, []);
 
   const activeOrders = orders.filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED');
   const recentOrders = orders.slice(0, 3);
@@ -100,7 +86,7 @@ export const AccountDashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Key Stats Cards: Wallet, Rewards, Active Orders, Wishlist */}
+      {/* 2. Key Stats Cards: Wallet, Total Orders, Active Dispatches, Wishlist */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Wallet Balance Card */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
@@ -123,26 +109,23 @@ export const AccountDashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Contractor Rewards Card */}
+        {/* Total Material Orders Card */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Reward Points</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
-              <Award className="w-4 h-4" />
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Site Orders</span>
+            <div className="w-8 h-8 rounded-xl bg-blue-50 text-brand-blue-700 flex items-center justify-center">
+              <Package className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-black text-slate-900">
-            {rewardStats.credited > 0
-              ? rewardStats.credited.toLocaleString('en-IN')
-              : (user?.rewardPoints || 0).toLocaleString('en-IN')}{' '}
-            <span className="text-sm font-semibold text-slate-400">pts</span>
+            {orders.length} <span className="text-sm font-semibold text-slate-400">orders</span>
           </div>
           <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
-            <Link to="/account/rewards" className="font-bold text-brand-blue-800 hover:underline">
-              Reward Ledger &rarr;
+            <Link to="/account/orders" className="font-bold text-brand-blue-800 hover:underline">
+              Orders &amp; Rewards &rarr;
             </Link>
-            <span className="text-[10px] text-amber-700 font-semibold bg-amber-50 px-1.5 py-0.5 rounded">
-              {rewardStats.pending > 0 ? `${rewardStats.pending} pending` : 'Wallet Auto-Credit'}
+            <span className="text-[10px] text-brand-blue-800 font-semibold bg-blue-50 px-1.5 py-0.5 rounded">
+              Verified
             </span>
           </div>
         </div>

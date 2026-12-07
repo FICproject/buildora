@@ -87,6 +87,47 @@ class WalletTransactionTile extends StatelessWidget {
                                     fontWeight: FontWeight.w600,
                                   ),
                             ),
+                            if (transaction.orderId != null &&
+                                transaction.orderId!.isNotEmpty) ...[
+                              const Text(
+                                '•',
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              Text(
+                                '#${transaction.orderId}',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      color: AppColors.brandBlue800,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ],
+                            if (transaction.category ==
+                                    WalletTransactionCategory.reward &&
+                                transaction.rewardPoints > 0) ...[
+                              const Text(
+                                '•',
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              Text(
+                                '+${transaction.rewardPoints} pts',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      color: AppColors.brandOrange700,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ],
                             const Text(
                               '•',
                               style: TextStyle(
@@ -118,7 +159,13 @@ class WalletTransactionTile extends StatelessWidget {
                             ),
                       ),
                       const SizedBox(height: 4),
-                      StatusBadge.fromStatus(transaction.status.displayLabel),
+                      StatusBadge.fromStatus(
+                        transaction.category ==
+                                    WalletTransactionCategory.reward &&
+                                transaction.status.isVerifiedCompleted
+                            ? 'CREDITED'
+                            : transaction.status.displayLabel,
+                      ),
                     ],
                   ),
                 ],

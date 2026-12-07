@@ -270,6 +270,15 @@ class _WalletTransactionsScreenState
                 ),
               ),
               _chip(
+                'Rewards',
+                txState.filterCategory == 'REWARD',
+                () => notifier.applyFilters(
+                  type: 'CREDIT',
+                  category: 'REWARD',
+                  status: 'ALL',
+                ),
+              ),
+              _chip(
                 'Pending',
                 txState.filterStatus == 'PENDING',
                 () => notifier.applyFilters(

@@ -45,13 +45,40 @@ class QuickCategoryStrip extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final totalItems = slice.data.length + 2;
+
     return SizedBox(
       height: 102,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: slice.data.length,
+        itemCount: totalItems,
         separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
         itemBuilder: (ctx, idx) {
+          if (idx == slice.data.length) {
+            return _QuickActionShortcutTile(
+              key: const Key('quick_cat_new_launches'),
+              label: 'New Launches',
+              icon: Icons.rocket_launch_outlined,
+              bgColor: AppColors.brandBlue50,
+              borderColor: AppColors.brandBlue500.withValues(alpha: 0.25),
+              iconColor: AppColors.brandBlue800,
+              labelColor: AppColors.brandBlue900,
+              onTap: () => ctx.push(RouteNames.newLaunches),
+            );
+          }
+          if (idx == slice.data.length + 1) {
+            return _QuickActionShortcutTile(
+              key: const Key('quick_cat_deals'),
+              label: 'Deals',
+              icon: Icons.local_offer_outlined,
+              bgColor: AppColors.brandOrange50,
+              borderColor: AppColors.brandOrange500.withValues(alpha: 0.35),
+              iconColor: AppColors.brandOrange600,
+              labelColor: AppColors.brandOrange700,
+              onTap: () => ctx.push(RouteNames.deals),
+            );
+          }
+
           final category = slice.data[idx];
           return BuildoraFadeIn(
             duration: Duration(milliseconds: 180 + (idx.clamp(0, 5) * 40)),
@@ -230,6 +257,65 @@ class ExploreCategoriesSection extends StatelessWidget {
             },
           ),
       ],
+    );
+  }
+}
+
+class _QuickActionShortcutTile extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color bgColor;
+  final Color borderColor;
+  final Color iconColor;
+  final Color labelColor;
+  final VoidCallback onTap;
+
+  const _QuickActionShortcutTile({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.bgColor,
+    required this.borderColor,
+    required this.iconColor,
+    required this.labelColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: AppRadius.mdAll,
+      onTap: onTap,
+      child: SizedBox(
+        width: 82,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.start,
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: AppRadius.lgAll,
+                border: Border.all(color: borderColor),
+              ),
+              child: Icon(icon, color: iconColor, size: 26),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: labelColor,
+                    fontWeight: FontWeight.w800,
+                    height: 1.15,
+                  ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

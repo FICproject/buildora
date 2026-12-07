@@ -135,16 +135,32 @@ class AddressListNotifier extends Notifier<AddressListState> {
     }
   }
 
-  Future<void> _syncShellLocation(CustomerAddress? address) async {
+  Future<void> _syncShellLocation(
+    CustomerAddress? address, {
+    PincodeServiceabilityInfo? serviceability,
+  }) async {
     if (address == null) return;
     await ref.read(localCacheProvider).saveLocation(
           pincode: address.pincode,
           city: address.city,
           addressId: address.id,
+          label: address.typeDisplayLabel,
+          locality: address.area,
+          etaMinutes: serviceability?.etaMinutes,
+          etaText: serviceability?.etaText,
+          isServiceable: serviceability?.isServiceable,
         );
-    await ref
-        .read(appShellProvider.notifier)
-        .updateLocation(pincode: address.pincode, city: address.city);
+    await ref.read(appShellProvider.notifier).updateLocation(
+          pincode: address.pincode,
+          city: address.city,
+          addressId: address.id,
+          locality: address.area,
+          locationLabel: address.typeDisplayLabel,
+          isServiceable: serviceability?.isServiceable,
+          etaMinutes: serviceability?.etaMinutes,
+          etaText: serviceability?.etaText,
+          deliveryMessage: serviceability?.message,
+        );
   }
 
   Future<void> _checkSelectedServiceability(CustomerAddress? addr) async {
@@ -162,12 +178,28 @@ class AddressListNotifier extends Notifier<AddressListState> {
         selectedServiceability: info,
         isCheckingServiceability: false,
       );
+      await ref.read(appShellProvider.notifier).updateLocation(
+            pincode: addr.pincode,
+            city: addr.city.isNotEmpty ? addr.city : info.city,
+            addressId: addr.id,
+            locality: addr.area,
+            locationLabel: addr.typeDisplayLabel,
+            isServiceable: info.isServiceable,
+            etaMinutes: info.etaMinutes,
+            etaText: info.etaText,
+            deliveryMessage: info.message,
+          );
     } catch (_) {
       state = state.copyWith(
         clearServiceability: true,
         isCheckingServiceability: false,
       );
     }
+  }
+
+  Future<void> clearExplicitAddressSelection() async {
+    await ref.read(localCacheProvider).clearSelectedAddressId();
+    state = state.copyWith(clearSelectedId: true, clearServiceability: true);
   }
 
   Future<void> loadAddresses({bool forceRefresh = false}) async {

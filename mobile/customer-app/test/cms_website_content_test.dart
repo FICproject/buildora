@@ -337,6 +337,25 @@ void main() {
           },
         ],
       );
+      mainAdapter.onGet(
+        '/serviceability/pincode/400001',
+        (s) => s.reply(200, const {
+          'success': true,
+          'data': {
+            'pincode': '400001',
+            'country': 'India',
+            'state': 'Maharashtra',
+            'city': 'Mumbai',
+            'district': 'Mumbai',
+            'localities': ['Fort', 'Mumbai GPO'],
+            'isServiceable': true,
+            'etaMinutes': 90,
+            'etaText': 'Delivery in 90 mins',
+            'expressAvailable': false,
+            'message': 'Delivery available in Mumbai',
+          },
+        }),
+      );
 
       final container = ProviderContainer(
         overrides: [

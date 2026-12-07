@@ -45,6 +45,8 @@ class CustomerAddress {
   final bool isDefault;
   final bool isConstructionSite;
   final String fullAddress;
+  final double? latitude;
+  final double? longitude;
 
   const CustomerAddress({
     required this.id,
@@ -66,6 +68,8 @@ class CustomerAddress {
     this.isDefault = false,
     this.isConstructionSite = false,
     this.fullAddress = '',
+    this.latitude,
+    this.longitude,
   });
 
   String get typeDisplayLabel {
@@ -123,6 +127,8 @@ class CustomerAddress {
     bool? isDefault,
     bool? isConstructionSite,
     String? fullAddress,
+    double? latitude,
+    double? longitude,
   }) {
     return CustomerAddress(
       id: id ?? this.id,
@@ -144,6 +150,8 @@ class CustomerAddress {
       isDefault: isDefault ?? this.isDefault,
       isConstructionSite: isConstructionSite ?? this.isConstructionSite,
       fullAddress: fullAddress ?? this.fullAddress,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
     );
   }
 }

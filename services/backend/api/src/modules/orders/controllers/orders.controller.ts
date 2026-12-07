@@ -442,6 +442,19 @@ export class OrdersController {
       (r: any) =>
         r.orderNumber === order.orderNumber || r.orderId === order.id
     );
+    const splitsWithRewards = vendorSplits.map((sp: any) => ({
+      ...sp,
+      rewardSummary: rewardPointsService.getOrderRewardSummary({
+        order,
+        split: sp,
+        returns,
+      }),
+    }));
+    const rewardSummary = rewardPointsService.getOrderRewardSummary({
+      order,
+      vendorSplits: splitsWithRewards,
+      returns,
+    });
 
     return {
       ...order,
@@ -449,9 +462,10 @@ export class OrdersController {
       destinationCoordinates: extractValidCoordinates(order.deliveryAddress),
       shipments: sanitizedShipments,
       invoices,
-      vendorSplits,
+      vendorSplits: splitsWithRewards,
       canCancel: elig.canCancel,
       refundSummary: this.buildRefundSummary(order),
+      rewardSummary,
       returns,
     };
   }

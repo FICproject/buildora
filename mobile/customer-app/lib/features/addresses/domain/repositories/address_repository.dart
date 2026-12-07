@@ -33,6 +33,8 @@ class AddressInputPayload {
   final String country;
   final String? deliveryInstructions;
   final bool isDefault;
+  final double? latitude;
+  final double? longitude;
 
   const AddressInputPayload({
     required this.type,
@@ -51,6 +53,8 @@ class AddressInputPayload {
     this.country = 'India',
     this.deliveryInstructions,
     this.isDefault = false,
+    this.latitude,
+    this.longitude,
   });
 }
 

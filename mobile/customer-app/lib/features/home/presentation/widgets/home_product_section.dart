@@ -5,6 +5,7 @@ import '../../../../common/widgets/product_card.dart';
 import '../../../../common/widgets/section_header.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
 import '../../../../core/animations/app_animations.dart';
+import '../../../../providers/core_providers.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
@@ -133,6 +134,7 @@ class ProductHorizontalList extends ConsumerWidget {
   final ValueChanged<HomeProduct> onProductTap;
   final ValueChanged<HomeProduct>? onWishlistTap;
   final ValueChanged<HomeProduct>? onAddToCartTap;
+  final String cardKeyPrefix;
 
   const ProductHorizontalList({
     super.key,
@@ -140,6 +142,7 @@ class ProductHorizontalList extends ConsumerWidget {
     required this.onProductTap,
     this.onWishlistTap,
     this.onAddToCartTap,
+    this.cardKeyPrefix = 'product_card_',
   });
 
   @override
@@ -155,16 +158,20 @@ class ProductHorizontalList extends ConsumerWidget {
 
     final wishlistedIds = <String>{for (final w in wishlistItems) w.id};
 
+    final freeThreshold =
+        ref.watch(appShellProvider.select((s) => s.freeDeliveryThreshold));
+
     return SizedBox(
-      height: 314,
+      height: 344,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: products.length,
         separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
         itemBuilder: (ctx, idx) {
           final product = products[idx];
-          final effectiveStock =
-              product.inStock ? product.availableStock.clamp(1, 99999) : 0;
+          final effectiveStock = product.isEffectivelyOutOfStock
+              ? 0
+              : product.availableStock.clamp(1, 99999);
           final variantId = product.defaultVariantId;
           var cartQty = 0;
           for (final item in cartSnapshot.items) {
@@ -188,10 +195,11 @@ class ProductHorizontalList extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: BuildoraProductCard(
-                      key: Key('product_card_${product.id}'),
+                      key: Key('$cardKeyPrefix${product.id}'),
                       name: product.name,
                       brand: product.brand.isNotEmpty ? product.brand : null,
                       imageUrl: product.imageUrl,
+                      imageUrls: product.imageUrls,
                       sellingPrice: product.price,
                       mrp: product.hasValidDiscount
                           ? product.mrp
@@ -207,6 +215,13 @@ class ProductHorizontalList extends ConsumerWidget {
                       minOrderQuantity: product.moq,
                       maxOrderQuantity: product.maxOrderQuantity,
                       hasMultipleVariants: product.hasMultipleVariants,
+                      variantCount: product.variantCount,
+                      rewardPointsPerUnit: product.rewardPointsPerUnit,
+                      bulkPricing: product.bulkPricing,
+                      freeDeliveryThreshold: freeThreshold,
+                      specSubtitle: product.specSubtitle.isNotEmpty
+                          ? product.specSubtitle
+                          : null,
                       onTap: () => onProductTap(product),
                       onToggleWishlist: () {
                         if (onWishlistTap != null) {

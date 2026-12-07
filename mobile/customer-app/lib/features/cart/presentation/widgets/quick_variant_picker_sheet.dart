@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../common/widgets/app_buttons.dart';
 import '../../../../common/widgets/app_feedback.dart';
+import '../../../../common/widgets/buildora_network_image.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
 import '../../../../constants/app_constants.dart';
 import '../../../../theme/app_colors.dart';
@@ -186,6 +187,10 @@ class _QuickVariantPickerSheetState
                 final busy = cartState.isLineBusy(prod.id, v.id);
                 final cap = v.stock ?? prod.availableStock;
                 final available = v.isCombinable && cap > 0;
+                final thumbUrl = v.imageUrl.isNotEmpty
+                    ? v.imageUrl
+                    : (prod.imageUrls.isNotEmpty ? prod.imageUrls.first : '');
+                final savings = (v.mrp > v.price) ? (v.mrp - v.price) : 0.0;
 
                 return Container(
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -198,6 +203,25 @@ class _QuickVariantPickerSheetState
                   ),
                   child: Row(
                     children: [
+                      ClipRRect(
+                        borderRadius: AppRadius.smAll,
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          color: AppColors.surfaceSubtle,
+                          child: BuildoraNetworkImage.isValidRemoteUrl(thumbUrl)
+                              ? BuildoraNetworkImage(
+                                  imageUrl: thumbUrl,
+                                  fit: BoxFit.cover,
+                                )
+                              : const Icon(
+                                  Icons.inventory_2_outlined,
+                                  size: 20,
+                                  color: AppColors.textMuted,
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,7 +234,9 @@ class _QuickVariantPickerSheetState
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                             const SizedBox(height: 2),
-                            Row(
+                            Wrap(
+                              spacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Text(
                                   AppConstants.formatInr(v.price),
@@ -219,8 +245,7 @@ class _QuickVariantPickerSheetState
                                       .titleSmall
                                       ?.copyWith(fontWeight: FontWeight.w900),
                                 ),
-                                if (v.mrp > v.price) ...[
-                                  const SizedBox(width: 6),
+                                if (v.mrp > v.price)
                                   Text(
                                     AppConstants.formatInr(v.mrp),
                                     style: Theme.of(context)
@@ -232,17 +257,46 @@ class _QuickVariantPickerSheetState
                                           color: AppColors.textMuted,
                                         ),
                                   ),
-                                ],
+                                if (savings > 0)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.successBg,
+                                      borderRadius: AppRadius.smAll,
+                                    ),
+                                    child: Text(
+                                      'Save ${AppConstants.formatInr(savings)}',
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.actionGreen,
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
-                            if (!available)
-                              Text(
-                                'Out of Stock',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelSmall
-                                    ?.copyWith(color: AppColors.error),
-                              ),
+                            const SizedBox(height: 2),
+                            Text(
+                              !available
+                                  ? 'Out of Stock'
+                                  : (cap <= 10
+                                      ? 'Only $cap units left'
+                                      : 'In Stock ($cap available)'),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: !available
+                                        ? AppColors.error
+                                        : (cap <= 10
+                                            ? AppColors.warning
+                                            : AppColors.actionGreen),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
                           ],
                         ),
                       ),
@@ -314,6 +368,24 @@ class _QuickVariantPickerSheetState
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: 6,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceSubtle,
+              borderRadius: AppRadius.smAll,
+            ),
+            child: Text(
+              '${(prod.gstRate ?? 18).round()}% GST • ${prod.isAsap60 ? '60-Min Site Delivery' : 'Verified Site Dispatch'}',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ),
           TextButton(
             onPressed: () {
               Navigator.of(context).pop();

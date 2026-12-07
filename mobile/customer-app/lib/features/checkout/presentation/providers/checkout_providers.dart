@@ -30,6 +30,7 @@ class CheckoutUiState {
   final CheckoutDeliverySpeed deliverySpeed;
   final bool unloadingRequired;
   final bool isBusinessOrder;
+  final bool saveGstToProfile;
   final bool applyWallet;
   final String gstin;
   final String companyName;
@@ -48,6 +49,7 @@ class CheckoutUiState {
     this.deliverySpeed = CheckoutDeliverySpeed.asap60,
     this.unloadingRequired = false,
     this.isBusinessOrder = false,
+    this.saveGstToProfile = true,
     this.applyWallet = false,
     this.gstin = '',
     this.companyName = '',
@@ -75,6 +77,7 @@ class CheckoutUiState {
     CheckoutDeliverySpeed? deliverySpeed,
     bool? unloadingRequired,
     bool? isBusinessOrder,
+    bool? saveGstToProfile,
     bool? applyWallet,
     String? gstin,
     String? companyName,
@@ -98,6 +101,7 @@ class CheckoutUiState {
       deliverySpeed: deliverySpeed ?? this.deliverySpeed,
       unloadingRequired: unloadingRequired ?? this.unloadingRequired,
       isBusinessOrder: isBusinessOrder ?? this.isBusinessOrder,
+      saveGstToProfile: saveGstToProfile ?? this.saveGstToProfile,
       applyWallet: applyWallet ?? this.applyWallet,
       gstin: gstin ?? this.gstin,
       companyName: companyName ?? this.companyName,
@@ -127,6 +131,14 @@ class CheckoutNotifier extends Notifier<CheckoutUiState> {
         state = const CheckoutUiState();
       }
     });
+    ref.listen<(String, String, String?)>(
+      appShellProvider.select((s) => (s.pincode, s.city, s.selectedAddressId)),
+      (prev, next) {
+        if (prev != next && state.validation != null) {
+          unawaited(validateCurrentCheckout());
+        }
+      },
+    );
     return const CheckoutUiState();
   }
 
@@ -237,10 +249,12 @@ class CheckoutNotifier extends Notifier<CheckoutUiState> {
     await validateCurrentCheckout();
   }
 
-  Future<void> toggleUnloading(bool required) async {
+  Future<void> toggleUnloading(bool required, {bool revalidate = true}) async {
     if (state.unloadingRequired == required) return;
     state = state.copyWith(unloadingRequired: required);
-    await validateCurrentCheckout();
+    if (revalidate) {
+      await validateCurrentCheckout();
+    }
   }
 
   Future<void> toggleWalletRedemption(bool useWallet) async {
@@ -253,13 +267,18 @@ class CheckoutNotifier extends Notifier<CheckoutUiState> {
     required bool isBusinessOrder,
     required String gstin,
     required String companyName,
+    bool? saveToProfile,
+    bool revalidate = true,
   }) async {
     state = state.copyWith(
       isBusinessOrder: isBusinessOrder,
+      saveGstToProfile: saveToProfile ?? state.saveGstToProfile,
       gstin: gstin.trim().toUpperCase(),
       companyName: companyName.trim(),
     );
-    await validateCurrentCheckout();
+    if (revalidate) {
+      await validateCurrentCheckout();
+    }
   }
 
   Future<bool> applyCoupon(String rawCode) async {

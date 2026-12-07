@@ -1,3 +1,4 @@
+import '../../../filters/domain/entities/filter_entities.dart';
 import '../../../home/data/models/home_models.dart';
 import '../../../home/domain/entities/home_entities.dart';
 import '../../domain/entities/new_launch_entities.dart';
@@ -9,12 +10,16 @@ class NewLaunchShortcutModel extends NewLaunchShortcut {
     super.categoryId,
     super.childCategoryId,
     super.productTypeId,
+    super.categoryGroupSlug,
+    super.childCategorySlug,
+    super.childCategoryName,
     super.targetType,
     super.productCount,
   });
 
   static NewLaunchShortcutModel? tryFromJson(Map<String, dynamic> json) {
-    final label = (json['label'] ??
+    final label = (json['displayLabel'] ??
+            json['label'] ??
             json['childCategoryName'] ??
             json['name'] ??
             json['categoryName'] ??
@@ -29,12 +34,23 @@ class NewLaunchShortcutModel extends NewLaunchShortcut {
         .toString()
         .trim();
     if (label.isEmpty || slug.isEmpty) return null;
+    final groupSlug = (json['categoryGroupSlug'] ??
+            json['mainCategorySlug'] ??
+            json['parentSlug'] ??
+            '')
+        .toString()
+        .trim();
+    final childSlug = (json['childCategorySlug'] ?? '').toString().trim();
+    final childName = (json['childCategoryName'] ?? '').toString().trim();
     return NewLaunchShortcutModel(
       label: label,
       slug: slug,
       categoryId: json['categoryId']?.toString(),
       childCategoryId: json['childCategoryId']?.toString(),
       productTypeId: json['productTypeId']?.toString(),
+      categoryGroupSlug: groupSlug.isEmpty ? null : groupSlug,
+      childCategorySlug: childSlug.isEmpty ? null : childSlug,
+      childCategoryName: childName.isEmpty ? null : childName,
       targetType: (json['targetType'] ?? 'CHILD').toString(),
       productCount: (json['productCount'] as num?)?.toInt() ?? 0,
     );
@@ -151,6 +167,7 @@ class NewLaunchCollectionDetailDataModel extends NewLaunchCollectionDetailData {
     super.page,
     super.totalPages,
     super.hasMore,
+    super.filterDimensions,
   });
 
   factory NewLaunchCollectionDetailDataModel.fromJson(
@@ -226,6 +243,8 @@ class NewLaunchCollectionDetailDataModel extends NewLaunchCollectionDetailData {
         ? Map<String, dynamic>.from(json['meta'] as Map)
         : const <String, dynamic>{};
 
+    final filterDimensions = _parseFilterConfigs(json['filterConfigs']);
+
     return NewLaunchCollectionDetailDataModel(
       collection: collection,
       collections: collections,
@@ -239,6 +258,69 @@ class NewLaunchCollectionDetailDataModel extends NewLaunchCollectionDetailData {
       page: (meta['page'] as num?)?.toInt() ?? 1,
       totalPages: (meta['totalPages'] as num?)?.toInt() ?? 1,
       hasMore: meta['hasMore'] as bool? ?? false,
+      filterDimensions: filterDimensions,
     );
+  }
+
+  static List<DynamicFilterDimension> _parseFilterConfigs(dynamic rawConfigs) {
+    if (rawConfigs is! List) return const [];
+    final dims = <DynamicFilterDimension>[];
+    for (final item in rawConfigs) {
+      if (item is! Map) continue;
+      final cfg = Map<String, dynamic>.from(item);
+      if (cfg['isActive'] == false || cfg['showInCustomer'] == false) continue;
+      final id = (cfg['fieldKey'] ?? cfg['key'] ?? cfg['id'] ?? '')
+          .toString()
+          .trim();
+      final name = (cfg['label'] ?? cfg['name'] ?? id).toString().trim();
+      if (id.isEmpty || name.isEmpty) continue;
+      final rawType =
+          (cfg['filterType'] ?? cfg['type'] ?? 'checkbox').toString().toLowerCase();
+      final isRange = rawType == 'range' || id.toLowerCase() == 'price';
+      final modeRaw =
+          (cfg['selectionMode'] ?? '').toString().trim().toUpperCase();
+      final rawValues =
+          cfg['options'] ?? cfg['values'] ?? cfg['allowedValues'] ?? const [];
+      final options = <FilterOptionItem>[];
+      if (rawValues is List) {
+        for (final v in rawValues) {
+          if (v is Map) {
+            final vm = Map<String, dynamic>.from(v);
+            final val = (vm['value'] ?? vm['label'] ?? '').toString().trim();
+            final lbl = (vm['label'] ?? val).toString().trim();
+            if (val.isEmpty) continue;
+            options.add(
+              FilterOptionItem(
+                value: val,
+                label: lbl,
+                count: (vm['count'] as num?)?.toInt(),
+              ),
+            );
+          } else {
+            final s = v.toString().trim();
+            if (s.isNotEmpty) {
+              options.add(FilterOptionItem(value: s, label: s));
+            }
+          }
+        }
+      }
+      if (!isRange && options.isEmpty) continue;
+      dims.add(
+        DynamicFilterDimension(
+          id: id,
+          name: name,
+          type: isRange ? FilterDimensionType.range : FilterDimensionType.checkbox,
+          selectionMode: modeRaw == 'SINGLE'
+              ? FilterSelectionMode.single
+              : FilterSelectionMode.multi,
+          options: options,
+          minPriceBoundary: (cfg['minValue'] as num?)?.toDouble(),
+          maxPriceBoundary: (cfg['maxValue'] as num?)?.toDouble(),
+          sortOrder: (cfg['sortOrder'] as num?)?.toInt() ?? 9999,
+        ),
+      );
+    }
+    dims.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    return dims;
   }
 }

@@ -108,16 +108,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
                           isLoading: walletState.isLoading &&
                               walletState.summary == null,
                         ),
-                        if ((walletState.summary?.pendingRewardPoints ?? 0) >
-                                0 ||
-                            (walletState.summary?.blockedRewardPoints ?? 0) >
-                                0 ||
-                            (walletState.summary?.totalCreditedRewardPoints ??
-                                    0) >
-                                0) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          _buildRewardsStatusCard(context, walletState),
-                        ],
                         const SizedBox(height: AppSpacing.md),
                         _buildWalletPolicyCard(context),
                         const SizedBox(height: AppSpacing.lg),
@@ -280,61 +270,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
                 label: const Text('Full Ledger'),
               ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRewardsStatusCard(
-    BuildContext context,
-    WalletUiState walletState,
-  ) {
-    final s = walletState.summary;
-    final pendingPts = s?.pendingRewardPoints ?? 0;
-    final blockedPts = s?.blockedRewardPoints ?? 0;
-    final creditedPts = s?.totalCreditedRewardPoints ?? 0;
-
-    return Container(
-      key: const Key('wallet_rewards_status_card'),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFFBEB),
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(color: const Color(0xFFFDE68A)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            Icons.stars_rounded,
-            size: 20,
-            color: Color(0xFFD97706),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Product Reward Points ($creditedPts credited • $pendingPts pending)',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: const Color(0xFF92400E),
-                      ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  blockedPts > 0
-                      ? '$blockedPts pts currently on hold (open return/dispute). Eligible rewards credit automatically 3 days after delivery.'
-                      : 'Eligible product rewards credit automatically to your Buildora Wallet 3 days after successful delivery.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFFB45309),
-                        height: 1.3,
-                      ),
-                ),
-              ],
-            ),
           ),
         ],
       ),

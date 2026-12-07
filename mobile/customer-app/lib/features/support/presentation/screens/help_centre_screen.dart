@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../common/widgets/buildora_network_image.dart';
 import '../../../../common/widgets/empty_error_states.dart';
 import '../../../../common/widgets/search_field.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
@@ -290,6 +291,47 @@ class _GuideCard extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                           ),
                     ),
+                    if (article.summary.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        article.summary,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                      ),
+                    ],
+                    if (article.tags.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          for (final tag in article.tags.take(3))
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.brandBlue50,
+                                borderRadius: AppRadius.smAll,
+                              ),
+                              child: Text(
+                                tag,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      color: AppColors.brandBlue900,
+                                      fontSize: 10,
+                                    ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -381,12 +423,29 @@ class _KnowledgeHubScreenState extends ConsumerState<KnowledgeHubScreen> {
                               ),
                               const SizedBox(height: AppSpacing.xs),
                               Text(
-                                '${article.author} • ${article.readTimeMinutes} min read',
+                                [
+                                  article.author,
+                                  '${article.readTimeMinutes} min read',
+                                  if (article.publishedAt.isNotEmpty)
+                                    article.publishedAt,
+                                ].join(' • '),
                                 style: Theme.of(context)
                                     .textTheme
                                     .labelSmall
                                     ?.copyWith(color: AppColors.textMuted),
                               ),
+                              if (article.image.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                AspectRatio(
+                                  aspectRatio: 16 / 9,
+                                  child: BuildoraNetworkImage(
+                                    imageUrl: article.image,
+                                    fit: BoxFit.cover,
+                                    borderRadius: AppRadius.lgAll,
+                                    fallbackIcon: Icons.menu_book_outlined,
+                                  ),
+                                ),
+                              ],
                               const Divider(height: AppSpacing.xl),
                               Text(
                                 article.content,
@@ -395,6 +454,45 @@ class _KnowledgeHubScreenState extends ConsumerState<KnowledgeHubScreen> {
                                     .bodyMedium
                                     ?.copyWith(height: 1.55),
                               ),
+                              if (article.tags.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.lg),
+                                Wrap(
+                                  spacing: AppSpacing.xs,
+                                  runSpacing: AppSpacing.xs,
+                                  children: [
+                                    for (final tag in article.tags)
+                                      Chip(
+                                        label: Text(tag),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              if (state.articles
+                                  .any((a) => a.id != article.id)) ...[
+                                const Divider(height: AppSpacing.xl),
+                                Text(
+                                  'Related Engineering Guides',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w800),
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                for (final rel in state.articles
+                                    .where((a) => a.id != article.id)
+                                    .take(3)) ...[
+                                  _GuideCard(
+                                    article: rel,
+                                    onTap: () => context.push(
+                                      RouteNames.knowledgeArticleBySlug(
+                                        rel.slug,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                ],
+                              ],
                             ],
                           ),
                         ),

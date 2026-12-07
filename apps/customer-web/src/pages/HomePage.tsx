@@ -343,7 +343,7 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 7. CONTRACTOR BEST SELLERS SECTION */}
+      {/* 7. BEST SELLERS SECTION */}
       <section className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-4 sm:space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -351,8 +351,7 @@ export const HomePage: React.FC = () => {
               <TrendingUp className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-lg sm:text-2xl font-black text-slate-900">Contractor Best Sellers</h2>
-              <p className="text-xs text-slate-500">Most reordered materials by builders and interior contractors this week.</p>
+              <h2 className="text-lg sm:text-2xl font-black text-slate-900">Best Sellers</h2>
             </div>
           </div>
           <Link to="/products" className="text-xs font-bold text-brand-blue-800 hover:underline">

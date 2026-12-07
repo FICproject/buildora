@@ -20,17 +20,31 @@ class RouteNames {
   static const String search = '/search';
   static const String productListing = '/products';
   static const String categoryProducts = '/categories/:slug';
+  static const String categoryChildProducts = '/categories/:slug/:childSlug';
+  static String categoryByChild(String slug, String childSlug) =>
+      '/categories/${Uri.encodeComponent(slug)}/${Uri.encodeComponent(childSlug)}';
+  static const String orderMaterials = '/order-materials';
+  static const String orderMaterialsMain = '/order-materials/:mainSlug';
+  static const String orderMaterialsChild =
+      '/order-materials/:mainSlug/:childSlug';
+  static const String brands = '/brands';
+  static const String brandDetail = '/brands/:slug';
   static const String productDetails = '/products/:slug';
+  static const String compare = '/compare';
   static const String deals = '/deals';
+  static const String offers = '/offers';
   static String dealDetail(String idOrCode) =>
       '/deals/${Uri.encodeComponent(idOrCode)}';
   static const String newLaunches = '/new-launches';
   static String newLaunchBySlug(String slug) =>
       '/new-launches/${Uri.encodeComponent(slug)}';
+  static String newLaunchBySlugAndChild(String slug, String childSlug) =>
+      '/new-launches/${Uri.encodeComponent(slug)}/${Uri.encodeComponent(childSlug)}';
   static const String wishlist = '/wishlist';
 
   // Checkout, Payments & Wallet
   static const String addresses = '/addresses';
+  static const String serviceability = '/serviceability';
   static const String checkout = '/checkout';
   static const String payment = '/payment';
   static const String wallet = '/wallet';
@@ -64,6 +78,12 @@ class RouteNames {
   static String knowledgeArticleBySlug(String slug) =>
       '/support/guides/${Uri.encodeComponent(slug)}';
   static const String settings = '/settings';
+  static const String about = '/about';
+  static const String projects = '/projects';
+  static const String accountProjects = '/account/projects';
+  static const String materialEstimator = '/tools/material-estimator';
+  static const String homeConstructionCalculator =
+      '/tools/home-construction-calculator';
   static const String legalPolicy = '/legal/:type';
   static String legalPolicyPage(String type) =>
       '/legal/${Uri.encodeComponent(type.toLowerCase())}';

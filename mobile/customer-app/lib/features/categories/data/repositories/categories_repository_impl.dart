@@ -3,6 +3,15 @@ import '../../domain/entities/category_entities.dart';
 import '../../domain/repositories/categories_repository.dart';
 import '../datasources/categories_remote_datasource.dart';
 
+/// Canonical legacy category slug aliases synchronized with Customer Website `@buildora/constants`.
+const Map<String, String> legacyCategorySlugAliases = {
+  'cement-concrete': 'cement',
+  'tiling-tile-adhesives': 'tiling',
+  'adhesives': 'fevicol',
+  'painting-finishes': 'painting',
+  'water-storage-tanks': 'overhead-tanks',
+};
+
 /// Repository caching active category hierarchy with TTL freshness and request deduplication.
 class CategoriesRepositoryImpl implements CategoriesRepository {
   final CategoriesRemoteDataSource _remoteDataSource;
@@ -52,17 +61,23 @@ class CategoriesRepositoryImpl implements CategoriesRepository {
     bool forceRefresh = false,
     CancelToken? cancelToken,
   }) async {
-    final cacheKey = slugOrId.trim().toLowerCase();
+    final trimmed = slugOrId.trim();
+    final canonicalSlug =
+        legacyCategorySlugAliases[trimmed.toLowerCase()] ?? trimmed;
+    final cacheKey = canonicalSlug.toLowerCase();
     final cached = _detailCache[cacheKey];
     if (!forceRefresh && cached != null && !cached.isStale(cacheTtl)) {
       return cached;
     }
 
     final detail = await _remoteDataSource.fetchCategoryDetail(
-      slugOrId,
+      canonicalSlug,
       cancelToken: cancelToken,
     );
     _detailCache[cacheKey] = detail;
+    if (trimmed.toLowerCase() != cacheKey) {
+      _detailCache[trimmed.toLowerCase()] = detail;
+    }
     if (detail.slug.isNotEmpty) {
       _detailCache[detail.slug.toLowerCase()] = detail;
     }

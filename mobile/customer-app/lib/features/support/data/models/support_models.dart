@@ -59,7 +59,13 @@ class SupportModels {
       id: (json['id'] ?? '').toString(),
       ticketNumber: (json['ticketNumber'] ?? json['id'] ?? '').toString(),
       category: (json['category'] ?? 'OTHER').toString().toUpperCase(),
-      orderId: json['orderId']?.toString(),
+      issueTypeId: _nonEmptyOrNull(json['issueTypeId']),
+      issueTypeLabel: _nonEmptyOrNull(json['issueTypeLabel']),
+      orderId: json['orderId']?.toString() ?? json['relatedOrderId']?.toString(),
+      relatedProductId: _nonEmptyOrNull(json['relatedProductId']),
+      relatedProductName: _nonEmptyOrNull(json['relatedProductName']),
+      affectedQuantity: (json['affectedQuantity'] as num?)?.toInt(),
+      preferredContactMethod: _nonEmptyOrNull(json['preferredContactMethod']),
       paymentId: json['paymentId']?.toString(),
       membershipTransactionId: json['membershipTransactionId']?.toString(),
       priority: (json['priority'] ?? 'MEDIUM').toString().toUpperCase(),
@@ -123,10 +129,23 @@ class SupportModels {
     final cats = catsRaw is List
         ? catsRaw.whereType<Map>().map((e) {
             final m = _asMap(e);
+            final rawIssues = m['issueTypes'];
+            final issues = rawIssues is List
+                ? rawIssues.whereType<Map>().map((it) {
+                    final im = _asMap(it);
+                    return SupportIssueTypeInfo(
+                      id: (im['id'] ?? '').toString(),
+                      label: (im['label'] ?? im['id'] ?? '').toString(),
+                      defaultPriority: _nonEmptyOrNull(im['defaultPriority']),
+                    );
+                  }).where((it) => it.id.isNotEmpty).toList()
+                : const <SupportIssueTypeInfo>[];
             return SupportCategoryInfo(
+              id: _nonEmptyOrNull(m['id']),
               code: (m['code'] ?? 'OTHER').toString(),
-              label: (m['label'] ?? m['code'] ?? 'Other').toString(),
+              label: (m['label'] ?? m['name'] ?? m['code'] ?? 'Other').toString(),
               description: (m['description'] ?? '').toString(),
+              issueTypes: issues,
             );
           }).toList()
         : const <SupportCategoryInfo>[];
@@ -167,12 +186,18 @@ class SupportModels {
       operatingHours: _nonEmptyOrNull(contactMap['operatingHours']),
     );
 
+    final rawRefundPolicy = json['refundPolicySummary'];
+    final refundPolicySummary = rawRefundPolicy is Map
+        ? _nonEmptyOrNull(rawRefundPolicy['note'])
+        : _nonEmptyOrNull(rawRefundPolicy);
+
     return SupportMetadataConfig(
       categories: cats,
       priorities: prios,
       statuses: statuses,
       attachmentRules: attachmentRules,
       contact: contact,
+      refundPolicySummary: refundPolicySummary,
     );
   }
 

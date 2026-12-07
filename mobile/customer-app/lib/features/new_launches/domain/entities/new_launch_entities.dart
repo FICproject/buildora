@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../filters/domain/entities/filter_entities.dart';
 import '../../../home/domain/entities/home_entities.dart';
 
 /// Category / Product-type shortcut pill curated inside a New Launch collection.
@@ -8,6 +9,9 @@ class NewLaunchShortcut extends Equatable {
   final String? categoryId;
   final String? childCategoryId;
   final String? productTypeId;
+  final String? categoryGroupSlug;
+  final String? childCategorySlug;
+  final String? childCategoryName;
   final String targetType;
   final int productCount;
 
@@ -17,6 +21,9 @@ class NewLaunchShortcut extends Equatable {
     this.categoryId,
     this.childCategoryId,
     this.productTypeId,
+    this.categoryGroupSlug,
+    this.childCategorySlug,
+    this.childCategoryName,
     this.targetType = 'CHILD',
     this.productCount = 0,
   });
@@ -28,6 +35,9 @@ class NewLaunchShortcut extends Equatable {
         categoryId,
         childCategoryId,
         productTypeId,
+        categoryGroupSlug,
+        childCategorySlug,
+        childCategoryName,
         targetType,
         productCount,
       ];
@@ -103,6 +113,7 @@ class NewLaunchCollectionDetailData extends Equatable {
   final int page;
   final int totalPages;
   final bool hasMore;
+  final List<DynamicFilterDimension> filterDimensions;
 
   const NewLaunchCollectionDetailData({
     required this.collection,
@@ -115,6 +126,7 @@ class NewLaunchCollectionDetailData extends Equatable {
     this.page = 1,
     this.totalPages = 1,
     this.hasMore = false,
+    this.filterDimensions = const [],
   });
 
   @override
@@ -129,5 +141,6 @@ class NewLaunchCollectionDetailData extends Equatable {
         page,
         totalPages,
         hasMore,
+        filterDimensions,
       ];
 }

@@ -5,9 +5,11 @@ import {
   ArrowLeft,
   Building2,
   CheckCircle2,
+  Clock,
   CreditCard,
   Download,
   FileText,
+  Gift,
   KeyRound,
   LifeBuoy,
   MapPin,
@@ -65,6 +67,209 @@ function getStatusPillClass(status?: string): string {
   }
   return 'bg-amber-50 text-amber-800 border-amber-200';
 }
+
+function resolveRewardSummary(order: any, split?: any) {
+  const backendSummary = split ? split.rewardSummary : order?.rewardSummary;
+  if (backendSummary && typeof backendSummary === 'object') {
+    return backendSummary;
+  }
+
+  const rawItems: any[] = split ? split.items || [] : order?.items || [];
+  const items = rawItems
+    .map((it: any) => {
+      const qty = Math.max(1, Math.floor(Number(it.quantity || 1) || 1));
+      const perUnit = Math.max(
+        0,
+        Math.floor(Number(it.rewardPointsPerUnit ?? it.rewardPoints ?? 0) || 0)
+      );
+      const totalPts = Math.max(
+        0,
+        Math.floor(
+          Number(
+            it.totalEstimatedRewardPoints ??
+              it.actualEligibleRewardPoints ??
+              perUnit * qty
+          ) || 0
+        )
+      );
+      const effectivePerUnit = perUnit > 0 ? perUnit : Math.floor(totalPts / qty);
+      return {
+        productId: String(it.productId || it.id || ''),
+        productName: String(it.name || it.productName || 'Material'),
+        quantity: qty,
+        rewardPointsPerUnit: effectivePerUnit,
+        totalPoints: effectivePerUnit > 0 ? effectivePerUnit * qty : totalPts,
+      };
+    })
+    .filter((i) => i.totalPoints > 0);
+
+  const totalPoints =
+    items.reduce((s, i) => s + i.totalPoints, 0) ||
+    Math.max(
+      0,
+      Math.floor(Number(split?.estimatedRewardPoints ?? order?.estimatedRewardPoints ?? 0) || 0)
+    );
+  if (totalPoints <= 0) {
+    return { hasRewards: false, status: 'NONE', totalRewardPoints: 0, items: [] };
+  }
+
+  const st = String(split?.status || order?.status || '').toUpperCase();
+  const paySt = String(order?.paymentStatus || '').toUpperCase();
+  const creditedPts = Math.max(
+    0,
+    Math.floor(Number(split?.creditedRewardPoints ?? order?.creditedRewardPoints ?? 0) || 0)
+  );
+  const rewSt = String(order?.rewardPointsStatus || '').toUpperCase();
+
+  if (['CANCELLED', 'REJECTED', 'RETURNED', 'REFUNDED'].includes(st) || paySt === 'FAILED' || rewSt === 'REVERSED') {
+    return {
+      hasRewards: true,
+      status: 'CANCELLED_NOT_ELIGIBLE',
+      statusLabel: 'Cancelled / Not Eligible',
+      statusMessage:
+        order?.cancellationReason || 'Order is cancelled, returned, or ineligible for rewards.',
+      totalRewardPoints: totalPoints,
+      creditedRewardPoints: 0,
+      pointValueInr: 1,
+      walletCreditAmountInr: 0,
+      items,
+    };
+  }
+  if (creditedPts > 0 || rewSt === 'CREDITED') {
+    return {
+      hasRewards: true,
+      status: rewSt === 'PARTIAL' ? 'PARTIAL' : 'CREDITED',
+      statusLabel: rewSt === 'PARTIAL' ? 'Partially Credited' : 'Credited',
+      statusMessage:
+        rewSt === 'PARTIAL'
+          ? 'Credited for verified delivered items; remaining supplier items await delivery or 3-day verification.'
+          : 'Your reward points have been credited to your Buildora Wallet.',
+      totalRewardPoints: totalPoints,
+      creditedRewardPoints: creditedPts || totalPoints,
+      pointValueInr: 1,
+      walletCreditAmountInr: creditedPts || totalPoints,
+      items,
+    };
+  }
+  if (['DELIVERED', 'COMPLETED', 'PARTIALLY_DELIVERED'].includes(st) || rewSt === 'PENDING_WAITING_PERIOD') {
+    return {
+      hasRewards: true,
+      status: 'DELIVERED_VERIFICATION_PENDING',
+      statusLabel: 'Delivered – Verification Pending',
+      statusMessage: 'Your reward points will be credited after the 3-day verification period.',
+      totalRewardPoints: totalPoints,
+      creditedRewardPoints: 0,
+      pointValueInr: 1,
+      walletCreditAmountInr: totalPoints,
+      items,
+    };
+  }
+  return {
+    hasRewards: true,
+    status: 'PENDING',
+    statusLabel: 'Pending',
+    statusMessage: 'Reward points will be credited after successful delivery.',
+    totalRewardPoints: totalPoints,
+    creditedRewardPoints: 0,
+    pointValueInr: 1,
+    walletCreditAmountInr: totalPoints,
+    items,
+  };
+}
+
+function getRewardBadgeMeta(status: string): { cls: string; Icon: React.FC<{ className?: string }> } {
+  switch (status) {
+    case 'CREDITED':
+      return { cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', Icon: CheckCircle2 };
+    case 'ELIGIBLE_FOR_CREDIT':
+    case 'PARTIAL':
+      return { cls: 'bg-blue-100 text-blue-800 border-blue-200', Icon: Gift };
+    case 'DELIVERED_VERIFICATION_PENDING':
+    case 'PENDING':
+      return { cls: 'bg-amber-100 text-amber-900 border-amber-200', Icon: Clock };
+    case 'CANCELLED_NOT_ELIGIBLE':
+    default:
+      return { cls: 'bg-rose-100 text-rose-800 border-rose-200', Icon: XCircle };
+  }
+}
+
+const OrderRewardSummaryPanel: React.FC<{ order: any; split?: any; compact?: boolean }> = ({
+  order,
+  split,
+  compact = false,
+}) => {
+  const summary = resolveRewardSummary(order, split);
+  if (!summary?.hasRewards || Number(summary.totalRewardPoints || 0) <= 0) {
+    return null;
+  }
+
+  const badge = getRewardBadgeMeta(String(summary.status || 'PENDING'));
+  const StatusIcon = badge.Icon;
+  const items: any[] = Array.isArray(summary.items) ? summary.items : [];
+  const totalPts = Number(summary.totalRewardPoints || 0);
+  const creditedPts = Number(summary.creditedRewardPoints || 0);
+
+  return (
+    <div
+      data-testid={`order-reward-panel-${order.orderNumber}`}
+      className={`rounded-xl border border-amber-200/80 bg-amber-50/50 ${
+        compact ? 'p-3 space-y-2' : 'p-4 space-y-2.5'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
+          <Gift className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <span>
+            Reward Points:{' '}
+            {summary.status === 'CREDITED'
+              ? `${creditedPts.toLocaleString('en-IN')} points`
+              : `${totalPts.toLocaleString('en-IN')} points`}
+          </span>
+          {summary.status === 'CREDITED' && Number(summary.walletCreditAmountInr || 0) > 0 && (
+            <span className="text-[11px] font-bold text-emerald-700">
+              (&#8377;{Number(summary.walletCreditAmountInr).toLocaleString('en-IN')} Wallet Credit)
+            </span>
+          )}
+        </div>
+
+        <span
+          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}
+        >
+          <StatusIcon className="w-3 h-3" />
+          {summary.statusLabel}
+        </span>
+      </div>
+
+      {items.length > 0 && (
+        <ul className="space-y-1 text-[11px] text-slate-700">
+          {items.map((item: any, idx: number) => (
+            <li key={`${item.productId || item.productName}-${idx}`} className="flex flex-wrap items-center justify-between gap-1">
+              <span className="truncate max-w-[65%] font-medium text-slate-800">
+                {item.productName}
+              </span>
+              <span className="font-mono text-slate-600">
+                {Number(item.rewardPointsPerUnit)} pts &times; {Number(item.quantity)} unit{Number(item.quantity) > 1 ? 's' : ''} ={' '}
+                <strong className="text-slate-900">{Number(item.totalPoints)} pts</strong>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-amber-200/70 text-[11px]">
+        <span className="text-slate-700">{summary.statusMessage}</span>
+        {summary.status === 'CREDITED' && (
+          <Link
+            to="/account/wallet"
+            className="font-bold text-emerald-700 hover:underline shrink-0"
+          >
+            View in Wallet &rarr;
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+};
 
 export const OrdersPage: React.FC = () => {
   const { orderId } = useParams<{ orderId?: string }>();
@@ -475,6 +680,9 @@ export const OrdersPage: React.FC = () => {
               />
             )}
           </div>
+
+          {/* ORDER REWARD POINTS BREAKDOWN & STATUS */}
+          <OrderRewardSummaryPanel order={currentOrder} split={activeSplit} />
 
           {/* ITEMIZED MATERIALS */}
           <div className="space-y-3 pt-2">
@@ -989,6 +1197,10 @@ export const OrdersPage: React.FC = () => {
                       Order Details &amp; Invoice
                     </Link>
                   </div>
+                </div>
+
+                <div className="pt-3">
+                  <OrderRewardSummaryPanel order={order} compact />
                 </div>
               </div>
             );

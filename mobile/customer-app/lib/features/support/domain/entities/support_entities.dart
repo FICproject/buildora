@@ -18,15 +18,31 @@ enum SupportTicketStatus {
   }
 }
 
+class SupportIssueTypeInfo {
+  final String id;
+  final String label;
+  final String? defaultPriority;
+
+  const SupportIssueTypeInfo({
+    required this.id,
+    required this.label,
+    this.defaultPriority,
+  });
+}
+
 class SupportCategoryInfo {
+  final String? id;
   final String code;
   final String label;
   final String description;
+  final List<SupportIssueTypeInfo> issueTypes;
 
   const SupportCategoryInfo({
+    this.id,
     required this.code,
     required this.label,
     this.description = '',
+    this.issueTypes = const [],
   });
 }
 
@@ -83,6 +99,7 @@ class SupportMetadataConfig {
   final List<String> statuses;
   final SupportAttachmentRules attachmentRules;
   final SupportContactConfig contact;
+  final String? refundPolicySummary;
 
   const SupportMetadataConfig({
     this.categories = const [],
@@ -90,6 +107,7 @@ class SupportMetadataConfig {
     this.statuses = const ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'],
     this.attachmentRules = const SupportAttachmentRules(),
     this.contact = const SupportContactConfig(),
+    this.refundPolicySummary,
   });
 }
 
@@ -150,7 +168,13 @@ class SupportTicketEntity {
   final String id;
   final String ticketNumber;
   final String category;
+  final String? issueTypeId;
+  final String? issueTypeLabel;
   final String? orderId;
+  final String? relatedProductId;
+  final String? relatedProductName;
+  final int? affectedQuantity;
+  final String? preferredContactMethod;
   final String? paymentId;
   final String? membershipTransactionId;
   final String priority;
@@ -166,7 +190,13 @@ class SupportTicketEntity {
     required this.id,
     required this.ticketNumber,
     required this.category,
+    this.issueTypeId,
+    this.issueTypeLabel,
     this.orderId,
+    this.relatedProductId,
+    this.relatedProductName,
+    this.affectedQuantity,
+    this.preferredContactMethod,
     this.paymentId,
     this.membershipTransactionId,
     required this.priority,

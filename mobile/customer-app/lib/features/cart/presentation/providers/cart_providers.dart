@@ -131,6 +131,14 @@ class CartNotifier extends Notifier<CartUiState> {
     ref.listen<AuthFoundationState>(authFoundationProvider, (prev, next) {
       unawaited(_handleAuthTransition(prev, next));
     });
+    ref.listen<(String, String)>(
+      appShellProvider.select((s) => (s.pincode, s.city)),
+      (prev, next) {
+        if (prev != next && state.hasInitialized && !state.isEmpty) {
+          unawaited(loadCart(forceValidate: true));
+        }
+      },
+    );
 
     final auth = ref.read(authFoundationProvider);
     _activeCustomerId = auth.customerId;

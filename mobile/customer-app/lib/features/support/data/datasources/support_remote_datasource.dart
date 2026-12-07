@@ -82,7 +82,11 @@ class SupportRemoteDataSource {
     required String subject,
     required String description,
     String priority = 'MEDIUM',
+    String? issueTypeId,
     String? orderId,
+    String? relatedProductId,
+    int? affectedQuantity,
+    String? preferredContactMethod,
     String? paymentId,
     String? membershipTransactionId,
     List<SupportAttachmentEntity> attachments = const [],
@@ -98,8 +102,17 @@ class SupportRemoteDataSource {
         'priority': priority,
         'subject': subject.trim(),
         'description': description.trim(),
+        if (issueTypeId != null && issueTypeId.trim().isNotEmpty)
+          'issueTypeId': issueTypeId.trim(),
         if (orderId != null && orderId.trim().isNotEmpty)
           'orderId': orderId.trim(),
+        if (relatedProductId != null && relatedProductId.trim().isNotEmpty)
+          'relatedProductId': relatedProductId.trim(),
+        if (affectedQuantity != null && affectedQuantity > 0)
+          'affectedQuantity': affectedQuantity,
+        if (preferredContactMethod != null &&
+            preferredContactMethod.trim().isNotEmpty)
+          'preferredContactMethod': preferredContactMethod.trim(),
         if (paymentId != null && paymentId.trim().isNotEmpty)
           'paymentId': paymentId.trim(),
         if (membershipTransactionId != null &&

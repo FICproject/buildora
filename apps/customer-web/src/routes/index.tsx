@@ -25,7 +25,6 @@ import { ProfilePage } from '../pages/ProfilePage';
 import { AddressesPage } from '../pages/AddressesPage';
 import { WishlistPage } from '../pages/WishlistPage';
 import { WalletPage } from '../pages/WalletPage';
-import { RewardsPage } from '../pages/RewardsPage';
 import { ProjectsPage } from '../pages/ProjectsPage';
 import { MaterialEstimatorPage } from '../pages/MaterialEstimatorPage';
 import { ComparePage } from '../pages/ComparePage';
@@ -134,7 +133,6 @@ export const router = createBrowserRouter([
       { path: 'orders/:orderId', element: <OrdersPage /> },
       { path: 'addresses', element: <AddressesPage /> },
       { path: 'wallet', element: <WalletPage /> },
-      { path: 'rewards', element: <RewardsPage /> },
       { path: 'wishlist', element: <WishlistPage /> },
       { path: 'notifications', element: <NotificationsPage /> },
       { path: 'projects', element: <ProjectsPage /> },

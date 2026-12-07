@@ -19,6 +19,7 @@ import '../../../../theme/app_spacing.dart';
 import '../../domain/entities/order_entities.dart';
 import '../providers/order_providers.dart';
 import '../widgets/order_cancellation_sheet.dart';
+import '../widgets/order_reward_summary_card.dart';
 import '../widgets/order_status_timeline.dart';
 
 /// Complete Order Details Screen (`RouteNames.orderDetails`).
@@ -322,6 +323,18 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                       children: [
                         _buildOrderInfoCard(context, order),
                         const SizedBox(height: AppSpacing.md),
+                        if ((activeSplit?.rewardSummary ?? order.rewardSummary)
+                                .hasRewards &&
+                            (activeSplit?.rewardSummary ?? order.rewardSummary)
+                                    .totalRewardPoints >
+                                0) ...[
+                          OrderRewardSummaryCard(
+                            orderNumber: order.orderNumber,
+                            summary:
+                                activeSplit?.rewardSummary ?? order.rewardSummary,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
                         if (order.refundSummary.hasRefund) ...[
                           _buildRefundCard(context, order.refundSummary),
                           const SizedBox(height: AppSpacing.md),
@@ -338,7 +351,12 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                             const SizedBox(height: AppSpacing.md),
                           ],
                         ] else ...[
-                          _buildItemsSnapshotCard(context, order.items, null),
+                          _buildItemsSnapshotCard(
+                            context,
+                            order.items,
+                            null,
+                            order: order,
+                          ),
                           const SizedBox(height: AppSpacing.md),
                         ],
                         OrderLifecycleTimeline(
@@ -641,11 +659,48 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                Text(
-                  AppConstants.formatInr(item.totalAmount),
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      AppConstants.formatInr(item.totalAmount),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    if (order != null)
+                      TextButton.icon(
+                        key: Key('order_item_support_btn_${item.productId}'),
+                        onPressed: () {
+                          final orderRef = order.orderNumber.isNotEmpty
+                              ? order.orderNumber
+                              : order.id;
+                          final prodRef = item.productId;
+                          context.push(
+                            '${RouteNames.supportNewTicket}'
+                            '?orderId=${Uri.encodeComponent(orderRef)}'
+                            '&productId=${Uri.encodeComponent(prodRef)}'
+                            '&category=PRODUCT',
+                          );
+                        },
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
+                      icon: const Icon(Icons.support_agent_outlined, size: 14),
+                      label: const Text(
+                        'Get Support',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -807,10 +862,10 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
               onPressed: () => _openCancelSheet(order),
             ),
           ],
-          if (order.canRequestReturn) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              if (order.canRequestReturn) ...[
                 Expanded(
                   child: BuildoraButton(
                     key: const Key('order_details_return_btn'),
@@ -821,18 +876,18 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: BuildoraButton(
-                    key: const Key('order_details_issue_btn'),
-                    label: 'Report Issue',
-                    variant: BuildoraButtonVariant.outline,
-                    isLoading: detailsState.isSubmittingAction,
-                    onPressed: () => _openReportIssueDialog(order),
-                  ),
-                ),
               ],
-            ),
-          ],
+              Expanded(
+                child: BuildoraButton(
+                  key: const Key('order_details_issue_btn'),
+                  label: 'Report Damaged / Missing',
+                  variant: BuildoraButtonVariant.outline,
+                  isLoading: detailsState.isSubmittingAction,
+                  onPressed: () => _openReportIssueDialog(order),
+                ),
+              ),
+            ],
+          ),
           const Divider(height: AppSpacing.lg),
           Text(
             'Need Help With This Order?',

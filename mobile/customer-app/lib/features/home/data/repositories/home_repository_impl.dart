@@ -48,6 +48,27 @@ class HomeRepositoryImpl implements HomeRepository {
       );
 
   @override
+  Future<
+      ({
+        List<HomeProduct> items,
+        int page,
+        int total,
+        int totalPages,
+        bool hasMore,
+      })> loadDiscoveryProductsPage({
+    int page = 1,
+    int limit = 10,
+    required String seed,
+    CancelToken? cancelToken,
+  }) =>
+      _remote.fetchPagedDiscoveryProducts(
+        page: page,
+        limit: limit,
+        seed: seed,
+        cancelToken: cancelToken,
+      );
+
+  @override
   Future<({List<HomeDealOffer> offers, List<HomeProduct> dealProducts})>
       loadDeals({CancelToken? cancelToken}) =>
           _remote.fetchDeals(cancelToken: cancelToken);

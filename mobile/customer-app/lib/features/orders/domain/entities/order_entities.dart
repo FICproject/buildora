@@ -58,6 +58,8 @@ class OrderItemSnapshot {
   final String vendorId;
   final String vendorName;
   final int shortageQuantity;
+  final int rewardPointsPerUnit;
+  final int totalEstimatedRewardPoints;
 
   const OrderItemSnapshot({
     required this.productId,
@@ -77,6 +79,8 @@ class OrderItemSnapshot {
     this.vendorId = '',
     this.vendorName = 'Verified Supplier',
     this.shortageQuantity = 0,
+    this.rewardPointsPerUnit = 0,
+    this.totalEstimatedRewardPoints = 0,
   });
 }
 
@@ -206,6 +210,52 @@ class OrderInvoiceInfo {
   });
 }
 
+class OrderRewardItemBreakdown {
+  final String productId;
+  final String productName;
+  final int quantity;
+  final int rewardPointsPerUnit;
+  final int totalPoints;
+
+  const OrderRewardItemBreakdown({
+    required this.productId,
+    required this.productName,
+    required this.quantity,
+    required this.rewardPointsPerUnit,
+    required this.totalPoints,
+  });
+}
+
+class OrderRewardSummary {
+  final bool hasRewards;
+  final String status;
+  final String statusLabel;
+  final String statusMessage;
+  final int totalRewardPoints;
+  final int creditedRewardPoints;
+  final int pendingRewardPoints;
+  final int blockedRewardPoints;
+  final double pointValueInr;
+  final double walletCreditAmountInr;
+  final String? reason;
+  final List<OrderRewardItemBreakdown> items;
+
+  const OrderRewardSummary({
+    this.hasRewards = false,
+    this.status = 'NONE',
+    this.statusLabel = 'No Rewards',
+    this.statusMessage = '',
+    this.totalRewardPoints = 0,
+    this.creditedRewardPoints = 0,
+    this.pendingRewardPoints = 0,
+    this.blockedRewardPoints = 0,
+    this.pointValueInr = 1,
+    this.walletCreditAmountInr = 0,
+    this.reason,
+    this.items = const [],
+  });
+}
+
 class VendorFulfilmentSplit {
   final String vendorOrderId;
   final String vendorId;
@@ -220,6 +270,7 @@ class VendorFulfilmentSplit {
   final bool hasShortage;
   final OrderShipmentSnapshot? shipment;
   final OrderInvoiceInfo? invoice;
+  final OrderRewardSummary? rewardSummary;
   final String? updatedAt;
 
   const VendorFulfilmentSplit({
@@ -236,6 +287,7 @@ class VendorFulfilmentSplit {
     this.hasShortage = false,
     this.shipment,
     this.invoice,
+    this.rewardSummary,
     this.updatedAt,
   });
 }
@@ -360,6 +412,7 @@ class CustomerOrderEntity {
   final List<VendorFulfilmentSplit> vendorSplits;
   final List<OrderInvoiceInfo> invoices;
   final OrderRefundSummary refundSummary;
+  final OrderRewardSummary rewardSummary;
   final List<OrderReturnRecord> returns;
 
   const CustomerOrderEntity({
@@ -402,6 +455,7 @@ class CustomerOrderEntity {
     this.vendorSplits = const [],
     this.invoices = const [],
     this.refundSummary = const OrderRefundSummary(),
+    this.rewardSummary = const OrderRewardSummary(),
     this.returns = const [],
   });
 

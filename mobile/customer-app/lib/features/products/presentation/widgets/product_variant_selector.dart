@@ -40,6 +40,9 @@ class ProductVariantSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final showCombinationWarning = product.variants.isNotEmpty &&
+        (selectedVariant == null || !selectedVariant!.hasStock);
+
     if (product.attributes.isNotEmpty) {
       return Column(
         key: const Key('pdp_variant_attributes_section'),
@@ -49,12 +52,32 @@ class ProductVariantSelector extends StatelessWidget {
             _buildAttributeGroup(context, attr),
             const SizedBox(height: AppSpacing.md),
           ],
+          if (showCombinationWarning)
+            _VariantAvailabilityWarningBanner(
+              key: const Key('pdp_variant_warning_banner'),
+              message: selectedVariant == null
+                  ? 'Selected combination is unavailable — tap another option to auto-select the closest available configuration.'
+                  : 'Selected option (${selectedVariant!.name}) is currently out of stock.',
+            ),
         ],
       );
     }
 
     if (product.variants.length > 1) {
-      return _buildDirectVariantList(context);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildDirectVariantList(context),
+          if (showCombinationWarning && selectedVariant != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _VariantAvailabilityWarningBanner(
+              key: const Key('pdp_variant_warning_banner'),
+              message:
+                  'Selected option (${selectedVariant!.name}) is currently out of stock.',
+            ),
+          ],
+        ],
+      );
     }
 
     return const SizedBox.shrink();
@@ -295,15 +318,24 @@ class ProductVariantSelector extends StatelessWidget {
         final v = _resolveProspective(attr.name, opt.value);
         final isCombinable =
             product.variants.isEmpty || (v != null && v.isCombinable);
+        final hasAnyCombinableWithOption = product.variants.isEmpty ||
+            product.variants.any(
+              (variant) =>
+                  variant.isCombinable &&
+                  variant.attributes[attr.name]?.toLowerCase() ==
+                      opt.value.toLowerCase(),
+            );
+        final canTap = isCombinable || hasAnyCombinableWithOption;
         final cardPrice = v?.price ?? product.price;
         final cardMrp = v?.mrp ?? product.mrp;
+        final cardDiscount = (cardMrp > cardPrice && cardMrp > 0)
+            ? (((cardMrp - cardPrice) / cardMrp) * 100).round()
+            : 0;
         final hasStock = v == null ? product.inStock : v.hasStock;
 
         return InkWell(
           key: Key('pdp_card_${attr.id}_${opt.value}'),
-          onTap: isCombinable
-              ? () => onSelectAttribute(attr.name, opt.value)
-              : null,
+          onTap: canTap ? () => onSelectAttribute(attr.name, opt.value) : null,
           borderRadius: AppRadius.mdAll,
           child: Container(
             constraints: const BoxConstraints(minWidth: 112),
@@ -365,10 +397,32 @@ class ProductVariantSelector extends StatelessWidget {
                   )
                 else
                   Text(
-                    'Unavailable',
+                    hasAnyCombinableWithOption ? 'Tap to switch' : 'Unavailable',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: AppColors.textMuted,
                         ),
+                  ),
+                if (isCombinable && cardDiscount > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.successBg,
+                        borderRadius: AppRadius.smAll,
+                      ),
+                      child: Text(
+                        '$cardDiscount% OFF',
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.actionGreen,
+                        ),
+                      ),
+                    ),
                   ),
                 if (isCombinable && !hasStock)
                   Text(
@@ -437,6 +491,26 @@ class ProductVariantSelector extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                           ),
                     ),
+                    if (v.discountPercent > 0)
+                      Container(
+                        margin: const EdgeInsets.only(top: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.successBg,
+                          borderRadius: AppRadius.smAll,
+                        ),
+                        child: Text(
+                          '${v.discountPercent}% OFF',
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.actionGreen,
+                          ),
+                        ),
+                      ),
                     Text(
                       !v.isCombinable
                           ? 'Unavailable'
@@ -467,5 +541,42 @@ class ProductVariantSelector extends StatelessWidget {
       return val != null ? Color(val) : null;
     }
     return null;
+  }
+}
+
+class _VariantAvailabilityWarningBanner extends StatelessWidget {
+  final String message;
+  const _VariantAvailabilityWarningBanner({super.key, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.warningBg,
+        borderRadius: AppRadius.smAll,
+        border: Border.all(color: AppColors.warningBorder),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            size: 16,
+            color: AppColors.warning,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

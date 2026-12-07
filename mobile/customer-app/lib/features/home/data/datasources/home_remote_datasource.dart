@@ -331,6 +331,63 @@ class HomeRemoteDataSource {
     return parseProductsPayload(data);
   }
 
+  Future<
+      ({
+        List<HomeProduct> items,
+        int page,
+        int total,
+        int totalPages,
+        bool hasMore,
+      })> fetchPagedDiscoveryProducts({
+    int page = 1,
+    int limit = 10,
+    required String seed,
+    CancelToken? cancelToken,
+  }) async {
+    final raw = await _apiClient.get<dynamic>(
+      ApiEndpoints.products,
+      queryParameters: <String, dynamic>{
+        'page': page,
+        'limit': limit,
+        'sortBy': 'random',
+        'seed': seed,
+      },
+      headers: _compactHeaders,
+      cancelToken: cancelToken,
+      unwrap: false,
+      retryOnTransient: false,
+    );
+
+    if (raw is Map<String, dynamic>) {
+      final items = parseProductsPayload(raw['data']);
+      final meta = raw['meta'] is Map<String, dynamic>
+          ? raw['meta'] as Map<String, dynamic>
+          : const <String, dynamic>{};
+      final parsedPage = (meta['page'] as num?)?.toInt() ?? page;
+      final total = (meta['total'] as num?)?.toInt() ?? items.length;
+      final totalPages = (meta['totalPages'] as num?)?.toInt() ??
+          (limit > 0 ? (total / limit).ceil() : 1);
+      final hasMore = (meta['hasMore'] as bool?) ??
+          (meta.isNotEmpty ? parsedPage < totalPages : items.length >= limit);
+      return (
+        items: items,
+        page: parsedPage,
+        total: total,
+        totalPages: totalPages,
+        hasMore: hasMore,
+      );
+    }
+
+    final items = parseProductsPayload(raw);
+    return (
+      items: items,
+      page: page,
+      total: items.length,
+      totalPages: 1,
+      hasMore: items.length >= limit,
+    );
+  }
+
   List<HomeProduct> parseProductsPayload(dynamic data) {
     if (data is! List) return const <HomeProduct>[];
 
@@ -369,14 +426,21 @@ class HomeRemoteDataSource {
       );
     }
 
+    final now = DateTime.now();
     final offers = <HomeDealOffer>[];
     final rawCoupons = data['coupons'];
     if (rawCoupons is List) {
       for (final item in rawCoupons) {
-        if (item is Map<String, dynamic> && item['isActive'] != false) {
+        if (item is Map<String, dynamic> &&
+            item['isActive'] != false &&
+            item['isExpired'] != true) {
           final code = (item['code'] ?? '').toString().trim();
           final title =
               (item['description'] ?? item['title'] ?? code).toString().trim();
+          final endDate = _tryParseDate(item['expiryDate'] ?? item['endDate']);
+          final startDate = _tryParseDate(item['startDate']);
+          if (startDate != null && startDate.isAfter(now)) continue;
+          if (endDate != null && !endDate.isAfter(now)) continue;
           if (code.isNotEmpty && title.isNotEmpty) {
             offers.add(
               HomeDealOffer(
@@ -384,6 +448,8 @@ class HomeRemoteDataSource {
                 code: code,
                 title: title,
                 description: (item['badge'] ?? '').toString().trim(),
+                startDate: startDate,
+                endDate: endDate,
               ),
             );
           }
@@ -396,8 +462,20 @@ class HomeRemoteDataSource {
       for (final item in rawPromos) {
         if (item is Map<String, dynamic> &&
             (item['status']?.toString().toUpperCase() ?? 'ACTIVE') ==
-                'ACTIVE') {
+                'ACTIVE' &&
+            item['isExpired'] != true) {
           final title = (item['title'] ?? item['name'] ?? '').toString().trim();
+          final startDate = _tryParseDate(item['startDate']);
+          final endDate = _tryParseDate(item['endDate']);
+          if (startDate != null && startDate.isAfter(now)) continue;
+          if (endDate != null && !endDate.isAfter(now)) continue;
+          final rawApplicable = item['applicableProductIds'];
+          final applicableIds = rawApplicable is List
+              ? rawApplicable
+                  .map((e) => e.toString().trim())
+                  .where((e) => e.isNotEmpty)
+                  .toList(growable: false)
+              : const <String>[];
           if (title.isNotEmpty) {
             offers.add(
               HomeDealOffer(
@@ -407,6 +485,9 @@ class HomeRemoteDataSource {
                 description: (item['subtitle'] ?? item['description'] ?? '')
                     .toString()
                     .trim(),
+                startDate: startDate,
+                endDate: endDate,
+                applicableProductIds: applicableIds,
               ),
             );
           }
@@ -420,12 +501,27 @@ class HomeRemoteDataSource {
       for (final item in rawProducts) {
         if (item is Map<String, dynamic>) {
           final model = HomeProductModel.tryFromJson(item);
-          if (model != null) dealProducts.add(model);
+          if (model != null) {
+            if (model.dealStartDate != null && model.dealStartDate!.isAfter(now)) {
+              continue;
+            }
+            if (model.dealEndDate != null && !model.dealEndDate!.isAfter(now)) {
+              continue;
+            }
+            dealProducts.add(model);
+          }
         }
       }
     }
 
     return (offers: offers, dealProducts: dealProducts);
+  }
+
+  static DateTime? _tryParseDate(dynamic raw) {
+    if (raw == null) return null;
+    final text = raw.toString().trim();
+    if (text.isEmpty) return null;
+    return DateTime.tryParse(text);
   }
 
   Future<int> fetchUnreadNotificationsCount({CancelToken? cancelToken}) async {

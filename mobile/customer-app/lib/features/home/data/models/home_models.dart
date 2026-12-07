@@ -1,3 +1,4 @@
+import '../../../products/data/models/product_parsing_helpers.dart';
 import '../../domain/entities/home_entities.dart';
 
 class HomeBannerModel extends HomeBanner {
@@ -95,6 +96,7 @@ class HomeProductModel extends HomeProduct {
     required super.unit,
     super.brand,
     super.imageUrl,
+    super.imageUrls,
     super.discountPercent,
     super.rating,
     super.reviewCount,
@@ -109,13 +111,40 @@ class HomeProductModel extends HomeProduct {
     super.moq,
     super.maxOrderQuantity,
     super.hasMultipleVariants,
+    super.variantCount,
+    super.allVariantsOutOfStock,
     super.defaultVariantId,
     super.vendorId,
     super.vendorName,
+    super.rewardPointsPerUnit,
+    super.bulkPricing,
+    super.specSubtitle,
+    super.gstRate,
+    super.deliverySpeedAvailable,
+    super.dealStartDate,
+    super.dealEndDate,
   });
 
+  static DateTime? _parseOptionalDate(dynamic raw) {
+    if (raw == null) return null;
+    final text = raw.toString().trim();
+    if (text.isEmpty) return null;
+    return DateTime.tryParse(text);
+  }
+
   static HomeProductModel? tryFromJson(Map<String, dynamic> json) {
-    if (json['isActive'] == false || json['isSuspended'] == true) return null;
+    if (json['isActive'] == false ||
+        json['isSuspended'] == true ||
+        json['isDeleted'] == true ||
+        json['isPublished'] == false) {
+      return null;
+    }
+    final publishStatus = json['publishStatus']?.toString().toUpperCase();
+    if (publishStatus != null &&
+        publishStatus.isNotEmpty &&
+        publishStatus != 'PUBLISHED') {
+      return null;
+    }
     final approvalStatus = json['approvalStatus']?.toString().toUpperCase();
     if (approvalStatus != null &&
         approvalStatus.isNotEmpty &&
@@ -139,28 +168,32 @@ class HomeProductModel extends HomeProduct {
     final effectiveDiscount =
         backendDiscount > 0 ? backendDiscount : computedDiscount;
 
-    String primaryImage = '';
-    final images = json['images'];
-    if (images is List && images.isNotEmpty) {
-      primaryImage = images.first.toString().trim();
-    } else if (json['imageUrl'] != null) {
-      primaryImage = json['imageUrl'].toString().trim();
-    }
+    final extractedImages = ProductJsonParsingHelpers.extractImageUrls(json);
+    final primaryImage = extractedImages.isNotEmpty ? extractedImages.first : '';
 
-    final speeds = json['deliverySpeedAvailable'];
-    final isAsap = speeds is List && speeds.contains('ASAP_60');
+    final speeds = ProductJsonParsingHelpers.extractDeliverySpeeds(json);
+    final isAsap = speeds.contains('ASAP_60');
 
     final availStock = (json['availableStock'] ?? json['stockCount']) as num?;
     final stockCount = availStock?.toInt() ?? 0;
-    final inStock = (json['inStock'] as bool?) ?? (stockCount > 0);
     final rawVariants =
         json['variants'] is List ? (json['variants'] as List) : const [];
+    final allVariantsOos =
+        ProductJsonParsingHelpers.areAllVariantsOutOfStock(rawVariants);
+    final inStock =
+        ((json['inStock'] as bool?) ?? (stockCount > 0)) && !allVariantsOos;
     final hasMultiVariants = rawVariants.length > 1;
     final firstVariantId = rawVariants.length == 1 && rawVariants.first is Map
         ? (rawVariants.first['id'] ?? '').toString().trim()
         : null;
     final rawMoq = (json['moq'] as num?)?.toInt() ?? 1;
     final rawMaxOrder = (json['maxOrderQuantity'] as num?)?.toInt();
+    final bulkPricing = ProductJsonParsingHelpers.extractBulkPricing(
+      json,
+      fallbackUnitPrice: price,
+    );
+    final specSubtitle = ProductJsonParsingHelpers.extractSpecSubtitle(json);
+    final gstRate = (json['gstRate'] as num?)?.toDouble() ?? 18;
 
     return HomeProductModel(
       id: id,
@@ -168,6 +201,7 @@ class HomeProductModel extends HomeProduct {
       slug: slug,
       brand: (json['brand'] ?? '').toString().trim(),
       imageUrl: primaryImage,
+      imageUrls: extractedImages,
       price: price,
       mrp: mrp,
       discountPercent: effectiveDiscount,
@@ -190,11 +224,31 @@ class HomeProductModel extends HomeProduct {
       maxOrderQuantity:
           rawMaxOrder != null && rawMaxOrder > 0 ? rawMaxOrder : null,
       hasMultipleVariants: hasMultiVariants,
+      variantCount: rawVariants.length,
+      allVariantsOutOfStock: allVariantsOos,
       defaultVariantId: firstVariantId != null && firstVariantId.isNotEmpty
           ? firstVariantId
           : null,
       vendorId: (json['vendorId'] ?? '').toString().trim(),
       vendorName: (json['vendorName'] ?? '').toString().trim(),
+      rewardPointsPerUnit:
+          ((json['rewardPointsPerUnit'] ?? json['rewardPoints']) as num?)
+                  ?.toInt()
+                  .clamp(0, 100000) ??
+              0,
+      bulkPricing: bulkPricing,
+      specSubtitle: specSubtitle,
+      gstRate: gstRate,
+      deliverySpeedAvailable: speeds,
+      dealStartDate: _parseOptionalDate(
+        json['dealStartDate'] ?? json['dealStartsAt'] ?? json['startDate'],
+      ),
+      dealEndDate: _parseOptionalDate(
+        json['dealEndDate'] ??
+            json['dealEndsAt'] ??
+            json['dealExpiresAt'] ??
+            json['endDate'],
+      ),
     );
   }
 }
@@ -373,22 +427,37 @@ class HomeStorefrontCmsContentModel extends HomeStorefrontCmsContent {
     super.deals,
     super.newLaunches,
     super.sections,
+    super.freeDeliveryThreshold,
+    super.codEnabled,
+    super.codMaxOrderValue,
   });
 
   factory HomeStorefrontCmsContentModel.fromConfigJson(dynamic data) {
     if (data is! Map) return const HomeStorefrontCmsContentModel();
     final content = data['content'];
-    if (content is! Map) return const HomeStorefrontCmsContentModel();
-    // Admin Website Content CMS actively manages ANNOUNCEMENT and BANNER only;
-    // ignore orphaned legacy NEW_LAUNCH, DEAL, and HOMEPAGE_SECTION CMS blocks.
+    final deliveryCfg =
+        data['deliveryConfig'] is Map ? data['deliveryConfig'] as Map : null;
+    final paymentCfg =
+        data['paymentConfig'] is Map ? data['paymentConfig'] as Map : null;
+    final freeThreshold =
+        (deliveryCfg?['freeShippingThreshold'] as num?)?.toDouble() ?? 1000;
+    final codEnabled = paymentCfg?['codEnabled'] != false;
+    final codMax =
+        (paymentCfg?['codMaxOrderValue'] as num?)?.toDouble() ?? 50000;
+
     return HomeStorefrontCmsContentModel(
-      announcements: HomeCmsBlockModel.parseList(
-        content['announcements'],
-        expectedType: 'ANNOUNCEMENT',
-      ),
+      announcements: content is Map
+          ? HomeCmsBlockModel.parseList(
+              content['announcements'],
+              expectedType: 'ANNOUNCEMENT',
+            )
+          : const <HomeCmsBlock>[],
       deals: const <HomeCmsBlock>[],
       newLaunches: const <HomeCmsBlock>[],
       sections: const <HomeCmsBlock>[],
+      freeDeliveryThreshold: freeThreshold > 0 ? freeThreshold : 1000,
+      codEnabled: codEnabled,
+      codMaxOrderValue: codMax > 0 ? codMax : 50000,
     );
   }
 }

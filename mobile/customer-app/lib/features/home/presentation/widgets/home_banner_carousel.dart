@@ -15,11 +15,17 @@ import '../../domain/repositories/home_repository.dart';
 class HomeBannerCarousel extends StatefulWidget {
   final HomeSectionSlice<List<HomeBanner>> slice;
   final VoidCallback onRetry;
+  final int etaMinutes;
+  final bool isServiceable;
+  final String storeCity;
 
   const HomeBannerCarousel({
     super.key,
     required this.slice,
     required this.onRetry,
+    this.etaMinutes = 60,
+    this.isServiceable = true,
+    this.storeCity = 'Bengaluru',
   });
 
   @override
@@ -160,27 +166,78 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
     }
 
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final cityLabel =
+        widget.storeCity.trim().isNotEmpty ? widget.storeCity.trim() : 'Bengaluru';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          height: 196,
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: banners.length,
-            onPageChanged: (idx) => setState(() => _activeIndex = idx),
-            itemBuilder: (ctx, idx) {
-              final banner = banners[idx];
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: _BannerSlideCard(
-                  banner: banner,
-                  onTap: () => _navigateBanner(ctx, banner.ctaUrl),
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox(
+              height: 196,
+              child: PageView.builder(
+                controller: _pageController,
+                itemCount: banners.length,
+                onPageChanged: (idx) => setState(() => _activeIndex = idx),
+                itemBuilder: (ctx, idx) {
+                  final banner = banners[idx];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: _BannerSlideCard(
+                      banner: banner,
+                      reserveArrowPadding: banners.length > 1,
+                      onTap: () => _navigateBanner(ctx, banner.ctaUrl),
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (banners.length > 1) ...[
+              Positioned(
+                left: 8,
+                child: _BannerArrowButton(
+                  key: const Key('home_banner_prev_btn'),
+                  tooltip: 'Previous banner',
+                  icon: Icons.chevron_left_rounded,
+                  onTap: () {
+                    final prev =
+                        (_activeIndex - 1 + banners.length) % banners.length;
+                    _pageController.animateToPage(
+                      prev,
+                      duration:
+                          reduceMotion ? Duration.zero : BuildoraMotion.normal,
+                      curve: BuildoraMotion.defaultCurve,
+                    );
+                  },
                 ),
-              );
-            },
-          ),
+              ),
+              Positioned(
+                right: 8,
+                child: _BannerArrowButton(
+                  key: const Key('home_banner_next_btn'),
+                  tooltip: 'Next banner',
+                  icon: Icons.chevron_right_rounded,
+                  onTap: () {
+                    final next = (_activeIndex + 1) % banners.length;
+                    _pageController.animateToPage(
+                      next,
+                      duration:
+                          reduceMotion ? Duration.zero : BuildoraMotion.normal,
+                      curve: BuildoraMotion.defaultCurve,
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        _LiveDarkStoreStatusBar(
+          cityLabel: cityLabel,
+          etaMinutes: widget.etaMinutes,
+          isServiceable: widget.isServiceable,
         ),
         if (banners.length > 1) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -210,10 +267,12 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
 
 class _BannerSlideCard extends StatelessWidget {
   final HomeBanner banner;
+  final bool reserveArrowPadding;
   final VoidCallback onTap;
 
   const _BannerSlideCard({
     required this.banner,
+    this.reserveArrowPadding = false,
     required this.onTap,
   });
 
@@ -258,7 +317,10 @@ class _BannerSlideCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: EdgeInsets.symmetric(
+                horizontal: reserveArrowPadding ? 44 : AppSpacing.lg,
+                vertical: AppSpacing.lg,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -336,6 +398,127 @@ class _BannerSlideCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BannerArrowButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _BannerArrowButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.45),
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Icon(icon, size: 20, color: Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveDarkStoreStatusBar extends StatelessWidget {
+  final String cityLabel;
+  final int etaMinutes;
+  final bool isServiceable;
+
+  const _LiveDarkStoreStatusBar({
+    required this.cityLabel,
+    required this.etaMinutes,
+    required this.isServiceable,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('home_dark_store_status_bar'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs + 2,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.brandBlue950,
+        borderRadius: AppRadius.lgAll,
+        border: Border.all(
+          color: AppColors.brandBlue800.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: isServiceable
+                  ? const Color(0xFF34D399)
+                  : AppColors.brandOrange500,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              'Live $cityLabel Dark Store Network • Online',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: isServiceable
+                  ? const Color(0xFF064E3B)
+                  : AppColors.brandOrange700,
+              borderRadius: AppRadius.smAll,
+              border: Border.all(
+                color: isServiceable
+                    ? const Color(0xFF10B981).withValues(alpha: 0.45)
+                    : AppColors.brandOrange500,
+              ),
+            ),
+            child: Text(
+              isServiceable
+                  ? (etaMinutes > 0 ? '${etaMinutes}m ETA' : 'Active Fleet')
+                  : 'Check Zone',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

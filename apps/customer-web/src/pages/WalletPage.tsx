@@ -4,9 +4,9 @@ import {
   AlertCircle,
   ArrowDownLeft,
   ArrowUpRight,
-  Award,
   CheckCircle2,
   Clock,
+  Gift,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -56,8 +56,6 @@ export const WalletPage: React.FC = () => {
   const [minLimit, setMinLimit] = useState<number>(100);
   const [maxLimit, setMaxLimit] = useState<number>(100000);
   const [pendingBalance, setPendingBalance] = useState<number>(0);
-  const [pendingRewardPoints, setPendingRewardPoints] = useState<number>(0);
-  const [totalCreditedRewardPoints, setTotalCreditedRewardPoints] = useState<number>(0);
   const [isTopupModalOpen, setIsTopupModalOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'CREDIT' | 'DEBIT' | 'REFUND' | 'REWARD'>('ALL');
   const [selectedTx, setSelectedTx] = useState<WalletTransaction | null>(null);
@@ -81,8 +79,6 @@ export const WalletPage: React.FC = () => {
       if (summary && typeof summary.currentBalance === 'number') {
         setWalletBalance(summary.currentBalance);
         setPendingBalance(Number(summary.pendingBalance || 0));
-        setPendingRewardPoints(Number(summary.pendingRewardPoints || 0));
-        setTotalCreditedRewardPoints(Number(summary.totalCreditedRewardPoints || 0));
         if (typeof summary.minTopupAmount === 'number') setMinLimit(summary.minTopupAmount);
         if (typeof summary.maxTopupAmount === 'number') setMaxLimit(summary.maxTopupAmount);
       }
@@ -460,19 +456,6 @@ export const WalletPage: React.FC = () => {
               Pending Clearance: <strong>{formatCurrency(pendingBalance)}</strong>
             </span>
           </div>
-
-          {(pendingRewardPoints > 0 || totalCreditedRewardPoints > 0) && (
-            <Link
-              to="/account/rewards"
-              className="flex items-center justify-between gap-2 text-[11px] bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-1.5 rounded-xl text-amber-200 transition-colors"
-            >
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                <Award className="w-3.5 h-3.5 text-amber-300" />
-                Rewards (3-day post-delivery): {pendingRewardPoints} pending
-              </span>
-              <span className="font-bold text-white">&rarr;</span>
-            </Link>
-          )}
         </div>
       </div>
 
@@ -555,19 +538,38 @@ export const WalletPage: React.FC = () => {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
+                        {tx.category === 'REWARD' && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                            <Gift className="w-3 h-3" />
+                            Product Purchase Reward
+                          </span>
+                        )}
                         <span className="font-black text-slate-900 text-sm truncate">{tx.description}</span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${getStatusBadgeClasses(tx.status)}`}
                         >
-                          {tx.status}
+                          {tx.category === 'REWARD' && isVerifiedCreditStatus(tx.status) ? 'Credited' : tx.status}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 font-mono mt-0.5 truncate">
-                        Ref: {tx.referenceNumber}
-                        {tx.razorpayPaymentId ? ` • PayID: ${tx.razorpayPaymentId}` : ''}
-                        {tx.walletCreditRef ? ` • CreditRef: ${tx.walletCreditRef}` : ''}
-                        {' • '}
-                        {new Date(tx.createdAt).toLocaleString()}
+                      <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="font-mono text-slate-400">Ref: {tx.referenceNumber}</span>
+                        {tx.orderId && (
+                          <Link
+                            to={`/account/orders/${encodeURIComponent(tx.orderId)}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="font-semibold text-brand-blue-800 hover:underline"
+                          >
+                            Order #{tx.orderId}
+                          </Link>
+                        )}
+                        {tx.category === 'REWARD' && Number(tx.rewardPoints || 0) > 0 && (
+                          <span className="font-bold text-amber-700">
+                            +{Number(tx.rewardPoints).toLocaleString('en-IN')} pts &rarr; {formatCurrency(tx.amount)} Wallet Credit
+                          </span>
+                        )}
+                        {tx.razorpayPaymentId && <span className="font-mono text-slate-400">PayID: {tx.razorpayPaymentId}</span>}
+                        {tx.walletCreditRef && <span className="font-mono text-slate-400">CreditRef: {tx.walletCreditRef}</span>}
+                        <span className="text-slate-400">{new Date(tx.createdAt).toLocaleString()}</span>
                       </div>
                     </div>
                   </div>
@@ -772,8 +774,18 @@ export const WalletPage: React.FC = () => {
               )}
               <div className="p-3 flex justify-between gap-2 bg-white">
                 <span className="text-slate-500">Transaction Type</span>
-                <span className="font-bold text-slate-800">{selectedTx.category}</span>
+                <span className="font-bold text-slate-800">
+                  {selectedTx.category === 'REWARD' ? 'Product Purchase Reward' : selectedTx.category}
+                </span>
               </div>
+              {selectedTx.category === 'REWARD' && Number(selectedTx.rewardPoints || 0) > 0 && (
+                <div className="p-3 flex justify-between gap-2 bg-amber-50/50">
+                  <span className="text-amber-800 font-semibold">Reward Points Credited</span>
+                  <span className="font-bold text-amber-900">
+                    {Number(selectedTx.rewardPoints).toLocaleString('en-IN')} pts (= {formatCurrency(selectedTx.amount)})
+                  </span>
+                </div>
+              )}
               <div className="p-3 flex justify-between gap-2 bg-white">
                 <span className="text-slate-500">Date &amp; Time</span>
                 <span className="text-slate-800">{new Date(selectedTx.createdAt).toLocaleString()}</span>
@@ -790,8 +802,14 @@ export const WalletPage: React.FC = () => {
               )}
               {selectedTx.orderId && (
                 <div className="p-3 flex justify-between gap-2 bg-white">
-                  <span className="text-slate-500">Linked Order</span>
-                  <span className="font-bold text-brand-blue-800">{selectedTx.orderId}</span>
+                  <span className="text-slate-500">Order ID</span>
+                  <Link
+                    to={`/account/orders/${encodeURIComponent(selectedTx.orderId)}`}
+                    onClick={() => setSelectedTx(null)}
+                    className="font-bold text-brand-blue-800 hover:underline"
+                  >
+                    #{selectedTx.orderId}
+                  </Link>
                 </div>
               )}
             </div>

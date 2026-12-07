@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../common/widgets/empty_error_states.dart';
 import '../../../../common/widgets/network_error_banner.dart';
 import '../../../../common/widgets/search_field.dart';
+import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../domain/entities/category_entities.dart';
@@ -150,14 +151,52 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
               AppSpacing.md,
               AppSpacing.md,
             ),
-            child: BuildoraSearchField(
-              controller: _searchController,
-              hintText: 'Search categories & product types...',
-              onChanged: (value) => ref
-                  .read(categoriesControllerProvider.notifier)
-                  .updateSearchQuery(value),
-              onClear: () =>
-                  ref.read(categoriesControllerProvider.notifier).clearSearch(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                BuildoraSearchField(
+                  controller: _searchController,
+                  hintText: 'Search categories & product types...',
+                  onChanged: (value) => ref
+                      .read(categoriesControllerProvider.notifier)
+                      .updateSearchQuery(value),
+                  onClear: () => ref
+                      .read(categoriesControllerProvider.notifier)
+                      .clearSearch(),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _CategoryQuickDestinationTile(
+                        key: const Key('categories_nav_new_launches'),
+                        label: 'New Launches',
+                        icon: Icons.rocket_launch_outlined,
+                        backgroundColor: AppColors.brandBlue50,
+                        borderColor:
+                            AppColors.brandBlue500.withValues(alpha: 0.25),
+                        foregroundColor: AppColors.brandBlue900,
+                        iconColor: AppColors.brandBlue700,
+                        onTap: () => context.push(RouteNames.newLaunches),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _CategoryQuickDestinationTile(
+                        key: const Key('categories_nav_deals'),
+                        label: 'Deals',
+                        icon: Icons.local_offer_outlined,
+                        backgroundColor: AppColors.brandOrange50,
+                        borderColor:
+                            AppColors.brandOrange500.withValues(alpha: 0.35),
+                        foregroundColor: AppColors.brandOrange700,
+                        iconColor: AppColors.brandOrange600,
+                        onTap: () => context.push(RouteNames.deals),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
           const Divider(height: 1, color: AppColors.border),
@@ -389,15 +428,19 @@ class _SelectedMainCategoryPanel extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  'Explore ${childCategories.length} categories',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium
-                                      ?.copyWith(
-                                        color: AppColors.brandOrange500,
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                                Flexible(
+                                  child: Text(
+                                    'Explore ${childCategories.length} categories',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          color: AppColors.brandOrange500,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
                                 ),
                                 const SizedBox(width: 2),
                                 const Icon(
@@ -473,6 +516,73 @@ class _SelectedMainCategoryPanel extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _CategoryQuickDestinationTile extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color backgroundColor;
+  final Color borderColor;
+  final Color foregroundColor;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  const _CategoryQuickDestinationTile({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.foregroundColor,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: backgroundColor,
+      borderRadius: AppRadius.mdAll,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.mdAll,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: 10,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.mdAll,
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 17, color: iconColor),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: foregroundColor,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: iconColor,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

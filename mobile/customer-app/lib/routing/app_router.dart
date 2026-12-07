@@ -15,23 +15,26 @@ import '../common/widgets/status_badge.dart';
 import '../core/animations/app_animations.dart';
 import '../core/auth/auth_foundation_notifier.dart';
 import '../core/network/connectivity_provider.dart';
+import '../features/account/presentation/screens/customer_account_dashboard_screen.dart';
 import '../features/addresses/domain/entities/address_entities.dart';
 import '../features/addresses/presentation/screens/address_form_screen.dart';
 import '../features/addresses/presentation/screens/addresses_screen.dart';
+import '../features/addresses/presentation/screens/serviceability_zones_screen.dart';
 import '../features/auth/presentation/providers/auth_providers.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
 import '../features/auth/presentation/screens/otp_verification_screen.dart';
 import '../features/auth/presentation/screens/registration_screen.dart';
+import '../features/brands/presentation/screens/brands_screen.dart';
 import '../features/cart/presentation/screens/cart_screen.dart';
 import '../features/categories/domain/entities/category_entities.dart';
 import '../features/categories/presentation/screens/categories_screen.dart';
 import '../features/categories/presentation/screens/category_detail_screen.dart';
 import '../features/checkout/presentation/screens/checkout_screen.dart';
+import '../features/compare/presentation/screens/compare_screen.dart';
 import '../features/deals/presentation/screens/deals_screen.dart';
 import '../features/deals/presentation/screens/offer_detail_screen.dart';
 import '../features/filters/presentation/providers/filter_providers.dart';
 import '../features/home/presentation/screens/home_screen.dart';
-import '../features/membership/presentation/providers/membership_providers.dart';
 import '../features/membership/presentation/screens/membership_benefits_screen.dart';
 import '../features/membership/presentation/screens/membership_history_screen.dart';
 import '../features/membership/presentation/screens/membership_plans_comparison_screen.dart';
@@ -42,10 +45,12 @@ import '../features/new_launches/presentation/screens/new_launches_screen.dart';
 import '../features/notifications/presentation/screens/notification_preferences_screen.dart';
 import '../features/notifications/presentation/screens/notifications_screen.dart';
 import '../features/onboarding/presentation/screens/onboarding_screen.dart';
+import '../features/order_materials/presentation/screens/order_materials_screen.dart';
 import '../features/orders/presentation/screens/order_details_screen.dart';
 import '../features/orders/presentation/screens/orders_screen.dart';
 import '../features/payments/presentation/screens/payment_screen.dart';
 import '../features/products/presentation/screens/product_details_screen.dart';
+import '../features/projects/presentation/screens/projects_screen.dart';
 import '../features/profile/presentation/screens/change_phone_screen.dart';
 import '../features/profile/presentation/screens/customer_profile_screen.dart';
 import '../features/profile/presentation/screens/edit_profile_screen.dart';
@@ -54,11 +59,14 @@ import '../features/profile/presentation/screens/settings_screen.dart';
 import '../features/search/presentation/screens/search_results_screen.dart';
 import '../features/search/presentation/screens/search_screen.dart';
 import '../features/splash/presentation/screens/splash_screen.dart';
+import '../features/support/presentation/screens/about_screen.dart';
 import '../features/support/presentation/screens/help_centre_screen.dart';
 import '../features/support/presentation/screens/support_home_screen.dart';
 import '../features/support/presentation/screens/support_ticket_create_screen.dart';
 import '../features/support/presentation/screens/support_ticket_detail_screen.dart';
 import '../features/support/presentation/screens/support_tickets_screen.dart';
+import '../features/tools/presentation/screens/home_construction_calculator_screen.dart';
+import '../features/tools/presentation/screens/material_estimator_screen.dart';
 import '../features/tracking/presentation/screens/order_tracking_screen.dart';
 import '../features/wallet/presentation/screens/wallet_screen.dart';
 import '../features/wallet/presentation/screens/wallet_topup_screen.dart';
@@ -173,6 +181,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     builder: (_, state) => CategoryDetailScreen(
                       slugOrId: state.pathParameters['slug'] ?? '',
                     ),
+                    routes: [
+                      GoRoute(
+                        path: ':childSlug',
+                        builder: (_, state) => CategoryDetailScreen(
+                          slugOrId: state.pathParameters['childSlug'] ??
+                              state.pathParameters['slug'] ??
+                              '',
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -215,7 +233,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: RouteNames.account,
-                builder: (_, __) => const _AccountSessionScreen(),
+                builder: (_, __) => const CustomerAccountDashboardScreen(),
               ),
             ],
           ),
@@ -287,6 +305,51 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(
+        path: RouteNames.compare,
+        builder: (_, __) => const CompareScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.brands,
+        builder: (_, __) => const BrandsScreen(),
+        routes: [
+          GoRoute(
+            path: ':slug',
+            builder: (_, state) => BrandsScreen(
+              brandSlug: state.pathParameters['slug'],
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: RouteNames.orderMaterials,
+        builder: (_, __) => const OrderMaterialsScreen(),
+        routes: [
+          GoRoute(
+            path: ':mainSlug',
+            builder: (_, state) => OrderMaterialsScreen(
+              mainSlug: state.pathParameters['mainSlug'],
+            ),
+            routes: [
+              GoRoute(
+                path: ':childSlug',
+                builder: (_, state) => OrderMaterialsScreen(
+                  mainSlug: state.pathParameters['mainSlug'],
+                  childSlug: state.pathParameters['childSlug'],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: RouteNames.serviceability,
+        builder: (_, __) => const ServiceabilityZonesScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.offers,
+        redirect: (_, __) => RouteNames.deals,
+      ),
+      GoRoute(
         path: RouteNames.deals,
         builder: (_, __) => const DealsScreen(),
         routes: [
@@ -306,7 +369,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: ':slug',
             builder: (_, state) => NewLaunchCollectionScreen(
               slug: state.pathParameters['slug'] ?? '',
+              initialChildSlug: state.uri.queryParameters['child'],
             ),
+            routes: [
+              GoRoute(
+                path: ':childSlug',
+                builder: (_, state) => NewLaunchCollectionScreen(
+                  slug: state.pathParameters['slug'] ?? '',
+                  initialChildSlug: state.pathParameters['childSlug'],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -433,6 +506,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: 'new',
             builder: (_, state) => SupportTicketCreateScreen(
               initialOrderId: state.uri.queryParameters['orderId'],
+              initialProductId: state.uri.queryParameters['productId'],
               initialCategory: state.uri.queryParameters['category'],
               initialPaymentId: state.uri.queryParameters['paymentId'],
               initialMembershipTxId:
@@ -464,6 +538,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RouteNames.settings,
         builder: (_, __) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.about,
+        builder: (_, __) => const AboutScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.projects,
+        builder: (_, __) => const ProjectsScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.accountProjects,
+        redirect: (_, __) => RouteNames.projects,
+      ),
+      GoRoute(
+        path: RouteNames.materialEstimator,
+        builder: (_, __) => const MaterialEstimatorScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.homeConstructionCalculator,
+        builder: (_, __) => const HomeConstructionCalculatorScreen(),
       ),
       GoRoute(
         path: RouteNames.legalPolicy,
@@ -691,254 +785,6 @@ class _PhaseOneFoundationScreenState
                   ),
                   if (_showShimmerPreview)
                     const ShimmerBox(height: 18, width: 220),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AccountSessionScreen extends ConsumerWidget {
-  const _AccountSessionScreen();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authFoundationProvider);
-
-    return Scaffold(
-      appBar: AppBar(title: const BuildoraLogo()),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-          child: ResponsiveContainer(
-            maxWidth: 480,
-            child: Container(
-              padding: const EdgeInsets.all(AppSpacing.xxl),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceWhite,
-                borderRadius: AppRadius.xlAll,
-                border: Border.all(color: AppColors.border),
-                boxShadow: AppShadows.card,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircleAvatar(
-                    radius: 30,
-                    backgroundColor: auth.isAuthenticated
-                        ? AppColors.brandBlue50
-                        : AppColors.surfaceSubtle,
-                    child: Icon(
-                      auth.isAuthenticated
-                          ? Icons.verified_user_rounded
-                          : Icons.person_outline_rounded,
-                      size: 30,
-                      color: auth.isAuthenticated
-                          ? AppColors.brandBlue900
-                          : AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    auth.isAuthenticated
-                        ? (auth.displayName?.isNotEmpty == true
-                            ? auth.displayName!
-                            : 'Verified BUILDORA Customer')
-                        : 'Sign In to Your Account',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    auth.isAuthenticated
-                        ? 'Your mobile session is active and tokens are encrypted.'
-                        : 'Browse freely as a guest or sign in to manage orders, wallet & addresses.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  if (auth.isAuthenticated) ...[
-                    BuildoraOutlinedButton(
-                      label: 'Sign Out',
-                      leadingIcon: Icons.logout_rounded,
-                      onPressed: () async {
-                        final confirmed =
-                            await BuildoraFeedback.showConfirmDialog(
-                          context: context,
-                          title: 'Sign Out',
-                          message:
-                              'Are you sure you want to sign out of BUILDORA 60?',
-                          confirmLabel: 'Sign Out',
-                          destructive: true,
-                        );
-                        if (!confirmed || !context.mounted) return;
-                        await ref
-                            .read(authFoundationProvider.notifier)
-                            .logout();
-                        ref.read(authDraftProvider.notifier).resetAll();
-                        if (!context.mounted) return;
-                        BuildoraFeedback.showSnackbar(
-                          context,
-                          message: 'Signed out successfully.',
-                          tone: BuildoraFeedbackTone.info,
-                        );
-                        context.go(RouteNames.home);
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.xs,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        ActionChip(
-                          key: const Key('account_profile_shortcut'),
-                          avatar: const Icon(
-                            Icons.badge_outlined,
-                            size: 16,
-                            color: AppColors.brandBlue900,
-                          ),
-                          label: const Text('My Profile'),
-                          onPressed: () => context.push(RouteNames.profile),
-                        ),
-                        ActionChip(
-                          key: const Key('account_membership_shortcut'),
-                          avatar: const Icon(
-                            Icons.workspace_premium_outlined,
-                            size: 16,
-                            color: AppColors.brandOrange600,
-                          ),
-                          label: Consumer(
-                            builder: (_, cRef, __) {
-                              final mem = cRef.watch(membershipStatusProvider);
-                              return Text(
-                                mem.isActive && mem.planName != null
-                                    ? mem.planName!
-                                    : 'Membership',
-                              );
-                            },
-                          ),
-                          onPressed: () => context.push(RouteNames.membership),
-                        ),
-                        ActionChip(
-                          key: const Key('account_wallet_shortcut'),
-                          avatar: const Icon(
-                            Icons.account_balance_wallet_rounded,
-                            size: 16,
-                            color: AppColors.brandBlue900,
-                          ),
-                          label: const Text('Buildora Cash'),
-                          onPressed: () => context.push(RouteNames.wallet),
-                        ),
-                        ActionChip(
-                          key: const Key('account_addresses_shortcut'),
-                          avatar: const Icon(
-                            Icons.location_on_outlined,
-                            size: 16,
-                            color: AppColors.brandBlue900,
-                          ),
-                          label: const Text('Addresses'),
-                          onPressed: () => context.push(RouteNames.addresses),
-                        ),
-                        ActionChip(
-                          key: const Key('account_wishlist_shortcut'),
-                          avatar: const Icon(
-                            Icons.favorite_border_rounded,
-                            size: 16,
-                            color: AppColors.brandOrange600,
-                          ),
-                          label: const Text('Wishlist'),
-                          onPressed: () => context.push(RouteNames.wishlist),
-                        ),
-                        ActionChip(
-                          key: const Key('account_deals_shortcut'),
-                          avatar: const Icon(
-                            Icons.local_offer_outlined,
-                            size: 16,
-                            color: AppColors.actionGreen,
-                          ),
-                          label: const Text('Deals'),
-                          onPressed: () => context.push(RouteNames.deals),
-                        ),
-                        ActionChip(
-                          key: const Key('account_notifications_shortcut'),
-                          avatar: const Icon(
-                            Icons.notifications_none_rounded,
-                            size: 16,
-                            color: AppColors.brandBlue900,
-                          ),
-                          label: const Text('Notifications'),
-                          onPressed: () =>
-                              context.push(RouteNames.notifications),
-                        ),
-                        ActionChip(
-                          key: const Key('account_notification_prefs_shortcut'),
-                          avatar: const Icon(
-                            Icons.tune_rounded,
-                            size: 16,
-                            color: AppColors.brandBlue900,
-                          ),
-                          label: const Text('Alert Preferences'),
-                          onPressed: () =>
-                              context.push(RouteNames.notificationPreferences),
-                        ),
-                        ActionChip(
-                          key: const Key('account_support_shortcut'),
-                          avatar: const Icon(
-                            Icons.support_agent_rounded,
-                            size: 16,
-                            color: AppColors.brandOrange600,
-                          ),
-                          label: const Text('Support & Help'),
-                          onPressed: () => context.push(RouteNames.support),
-                        ),
-                        ActionChip(
-                          key: const Key('account_settings_shortcut'),
-                          avatar: const Icon(
-                            Icons.settings_outlined,
-                            size: 16,
-                            color: AppColors.brandBlue900,
-                          ),
-                          label: const Text('Settings & Privacy'),
-                          onPressed: () => context.push(RouteNames.settings),
-                        ),
-                      ],
-                    ),
-                  ] else ...[
-                    BuildoraPrimaryButton(
-                      label: 'Login with Mobile OTP',
-                      leadingIcon: Icons.smartphone_rounded,
-                      onPressed: () => context.push(RouteNames.login),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    BuildoraOutlinedButton(
-                      label: 'Create Account',
-                      onPressed: () => context.push(RouteNames.register),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.xs,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        ActionChip(
-                          key: const Key('guest_support_shortcut'),
-                          avatar: const Icon(
-                            Icons.support_agent_rounded,
-                            size: 16,
-                            color: AppColors.brandOrange600,
-                          ),
-                          label: const Text('Support & FAQs'),
-                          onPressed: () => context.push(RouteNames.support),
-                        ),
-                      ],
-                    ),
-                  ],
                 ],
               ),
             ),

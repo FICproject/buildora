@@ -24,7 +24,10 @@ import { companyAdminDataService } from '../../company-admin/services/company-ad
 import { CheckoutPricingInput, validateAndPriceCheckout } from '../../checkout/checkout-pricing.util';
 import { DEFAULT_TENANT_ID } from '../../vendors/controllers/vendor.controller';
 import { orderSyncService } from '../../orders/services/order-sync.service';
-import { rewardPointsService } from '../../rewards/reward-points.service';
+import {
+  REWARD_POINT_INR_VALUE,
+  rewardPointsService,
+} from '../../rewards/reward-points.service';
 import {
   PaymentRecord,
   failOrCancelWalletTopup,
@@ -179,7 +182,18 @@ export class WalletController implements OnModuleInit {
     const total = result.length;
     const pageNum = rawPage ? Math.max(1, Math.floor(Number(rawPage) || 1)) : 1;
     const limitNum = rawLimit ? Math.max(1, Math.min(100, Math.floor(Number(rawLimit) || 20))) : 0;
-    const paged = limitNum > 0 ? result.slice((pageNum - 1) * limitNum, pageNum * limitNum) : result;
+    const paged = (limitNum > 0 ? result.slice((pageNum - 1) * limitNum, pageNum * limitNum) : result).map((tx: any) =>
+      String(tx.category || '').toUpperCase() === 'REWARD'
+        ? {
+            ...tx,
+            transactionTypeLabel: 'Product Purchase Reward',
+            conversionRateInrPerPoint: REWARD_POINT_INR_VALUE,
+            creditDisplayStatus: ['COMPLETED', 'SUCCESS'].includes(String(tx.status || '').toUpperCase())
+              ? 'Credited'
+              : tx.status,
+          }
+        : tx
+    );
     const totalPages = limitNum > 0 ? Math.max(1, Math.ceil(total / limitNum)) : 1;
     const hasMore = limitNum > 0 ? pageNum * limitNum < total : false;
 
@@ -219,7 +233,19 @@ export class WalletController implements OnModuleInit {
     }
     return {
       success: true,
-      data: tx,
+      data:
+        String(tx.category || '').toUpperCase() === 'REWARD'
+          ? {
+              ...tx,
+              transactionTypeLabel: 'Product Purchase Reward',
+              conversionRateInrPerPoint: REWARD_POINT_INR_VALUE,
+              creditDisplayStatus: ['COMPLETED', 'SUCCESS'].includes(
+                String(tx.status || '').toUpperCase()
+              )
+                ? 'Credited'
+                : tx.status,
+            }
+          : tx,
     };
   }
 

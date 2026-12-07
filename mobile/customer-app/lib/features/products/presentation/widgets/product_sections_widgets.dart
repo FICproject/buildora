@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../common/widgets/app_buttons.dart';
+import '../../../../common/widgets/app_feedback.dart';
+import '../../../../common/widgets/bulk_pricing_sheet.dart';
 import '../../../../common/widgets/product_card.dart';
 import '../../../../common/widgets/status_badge.dart';
 import '../../../../constants/app_constants.dart';
 import '../../../../core/animations/app_animations.dart';
+import '../../../../providers/core_providers.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
@@ -14,6 +17,8 @@ import '../../../cart/domain/repositories/cart_repository.dart';
 import '../../../cart/presentation/providers/cart_providers.dart';
 import '../../../cart/presentation/providers/product_card_actions.dart';
 import '../../../cart/presentation/widgets/cart_quantity_selector.dart';
+import '../../../compare/presentation/providers/compare_provider.dart';
+import '../../../home/presentation/widgets/home_top_bar.dart';
 import '../../../search/domain/entities/search_entities.dart';
 import '../../../wishlist/presentation/providers/wishlist_providers.dart';
 import '../../../wishlist/presentation/widgets/animated_wishlist_button.dart';
@@ -48,6 +53,54 @@ class ProductHeaderAndPricingSection extends ConsumerWidget {
     );
     final rewardPreviewQty = cartQty > 0 ? cartQty : state.effectiveMinOrderQty;
     final totalRewardPoints = perUnitPts * rewardPreviewQty;
+    final shell = ref.watch(appShellProvider);
+    final compareItems = ref.watch(compareProvider);
+    final isInCompare = compareItems.any((e) => e.id == prod.id);
+    final activeCity =
+        shell.city.isNotEmpty ? shell.city : deliveryCity;
+    final activePin =
+        shell.pincode.isNotEmpty ? shell.pincode : deliveryPincode;
+    final freeThreshold = shell.freeDeliveryThreshold;
+
+    String formatDeliverySpeedEta() {
+      if (!shell.isServiceable) return 'Delivery time calculated at checkout';
+      final speeds =
+          prod.deliverySpeedAvailable.map((e) => e.toUpperCase()).toList();
+      final mins = shell.etaMinutes > 0 ? shell.etaMinutes : 60;
+      if (speeds.contains('ASAP_60')) return '$mins Mins';
+      if (speeds.contains('EXPRESS_90')) return '90 Mins';
+      if (speeds.contains('SCHEDULED')) return 'Scheduled Delivery';
+      if (speeds.contains('NEXT_DAY')) return 'Tomorrow';
+      if (speeds.contains('STANDARD')) return '2-3 Days';
+      return '$mins Mins';
+    }
+
+    final deliverySpeedEta = formatDeliverySpeedEta();
+    final paymentEligibilityText = !shell.isServiceable
+        ? 'Payment options at checkout'
+        : (shell.codEnabled &&
+                (shell.codMaxOrderValue <= 0 || price <= shell.codMaxOrderValue))
+            ? 'Pay on Delivery'
+            : 'Online Payment (UPI / Card)';
+
+    final deliveryEta = shell.isServiceable
+        ? (shell.etaText.isNotEmpty
+            ? shell.etaText
+            : 'Direct from verified supplier stock')
+        : (shell.deliveryMessage.isNotEmpty
+            ? shell.deliveryMessage
+            : 'Check pincode serviceability');
+
+    BulkPricingTier? activeBulkTier;
+    if (cartQty > 0 && prod.bulkPricing.isNotEmpty) {
+      final sortedTiers = List<BulkPricingTier>.from(prod.bulkPricing)
+        ..sort((a, b) => a.minQuantity.compareTo(b.minQuantity));
+      for (final tier in sortedTiers) {
+        if (cartQty >= tier.minQuantity) {
+          activeBulkTier = tier;
+        }
+      }
+    }
 
     final (String availLabel, StatusBadgeTone availTone) = switch (status) {
       ProductAvailabilityStatus.inStock => (
@@ -115,15 +168,23 @@ class ProductHeaderAndPricingSection extends ConsumerWidget {
           children: [
             if (prod.brand.isNotEmpty)
               InkWell(
-                onTap: () => context.push(
-                  Uri(
-                    path: '/products',
-                    queryParameters: {
-                      'brand': prod.brand,
-                      'name': prod.brand,
-                    },
-                  ).toString(),
-                ),
+                onTap: () {
+                  if (prod.brandSlug.trim().isNotEmpty) {
+                    context.push(
+                      '/brands/${Uri.encodeComponent(prod.brandSlug.trim())}',
+                    );
+                    return;
+                  }
+                  context.push(
+                    Uri(
+                      path: '/products',
+                      queryParameters: {
+                        'brand': prod.brand,
+                        'name': prod.brand,
+                      },
+                    ).toString(),
+                  );
+                },
                 child: Text(
                   prod.brand.toUpperCase(),
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -226,6 +287,235 @@ class ProductHeaderAndPricingSection extends ConsumerWidget {
                 color: AppColors.textSecondary,
               ),
         ),
+        if (prod.bulkPricing.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xs),
+          BulkPriceTriggerChip(
+            productName: prod.name,
+            basePrice: price,
+            unit: prod.unit,
+            tiers: prod.bulkPricing,
+          ),
+        ],
+        if (activeBulkTier != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Container(
+            key: const Key('pdp_bulk_discount_applied_banner'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.successBg,
+              borderRadius: AppRadius.smAll,
+              border: Border.all(
+                color: AppColors.actionGreen.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.discount_outlined,
+                  size: 16,
+                  color: AppColors.actionGreen,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Bulk Discount Applied: ${activeBulkTier.discountPercentage.round()}% off (${AppConstants.formatInr(activeBulkTier.unitPrice)} / ${prod.unit.isNotEmpty ? prod.unit : 'unit'})',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.actionGreen,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          key: const Key('pdp_delivery_info_bar'),
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceSubtle,
+            borderRadius: AppRadius.mdAll,
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF00897B),
+                      borderRadius: AppRadius.smAll,
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.local_shipping_outlined,
+                          size: 12,
+                          color: Colors.white,
+                        ),
+                        SizedBox(width: 3),
+                        Text(
+                          'Free Delivery',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      'on ${AppConstants.formatInr(freeThreshold)}+',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.schedule_rounded,
+                    size: 14,
+                    color: AppColors.textBody,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      deliverySpeedEta,
+                      key: const Key('pdp_speed_eta_text'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.payments_outlined,
+                    size: 14,
+                    color: AppColors.brandBlue800,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      paymentEligibilityText,
+                      key: const Key('pdp_payment_mode_text'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.brandBlue900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('pdp_compare_specs_btn'),
+              onPressed: () {
+                if (isInCompare) {
+                  context.push(RouteNames.compare);
+                  return;
+                }
+                final res = ref.read(compareProvider.notifier).addItem(
+                      CompareProductItem.fromProductDetail(
+                        prod,
+                        selectedVariant: state.selectedVariant,
+                      ),
+                    );
+                BuildoraFeedback.showSnackbar(
+                  context,
+                  message: res.message,
+                  tone: res.success
+                      ? BuildoraFeedbackTone.success
+                      : BuildoraFeedbackTone.info,
+                );
+                if (res.success && compareItems.isNotEmpty) {
+                  context.push(RouteNames.compare);
+                }
+              },
+              icon: Icon(
+                isInCompare
+                    ? Icons.compare_arrows_rounded
+                    : Icons.add_chart_rounded,
+                size: 16,
+              ),
+              label: Text(
+                isInCompare
+                    ? 'Compare Now (${compareItems.length})'
+                    : 'Compare Specs',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: const Size(0, 32),
+                side: BorderSide(
+                  color: isInCompare
+                      ? AppColors.brandBlue700
+                      : AppColors.borderStrong,
+                ),
+                foregroundColor: isInCompare
+                    ? AppColors.brandBlue800
+                    : AppColors.textPrimary,
+              ),
+            ),
+            if (state.effectiveMinOrderQty > 1)
+              StatusBadge(
+                label:
+                    'MOQ: ${state.effectiveMinOrderQty} ${prod.unit.isNotEmpty ? prod.unit : 'units'}',
+                tone: StatusBadgeTone.neutral,
+              ),
+            if (cartQty > 0 &&
+                state.effectiveAvailableStock > 0 &&
+                cartQty >= state.effectiveAvailableStock)
+              StatusBadge(
+                label: 'Max Stock (${state.effectiveAvailableStock}) Reached',
+                tone: StatusBadgeTone.warning,
+              ),
+          ],
+        ),
         if (perUnitPts > 0) ...[
           const SizedBox(height: AppSpacing.sm),
           Container(
@@ -299,18 +589,44 @@ class ProductHeaderAndPricingSection extends ConsumerWidget {
               const SizedBox(height: AppSpacing.sm),
               Row(
                 children: [
-                  const Icon(
-                    Icons.location_on_outlined,
+                  Icon(
+                    shell.isServiceable
+                        ? Icons.location_on_outlined
+                        : Icons.location_off_outlined,
                     size: 16,
-                    color: AppColors.brandBlue700,
+                    color: shell.isServiceable
+                        ? AppColors.brandBlue700
+                        : AppColors.error,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Delivering to $deliveryCity ($deliveryPincode) — Direct from verified supplier stock',
+                      'Delivering to $activeCity ($activePin) — $deliveryEta',
+                      key: const Key('pdp_delivery_location_text'),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
+                            color: shell.isServiceable
+                                ? AppColors.textSecondary
+                                : AppColors.error,
                           ),
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('pdp_change_location_btn'),
+                    onPressed: () => showBuildoraLocationSelector(context, ref),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      minimumSize: const Size(44, 28),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      'Change',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -677,6 +993,19 @@ class ProductReturnPolicySection extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('pdp_policy_orders_link'),
+              onPressed: () => context.go(RouteNames.orders),
+              icon: const Icon(Icons.receipt_long_outlined, size: 16),
+              label: const Text('Go to My Orders →'),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
@@ -744,12 +1073,14 @@ class ProductReturnPolicySection extends StatelessWidget {
 /// Horizontal Related Products carousel backed cleanly by active category products.
 class RelatedProductsHorizontalSection extends ConsumerWidget {
   final String categoryName;
+  final String categorySlug;
   final List<CatalogProductItem> products;
   final bool isLoading;
 
   const RelatedProductsHorizontalSection({
     super.key,
     required this.categoryName,
+    this.categorySlug = '',
     required this.products,
     this.isLoading = false,
   });
@@ -760,21 +1091,42 @@ class RelatedProductsHorizontalSection extends ConsumerWidget {
 
     final cartState = ref.watch(cartProvider);
     final wishlistState = ref.watch(wishlistProvider);
+    final freeThreshold =
+        ref.watch(appShellProvider.select((s) => s.freeDeliveryThreshold));
 
     return Column(
       key: const Key('pdp_related_products_section'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Related Materials${categoryName.isNotEmpty ? ' in $categoryName' : ''}',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w900,
-                color: AppColors.textPrimary,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Related Materials${categoryName.isNotEmpty ? ' in $categoryName' : ''}',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.textPrimary,
+                    ),
               ),
+            ),
+            TextButton(
+              key: const Key('pdp_related_view_all_btn'),
+              onPressed: () {
+                if (categorySlug.trim().isNotEmpty) {
+                  context.push(
+                    '/categories/${Uri.encodeComponent(categorySlug.trim())}',
+                  );
+                } else {
+                  context.push(RouteNames.productListing);
+                }
+              },
+              child: const Text('View All →'),
+            ),
+          ],
         ),
         const SizedBox(height: AppSpacing.sm),
         SizedBox(
-          height: 296,
+          height: 334,
           child: isLoading && products.isEmpty
               ? const Center(child: CircularProgressIndicator())
               : ListView.separated(
@@ -789,8 +1141,9 @@ class RelatedProductsHorizontalSection extends ConsumerWidget {
                         ? cartState.totalQuantityForProduct(p.id)
                         : cartState.quantityFor(p.id, variantId);
                     final isCartLoading = cartState.isLineBusy(p.id, variantId);
-                    final effectiveStock =
-                        p.inStock ? p.availableStock.clamp(1, 99999) : 0;
+                    final effectiveStock = p.isEffectivelyOutOfStock
+                        ? 0
+                        : p.availableStock.clamp(1, 99999);
 
                     return SizedBox(
                       width: 176,
@@ -799,6 +1152,7 @@ class RelatedProductsHorizontalSection extends ConsumerWidget {
                         name: p.name,
                         brand: p.brand.isNotEmpty ? p.brand : null,
                         imageUrl: p.imageUrl,
+                        imageUrls: p.imageUrls,
                         sellingPrice: p.price,
                         mrp: p.mrp,
                         unit: p.unit.isNotEmpty ? p.unit : 'unit',
@@ -813,6 +1167,12 @@ class RelatedProductsHorizontalSection extends ConsumerWidget {
                         minOrderQuantity: p.moq,
                         maxOrderQuantity: p.maxOrderQuantity,
                         hasMultipleVariants: p.hasMultipleVariants,
+                        variantCount: p.variantCount,
+                        rewardPointsPerUnit: p.rewardPointsPerUnit,
+                        bulkPricing: p.bulkPricing,
+                        freeDeliveryThreshold: freeThreshold,
+                        specSubtitle:
+                            p.specSubtitle.isNotEmpty ? p.specSubtitle : null,
                         showWishlistButton: true,
                         showCartActions: true,
                         onTap: () => context.push(

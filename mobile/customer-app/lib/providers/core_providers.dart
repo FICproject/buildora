@@ -64,6 +64,16 @@ class AppShellState {
   final bool isAuthenticated;
   final String pincode;
   final String city;
+  final String? selectedAddressId;
+  final String locality;
+  final String locationLabel;
+  final bool isServiceable;
+  final int etaMinutes;
+  final String etaText;
+  final String deliveryMessage;
+  final double freeDeliveryThreshold;
+  final bool codEnabled;
+  final double codMaxOrderValue;
   final int cartCount;
   final int unreadNotifications;
 
@@ -73,6 +83,16 @@ class AppShellState {
     this.isAuthenticated = false,
     this.pincode = AppConstants.defaultPincode,
     this.city = AppConstants.defaultCity,
+    this.selectedAddressId,
+    this.locality = '',
+    this.locationLabel = 'Delivery Site',
+    this.isServiceable = true,
+    this.etaMinutes = 60,
+    this.etaText = 'Delivery in 60 mins',
+    this.deliveryMessage = '',
+    this.freeDeliveryThreshold = 1000,
+    this.codEnabled = true,
+    this.codMaxOrderValue = 50000,
     this.cartCount = 0,
     this.unreadNotifications = 0,
   });
@@ -83,6 +103,17 @@ class AppShellState {
     bool? isAuthenticated,
     String? pincode,
     String? city,
+    String? selectedAddressId,
+    bool clearSelectedAddressId = false,
+    String? locality,
+    String? locationLabel,
+    bool? isServiceable,
+    int? etaMinutes,
+    String? etaText,
+    String? deliveryMessage,
+    double? freeDeliveryThreshold,
+    bool? codEnabled,
+    double? codMaxOrderValue,
     int? cartCount,
     int? unreadNotifications,
   }) {
@@ -92,6 +123,19 @@ class AppShellState {
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       pincode: pincode ?? this.pincode,
       city: city ?? this.city,
+      selectedAddressId: clearSelectedAddressId
+          ? null
+          : (selectedAddressId ?? this.selectedAddressId),
+      locality: locality ?? this.locality,
+      locationLabel: locationLabel ?? this.locationLabel,
+      isServiceable: isServiceable ?? this.isServiceable,
+      etaMinutes: etaMinutes ?? this.etaMinutes,
+      etaText: etaText ?? this.etaText,
+      deliveryMessage: deliveryMessage ?? this.deliveryMessage,
+      freeDeliveryThreshold:
+          freeDeliveryThreshold ?? this.freeDeliveryThreshold,
+      codEnabled: codEnabled ?? this.codEnabled,
+      codMaxOrderValue: codMaxOrderValue ?? this.codMaxOrderValue,
       cartCount: cartCount ?? this.cartCount,
       unreadNotifications: unreadNotifications ?? this.unreadNotifications,
     );
@@ -107,6 +151,12 @@ class AppShellNotifier extends Notifier<AppShellState> {
       onboardingCompleted: cache.hasCompletedOnboarding,
       pincode: cache.selectedPincode,
       city: cache.selectedCity,
+      selectedAddressId: cache.selectedAddressId,
+      locality: cache.selectedLocality,
+      locationLabel: cache.selectedLocationLabel,
+      isServiceable: cache.selectedIsServiceable,
+      etaMinutes: cache.selectedEtaMinutes,
+      etaText: cache.selectedEtaText,
     );
   }
 
@@ -119,12 +169,40 @@ class AppShellNotifier extends Notifier<AppShellState> {
     state = state.copyWith(onboardingCompleted: true);
   }
 
-  Future<void> updateLocation(
-      {required String pincode, required String city}) async {
-    await ref
-        .read(localCacheProvider)
-        .saveLocation(pincode: pincode, city: city);
-    state = state.copyWith(pincode: pincode, city: city);
+  Future<void> updateLocation({
+    required String pincode,
+    required String city,
+    String? addressId,
+    String? locality,
+    String? locationLabel,
+    bool? isServiceable,
+    int? etaMinutes,
+    String? etaText,
+    String? deliveryMessage,
+  }) async {
+    await ref.read(localCacheProvider).saveLocation(
+          pincode: pincode,
+          city: city,
+          addressId: addressId,
+          label: locationLabel,
+          locality: locality,
+          etaMinutes: etaMinutes,
+          etaText: etaText,
+          isServiceable: isServiceable,
+        );
+    final clearAddr = addressId != null && addressId.isEmpty;
+    state = state.copyWith(
+      pincode: pincode,
+      city: city,
+      selectedAddressId: clearAddr ? null : addressId,
+      clearSelectedAddressId: clearAddr,
+      locality: locality ?? state.locality,
+      locationLabel: locationLabel ?? state.locationLabel,
+      isServiceable: isServiceable ?? state.isServiceable,
+      etaMinutes: etaMinutes ?? state.etaMinutes,
+      etaText: etaText ?? state.etaText,
+      deliveryMessage: deliveryMessage ?? state.deliveryMessage,
+    );
   }
 
   void setCartCount(int count) {
@@ -133,6 +211,18 @@ class AppShellNotifier extends Notifier<AppShellState> {
 
   void setUnreadNotifications(int count) {
     state = state.copyWith(unreadNotifications: count < 0 ? 0 : count);
+  }
+
+  void updateStoreThresholds({
+    double? freeDeliveryThreshold,
+    bool? codEnabled,
+    double? codMaxOrderValue,
+  }) {
+    state = state.copyWith(
+      freeDeliveryThreshold: freeDeliveryThreshold,
+      codEnabled: codEnabled,
+      codMaxOrderValue: codMaxOrderValue,
+    );
   }
 }
 

@@ -62,6 +62,13 @@ class OrderModels {
       vendorId: (json['vendorId'] ?? '').toString().trim(),
       vendorName: (json['vendorName'] ?? 'Verified Supplier').toString().trim(),
       shortageQuantity: _toInt(json['shortageQuantity']),
+      rewardPointsPerUnit: _toInt(
+        json['rewardPointsPerUnit'] ?? json['rewardPoints'],
+      ),
+      totalEstimatedRewardPoints: _toInt(
+        json['totalEstimatedRewardPoints'] ?? json['actualEligibleRewardPoints'],
+        fallback: _toInt(json['rewardPointsPerUnit'] ?? json['rewardPoints']) * qty,
+      ),
     );
   }
 
@@ -224,7 +231,158 @@ class OrderModels {
       hasShortage: json['hasShortage'] as bool? ?? false,
       shipment: shipment,
       invoice: invoice,
+      rewardSummary: json['rewardSummary'] != null
+          ? parseRewardSummary(
+              json['rewardSummary'],
+              fallbackItems: items,
+              orderStatus: (json['status'] ?? 'ORDER_PLACED').toString().trim(),
+            )
+          : null,
       updatedAt: json['updatedAt']?.toString().trim(),
+    );
+  }
+
+  static OrderRewardSummary parseRewardSummary(
+    dynamic raw, {
+    List<OrderItemSnapshot> fallbackItems = const [],
+    String orderStatus = '',
+    String paymentStatus = '',
+    int fallbackEstimatedPoints = 0,
+    int fallbackCreditedPoints = 0,
+    String fallbackRewardStatus = '',
+    String? cancellationReason,
+  }) {
+    if (raw is Map) {
+      final json = raw.map((k, v) => MapEntry(k.toString(), v));
+      final parsedItems = <OrderRewardItemBreakdown>[];
+      if (json['items'] is List) {
+        for (final entry in json['items'] as List) {
+          if (entry is Map) {
+            final m = entry.map((k, v) => MapEntry(k.toString(), v));
+            final qty = _toInt(m['quantity'], fallback: 1);
+            final perUnit = _toInt(m['rewardPointsPerUnit']);
+            final tot = _toInt(m['totalPoints'], fallback: perUnit * qty);
+            if (tot > 0 || perUnit > 0) {
+              parsedItems.add(
+                OrderRewardItemBreakdown(
+                  productId: (m['productId'] ?? '').toString().trim(),
+                  productName:
+                      (m['productName'] ?? 'Construction Material').toString(),
+                  quantity: qty,
+                  rewardPointsPerUnit: perUnit,
+                  totalPoints: tot,
+                ),
+              );
+            }
+          }
+        }
+      }
+      final totalPts = _toInt(json['totalRewardPoints']);
+      return OrderRewardSummary(
+        hasRewards: json['hasRewards'] == true || totalPts > 0,
+        status: (json['status'] ?? 'NONE').toString().trim(),
+        statusLabel: (json['statusLabel'] ?? 'Pending').toString().trim(),
+        statusMessage: (json['statusMessage'] ?? '').toString().trim(),
+        totalRewardPoints: totalPts,
+        creditedRewardPoints: _toInt(json['creditedRewardPoints']),
+        pendingRewardPoints: _toInt(json['pendingRewardPoints']),
+        blockedRewardPoints: _toInt(json['blockedRewardPoints']),
+        pointValueInr: _toDouble(json['pointValueInr'], fallback: 1),
+        walletCreditAmountInr: _toDouble(json['walletCreditAmountInr']),
+        reason: json['reason']?.toString().trim(),
+        items: parsedItems,
+      );
+    }
+
+    final breakdown = <OrderRewardItemBreakdown>[];
+    for (final it in fallbackItems) {
+      final tot = it.totalEstimatedRewardPoints > 0
+          ? it.totalEstimatedRewardPoints
+          : it.rewardPointsPerUnit * it.quantity;
+      if (tot > 0 || it.rewardPointsPerUnit > 0) {
+        final perUnit = it.rewardPointsPerUnit > 0
+            ? it.rewardPointsPerUnit
+            : (it.quantity > 0 ? tot ~/ it.quantity : 0);
+        breakdown.add(
+          OrderRewardItemBreakdown(
+            productId: it.productId,
+            productName: it.name,
+            quantity: it.quantity,
+            rewardPointsPerUnit: perUnit,
+            totalPoints: perUnit > 0 ? perUnit * it.quantity : tot,
+          ),
+        );
+      }
+    }
+    final totalFromItems = breakdown.fold<int>(0, (s, i) => s + i.totalPoints);
+    final totalPts =
+        totalFromItems > 0 ? totalFromItems : fallbackEstimatedPoints;
+    if (totalPts <= 0) {
+      return const OrderRewardSummary();
+    }
+
+    final st = orderStatus.toUpperCase();
+    final pay = paymentStatus.toUpperCase();
+    final rewSt = fallbackRewardStatus.toUpperCase();
+    if (st == 'CANCELLED' ||
+        st == 'REJECTED' ||
+        st == 'RETURNED' ||
+        st == 'REFUNDED' ||
+        pay == 'FAILED' ||
+        rewSt == 'REVERSED') {
+      return OrderRewardSummary(
+        hasRewards: true,
+        status: 'CANCELLED_NOT_ELIGIBLE',
+        statusLabel: 'Cancelled / Not Eligible',
+        statusMessage: cancellationReason?.isNotEmpty == true
+            ? cancellationReason!
+            : 'Order was cancelled, returned, or ineligible for reward credit.',
+        totalRewardPoints: totalPts,
+        items: breakdown,
+      );
+    }
+    if (fallbackCreditedPoints > 0 || rewSt == 'CREDITED') {
+      return OrderRewardSummary(
+        hasRewards: true,
+        status: rewSt == 'PARTIAL' ? 'PARTIAL' : 'CREDITED',
+        statusLabel: rewSt == 'PARTIAL' ? 'Partially Credited' : 'Credited',
+        statusMessage: rewSt == 'PARTIAL'
+            ? 'Credited for verified delivered items; remaining supplier items await delivery or 3-day verification.'
+            : 'Your reward points have been credited to your Buildora Wallet.',
+        totalRewardPoints: totalPts,
+        creditedRewardPoints:
+            fallbackCreditedPoints > 0 ? fallbackCreditedPoints : totalPts,
+        walletCreditAmountInr:
+            (fallbackCreditedPoints > 0 ? fallbackCreditedPoints : totalPts)
+                .toDouble(),
+        items: breakdown,
+      );
+    }
+    if (st == 'DELIVERED' ||
+        st == 'COMPLETED' ||
+        st == 'PARTIALLY_DELIVERED' ||
+        rewSt == 'PENDING_WAITING_PERIOD') {
+      return OrderRewardSummary(
+        hasRewards: true,
+        status: 'DELIVERED_VERIFICATION_PENDING',
+        statusLabel: 'Delivered – Verification Pending',
+        statusMessage:
+            'Your reward points will be credited after the 3-day verification period.',
+        totalRewardPoints: totalPts,
+        pendingRewardPoints: totalPts,
+        walletCreditAmountInr: totalPts.toDouble(),
+        items: breakdown,
+      );
+    }
+    return OrderRewardSummary(
+      hasRewards: true,
+      status: 'PENDING',
+      statusLabel: 'Pending',
+      statusMessage: 'Reward points will be credited after successful delivery.',
+      totalRewardPoints: totalPts,
+      pendingRewardPoints: totalPts,
+      walletCreditAmountInr: totalPts.toDouble(),
+      items: breakdown,
     );
   }
 
@@ -376,6 +534,17 @@ class OrderModels {
       vendorSplits: splits,
       invoices: invoices,
       refundSummary: parseRefundSummary(json['refundSummary']),
+      rewardSummary: parseRewardSummary(
+        json['rewardSummary'],
+        fallbackItems: items,
+        orderStatus: (json['status'] ?? 'ORDER_PLACED').toString().trim(),
+        paymentStatus: (json['paymentStatus'] ?? 'PENDING').toString().trim(),
+        fallbackEstimatedPoints: _toInt(json['estimatedRewardPoints']),
+        fallbackCreditedPoints: _toInt(json['creditedRewardPoints']),
+        fallbackRewardStatus:
+            (json['rewardPointsStatus'] ?? '').toString().trim(),
+        cancellationReason: json['cancellationReason']?.toString().trim(),
+      ),
       returns: returns,
     );
   }

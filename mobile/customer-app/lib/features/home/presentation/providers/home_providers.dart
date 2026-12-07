@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/auth/auth_foundation_notifier.dart';
@@ -39,6 +40,14 @@ class HomeState {
   final List<String> recentSearches;
   final bool isRefreshing;
   final String? globalNetworkError;
+  final List<HomeProduct> discoveryProducts;
+  final int discoveryPage;
+  final bool discoveryHasMore;
+  final bool isDiscoveryLoading;
+  final bool isDiscoveryLoadingMore;
+  final String? discoveryError;
+  final List<HomeProduct> dealOfTheDayProducts;
+  final DateTime? dealOfTheDayEndsAt;
 
   const HomeState({
     this.banners = const HomeSectionSlice(data: [], isLoading: true),
@@ -57,6 +66,14 @@ class HomeState {
     this.recentSearches = const [],
     this.isRefreshing = false,
     this.globalNetworkError,
+    this.discoveryProducts = const [],
+    this.discoveryPage = 0,
+    this.discoveryHasMore = true,
+    this.isDiscoveryLoading = false,
+    this.isDiscoveryLoadingMore = false,
+    this.discoveryError,
+    this.dealOfTheDayProducts = const [],
+    this.dealOfTheDayEndsAt,
   });
 
   bool get isInitialLoading =>
@@ -89,6 +106,16 @@ class HomeState {
     bool? isRefreshing,
     String? globalNetworkError,
     bool clearGlobalNetworkError = false,
+    List<HomeProduct>? discoveryProducts,
+    int? discoveryPage,
+    bool? discoveryHasMore,
+    bool? isDiscoveryLoading,
+    bool? isDiscoveryLoadingMore,
+    String? discoveryError,
+    bool clearDiscoveryError = false,
+    List<HomeProduct>? dealOfTheDayProducts,
+    DateTime? dealOfTheDayEndsAt,
+    bool clearDealOfTheDayEndsAt = false,
   }) {
     return HomeState(
       banners: banners ?? this.banners,
@@ -112,20 +139,46 @@ class HomeState {
       globalNetworkError: clearGlobalNetworkError
           ? null
           : (globalNetworkError ?? this.globalNetworkError),
+      discoveryProducts: discoveryProducts ?? this.discoveryProducts,
+      discoveryPage: discoveryPage ?? this.discoveryPage,
+      discoveryHasMore: discoveryHasMore ?? this.discoveryHasMore,
+      isDiscoveryLoading: isDiscoveryLoading ?? this.isDiscoveryLoading,
+      isDiscoveryLoadingMore:
+          isDiscoveryLoadingMore ?? this.isDiscoveryLoadingMore,
+      discoveryError:
+          clearDiscoveryError ? null : (discoveryError ?? this.discoveryError),
+      dealOfTheDayProducts: dealOfTheDayProducts ?? this.dealOfTheDayProducts,
+      dealOfTheDayEndsAt: clearDealOfTheDayEndsAt
+          ? null
+          : (dealOfTheDayEndsAt ?? this.dealOfTheDayEndsAt),
     );
   }
 }
 
 class HomeNotifier extends Notifier<HomeState> {
+  static const int _discoveryPageLimit = 10;
+
   CancelToken? _activeToken;
+  CancelToken? _discoveryToken;
   bool _loadedOnce = false;
+  bool _isDiscoveryFetching = false;
+  String _discoverySeed = '';
   final Set<String> _inFlightSections = <String>{};
+  final Set<String> _seenDiscoveryIds = <String>{};
+
+  static String _generateSessionSeed() {
+    final rand = math.Random().nextInt(0x7fffffff);
+    return '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-$rand';
+  }
 
   @override
   HomeState build() {
+    _discoverySeed = _generateSessionSeed();
     ref.onDispose(() {
       _activeToken?.cancel('Home provider disposed');
+      _discoveryToken?.cancel('Home provider disposed');
       _inFlightSections.clear();
+      _isDiscoveryFetching = false;
     });
 
     final cache = ref.read(localCacheProvider);
@@ -138,12 +191,22 @@ class HomeNotifier extends Notifier<HomeState> {
     final cachedProducts = remote.readCachedProducts();
 
     final cachedSplit = _splitFeaturedAndPopular(cachedProducts ?? const []);
+    final initialDealSlice = _computeDealOfTheDay(
+      dealProducts: cachedDeals?.dealProducts ?? const [],
+      catalogProducts: cachedProducts ?? const [],
+      offers: cachedDeals?.offers ?? const [],
+    );
 
     final initialLoc = cache.hasExplicitLocationSelection
         ? HomeDeliveryLocation(
-            label: 'Saved Location',
+            id: cache.selectedAddressId,
+            label: cache.selectedLocationLabel,
             city: cache.selectedCity,
             pincode: cache.selectedPincode,
+            locality: cache.selectedLocality,
+            etaMinutes: cache.selectedEtaMinutes,
+            etaText: cache.selectedEtaText,
+            isServiceable: cache.selectedIsServiceable,
             hasSelection: true,
           )
         : const HomeDeliveryLocation.unselected();
@@ -171,6 +234,49 @@ class HomeNotifier extends Notifier<HomeState> {
       (_, nextCount) {
         if (state.unreadNotificationCount != nextCount) {
           state = state.copyWith(unreadNotificationCount: nextCount);
+        }
+      },
+    );
+
+    // Keep Home delivery location synced whenever active pincode/city/address updates anywhere in app.
+    ref.listen<(String, String, String?, int, String, bool, String, String)>(
+      appShellProvider.select((s) => (
+            s.pincode,
+            s.city,
+            s.selectedAddressId,
+            s.etaMinutes,
+            s.etaText,
+            s.isServiceable,
+            s.locality,
+            s.locationLabel,
+          )),
+      (prev, next) {
+        if (prev == next) return;
+        final (pin, city, addrId, etaMins, etaTxt, serviceable, loc, lbl) =
+            next;
+        if (pin.isEmpty && city.isEmpty) return;
+        final current = state.deliveryLocation;
+        if (current.pincode != pin ||
+            current.city != city ||
+            current.id != addrId ||
+            current.etaMinutes != etaMins ||
+            current.isServiceable != serviceable ||
+            current.locality != loc) {
+          state = state.copyWith(
+            deliveryLocation: HomeDeliveryLocation(
+              id: (addrId != null && addrId.isNotEmpty) ? addrId : null,
+              label: lbl.isNotEmpty
+                  ? lbl
+                  : (current.label.isNotEmpty ? current.label : 'Delivery Site'),
+              city: city,
+              pincode: pin,
+              locality: loc,
+              etaMinutes: etaMins,
+              etaText: etaTxt,
+              isServiceable: serviceable,
+              hasSelection: true,
+            ),
+          );
         }
       },
     );
@@ -220,9 +326,90 @@ class HomeNotifier extends Notifier<HomeState> {
       popularProducts: cachedProducts != null
           ? HomeSectionSlice(data: cachedSplit.popular, isLoading: false)
           : const HomeSectionSlice(data: [], isLoading: true),
+      dealOfTheDayProducts: initialDealSlice.products,
+      dealOfTheDayEndsAt: initialDealSlice.endsAt,
       deliveryLocation: initialLoc,
       recentSearches: cache.getSearchHistory(),
     );
+  }
+
+  ({List<HomeProduct> products, DateTime? endsAt}) _computeDealOfTheDay({
+    required List<HomeProduct> dealProducts,
+    required List<HomeProduct> catalogProducts,
+    required List<HomeDealOffer> offers,
+  }) {
+    final now = DateTime.now();
+    final combined = <HomeProduct>[];
+    final seenIds = <String>{};
+
+    // Prioritize explicitly curated Deal of the Day products first, then qualified >=10% deal SKUs.
+    final candidates = [...dealProducts, ...catalogProducts];
+    candidates.sort((a, b) {
+      if (a.isDealOfTheDay != b.isDealOfTheDay) {
+        return a.isDealOfTheDay ? -1 : 1;
+      }
+      return b.discountPercent.compareTo(a.discountPercent);
+    });
+
+    for (final p in candidates) {
+      if (p.isActiveDealAt(now) && seenIds.add(p.id)) {
+        combined.add(p);
+      }
+    }
+
+    final limited = combined.take(10).toList();
+    if (limited.isEmpty) {
+      return (products: const <HomeProduct>[], endsAt: null);
+    }
+
+    DateTime? earliestEnd;
+    for (final p in limited) {
+      final end = p.dealEndDate;
+      if (end != null && end.isAfter(now)) {
+        if (earliestEnd == null || end.isBefore(earliestEnd)) {
+          earliestEnd = end;
+        }
+      }
+    }
+
+    final activeOffers = offers.where((o) => o.isCurrentlyActive(now)).toList();
+    for (final p in limited) {
+      for (final offer in activeOffers) {
+        if (offer.endDate != null &&
+            offer.endDate!.isAfter(now) &&
+            (offer.applicableProductIds.isEmpty ||
+                offer.applicableProductIds.contains(p.id))) {
+          if (earliestEnd == null || offer.endDate!.isBefore(earliestEnd)) {
+            earliestEnd = offer.endDate!;
+          }
+        }
+      }
+    }
+
+    return (products: limited, endsAt: earliestEnd);
+  }
+
+  void _syncDealOfTheDay() {
+    final computed = _computeDealOfTheDay(
+      dealProducts: state.dealProducts.data,
+      catalogProducts: [
+        ...state.featuredProducts.data,
+        ...state.popularProducts.data,
+      ],
+      offers: state.dealOffers.data,
+    );
+    state = state.copyWith(
+      dealOfTheDayProducts: computed.products,
+      dealOfTheDayEndsAt: computed.endsAt,
+      clearDealOfTheDayEndsAt: computed.endsAt == null,
+    );
+  }
+
+  void refreshExpiredDeals() {
+    _syncDealOfTheDay();
+    if (state.dealOfTheDayEndsAt == null) {
+      unawaited(retryDeals());
+    }
   }
 
   ({List<HomeProduct> featured, List<HomeProduct> popular})
@@ -275,12 +462,22 @@ class HomeNotifier extends Notifier<HomeState> {
     _activeToken = token;
 
     if (isRefresh) {
+      _discoverySeed = _generateSessionSeed();
+      _seenDiscoveryIds.clear();
+      if (_discoveryToken != null && !_discoveryToken!.isCancelled) {
+        _discoveryToken?.cancel('Refreshing home');
+      }
+      _isDiscoveryFetching = false;
       unawaited(
         ref.read(homeRemoteDataSourceProvider).invalidateStorefrontCmsCache(),
       );
       state = state.copyWith(
         isRefreshing: true,
         clearGlobalNetworkError: true,
+        discoveryProducts: const [],
+        discoveryPage: 0,
+        discoveryHasMore: true,
+        clearDiscoveryError: true,
       );
     }
 
@@ -290,6 +487,7 @@ class HomeNotifier extends Notifier<HomeState> {
       retryNewLaunches(cancelToken: token),
       retryDeals(cancelToken: token),
       retryProducts(cancelToken: token),
+      _loadDiscoveryFeedPage(page: 1, reset: true),
       if (ref.read(authFoundationProvider).isAuthenticated)
         _refreshCustomerContext(cancelToken: token),
     ]);
@@ -337,6 +535,14 @@ class HomeNotifier extends Notifier<HomeState> {
             : state.cmsContent,
         clearGlobalNetworkError: true,
       );
+      if (remote.hasFetchedStoreConfig) {
+        ref.read(appShellProvider.notifier).updateStoreThresholds(
+              freeDeliveryThreshold:
+                  remote.latestStorefrontCms.freeDeliveryThreshold,
+              codEnabled: remote.latestStorefrontCms.codEnabled,
+              codMaxOrderValue: remote.latestStorefrontCms.codMaxOrderValue,
+            );
+      }
     } catch (e) {
       if (e is RequestCancelledException) return;
       state = state.copyWith(
@@ -450,6 +656,7 @@ class HomeNotifier extends Notifier<HomeState> {
         dealProducts:
             HomeSectionSlice(data: res.dealProducts, isLoading: false),
       );
+      _syncDealOfTheDay();
     } catch (e) {
       if (e is RequestCancelledException) return;
       final msg = _friendlyMessage(e, 'Unable to load offers right now.');
@@ -465,6 +672,90 @@ class HomeNotifier extends Notifier<HomeState> {
       );
     } finally {
       _inFlightSections.remove('deals');
+    }
+  }
+
+  Future<void> loadMoreDiscoveryProducts({bool retry = false}) async {
+    if (_isDiscoveryFetching) return;
+    if (!state.discoveryHasMore && !retry) return;
+    if (state.discoveryError != null && !retry) return;
+    final nextPage = state.discoveryPage < 1 ? 1 : state.discoveryPage + 1;
+    await _loadDiscoveryFeedPage(
+      page: nextPage,
+      reset: state.discoveryProducts.isEmpty && nextPage == 1,
+    );
+  }
+
+  Future<void> _loadDiscoveryFeedPage({
+    required int page,
+    bool reset = false,
+  }) async {
+    if (_isDiscoveryFetching) return;
+    _isDiscoveryFetching = true;
+
+    final token = CancelToken();
+    _discoveryToken = token;
+
+    if (reset) {
+      state = state.copyWith(
+        isDiscoveryLoading: true,
+        isDiscoveryLoadingMore: false,
+        clearDiscoveryError: true,
+      );
+    } else {
+      state = state.copyWith(
+        isDiscoveryLoadingMore: true,
+        clearDiscoveryError: true,
+      );
+    }
+
+    try {
+      final res = await ref.read(homeRepositoryProvider).loadDiscoveryProductsPage(
+            page: page,
+            limit: _discoveryPageLimit,
+            seed: _discoverySeed,
+            cancelToken: token,
+          );
+      if (token.isCancelled || !ref.mounted) return;
+
+      final combined = reset ? <HomeProduct>[] : [...state.discoveryProducts];
+      if (reset) {
+        _seenDiscoveryIds.clear();
+      }
+      var addedCount = 0;
+      for (final prod in res.items) {
+        if (_seenDiscoveryIds.add(prod.id)) {
+          combined.add(prod);
+          addedCount++;
+        }
+      }
+
+      // Stop if backend has no further pages OR a non-first batch returned zero unseen IDs.
+      final hasMore =
+          res.hasMore && (addedCount > 0 || page == 1) && res.items.isNotEmpty;
+
+      state = state.copyWith(
+        discoveryProducts: combined,
+        discoveryPage: page,
+        discoveryHasMore: hasMore,
+        isDiscoveryLoading: false,
+        isDiscoveryLoadingMore: false,
+        clearDiscoveryError: true,
+      );
+    } catch (e) {
+      if (e is RequestCancelledException || token.isCancelled || !ref.mounted) {
+        return;
+      }
+      state = state.copyWith(
+        isDiscoveryLoading: false,
+        isDiscoveryLoadingMore: false,
+        discoveryError:
+            _friendlyMessage(e, 'Unable to load more products right now.'),
+      );
+    } finally {
+      if (identical(_discoveryToken, token)) {
+        _isDiscoveryFetching = false;
+      }
     }
   }
 
@@ -500,6 +791,7 @@ class HomeNotifier extends Notifier<HomeState> {
         ),
         clearGlobalNetworkError: true,
       );
+      _syncDealOfTheDay();
     } catch (e) {
       if (e is RequestCancelledException) return;
       final msg = _friendlyMessage(e, 'Unable to load products right now.');
@@ -570,19 +862,43 @@ class HomeNotifier extends Notifier<HomeState> {
   Future<void> updateDeliveryLocation({
     required String city,
     required String pincode,
+    String? addressId,
     String label = 'Delivery Site',
+    String locality = '',
+    bool? isServiceable,
+    int? etaMinutes,
+    String? etaText,
+    String? deliveryMessage,
   }) async {
-    await ref
-        .read(appShellProvider.notifier)
-        .updateLocation(pincode: pincode, city: city);
+    final normalizedAddrId =
+        addressId != null && addressId.isNotEmpty ? addressId : '';
+    await ref.read(appShellProvider.notifier).updateLocation(
+          pincode: pincode,
+          city: city,
+          addressId: normalizedAddrId,
+          locality: locality,
+          locationLabel: label,
+          isServiceable: isServiceable,
+          etaMinutes: etaMinutes,
+          etaText: etaText,
+          deliveryMessage: deliveryMessage,
+        );
+    final updatedShell = ref.read(appShellProvider);
     state = state.copyWith(
       deliveryLocation: HomeDeliveryLocation(
+        id: normalizedAddrId.isNotEmpty ? normalizedAddrId : null,
         label: label,
         city: city,
         pincode: pincode,
+        locality: locality.isNotEmpty ? locality : updatedShell.locality,
+        etaMinutes: etaMinutes ?? updatedShell.etaMinutes,
+        etaText: etaText ?? updatedShell.etaText,
+        isServiceable: isServiceable ?? updatedShell.isServiceable,
         hasSelection: true,
       ),
     );
+    // Refresh location-dependent product availability & deals dynamically.
+    unawaited(Future.wait([retryProducts(), retryDeals()]));
   }
 
   String _friendlyMessage(Object error, String fallback) {

@@ -5,6 +5,7 @@ import '../../../../core/animations/app_animations.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../domain/entities/cart_entities.dart';
+import 'cart_charge_info_modals.dart';
 
 /// Displays backend-calculated cart summary cleanly distinguishing estimated
 /// totals from confirmed checkout payable totals.
@@ -12,14 +13,24 @@ class CartPriceSummaryCard extends StatelessWidget {
   final CartPriceSummary summary;
   final bool hasBlockingIssues;
   final bool isGuest;
+  final double freeDeliveryThreshold;
+  final bool unloadingRequired;
+  final String? appliedCouponCode;
+  final String? gstin;
   final VoidCallback? onCheckoutHook;
+  final VoidCallback? onQuickCheckout;
 
   const CartPriceSummaryCard({
     super.key,
     required this.summary,
     required this.hasBlockingIssues,
     required this.isGuest,
+    this.freeDeliveryThreshold = 1000,
+    this.unloadingRequired = false,
+    this.appliedCouponCode,
+    this.gstin,
     this.onCheckoutHook,
+    this.onQuickCheckout,
   });
 
   @override
@@ -71,19 +82,43 @@ class CartPriceSummaryCard extends StatelessWidget {
                 valueColor: AppColors.success,
               ),
             ],
-            if (summary.handlingFee > 0) ...[
-              const SizedBox(height: AppSpacing.xs + 2),
-              _SummaryRow(
-                label: 'Estimated Handling Charges',
-                value: AppConstants.formatInr(summary.handlingFee),
-              ),
-            ],
+            _SummaryRow(
+              label: 'Estimated Handling Charges',
+              value: AppConstants.formatInr(summary.handlingFee),
+              onInfoTap: () => BuildoraHandlingChargeDialog.show(context),
+              infoButtonKey: const Key('cart_handling_info_btn'),
+            ),
+            if (summary.handlingFee == 0) const SizedBox(height: 0),
             if (summary.gstTotal > 0) ...[
               const SizedBox(height: AppSpacing.xs + 2),
               _SummaryRow(
                 label: 'Included GST Estimate',
                 value: AppConstants.formatInr(summary.gstTotal),
                 valueColor: AppColors.textSecondary,
+              ),
+            ],
+            if (unloadingRequired) ...[
+              const SizedBox(height: AppSpacing.xs + 2),
+              const _SummaryRow(
+                label: 'Site Gate Unloading Support',
+                value: 'Validated at checkout',
+                valueColor: AppColors.brandBlue700,
+              ),
+            ],
+            if (appliedCouponCode != null && appliedCouponCode!.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs + 2),
+              _SummaryRow(
+                label: 'Promo Coupon ($appliedCouponCode)',
+                value: 'Applied',
+                valueColor: AppColors.success,
+              ),
+            ],
+            if (gstin != null && gstin!.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs + 2),
+              _SummaryRow(
+                label: 'Tax Invoice GSTIN',
+                value: gstin!,
+                valueColor: AppColors.actionGreen,
               ),
             ],
             const SizedBox(height: AppSpacing.xs + 2),
@@ -93,6 +128,11 @@ class CartPriceSummaryCard extends StatelessWidget {
                   ? AppConstants.formatInr(summary.deliveryFee!)
                   : 'Calculated at checkout',
               valueColor: AppColors.brandBlue700,
+              onInfoTap: () => BuildoraDeliveryChargeDialog.show(
+                context,
+                freeThreshold: freeDeliveryThreshold,
+              ),
+              infoButtonKey: const Key('cart_delivery_info_btn'),
             ),
             const Padding(
               padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
@@ -232,6 +272,15 @@ class CartPriceSummaryCard extends StatelessWidget {
                   : Icons.arrow_forward_rounded,
               onPressed: hasBlockingIssues ? null : onCheckoutHook,
             ),
+            if (!isGuest && !hasBlockingIssues && onQuickCheckout != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              TextButton.icon(
+                key: const Key('cart_quick_checkout_btn'),
+                onPressed: onQuickCheckout,
+                icon: const Icon(Icons.flash_on_rounded, size: 16),
+                label: const Text('Quick Order Summary & Express Pay'),
+              ),
+            ],
           ],
         ),
       ),
@@ -243,11 +292,15 @@ class _SummaryRow extends StatelessWidget {
   final String label;
   final String value;
   final Color? valueColor;
+  final VoidCallback? onInfoTap;
+  final Key? infoButtonKey;
 
   const _SummaryRow({
     required this.label,
     required this.value,
     this.valueColor,
+    this.onInfoTap,
+    this.infoButtonKey,
   });
 
   @override
@@ -257,11 +310,33 @@ class _SummaryRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                 ),
+              ),
+              if (onInfoTap != null) ...[
+                const SizedBox(width: 4),
+                InkWell(
+                  key: infoButtonKey,
+                  onTap: onInfoTap,
+                  borderRadius: BorderRadius.circular(12),
+                  child: const Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Icon(
+                      Icons.info_outline_rounded,
+                      size: 15,
+                      color: AppColors.brandBlue700,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         const SizedBox(width: AppSpacing.sm),

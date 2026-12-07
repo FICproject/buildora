@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../common/widgets/app_buttons.dart';
+import '../../../../common/widgets/bottom_sticky_cart_bar.dart';
 import '../../../../common/widgets/empty_error_states.dart';
 import '../../../../common/widgets/network_error_banner.dart';
 import '../../../../common/widgets/product_card.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
+import '../../../../providers/core_providers.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_dimensions.dart';
@@ -19,6 +21,7 @@ import '../../../filters/presentation/providers/filter_providers.dart';
 import '../../../filters/presentation/widgets/active_filter_chips_bar.dart';
 import '../../../filters/presentation/widgets/filter_bottom_sheet.dart';
 import '../../../filters/presentation/widgets/sort_bottom_sheet.dart';
+import '../../../home/presentation/widgets/home_top_bar.dart';
 import '../../../wishlist/presentation/providers/wishlist_providers.dart';
 
 /// Unified mobile Search Results & Category Product Listing screen powered by
@@ -102,8 +105,18 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(catalogListingProvider(widget.scope));
     final notifier = ref.read(catalogListingProvider(widget.scope).notifier);
+    final shell = ref.watch(appShellProvider);
     final chips = state.activeChips;
     final activeSearch = (state.filters.searchQuery ?? '').trim();
+
+    ref.listen<(String, String)>(
+      appShellProvider.select((s) => (s.pincode, s.city)),
+      (prev, next) {
+        if (prev != next) {
+          notifier.loadInitial(forceRefresh: true);
+        }
+      },
+    );
 
     return Scaffold(
       key: const Key('search_results_screen_root'),
@@ -168,9 +181,64 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
           _ActionToolbar(
             activeFilterCount: state.filters.activeFilterCount,
             sortOption: state.filters.sortBy,
+            asapOnly: state.filters.asapOnly,
+            inStockOnly: state.filters.inStockOnly,
             isLoadingFilters: state.isLoadingFilters,
             onTapFilters: () => _openFilterSheet(state),
             onTapSort: () => _openSortSheet(state),
+            onToggleAsap: (selected) => notifier.applyFilters(
+              state.filters.copyWith(asapOnly: selected),
+            ),
+            onToggleInStock: (selected) => notifier.applyFilters(
+              state.filters.copyWith(inStockOnly: selected),
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.border),
+          Container(
+            key: const Key('results_location_bar'),
+            color: AppColors.brandBlue50.withValues(alpha: 0.6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: 6,
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.location_on_rounded,
+                  size: 15,
+                  color: AppColors.brandOrange600,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Delivering to ${shell.city} • ${shell.pincode}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: AppColors.brandBlue900,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                InkWell(
+                  key: const Key('results_change_location_btn'),
+                  onTap: () async {
+                    final changed =
+                        await showBuildoraLocationSelector(context, ref);
+                    if (changed && mounted) {
+                      notifier.loadInitial(forceRefresh: true);
+                    }
+                  },
+                  child: Text(
+                    'Change',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: AppColors.brandBlue700,
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const Divider(height: 1, color: AppColors.border),
           ActiveFilterChipsBar(
@@ -188,6 +256,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: const BottomStickyCartBar(),
     );
   }
 
@@ -198,6 +267,8 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
   ) {
     final cartState = ref.watch(cartProvider);
     final wishlistState = ref.watch(wishlistProvider);
+    final freeThreshold =
+        ref.watch(appShellProvider.select((s) => s.freeDeliveryThreshold));
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -207,7 +278,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
             : width >= AppDimensions.tabletMinWidth
                 ? 3
                 : 2;
-        final cardAspectRatio = width < 420 ? 0.56 : 0.63;
+        final cardAspectRatio = width < 420 ? 0.54 : 0.63;
 
         if (state.isLoadingProducts && state.products.isEmpty) {
           return Padding(
@@ -299,15 +370,16 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                           : cartState.quantityFor(product.id, variantId);
                       final isCartLoading =
                           cartState.isLineBusy(product.id, variantId);
-                      final effectiveStock = product.inStock
-                          ? product.availableStock.clamp(1, 99999)
-                          : 0;
+                      final effectiveStock = product.isEffectivelyOutOfStock
+                          ? 0
+                          : product.availableStock.clamp(1, 99999);
 
                       return BuildoraProductCard(
                         key: Key('catalog_product_card_${product.id}'),
                         name: product.name,
                         brand: product.brand.isNotEmpty ? product.brand : null,
                         imageUrl: product.imageUrl,
+                        imageUrls: product.imageUrls,
                         sellingPrice: product.price,
                         mrp: product.mrp,
                         unit: product.unit.isNotEmpty ? product.unit : 'unit',
@@ -322,6 +394,13 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                         minOrderQuantity: product.moq,
                         maxOrderQuantity: product.maxOrderQuantity,
                         hasMultipleVariants: product.hasMultipleVariants,
+                        variantCount: product.variantCount,
+                        rewardPointsPerUnit: product.rewardPointsPerUnit,
+                        bulkPricing: product.bulkPricing,
+                        freeDeliveryThreshold: freeThreshold,
+                        specSubtitle: product.specSubtitle.isNotEmpty
+                            ? product.specSubtitle
+                            : null,
                         showWishlistButton: true,
                         showCartActions: true,
                         onTap: () => context.push(
@@ -352,7 +431,9 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                                 product.unit.isNotEmpty ? product.unit : 'unit',
                             price: product.price,
                             mrp: product.mrp,
+                            gstRate: product.gstRate,
                             moq: product.moq,
+                            rewardPointsPerUnit: product.rewardPointsPerUnit,
                             maxOrderQuantity: product.maxOrderQuantity,
                             maxStock: effectiveStock,
                             isAsap60: product.isAsap60,
@@ -467,122 +548,137 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
 class _ActionToolbar extends StatelessWidget {
   final int activeFilterCount;
   final CatalogSortOption sortOption;
+  final bool asapOnly;
+  final bool inStockOnly;
   final bool isLoadingFilters;
   final VoidCallback onTapFilters;
   final VoidCallback onTapSort;
+  final ValueChanged<bool> onToggleAsap;
+  final ValueChanged<bool> onToggleInStock;
 
   const _ActionToolbar({
     required this.activeFilterCount,
     required this.sortOption,
+    required this.asapOnly,
+    required this.inStockOnly,
     required this.isLoadingFilters,
     required this.onTapFilters,
     required this.onTapSort,
+    required this.onToggleAsap,
+    required this.onToggleInStock,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       color: AppColors.surfaceWhite,
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.sm,
       ),
-      child: Row(
+      child: Wrap(
+        spacing: AppSpacing.xs,
+        runSpacing: AppSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              key: const Key('open_filters_button'),
-              onPressed: onTapFilters,
-              icon: Icon(
-                Icons.tune_rounded,
-                size: 18,
-                color: activeFilterCount > 0
-                    ? AppColors.brandOrange600
-                    : AppColors.brandBlue800,
-              ),
-              label: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Flexible(
+          OutlinedButton.icon(
+            key: const Key('open_filters_button'),
+            onPressed: onTapFilters,
+            icon: Icon(
+              Icons.tune_rounded,
+              size: 18,
+              color: activeFilterCount > 0
+                  ? AppColors.brandOrange600
+                  : AppColors.brandBlue800,
+            ),
+            label: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Filters'),
+                if (activeFilterCount > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.brandOrange500,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                     child: Text(
-                      'Filters',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      '$activeFilterCount',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
                     ),
                   ),
-                  if (activeFilterCount > 0) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.brandOrange500,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '$activeFilterCount',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                    ),
-                  ] else if (isLoadingFilters) ...[
-                    const SizedBox(width: 6),
-                    const SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(strokeWidth: 1.8),
-                    ),
-                  ],
+                ] else if (isLoadingFilters) ...[
+                  const SizedBox(width: 6),
+                  const SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(strokeWidth: 1.8),
+                  ),
                 ],
+              ],
+            ),
+            style: OutlinedButton.styleFrom(
+              side: BorderSide(
+                color: activeFilterCount > 0
+                    ? AppColors.brandOrange500
+                    : AppColors.border,
               ),
-              style: OutlinedButton.styleFrom(
-                side: BorderSide(
-                  color: activeFilterCount > 0
-                      ? AppColors.brandOrange500
-                      : AppColors.border,
-                ),
-                foregroundColor: AppColors.textPrimary,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: 10,
-                ),
+              foregroundColor: AppColors.textPrimary,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: 8,
               ),
             ),
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: OutlinedButton.icon(
-              key: const Key('open_sort_button'),
-              onPressed: onTapSort,
-              icon: const Icon(
-                Icons.swap_vert_rounded,
-                size: 18,
-                color: AppColors.brandBlue800,
+          OutlinedButton.icon(
+            key: const Key('open_sort_button'),
+            onPressed: onTapSort,
+            icon: const Icon(
+              Icons.swap_vert_rounded,
+              size: 18,
+              color: AppColors.brandBlue800,
+            ),
+            label: Text(
+              sortOption == CatalogSortOption.relevance
+                  ? 'Sort'
+                  : sortOption.label,
+            ),
+            style: OutlinedButton.styleFrom(
+              side: BorderSide(
+                color: sortOption != CatalogSortOption.relevance
+                    ? AppColors.brandBlue600
+                    : AppColors.border,
               ),
-              label: Text(
-                sortOption == CatalogSortOption.relevance
-                    ? 'Sort'
-                    : sortOption.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              style: OutlinedButton.styleFrom(
-                side: BorderSide(
-                  color: sortOption != CatalogSortOption.relevance
-                      ? AppColors.brandBlue600
-                      : AppColors.border,
-                ),
-                foregroundColor: AppColors.textPrimary,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: 10,
-                ),
+              foregroundColor: AppColors.textPrimary,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: 8,
               ),
             ),
+          ),
+          FilterChip(
+            key: const Key('quick_filter_asap60'),
+            avatar: const Icon(Icons.bolt_rounded, size: 15),
+            label: const Text('60-Min Delivery'),
+            selected: asapOnly,
+            visualDensity: VisualDensity.compact,
+            onSelected: onToggleAsap,
+          ),
+          FilterChip(
+            key: const Key('quick_filter_instock'),
+            avatar: const Icon(Icons.check_circle_outline_rounded, size: 15),
+            label: const Text('In Stock'),
+            selected: inStockOnly,
+            visualDensity: VisualDensity.compact,
+            onSelected: onToggleInStock,
           ),
         ],
       ),

@@ -587,7 +587,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
           selected.isNotEmpty ? () => _resetSingleDimension(dim) : null,
       child: Column(
         children: [
-          if (dim.options.length >= 7) ...[
+          if (dim.options.length >= 5) ...[
             TextField(
               decoration: InputDecoration(
                 hintText: 'Search ${dim.name}...',

@@ -53,6 +53,20 @@ abstract class HomeRepository {
     CancelToken? cancelToken,
   });
 
+  Future<
+      ({
+        List<HomeProduct> items,
+        int page,
+        int total,
+        int totalPages,
+        bool hasMore,
+      })> loadDiscoveryProductsPage({
+    int page = 1,
+    int limit = 10,
+    required String seed,
+    CancelToken? cancelToken,
+  });
+
   Future<({List<HomeDealOffer> offers, List<HomeProduct> dealProducts})>
       loadDeals({CancelToken? cancelToken});
 

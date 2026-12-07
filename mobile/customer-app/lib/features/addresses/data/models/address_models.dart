@@ -30,6 +30,8 @@ class CustomerAddressModel {
       isConstructionSite: json['isConstructionSite'] as bool? ??
           (type == DeliveryAddressType.other),
       fullAddress: (json['fullAddress'] ?? '').toString().trim(),
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
     );
   }
 
@@ -71,6 +73,8 @@ class CustomerAddressModel {
         'deliveryInstructions': payload.deliveryInstructions!.trim(),
       'isDefault': payload.isDefault,
       'isConstructionSite': payload.type == DeliveryAddressType.other,
+      if (payload.latitude != null) 'latitude': payload.latitude,
+      if (payload.longitude != null) 'longitude': payload.longitude,
     };
   }
 
@@ -95,6 +99,8 @@ class CustomerAddressModel {
         'deliveryInstructions': addr.deliveryInstructions,
       'isDefault': addr.isDefault,
       'isConstructionSite': addr.isConstructionSite,
+      if (addr.latitude != null) 'latitude': addr.latitude,
+      if (addr.longitude != null) 'longitude': addr.longitude,
     };
   }
 }

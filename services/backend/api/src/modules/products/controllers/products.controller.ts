@@ -124,6 +124,16 @@ export function toCompactProductSummary(p: any) {
   };
 }
 
+function computeSeededOrderHash(seed: string, productId: string): number {
+  const input = `${seed}:${productId}`;
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
 export function isProductCustomerVisible(
   p: any,
   tenantId = 'tenant-buildora-blr',
@@ -131,8 +141,11 @@ export function isProductCustomerVisible(
 ): boolean {
   if (!p) return false;
   if (p.tenantId && tenantId && p.tenantId !== tenantId) return false;
-  if (p.isActive === false) return false;
+  if (p.isActive === false || p.isDeleted === true) return false;
   if (p.isSuspended === true) return false;
+  if (p.isPublished === false) return false;
+  const pubStatus = String(p.publishStatus || '').toUpperCase();
+  if (pubStatus && pubStatus !== 'PUBLISHED') return false;
   if (p.approvalStatus && p.approvalStatus !== 'APPROVED') return false;
 
   const vp = findVendorProduct(p, vpLookup);
@@ -302,6 +315,7 @@ export class ProductsController {
     @Query('type') type?: string,
     @Query('size') size?: string,
     @Query('sortBy') sortBy?: string,
+    @Query('seed') seed?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('view') view?: string,
@@ -590,6 +604,14 @@ export class ProductsController {
         if (!a.isNewLaunch && b.isNewLaunch) return 1;
         return b.id.localeCompare(a.id);
       });
+    } else if (sortBy === 'random') {
+      const feedSeed = String(seed || 'buildora-feed').trim() || 'buildora-feed';
+      result.sort((a, b) => {
+        const diff =
+          computeSeededOrderHash(feedSeed, a.id) -
+          computeSeededOrderHash(feedSeed, b.id);
+        return diff !== 0 ? diff : a.id.localeCompare(b.id);
+      });
     }
 
     const pageNum = Math.max(1, Number(page) || 1);
@@ -597,6 +619,7 @@ export class ProductsController {
     const startIndex = (pageNum - 1) * limitNum;
     const paginated = result.slice(startIndex, startIndex + limitNum);
     const payload = isMobileHome ? paginated.map(toCompactProductSummary) : paginated;
+    const totalPages = Math.ceil(result.length / limitNum);
 
     return {
       success: true,
@@ -605,7 +628,8 @@ export class ProductsController {
         total: result.length,
         page: pageNum,
         limit: limitNum,
-        totalPages: Math.ceil(result.length / limitNum)
+        totalPages,
+        hasMore: startIndex + paginated.length < result.length,
       }
     };
   }

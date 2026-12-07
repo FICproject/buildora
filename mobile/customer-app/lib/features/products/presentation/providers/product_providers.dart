@@ -139,6 +139,14 @@ class ProductDetailsController extends Notifier<ProductDetailsViewState> {
       _detailCancelToken?.cancel('ProductDetailsController disposed');
       _relatedCancelToken?.cancel('ProductDetailsController disposed');
     });
+    ref.listen<(String, String)>(
+      appShellProvider.select((s) => (s.pincode, s.city)),
+      (prev, next) {
+        if (prev != next && state.product != null) {
+          unawaited(refresh());
+        }
+      },
+    );
     Future.microtask(() => load());
     return const ProductDetailsViewState(isLoading: true);
   }

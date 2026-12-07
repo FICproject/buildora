@@ -9,6 +9,11 @@ class LocalCacheService {
   static const String _pincodeKey = 'buildora_selected_pincode';
   static const String _cityKey = 'buildora_selected_city';
   static const String _selectedAddressIdKey = 'buildora_selected_address_id';
+  static const String _etaMinutesKey = 'buildora_selected_eta_minutes';
+  static const String _etaTextKey = 'buildora_selected_eta_text';
+  static const String _isServiceableKey = 'buildora_selected_is_serviceable';
+  static const String _localityKey = 'buildora_selected_locality';
+  static const String _locationLabelKey = 'buildora_selected_location_label';
   static const String _searchHistoryKey = 'buildora_search_history';
   static const String _guestCartKey = 'buildora_guest_cart_json';
   static const String _themeModeKey = 'buildora_theme_mode';
@@ -54,10 +59,27 @@ class LocalCacheService {
 
   String? get selectedAddressId => _prefs.getString(_selectedAddressIdKey);
 
+  int get selectedEtaMinutes => _prefs.getInt(_etaMinutesKey) ?? 60;
+
+  String get selectedEtaText =>
+      _prefs.getString(_etaTextKey) ?? 'Delivery in 60 mins';
+
+  bool get selectedIsServiceable => _prefs.getBool(_isServiceableKey) ?? true;
+
+  String get selectedLocality => _prefs.getString(_localityKey) ?? '';
+
+  String get selectedLocationLabel =>
+      _prefs.getString(_locationLabelKey) ?? 'Delivery Site';
+
   Future<void> saveLocation({
     required String pincode,
     required String city,
     String? addressId,
+    String? label,
+    String? locality,
+    int? etaMinutes,
+    String? etaText,
+    bool? isServiceable,
   }) async {
     await _prefs.setString(_pincodeKey, pincode);
     await _prefs.setString(_cityKey, city);
@@ -65,6 +87,21 @@ class LocalCacheService {
       await _prefs.setString(_selectedAddressIdKey, addressId);
     } else if (addressId != null && addressId.isEmpty) {
       await _prefs.remove(_selectedAddressIdKey);
+    }
+    if (label != null && label.trim().isNotEmpty) {
+      await _prefs.setString(_locationLabelKey, label.trim());
+    }
+    if (locality != null) {
+      await _prefs.setString(_localityKey, locality.trim());
+    }
+    if (etaMinutes != null && etaMinutes > 0) {
+      await _prefs.setInt(_etaMinutesKey, etaMinutes);
+    }
+    if (etaText != null && etaText.trim().isNotEmpty) {
+      await _prefs.setString(_etaTextKey, etaText.trim());
+    }
+    if (isServiceable != null) {
+      await _prefs.setBool(_isServiceableKey, isServiceable);
     }
   }
 
@@ -159,4 +196,9 @@ class LocalCacheService {
       await _prefs.remove(key);
     }
   }
+
+  String? getCustomString(String key) => _prefs.getString(key);
+
+  Future<bool> saveCustomString(String key, String value) =>
+      _prefs.setString(key, value);
 }

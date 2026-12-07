@@ -63,6 +63,28 @@ class _IdleHomeRepo implements HomeRepository {
   @override
   Future<int> loadUnreadNotificationCount({CancelToken? cancelToken}) async =>
       0;
+
+  @override
+  Future<
+      ({
+        List<HomeProduct> items,
+        int page,
+        int total,
+        int totalPages,
+        bool hasMore,
+      })> loadDiscoveryProductsPage({
+    int page = 1,
+    int limit = 10,
+    required String seed,
+    CancelToken? cancelToken,
+  }) async =>
+      (
+        items: const <HomeProduct>[],
+        page: page,
+        total: 0,
+        totalPages: 0,
+        hasMore: false,
+      );
 }
 
 void main() {
