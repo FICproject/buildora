@@ -18,6 +18,7 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { useVendorAuthStore } from '../store/useVendorAuthStore';
 import { useVendorOrderStore } from '../store/useVendorOrderStore';
@@ -68,6 +69,7 @@ export const VendorSidebar: React.FC<VendorSidebarProps> = ({
         { to: '/products', label: 'Products', icon: Package },
         { to: '/inventory', label: 'Inventory', icon: Boxes },
         { to: '/warehouses', label: 'Warehouses', icon: Warehouse },
+        { to: '/website-content', label: 'Hero Banners & CMS', icon: ImageIcon },
       ],
     },
     {

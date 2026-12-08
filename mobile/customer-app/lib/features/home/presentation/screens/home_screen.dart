@@ -12,7 +12,6 @@ import '../../../../theme/app_spacing.dart';
 import '../providers/home_providers.dart';
 import '../widgets/home_banner_carousel.dart';
 import '../widgets/home_category_sections.dart';
-import '../widgets/home_cms_sections.dart';
 import '../widgets/home_deal_of_the_day_section.dart';
 import '../widgets/home_discovery_feed_section.dart';
 import '../widgets/home_knowledge_section.dart';
@@ -110,9 +109,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               const SliverToBoxAdapter(
                 key: ValueKey('home_sliver_top_gap'),
                 child: SizedBox(height: AppSpacing.md),
-              ),
-              const _HomeAnnouncementSliver(
-                key: ValueKey('home_sliver_announcements'),
               ),
               const _HomeHeroBannerSliver(
                 key: ValueKey('home_sliver_hero_banner'),
@@ -279,42 +275,6 @@ class _HomeGlobalErrorSliver extends ConsumerWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeAnnouncementSliver extends ConsumerWidget {
-  const _HomeAnnouncementSliver({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final hasGlobalError = ref.watch(
-      homeProvider.select((s) => s.globalNetworkError != null),
-    );
-    if (hasGlobalError) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
-    }
-    final announcements = ref.watch(
-      homeProvider.select((s) => s.cmsContent.announcements),
-    );
-    final dismissedIds = ref.watch(
-      homeProvider.select((s) => s.dismissedAnnouncementIds),
-    );
-    final hasVisible = announcements.any((a) => !dismissedIds.contains(a.id));
-    if (!hasVisible) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
-    }
-    return SliverToBoxAdapter(
-      child: ResponsiveContainer(
-        padding: EdgeInsets.symmetric(
-          horizontal: AppDimensions.horizontalPadding(context),
-        ).copyWith(bottom: AppSpacing.md),
-        child: HomeAnnouncementBar(
-          announcements: announcements,
-          dismissedIds: dismissedIds,
-          onDismiss: ref.read(homeProvider.notifier).dismissAnnouncement,
         ),
       ),
     );

@@ -1890,4 +1890,90 @@ export const vendorApi = {
       fallbackErrorMessage: 'Failed to assign delivery partner.'
     });
   },
+
+  // Hero Banner Proposals (Website Content)
+  async uploadHeroBannerImage(
+    file: File,
+    variant: 'DESKTOP' | 'MOBILE' = 'DESKTOP',
+    onProgress?: (percent: number) => void
+  ): Promise<{
+    id: string;
+    url: string;
+    fileName?: string;
+    mimeType?: string;
+    fileSize?: number;
+    width?: number;
+    height?: number;
+    variant?: 'DESKTOP' | 'MOBILE';
+  }> {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('buildora_vendor_token') : null;
+    const formData = new FormData();
+    formData.append('image', file);
+    formData.append('variant', variant);
+
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE_URL}/vendor/content/banners/upload-image?variant=${encodeURIComponent(variant)}`);
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && onProgress) {
+          onProgress(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
+        }
+      };
+
+      xhr.onload = () => {
+        if (onProgress) onProgress(100);
+        let json: any = {};
+        try {
+          json = JSON.parse(xhr.responseText || '{}');
+        } catch {
+          json = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(json.data || json);
+        } else {
+          reject(new Error(json?.message || `Banner image upload failed (HTTP ${xhr.status})`));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('Network error while uploading hero banner image.'));
+      xhr.send(formData);
+    });
+  },
+
+  async getHeroBanners(): Promise<any[]> {
+    const res = await request<any[]>('/vendor/content/banners', {});
+    return Array.isArray(res) ? res : [];
+  },
+
+  async createHeroBanner(payload: any): Promise<any> {
+    return apiRequest<any>('/vendor/content/banners', {
+      method: 'POST',
+      body: payload,
+      fallbackErrorMessage: 'Failed to save hero banner proposal.',
+    });
+  },
+
+  async updateHeroBanner(id: string, payload: any): Promise<any> {
+    return apiRequest<any>(`/vendor/content/banners/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: payload,
+      fallbackErrorMessage: 'Failed to update hero banner proposal.',
+    });
+  },
+
+  async submitHeroBanner(id: string): Promise<any> {
+    return apiRequest<any>(`/vendor/content/banners/${encodeURIComponent(id)}/submit`, {
+      method: 'POST',
+      fallbackErrorMessage: 'Failed to submit hero banner for Admin approval.',
+    });
+  },
+
+  async deleteHeroBanner(id: string): Promise<any> {
+    return apiRequest<any>(`/vendor/content/banners/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      fallbackErrorMessage: 'Failed to delete hero banner draft.',
+    });
+  },
 };

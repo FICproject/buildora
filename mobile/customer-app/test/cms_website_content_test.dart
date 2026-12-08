@@ -7,6 +7,7 @@ import 'package:customer_app/core/storage/secure_storage_service.dart';
 import 'package:customer_app/features/deals/data/models/deal_models.dart';
 import 'package:customer_app/features/home/data/models/home_models.dart';
 import 'package:customer_app/features/home/presentation/providers/home_providers.dart';
+import 'package:customer_app/features/home/presentation/widgets/home_banner_carousel.dart';
 import 'package:customer_app/features/home/presentation/widgets/home_top_bar.dart';
 import 'package:customer_app/providers/core_providers.dart';
 import 'package:customer_app/routing/app_router.dart';
@@ -409,13 +410,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Mumbai • 400001'), findsOneWidget);
 
-      // 1. Active Announcement Bar shown; draft/unpublished/expired hidden
+      // 1. Mobile Home Screen never displays the Top Announcement Bar even when backend CMS has active announcements
       expect(
-          find.byKey(const Key('home_top_announcement_bar')), findsOneWidget);
+          find.byKey(const Key('home_top_announcement_bar')), findsNothing);
       expect(find.text('Monsoon Protection Offer: Zero Delivery Fee'),
-          findsOneWidget);
+          findsNothing);
       expect(find.text('Unpublished Announcement'), findsNothing);
       expect(find.text('Expired Promo Announcement'), findsNothing);
+
+      // Verify Hero Banner sits directly below Search Bar without leftover empty gap
+      final searchBottom = tester
+          .getBottomLeft(find.byType(HomeSearchHeader))
+          .dy;
+      final heroTop = tester
+          .getTopLeft(find.byType(HomeBannerCarousel))
+          .dy;
+      expect(heroTop - searchBottom, lessThanOrEqualTo(16.0));
+      expect(heroTop - searchBottom, greaterThanOrEqualTo(8.0));
 
       // 2. Hero Banner shown; orphaned NEW_LAUNCH ("coming"), DEAL ("Super Saver"), SECTION never rendered
       expect(find.text('Direct Mill Supply Hero'), findsOneWidget);
@@ -601,6 +612,58 @@ void main() {
       expect(find.text('Monsoon Concrete Bundle'), findsNothing);
       expect(find.text('Deals'), findsWidgets);
       expect(find.text('UltraTech Super Cement 50kg'), findsOneWidget);
+    });
+  });
+
+  group('Responsive Hero Banner Model & Approval Filtering', () {
+    test('Filters out non-published or unapproved vendor banners and prefers mobileImageUrl with desktop fallback', () {
+      final pendingVendor = HomeBannerModel.tryFromJson({
+        'id': 'ban-pending',
+        'title': 'Pending Vendor Banner',
+        'ctaUrl': '/products',
+        'status': 'DRAFT',
+        'approvalStatus': 'PENDING',
+        'desktopImageUrl': 'https://cdn.example/desktop.webp',
+        'mobileImageUrl': 'https://cdn.example/mobile.webp',
+      });
+      expect(pendingVendor, isNull);
+
+      final publishedUnapproved = HomeBannerModel.tryFromJson({
+        'id': 'ban-unapproved',
+        'title': 'Published Without Approval',
+        'ctaUrl': '/products',
+        'status': 'PUBLISHED',
+        'approvalStatus': 'REJECTED',
+      });
+      expect(publishedUnapproved, isNull);
+
+      final approvedPublished = HomeBannerModel.tryFromJson({
+        'id': 'ban-live',
+        'title': 'Monsoon Concrete Sale',
+        'ctaUrl': '/deals',
+        'status': 'PUBLISHED',
+        'approvalStatus': 'APPROVED',
+        'isActive': true,
+        'position': 2,
+        'desktopImageUrl': 'https://cdn.example/desktop-hero.webp',
+        'mobileImageUrl': 'https://cdn.example/mobile-hero.webp',
+      });
+      expect(approvedPublished, isNotNull);
+      expect(approvedPublished!.imageUrl, 'https://cdn.example/mobile-hero.webp');
+      expect(approvedPublished.desktopImageUrl, 'https://cdn.example/desktop-hero.webp');
+      expect(approvedPublished.mobileImageUrl, 'https://cdn.example/mobile-hero.webp');
+      expect(approvedPublished.position, 2);
+
+      final fallbackToDesktop = HomeBannerModel.tryFromJson({
+        'id': 'ban-fallback',
+        'title': 'Steel Bundle Offer',
+        'ctaUrl': '/products',
+        'status': 'PUBLISHED',
+        'approvalStatus': 'APPROVED',
+        'desktopImageUrl': 'https://cdn.example/desktop-only.webp',
+      });
+      expect(fallbackToDesktop, isNotNull);
+      expect(fallbackToDesktop!.imageUrl, 'https://cdn.example/desktop-only.webp');
     });
   });
 }

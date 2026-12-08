@@ -5461,22 +5461,59 @@ export class CompanyAdminController {
 
   // ==================== 8. WEBSITE CONTENT MANAGEMENT ====================
 
+  @Post('content/upload-banner-image')
+  @UseInterceptors(
+    FileInterceptor('image', {
+      limits: { fileSize: 2 * 1024 * 1024 },
+    })
+  )
+  async uploadBannerImage(
+    @UploadedFile() file: Express.Multer.File,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Query('variant') queryVariant?: string,
+    @Body('variant') bodyVariant?: string,
+    @Req() req?: any
+  ) {
+    this.requireAdmin(authHeader, 'content:publish', headerTenantId);
+    if (!file) {
+      throw new BadRequestException('Please attach a banner image file (JPG, JPEG, PNG, or WEBP).');
+    }
+    const rawVariant = String(queryVariant || bodyVariant || 'DESKTOP').trim().toUpperCase();
+    const variant = rawVariant === 'MOBILE' ? 'MOBILE' : 'DESKTOP';
+    const host = req?.get?.('host') || `localhost:${process.env.PORT || 3000}`;
+    const protocol = req?.protocol || 'http';
+    const baseUrl = `${protocol}://${host}`;
+    const meta = await storageService.uploadHeroBannerImage(
+      file.buffer,
+      file.originalname,
+      file.mimetype,
+      variant,
+      baseUrl
+    );
+    return { success: true, data: meta };
+  }
+
   @Get('content')
   listContent(
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
-    @Query('type') type?: string
+    @Query('type') type?: string,
+    @Query('approvalStatus') approvalStatus?: string
   ) {
     const { tenantId } = this.requireAdmin(authHeader, 'content:read', headerTenantId);
-    let list = Array.from(companyAdminDataService.contentItems.values()).filter(
-      (c) => c.tenantId === tenantId
-    );
+    let list = Array.from(companyAdminDataService.contentItems.values())
+      .filter((c) => c.tenantId === tenantId)
+      .map((c) => companyAdminDataService.normalizeContentRecord(c));
     if (type && type !== 'ALL') {
       list = list.filter((c) => c.contentType === type);
     }
+    if (approvalStatus && approvalStatus !== 'ALL') {
+      list = list.filter((c) => String(c.approvalStatus || '').toUpperCase() === approvalStatus.toUpperCase());
+    }
     return {
       success: true,
-      data: list.sort((a, b) => a.position - b.position),
+      data: list.sort((a, b) => Number(a.position ?? 999) - Number(b.position ?? 999)),
     };
   }
 
@@ -5495,7 +5532,20 @@ export class CompanyAdminController {
     const cleanCtaUrl = String(body.ctaUrl || '').trim();
     const cleanStartDate = body.startDate ? String(body.startDate).trim() : undefined;
     const cleanEndDate = body.endDate ? String(body.endDate).trim() : undefined;
+    const cleanDesktopImg = String(body.desktopImageUrl || body.imageUrl || '').trim();
+    const cleanMobileImg = String(body.mobileImageUrl || cleanDesktopImg || '').trim();
     const nowIso = new Date().toISOString();
+    const publishImmediately = (body as any).publishNow === true || body.status === 'PUBLISHED';
+    const draftPayload = {
+      headline: body.title.trim(),
+      subheadline: body.subtitle || '',
+      badge: String(body.badge || '').trim(),
+      ctaLabel: cleanCtaLabel,
+      ctaUrl: cleanCtaUrl,
+      imageUrl: cleanDesktopImg,
+      desktopImageUrl: cleanDesktopImg,
+      mobileImageUrl: cleanMobileImg,
+    };
     const record: CompanyContentRecord = {
       id: `cnt-${Date.now()}`,
       tenantId,
@@ -5505,7 +5555,9 @@ export class CompanyAdminController {
       badge: String(body.badge || '').trim(),
       ctaLabel: cleanCtaLabel,
       ctaUrl: cleanCtaUrl,
-      imageUrl: body.imageUrl || '',
+      imageUrl: cleanDesktopImg,
+      desktopImageUrl: cleanDesktopImg || undefined,
+      mobileImageUrl: cleanMobileImg || undefined,
       position:
         body.position !== undefined &&
           body.position !== null &&
@@ -5513,16 +5565,32 @@ export class CompanyAdminController {
           Number.isFinite(Number(body.position))
           ? Number(body.position)
           : 1,
-      status: 'DRAFT',
+      status: publishImmediately ? 'PUBLISHED' : 'DRAFT',
+      isActive: body.isActive !== false,
+      approvalStatus: 'APPROVED',
+      submittedByRole: 'ADMIN',
+      submittedById: admin.sub,
+      submittedAt: nowIso,
+      reviewedBy: admin.email,
+      reviewedById: admin.sub,
+      reviewedAt: nowIso,
+      auditHistory: [
+        {
+          id: `aud-${Date.now()}`,
+          action: publishImmediately ? 'ADMIN_CREATED_AND_PUBLISHED' : 'ADMIN_DRAFT_CREATED',
+          actorId: admin.sub,
+          actorName: admin.name,
+          actorRole: 'ADMIN',
+          toApprovalStatus: 'APPROVED',
+          toStatus: publishImmediately ? 'PUBLISHED' : 'DRAFT',
+          notes: publishImmediately ? 'Created and published by Company Admin' : 'Created as draft by Company Admin',
+          timestamp: nowIso,
+        },
+      ],
       startDate: cleanStartDate || undefined,
       endDate: cleanEndDate || undefined,
-      draftPayload: {
-        headline: body.title.trim(),
-        subheadline: body.subtitle || '',
-        badge: String(body.badge || '').trim(),
-        ctaLabel: cleanCtaLabel,
-        ctaUrl: cleanCtaUrl,
-      },
+      draftPayload,
+      ...(publishImmediately ? { publishedPayload: { ...draftPayload }, publishedAt: nowIso } : {}),
       updatedBy: admin.email,
       updatedAt: nowIso,
     };
@@ -5534,15 +5602,49 @@ export class CompanyAdminController {
       actorId: admin.sub,
       actorName: admin.name,
       actorRole: admin.role,
-      action: 'CONTENT_DRAFT_CREATED',
+      action: publishImmediately ? 'CONTENT_PUBLISHED' : 'CONTENT_DRAFT_CREATED',
       module: 'WebsiteContent',
       entityType: 'ContentItem',
       entityId: record.id,
-      details: `Saved draft ${record.contentType}: ${record.title}.`,
+      details: `${publishImmediately ? 'Published' : 'Saved draft'} ${record.contentType}: ${record.title}.`,
       ipAddress: req?.ip || '127.0.0.1',
     });
 
+    if (publishImmediately) {
+      realtimeBus.emitPublic('content.published', { contentId: record.id, status: 'PUBLISHED' }, tenantId);
+      realtimeBus.emitToAdmin('content.published', { contentId: record.id, status: 'PUBLISHED' }, tenantId);
+    }
+
     return { success: true, data: record };
+  }
+
+  @Post('content/reorder')
+  reorderContent(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Body() body?: { orderedIds?: string[] }
+  ) {
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'content:publish', headerTenantId);
+    const orderedIds = Array.isArray(body?.orderedIds) ? body.orderedIds : [];
+    const nowIso = new Date().toISOString();
+    let updatedCount = 0;
+
+    orderedIds.forEach((id, idx) => {
+      const item = companyAdminDataService.contentItems.get(id);
+      if (item && item.tenantId === tenantId) {
+        item.position = idx + 1;
+        item.updatedBy = admin.email;
+        item.updatedAt = nowIso;
+        void companyAdminPersistenceService.upsert(CompanyContentModel, item);
+        updatedCount += 1;
+      }
+    });
+
+    if (updatedCount > 0) {
+      realtimeBus.emitPublic('content.published', { reordered: true }, tenantId);
+    }
+
+    return { success: true, data: { updatedCount } };
   }
 
   @Patch('content/:id')
@@ -5562,7 +5664,20 @@ export class CompanyAdminController {
     if (body?.badge !== undefined) item.badge = String(body.badge).trim();
     if (body?.ctaLabel !== undefined) item.ctaLabel = String(body.ctaLabel).trim();
     if (body?.ctaUrl !== undefined) item.ctaUrl = String(body.ctaUrl).trim();
-    if (body?.imageUrl !== undefined) item.imageUrl = body.imageUrl;
+    if (body?.desktopImageUrl !== undefined) {
+      item.desktopImageUrl = String(body.desktopImageUrl || '').trim() || undefined;
+      item.imageUrl = item.desktopImageUrl || '';
+    }
+    if (body?.mobileImageUrl !== undefined) {
+      item.mobileImageUrl = String(body.mobileImageUrl || '').trim() || undefined;
+    }
+    if (body?.imageUrl !== undefined && body?.desktopImageUrl === undefined) {
+      item.imageUrl = String(body.imageUrl || '').trim();
+      item.desktopImageUrl = item.imageUrl || undefined;
+    }
+    if (body?.isActive !== undefined) {
+      item.isActive = Boolean(body.isActive);
+    }
     if (body?.startDate !== undefined) {
       item.startDate = body.startDate ? String(body.startDate).trim() : undefined;
     }
@@ -5579,18 +5694,305 @@ export class CompanyAdminController {
       badge: item.badge,
       ctaLabel: item.ctaLabel,
       ctaUrl: item.ctaUrl,
+      imageUrl: item.desktopImageUrl || item.imageUrl || '',
+      desktopImageUrl: item.desktopImageUrl || item.imageUrl || '',
+      mobileImageUrl: item.mobileImageUrl || item.desktopImageUrl || item.imageUrl || '',
     };
     if (item.status === 'PUBLISHED') {
       item.publishedPayload = { ...item.draftPayload };
     }
+    const nowIso = new Date().toISOString();
+    if (!Array.isArray(item.auditHistory)) item.auditHistory = [];
+    item.auditHistory.unshift({
+      id: `aud-${Date.now()}`,
+      action: 'ADMIN_UPDATED',
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: 'ADMIN',
+      notes: 'Updated banner settings/assets by Admin',
+      timestamp: nowIso,
+    });
     item.updatedBy = admin.email;
-    item.updatedAt = new Date().toISOString();
+    item.updatedAt = nowIso;
     void companyAdminPersistenceService.upsert(CompanyContentModel, item);
     if (item.status === 'PUBLISHED') {
       realtimeBus.emitPublic('content.published', { contentId: item.id, status: 'PUBLISHED' }, tenantId);
     }
 
-    return { success: true, data: item };
+    return { success: true, data: companyAdminDataService.normalizeContentRecord(item) };
+  }
+
+  @Post('content/:id/approve')
+  async approveVendorBanner(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Body() body?: { publishNow?: boolean; notes?: string; position?: number },
+    @Req() req?: any
+  ) {
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'content:publish', headerTenantId);
+    const item = companyAdminDataService.contentItems.get(id);
+    if (!item || item.tenantId !== tenantId) throw new NotFoundException('Banner item not found.');
+
+    const nowIso = new Date().toISOString();
+    const prevApproval = item.approvalStatus || 'PENDING';
+    const prevStatus = item.status;
+    const shouldPublish = body?.publishNow !== false;
+
+    item.approvalStatus = 'APPROVED';
+    item.reviewedBy = admin.email;
+    item.reviewedById = admin.sub;
+    item.reviewedAt = nowIso;
+    item.rejectionReason = undefined;
+    item.changeRequestNotes = undefined;
+    if (body?.position !== undefined && Number.isFinite(Number(body.position))) {
+      item.position = Math.max(1, Number(body.position));
+    }
+
+    item.draftPayload = {
+      ...(item.draftPayload || {}),
+      headline: item.title,
+      subheadline: item.subtitle,
+      badge: item.badge,
+      ctaLabel: item.ctaLabel,
+      ctaUrl: item.ctaUrl,
+      imageUrl: item.desktopImageUrl || item.imageUrl || '',
+      desktopImageUrl: item.desktopImageUrl || item.imageUrl || '',
+      mobileImageUrl: item.mobileImageUrl || item.desktopImageUrl || item.imageUrl || '',
+    };
+
+    if (shouldPublish) {
+      item.status = 'PUBLISHED';
+      item.isActive = true;
+      item.publishedPayload = { ...item.draftPayload };
+      item.publishedAt = nowIso;
+    }
+
+    if (!Array.isArray(item.auditHistory)) item.auditHistory = [];
+    item.auditHistory.unshift({
+      id: `aud-${Date.now()}`,
+      action: shouldPublish ? 'APPROVED_AND_PUBLISHED' : 'APPROVED',
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: 'ADMIN',
+      fromApprovalStatus: prevApproval,
+      toApprovalStatus: 'APPROVED',
+      fromStatus: prevStatus,
+      toStatus: item.status,
+      notes: body?.notes?.trim() || (shouldPublish ? 'Approved and published to storefront' : 'Approved by Admin'),
+      timestamp: nowIso,
+    });
+
+    item.updatedBy = admin.email;
+    item.updatedAt = nowIso;
+    void companyAdminPersistenceService.upsert(CompanyContentModel, item);
+
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: shouldPublish ? 'BANNER_APPROVED_AND_PUBLISHED' : 'BANNER_APPROVED',
+      module: 'WebsiteContent',
+      entityType: 'ContentItem',
+      entityId: item.id,
+      details: `Approved hero banner "${item.title}"${item.vendorName ? ` from vendor ${item.vendorName}` : ''}.`,
+      ipAddress: req?.ip || '127.0.0.1',
+    });
+
+    if (item.vendorId) {
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'VENDOR',
+        recipientId: item.vendorId,
+        type: 'SYSTEM',
+        title: `Hero Banner Approved: ${item.title}`,
+        message: shouldPublish
+          ? 'Your hero banner proposal has been approved and is now live on Customer Website & Mobile App.'
+          : 'Your hero banner proposal has been approved by BUILDORA Admin.',
+        severity: 'SUCCESS',
+        actionUrl: '/website-content',
+        metadata: { bannerId: item.id, approvalStatus: 'APPROVED', status: item.status },
+      });
+      realtimeBus.emitVendorAndAdmin(item.vendorId, 'banner.approved', { banner: item }, tenantId);
+    }
+
+    if (shouldPublish) {
+      realtimeBus.emitPublic('content.published', { contentId: item.id, status: 'PUBLISHED' }, tenantId);
+      realtimeBus.emitToAdmin('content.published', { contentId: item.id, status: 'PUBLISHED' }, tenantId);
+    }
+
+    return {
+      success: true,
+      data: companyAdminDataService.normalizeContentRecord(item),
+      message: shouldPublish ? 'Banner approved and published live.' : 'Banner approved.',
+    };
+  }
+
+  @Post('content/:id/reject')
+  async rejectVendorBanner(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Body() body?: { reason?: string },
+    @Req() req?: any
+  ) {
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'content:publish', headerTenantId);
+    const reason = String(body?.reason || '').trim();
+    if (!reason) {
+      throw new BadRequestException('A rejection reason is required.');
+    }
+    const item = companyAdminDataService.contentItems.get(id);
+    if (!item || item.tenantId !== tenantId) throw new NotFoundException('Banner item not found.');
+
+    const nowIso = new Date().toISOString();
+    const prevApproval = item.approvalStatus || 'PENDING';
+    const prevStatus = item.status;
+
+    item.approvalStatus = 'REJECTED';
+    item.status = 'DRAFT';
+    item.publishedAt = undefined;
+    item.rejectionReason = reason;
+    item.changeRequestNotes = undefined;
+    item.reviewedBy = admin.email;
+    item.reviewedById = admin.sub;
+    item.reviewedAt = nowIso;
+
+    if (!Array.isArray(item.auditHistory)) item.auditHistory = [];
+    item.auditHistory.unshift({
+      id: `aud-${Date.now()}`,
+      action: 'REJECTED',
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: 'ADMIN',
+      fromApprovalStatus: prevApproval,
+      toApprovalStatus: 'REJECTED',
+      fromStatus: prevStatus,
+      toStatus: 'DRAFT',
+      notes: reason,
+      timestamp: nowIso,
+    });
+
+    item.updatedBy = admin.email;
+    item.updatedAt = nowIso;
+    void companyAdminPersistenceService.upsert(CompanyContentModel, item);
+
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: 'BANNER_REJECTED',
+      module: 'WebsiteContent',
+      entityType: 'ContentItem',
+      entityId: item.id,
+      details: `Rejected hero banner "${item.title}". Reason: ${reason}`,
+      ipAddress: req?.ip || '127.0.0.1',
+    });
+
+    if (item.vendorId) {
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'VENDOR',
+        recipientId: item.vendorId,
+        type: 'SYSTEM',
+        title: `Hero Banner Rejected: ${item.title}`,
+        message: `Reason: ${reason}`,
+        severity: 'WARNING',
+        actionUrl: '/website-content',
+        metadata: { bannerId: item.id, approvalStatus: 'REJECTED', reason },
+      });
+      realtimeBus.emitVendorAndAdmin(item.vendorId, 'banner.rejected', { banner: item, reason }, tenantId);
+    }
+
+    if (prevStatus === 'PUBLISHED') {
+      realtimeBus.emitPublic('content.published', { contentId: item.id, status: 'DRAFT' }, tenantId);
+    }
+
+    return { success: true, data: companyAdminDataService.normalizeContentRecord(item) };
+  }
+
+  @Post('content/:id/request-changes')
+  async requestVendorBannerChanges(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Body() body?: { notes?: string },
+    @Req() req?: any
+  ) {
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'content:publish', headerTenantId);
+    const notes = String(body?.notes || '').trim();
+    if (!notes) {
+      throw new BadRequestException('Feedback notes are required when requesting banner changes.');
+    }
+    const item = companyAdminDataService.contentItems.get(id);
+    if (!item || item.tenantId !== tenantId) throw new NotFoundException('Banner item not found.');
+
+    const nowIso = new Date().toISOString();
+    const prevApproval = item.approvalStatus || 'PENDING';
+    const prevStatus = item.status;
+
+    item.approvalStatus = 'CHANGES_REQUESTED';
+    item.status = 'DRAFT';
+    item.publishedAt = undefined;
+    item.changeRequestNotes = notes;
+    item.rejectionReason = undefined;
+    item.reviewedBy = admin.email;
+    item.reviewedById = admin.sub;
+    item.reviewedAt = nowIso;
+
+    if (!Array.isArray(item.auditHistory)) item.auditHistory = [];
+    item.auditHistory.unshift({
+      id: `aud-${Date.now()}`,
+      action: 'CHANGES_REQUESTED',
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: 'ADMIN',
+      fromApprovalStatus: prevApproval,
+      toApprovalStatus: 'CHANGES_REQUESTED',
+      fromStatus: prevStatus,
+      toStatus: 'DRAFT',
+      notes,
+      timestamp: nowIso,
+    });
+
+    item.updatedBy = admin.email;
+    item.updatedAt = nowIso;
+    void companyAdminPersistenceService.upsert(CompanyContentModel, item);
+
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: 'BANNER_CHANGES_REQUESTED',
+      module: 'WebsiteContent',
+      entityType: 'ContentItem',
+      entityId: item.id,
+      details: `Requested changes for hero banner "${item.title}": ${notes}`,
+      ipAddress: req?.ip || '127.0.0.1',
+    });
+
+    if (item.vendorId) {
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'VENDOR',
+        recipientId: item.vendorId,
+        type: 'SYSTEM',
+        title: `Changes Requested: ${item.title}`,
+        message: notes,
+        severity: 'WARNING',
+        actionUrl: '/website-content',
+        metadata: { bannerId: item.id, approvalStatus: 'CHANGES_REQUESTED', notes },
+      });
+      realtimeBus.emitVendorAndAdmin(item.vendorId, 'banner.changes_requested', { banner: item, notes }, tenantId);
+    }
+
+    if (prevStatus === 'PUBLISHED') {
+      realtimeBus.emitPublic('content.published', { contentId: item.id, status: 'DRAFT' }, tenantId);
+    }
+
+    return { success: true, data: companyAdminDataService.normalizeContentRecord(item) };
   }
 
   @Post('content/:id/publish')
@@ -5604,12 +6006,30 @@ export class CompanyAdminController {
     const item = companyAdminDataService.contentItems.get(id);
     if (!item || item.tenantId !== tenantId) throw new NotFoundException('Content item not found.');
 
+    const normalized = companyAdminDataService.normalizeContentRecord(item);
+    if (normalized.contentType === 'BANNER' && normalized.approvalStatus !== 'APPROVED') {
+      throw new BadRequestException(
+        'Unapproved vendor banner cannot be published directly. Please approve the banner first.'
+      );
+    }
+
     const nowIso = new Date().toISOString();
     item.status = 'PUBLISHED';
+    item.isActive = true;
     item.publishedPayload = { ...item.draftPayload };
     item.publishedAt = nowIso;
     item.updatedBy = admin.email;
     item.updatedAt = nowIso;
+    if (!Array.isArray(item.auditHistory)) item.auditHistory = [];
+    item.auditHistory.unshift({
+      id: `aud-${Date.now()}`,
+      action: 'PUBLISHED',
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: 'ADMIN',
+      toStatus: 'PUBLISHED',
+      timestamp: nowIso,
+    });
     void companyAdminPersistenceService.upsert(CompanyContentModel, item);
 
     companyAdminDataService.recordAuditLog({
@@ -5628,7 +6048,11 @@ export class CompanyAdminController {
     realtimeBus.emitPublic('content.published', { contentId: item.id, status: 'PUBLISHED' }, tenantId);
     realtimeBus.emitToAdmin('content.published', { contentId: item.id, status: 'PUBLISHED' }, tenantId);
 
-    return { success: true, data: item, message: 'Published to live Customer Storefront.' };
+    return {
+      success: true,
+      data: companyAdminDataService.normalizeContentRecord(item),
+      message: 'Published to live Customer Storefront.',
+    };
   }
 
   @Post('content/:id/unpublish')

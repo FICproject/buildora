@@ -1943,4 +1943,42 @@ export interface ConstructionQuotationRequest {
   createdAt: string;
 }
 
+export type HeroBannerVariant = 'DESKTOP' | 'MOBILE';
+
+export type HeroBannerApprovalStatus =
+  | 'DRAFT'
+  | 'PENDING'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'CHANGES_REQUESTED';
+
+export interface HeroBannerAuditEntry {
+  id: string;
+  action: string;
+  actorId: string;
+  actorName: string;
+  actorRole: 'ADMIN' | 'VENDOR' | 'SYSTEM';
+  fromApprovalStatus?: HeroBannerApprovalStatus | string;
+  toApprovalStatus?: HeroBannerApprovalStatus | string;
+  fromStatus?: string;
+  toStatus?: string;
+  notes?: string;
+  timestamp: string;
+}
+
+export interface HeroBannerImageUploadMeta {
+  id: string;
+  url: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  width: number;
+  height: number;
+  variant: HeroBannerVariant;
+  storageProvider: 'S3' | 'LOCAL_OBJECT_STORAGE';
+  storageKey: string;
+  uploadedAt: string;
+}
+
+
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Heart,
@@ -157,6 +157,90 @@ export const ProductDetailPage: React.FC = () => {
 
   const [compareAlert, setCompareAlert] = useState<string | null>(null);
   const [stockAlert, setStockAlert] = useState<string | null>(null);
+
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const rightPanelRef = useRef<HTMLDivElement | null>(null);
+  const stickyTopRef = useRef<number>(128);
+  const [stickyTopPx, setStickyTopPx] = useState<number>(128);
+  const [viewportMetrics, setViewportMetrics] = useState<{ width: number; height: number }>(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    height: typeof window !== 'undefined' ? window.innerHeight : 800,
+  }));
+
+  useEffect(() => {
+    const syncLayoutMetrics = () => {
+      const headerEl = document.querySelector('header');
+      const headerHeight = headerEl ? Math.round(headerEl.getBoundingClientRect().height) : 112;
+      const nextTop = Math.max(72, headerHeight + 16);
+      stickyTopRef.current = nextTop;
+      setStickyTopPx(nextTop);
+      setViewportMetrics({
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+    };
+
+    syncLayoutMetrics();
+    window.addEventListener('resize', syncLayoutMetrics);
+    let ro: ResizeObserver | undefined;
+    const headerEl = document.querySelector('header');
+    if (headerEl && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(syncLayoutMetrics);
+      ro.observe(headerEl);
+    }
+    return () => {
+      window.removeEventListener('resize', syncLayoutMetrics);
+      ro?.disconnect();
+    };
+  }, []);
+
+  // Reset gallery & right-panel scroll position cleanly when switching products.
+  useEffect(() => {
+    setActiveImageIndex(0);
+    setIsZoomed(false);
+    if (rightPanelRef.current) {
+      rightPanelRef.current.scrollTop = 0;
+    }
+  }, [slug]);
+
+  // Controlled desktop wheel handoff: right column scrolls independently until
+  // its end (Return & Exchange Policy), then full-page scroll resumes seamlessly.
+  useEffect(() => {
+    const panel = rightPanelRef.current;
+    if (!panel) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (window.innerWidth < 1024) return;
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+
+      let deltaY = e.deltaY;
+      if (e.deltaMode === 1) deltaY *= 16;
+      else if (e.deltaMode === 2) deltaY *= panel.clientHeight;
+      if (deltaY === 0) return;
+
+      const maxScrollTop = panel.scrollHeight - panel.clientHeight;
+      if (maxScrollTop <= 1) return;
+
+      if (deltaY > 0) {
+        if (panel.scrollTop < maxScrollTop - 1) {
+          e.preventDefault();
+          panel.scrollTop = Math.min(maxScrollTop, panel.scrollTop + deltaY);
+        }
+      } else {
+        const panelRect = panel.getBoundingClientRect();
+        const isPageScrolledBelowGrid = panelRect.top < stickyTopRef.current - 2;
+        if (!isPageScrolledBelowGrid && panel.scrollTop > 0) {
+          e.preventDefault();
+          panel.scrollTop = Math.max(0, panel.scrollTop + deltaY);
+        }
+      }
+    };
+
+    panel.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      panel.removeEventListener('wheel', handleWheel);
+    };
+  }, [product?.id]);
 
   // Fetch product details & related category products from Backend API
   useEffect(() => {
@@ -377,6 +461,13 @@ export const ProductDetailPage: React.FC = () => {
   const pdpStickyBarActive = !isOutOfStock && !isUnavailableCombination;
   const safeImageIndex = Math.min(activeImageIndex, Math.max(0, galleryImages.length - 1));
   const activeImageUrl = galleryImages[safeImageIndex] || galleryImages[0] || '';
+  const isTabletOrDesktop = viewportMetrics.width >= 768;
+  const isDesktopLayout = viewportMetrics.width >= 1024;
+  const bottomBarClearancePx = pdpStickyBarActive || hasBottomStickyBar ? 88 : 24;
+  const desktopPanelMaxHeightPx = Math.max(
+    420,
+    viewportMetrics.height - stickyTopPx - bottomBarClearancePx
+  );
 
   return (
     <>
@@ -395,9 +486,17 @@ export const ProductDetailPage: React.FC = () => {
         </nav>
 
         {/* 2. Top Product Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12">
+        <div
+          ref={gridRef}
+          data-testid="pdp-two-column-grid"
+          className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 xl:gap-12 items-start"
+        >
           {/* Left Column: Product Image Gallery */}
-          <div className="lg:col-span-5 space-y-4">
+          <div
+            data-testid="pdp-left-gallery-column"
+            className="md:col-span-5 md:sticky space-y-4 min-w-0"
+            style={isTabletOrDesktop ? { top: `${stickyTopPx}px` } : undefined}
+          >
             <div
               className="relative aspect-square rounded-3xl bg-white border border-slate-200/80 overflow-hidden shadow-card flex items-center justify-center p-4 select-none"
               onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
@@ -524,43 +623,21 @@ export const ProductDetailPage: React.FC = () => {
               )}
             </div>
 
-            {/* Enlarged Lightbox Preview Modal */}
-            {isLightboxOpen && activeImageUrl && (
-              <div
-                className="fixed inset-0 z-50 bg-black/80 flex flex-col items-center justify-center p-4"
-                onClick={() => setIsLightboxOpen(false)}
-              >
-                <div
-                  className="relative max-w-4xl w-full bg-white rounded-2xl p-4 sm:p-6 space-y-3"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-800 truncate">
-                      {product.name} ({safeImageIndex + 1} / {galleryImages.length})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setIsLightboxOpen(false)}
-                      className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 cursor-pointer"
-                    >
-                      Close
-                    </button>
-                  </div>
-                  <div className="flex items-center justify-center bg-slate-50 rounded-xl max-h-[70vh] overflow-hidden p-3">
-                    <img
-                      src={activeImageUrl}
-                      alt={`${product.name} enlarged`}
-                      className="max-h-[65vh] w-auto object-contain"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
           </div>
 
-          {/* Right Column: Details & Purchasing */}
-          <div className="lg:col-span-7 space-y-5">
+          {/* Right Column: Details & Purchasing (Independent Scroll Container on Desktop) */}
+          <div
+            ref={rightPanelRef}
+            tabIndex={isDesktopLayout ? 0 : undefined}
+            aria-label="Product details and specifications panel"
+            data-testid="pdp-right-scroll-panel"
+            className="md:col-span-7 space-y-5 min-w-0 lg:sticky lg:overflow-y-auto lg:overflow-x-hidden lg:pr-1 no-scrollbar lg:pb-8 outline-none focus-visible:ring-2 focus-visible:ring-slate-300/60 lg:rounded-2xl"
+            style={
+              isDesktopLayout
+                ? { top: `${stickyTopPx}px`, maxHeight: `${desktopPanelMaxHeightPx}px` }
+                : undefined
+            }
+          >
             {/* Quick Delivery & Payment Information Bar (Above Title) */}
             <ProductDeliveryInfoBar product={product} />
 
@@ -1075,6 +1152,39 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Enlarged Lightbox Preview Modal (outside sticky container for clean z-index layering) */}
+      {isLightboxOpen && activeImageUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex flex-col items-center justify-center p-4"
+          onClick={() => setIsLightboxOpen(false)}
+        >
+          <div
+            className="relative max-w-4xl w-full bg-white rounded-2xl p-4 sm:p-6 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800 truncate">
+                {product.name} ({safeImageIndex + 1} / {galleryImages.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsLightboxOpen(false)}
+                className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <div className="flex items-center justify-center bg-slate-50 rounded-xl max-h-[70vh] overflow-hidden p-3">
+              <img
+                src={activeImageUrl}
+                alt={`${product.name} enlarged`}
+                className="max-h-[65vh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── PDP Unified Bottom Sticky Action Bar ──────────────────────────────
         Shows on ALL screen sizes (Mobile, Tablet, Laptop, Desktop).

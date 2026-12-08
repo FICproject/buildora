@@ -139,6 +139,7 @@ class HomeRemoteDataSource {
         }
       }
     }
+    parsed.sort((a, b) => a.position.compareTo(b.position));
     return (
       banners: parsed,
       storeCity: data['city']?.toString(),

@@ -7,6 +7,9 @@ export interface StorefrontCmsItem {
   ctaLabel?: string;
   ctaUrl?: string;
   imageUrl?: string;
+  desktopImageUrl?: string;
+  mobileImageUrl?: string;
+  approvalStatus?: string;
   position?: number;
   status?: string;
   isActive?: boolean;
@@ -35,6 +38,10 @@ export function filterPublishedCmsItems(
 
     const status = String(item.status || 'PUBLISHED').toUpperCase();
     if (status !== 'PUBLISHED') continue;
+
+    if (item.approvalStatus !== undefined && String(item.approvalStatus).toUpperCase() !== 'APPROVED') {
+      continue;
+    }
 
     const itemType = String(item.contentType || expectedType || '').toUpperCase();
     if (expectedType && itemType && itemType !== expectedType.toUpperCase()) {
@@ -72,7 +79,10 @@ export function filterPublishedCmsItems(
       badge: String(item.badge || item.publishedPayload?.badge || '').trim(),
       ctaLabel: String(item.ctaLabel || item.publishedPayload?.ctaLabel || '').trim(),
       ctaUrl: String(item.ctaUrl || item.publishedPayload?.ctaUrl || '').trim(),
-      imageUrl: String(item.imageUrl || item.publishedPayload?.imageUrl || '').trim(),
+      imageUrl: String(item.desktopImageUrl || item.imageUrl || item.publishedPayload?.desktopImageUrl || item.publishedPayload?.imageUrl || '').trim(),
+      desktopImageUrl: String(item.desktopImageUrl || item.imageUrl || item.publishedPayload?.desktopImageUrl || item.publishedPayload?.imageUrl || '').trim(),
+      mobileImageUrl: String(item.mobileImageUrl || item.publishedPayload?.mobileImageUrl || item.desktopImageUrl || item.imageUrl || '').trim(),
+      approvalStatus: item.approvalStatus ? String(item.approvalStatus).toUpperCase() : undefined,
       position: typeof item.position === 'number' ? item.position : Number(item.position ?? 999),
       status,
       isActive: item.isActive !== false,

@@ -101,7 +101,14 @@ import {
 import { realtimeBus } from '../../realtime/realtime-bus';
 import { platformNotificationService } from '../../notifications/platform-notification.service';
 import { companyAdminSecurityService } from '../../company-admin/services/company-admin-security.service';
-import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
+import {
+  companyAdminDataService,
+  CompanyContentRecord,
+} from '../../company-admin/services/company-admin-data.service';
+import {
+  companyAdminPersistenceService,
+  CompanyContentModel,
+} from '../../company-admin/services/company-admin-persistence.service';
 import { orderSyncService } from '../../orders/services/order-sync.service';
 import { rewardPointsService } from '../../rewards/reward-points.service';
 import { gstInvoiceService } from '../../orders/services/gst-invoice.service';
@@ -153,7 +160,8 @@ import {
   ALLOWED_MSME_STATUSES,
   ALLOWED_KYC_DOCUMENT_TYPES,
   MAX_LOGO_SIZE_BYTES,
-  MAX_KYC_DOC_SIZE_BYTES
+  MAX_KYC_DOC_SIZE_BYTES,
+  isApprovedVendorBannerCtaUrl,
 } from '@buildora/validation';
 
 // Initial Demo Vendor Profile
@@ -12173,5 +12181,427 @@ export class VendorController implements OnModuleInit {
       readCount,
       totalCount,
     };
+  }
+
+  // ==================== HERO BANNER PROPOSALS (VENDOR PORTAL) ====================
+
+  @Post('content/banners/upload-image')
+  @UseInterceptors(
+    FileInterceptor('image', {
+      limits: { fileSize: 2 * 1024 * 1024 },
+    })
+  )
+  async uploadVendorHeroBannerImage(
+    @UploadedFile() file: Express.Multer.File,
+    @Headers('authorization') authHeader?: string,
+    @Query('variant') queryVariant?: string,
+    @Body('variant') bodyVariant?: string,
+    @Req() req?: Request
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    if (!file) {
+      throw new BadRequestException('Please attach a banner image file (JPG, JPEG, PNG, or WEBP).');
+    }
+    const rawVariant = String(queryVariant || bodyVariant || 'DESKTOP').trim().toUpperCase();
+    const variant = rawVariant === 'MOBILE' ? 'MOBILE' : 'DESKTOP';
+    const host = req?.get?.('host') || `localhost:${process.env.PORT || 3000}`;
+    const protocol = req?.protocol || 'http';
+    const baseUrl = `${protocol}://${host}`;
+    const meta = await storageService.uploadHeroBannerImage(
+      file.buffer,
+      file.originalname,
+      file.mimetype,
+      variant,
+      baseUrl
+    );
+    return { success: true, data: meta };
+  }
+
+  @Get('content/banners')
+  async listVendorHeroBanners(@Headers('authorization') authHeader?: string) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const list = Array.from(companyAdminDataService.contentItems.values())
+      .filter(
+        (c) =>
+          c.tenantId === tenantId &&
+          c.contentType === 'BANNER' &&
+          c.vendorId === vendor.id
+      )
+      .map((c) => companyAdminDataService.normalizeContentRecord(c))
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    return { success: true, data: list };
+  }
+
+  @Post('content/banners')
+  async createVendorHeroBanner(
+    @Headers('authorization') authHeader?: string,
+    @Body()
+    body?: {
+      title?: string;
+      subtitle?: string;
+      badge?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+      desktopImageUrl?: string;
+      mobileImageUrl?: string;
+      imageUrl?: string;
+      startDate?: string;
+      endDate?: string;
+      submitForReview?: boolean;
+    },
+    @Req() req?: Request
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+
+    const title = String(body?.title || '').trim();
+    if (!title || title.length < 4 || title.length > 120) {
+      throw new BadRequestException('Banner title must be between 4 and 120 characters.');
+    }
+
+    const ctaCheck = isApprovedVendorBannerCtaUrl(body?.ctaUrl);
+    if (!ctaCheck.isValid) {
+      throw new BadRequestException(ctaCheck.error || 'Invalid CTA destination URL.');
+    }
+
+    const desktopImageUrl = String(body?.desktopImageUrl || body?.imageUrl || '').trim();
+    const mobileImageUrl = String(body?.mobileImageUrl || desktopImageUrl || '').trim();
+    const submitForReview = body?.submitForReview !== false;
+
+    if (submitForReview && !desktopImageUrl) {
+      throw new BadRequestException('Desktop Hero Banner image is required before submitting for Admin review.');
+    }
+    if (submitForReview && !mobileImageUrl) {
+      throw new BadRequestException('Mobile Hero Banner image is required before submitting for Admin review.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const vendorDisplayName = vendor.storeName || vendor.businessInfo?.businessName || vendor.email;
+    const cleanCtaLabel = String(body?.ctaLabel || 'Explore Now').trim();
+    const approvalStatus = submitForReview ? 'PENDING' : 'DRAFT';
+    const nextPosition =
+      Array.from(companyAdminDataService.contentItems.values()).filter(
+        (c) => c.tenantId === tenantId && c.contentType === 'BANNER'
+      ).length + 1;
+
+    const draftPayload = {
+      headline: title,
+      subheadline: String(body?.subtitle || '').trim(),
+      badge: String(body?.badge || '').trim(),
+      ctaLabel: cleanCtaLabel,
+      ctaUrl: ctaCheck.normalized,
+      imageUrl: desktopImageUrl,
+      desktopImageUrl,
+      mobileImageUrl,
+    };
+
+    const record: CompanyContentRecord = {
+      id: `cnt-vbn-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      tenantId,
+      contentType: 'BANNER',
+      title,
+      subtitle: String(body?.subtitle || '').trim(),
+      badge: String(body?.badge || '').trim(),
+      ctaLabel: cleanCtaLabel,
+      ctaUrl: ctaCheck.normalized,
+      imageUrl: desktopImageUrl,
+      desktopImageUrl: desktopImageUrl || undefined,
+      mobileImageUrl: mobileImageUrl || undefined,
+      position: nextPosition,
+      // Strict server enforcement: vendor proposals are ALWAYS unpublished until Admin approves
+      status: 'DRAFT',
+      isActive: true,
+      approvalStatus,
+      vendorId: vendor.id,
+      vendorName: vendorDisplayName,
+      submittedByRole: 'VENDOR',
+      submittedById: vendor.id,
+      submittedAt: submitForReview ? nowIso : undefined,
+      auditHistory: [
+        {
+          id: `aud-${Date.now()}`,
+          action: submitForReview ? 'VENDOR_SUBMITTED_FOR_REVIEW' : 'VENDOR_DRAFT_SAVED',
+          actorId: vendor.id,
+          actorName: vendorDisplayName,
+          actorRole: 'VENDOR',
+          toApprovalStatus: approvalStatus,
+          toStatus: 'DRAFT',
+          notes: submitForReview
+            ? 'Submitted hero banner proposal for Company Admin approval'
+            : 'Saved vendor banner draft',
+          timestamp: nowIso,
+        },
+      ],
+      startDate: body?.startDate ? String(body.startDate).trim() : undefined,
+      endDate: body?.endDate ? String(body.endDate).trim() : undefined,
+      draftPayload,
+      updatedBy: vendor.email,
+      updatedAt: nowIso,
+    };
+
+    companyAdminDataService.contentItems.set(record.id, record);
+    void companyAdminPersistenceService.upsert(CompanyContentModel, record);
+
+    if (submitForReview) {
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'ADMIN',
+        recipientId: 'admin',
+        type: 'SYSTEM',
+        title: `New Vendor Hero Banner Proposal: ${record.title}`,
+        message: `${vendorDisplayName} submitted a Hero Banner proposal for Admin review.`,
+        severity: 'INFO',
+        actionUrl: '/content',
+        metadata: { bannerId: record.id, vendorId: vendor.id, vendorName: vendorDisplayName },
+      });
+      realtimeBus.emitVendorAndAdmin(vendor.id, 'banner.submitted', { banner: record }, tenantId);
+    }
+
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: vendor.id,
+      actorName: vendorDisplayName,
+      actorRole: 'VENDOR',
+      action: submitForReview ? 'VENDOR_BANNER_SUBMITTED' : 'VENDOR_BANNER_DRAFT_CREATED',
+      module: 'WebsiteContent',
+      entityType: 'ContentItem',
+      entityId: record.id,
+      details: `${vendorDisplayName} ${submitForReview ? 'submitted' : 'saved draft'} hero banner "${record.title}".`,
+      ipAddress: req?.ip || '127.0.0.1',
+    });
+
+    return { success: true, data: companyAdminDataService.normalizeContentRecord(record) };
+  }
+
+  @Patch('content/banners/:id')
+  async updateVendorHeroBanner(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string,
+    @Body()
+    body?: {
+      title?: string;
+      subtitle?: string;
+      badge?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+      desktopImageUrl?: string;
+      mobileImageUrl?: string;
+      imageUrl?: string;
+      startDate?: string;
+      endDate?: string;
+      submitForReview?: boolean;
+    },
+    @Req() req?: Request
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const item = companyAdminDataService.contentItems.get(id);
+    if (!item || item.tenantId !== tenantId || item.contentType !== 'BANNER') {
+      throw new NotFoundException('Hero banner not found.');
+    }
+    if (item.vendorId !== vendor.id) {
+      throw new ForbiddenException('You are not authorized to modify another vendor’s hero banner.');
+    }
+
+    if (body?.title !== undefined) {
+      const cleanTitle = String(body.title).trim();
+      if (!cleanTitle || cleanTitle.length < 4 || cleanTitle.length > 120) {
+        throw new BadRequestException('Banner title must be between 4 and 120 characters.');
+      }
+      item.title = cleanTitle;
+    }
+    if (body?.subtitle !== undefined) item.subtitle = String(body.subtitle).trim();
+    if (body?.badge !== undefined) item.badge = String(body.badge).trim();
+    if (body?.ctaLabel !== undefined) item.ctaLabel = String(body.ctaLabel).trim();
+    if (body?.ctaUrl !== undefined) {
+      const ctaCheck = isApprovedVendorBannerCtaUrl(body.ctaUrl);
+      if (!ctaCheck.isValid) {
+        throw new BadRequestException(ctaCheck.error || 'Invalid CTA destination URL.');
+      }
+      item.ctaUrl = ctaCheck.normalized;
+    }
+    if (body?.desktopImageUrl !== undefined) {
+      item.desktopImageUrl = String(body.desktopImageUrl).trim() || undefined;
+      item.imageUrl = item.desktopImageUrl || '';
+    }
+    if (body?.mobileImageUrl !== undefined) {
+      item.mobileImageUrl = String(body.mobileImageUrl).trim() || undefined;
+    }
+    if (body?.imageUrl !== undefined && body?.desktopImageUrl === undefined) {
+      item.imageUrl = String(body.imageUrl).trim();
+      item.desktopImageUrl = item.imageUrl || undefined;
+    }
+    if (body?.startDate !== undefined) {
+      item.startDate = body.startDate ? String(body.startDate).trim() : undefined;
+    }
+    if (body?.endDate !== undefined) {
+      item.endDate = body.endDate ? String(body.endDate).trim() : undefined;
+    }
+
+    const wasLiveOrApproved = item.status === 'PUBLISHED' || item.approvalStatus === 'APPROVED';
+    const prevApproval = item.approvalStatus;
+    const prevStatus = item.status;
+    const submitForReview = body?.submitForReview !== false;
+
+    if (submitForReview && !item.desktopImageUrl) {
+      throw new BadRequestException('Desktop Hero Banner image is required before submitting for review.');
+    }
+    if (submitForReview && !item.mobileImageUrl) {
+      throw new BadRequestException('Mobile Hero Banner image is required before submitting for review.');
+    }
+
+    // Security invariant: Vendor edits NEVER self-approve; editing live/approved content resets to PENDING/DRAFT
+    const nowIso = new Date().toISOString();
+    item.status = 'DRAFT';
+    item.publishedAt = undefined;
+    item.publishedPayload = undefined;
+    item.approvalStatus = submitForReview ? 'PENDING' : 'DRAFT';
+    if (submitForReview) {
+      item.submittedAt = nowIso;
+    }
+    item.rejectionReason = undefined;
+    item.changeRequestNotes = undefined;
+    item.draftPayload = {
+      ...(item.draftPayload || {}),
+      headline: item.title,
+      subheadline: item.subtitle,
+      badge: item.badge,
+      ctaLabel: item.ctaLabel,
+      ctaUrl: item.ctaUrl,
+      imageUrl: item.desktopImageUrl || item.imageUrl || '',
+      desktopImageUrl: item.desktopImageUrl || item.imageUrl || '',
+      mobileImageUrl: item.mobileImageUrl || item.desktopImageUrl || item.imageUrl || '',
+    };
+
+    const vendorDisplayName = vendor.storeName || vendor.businessInfo?.businessName || vendor.email;
+    if (!Array.isArray(item.auditHistory)) item.auditHistory = [];
+    item.auditHistory.unshift({
+      id: `aud-${Date.now()}`,
+      action: wasLiveOrApproved
+        ? 'REAPPROVAL_REQUIRED_ON_VENDOR_EDIT'
+        : submitForReview
+          ? 'VENDOR_RESUBMITTED_FOR_REVIEW'
+          : 'VENDOR_UPDATED_DRAFT',
+      actorId: vendor.id,
+      actorName: vendorDisplayName,
+      actorRole: 'VENDOR',
+      fromApprovalStatus: prevApproval,
+      toApprovalStatus: item.approvalStatus,
+      fromStatus: prevStatus,
+      toStatus: 'DRAFT',
+      notes: wasLiveOrApproved
+        ? 'Vendor edited previously approved/live banner; reset to PENDING for Admin re-approval.'
+        : undefined,
+      timestamp: nowIso,
+    });
+    item.updatedBy = vendor.email;
+    item.updatedAt = nowIso;
+    void companyAdminPersistenceService.upsert(CompanyContentModel, item);
+
+    if (prevStatus === 'PUBLISHED') {
+      realtimeBus.emitPublic('content.published', { contentId: item.id, status: 'DRAFT' }, tenantId);
+    }
+    if (item.approvalStatus === 'PENDING') {
+      await platformNotificationService.dispatch({
+        tenantId,
+        recipientRole: 'ADMIN',
+        recipientId: 'admin',
+        type: 'SYSTEM',
+        title: `Vendor Hero Banner Resubmitted: ${item.title}`,
+        message: `${vendorDisplayName} updated and resubmitted a Hero Banner proposal for Admin review.`,
+        severity: 'INFO',
+        actionUrl: '/content',
+        metadata: { bannerId: item.id, vendorId: vendor.id },
+      });
+      realtimeBus.emitVendorAndAdmin(vendor.id, 'banner.submitted', { banner: item }, tenantId);
+    }
+
+    return { success: true, data: companyAdminDataService.normalizeContentRecord(item) };
+  }
+
+  @Post('content/banners/:id/submit')
+  async submitVendorHeroBanner(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const item = companyAdminDataService.contentItems.get(id);
+    if (!item || item.tenantId !== tenantId || item.contentType !== 'BANNER') {
+      throw new NotFoundException('Hero banner not found.');
+    }
+    if (item.vendorId !== vendor.id) {
+      throw new ForbiddenException('You are not authorized to submit another vendor’s hero banner.');
+    }
+    if (!item.desktopImageUrl || !item.mobileImageUrl) {
+      throw new BadRequestException('Both Desktop and Mobile Hero Banner images are required before submission.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const prevApproval = item.approvalStatus;
+    item.approvalStatus = 'PENDING';
+    item.status = 'DRAFT';
+    item.submittedAt = nowIso;
+    item.updatedBy = vendor.email;
+    item.updatedAt = nowIso;
+
+    const vendorDisplayName = vendor.storeName || vendor.businessInfo?.businessName || vendor.email;
+    if (!Array.isArray(item.auditHistory)) item.auditHistory = [];
+    item.auditHistory.unshift({
+      id: `aud-${Date.now()}`,
+      action: 'VENDOR_SUBMITTED_FOR_REVIEW',
+      actorId: vendor.id,
+      actorName: vendorDisplayName,
+      actorRole: 'VENDOR',
+      fromApprovalStatus: prevApproval,
+      toApprovalStatus: 'PENDING',
+      timestamp: nowIso,
+    });
+    void companyAdminPersistenceService.upsert(CompanyContentModel, item);
+
+    await platformNotificationService.dispatch({
+      tenantId,
+      recipientRole: 'ADMIN',
+      recipientId: 'admin',
+      type: 'SYSTEM',
+      title: `Vendor Hero Banner Review Requested: ${item.title}`,
+      message: `${vendorDisplayName} submitted "${item.title}" for Admin approval.`,
+      severity: 'INFO',
+      actionUrl: '/content',
+      metadata: { bannerId: item.id, vendorId: vendor.id },
+    });
+    realtimeBus.emitVendorAndAdmin(vendor.id, 'banner.submitted', { banner: item }, tenantId);
+
+    return { success: true, data: companyAdminDataService.normalizeContentRecord(item) };
+  }
+
+  @Delete('content/banners/:id')
+  async deleteVendorHeroBanner(
+    @Param('id') id: string,
+    @Headers('authorization') authHeader?: string
+  ) {
+    const vendor = await resolveStrictAuthenticatedVendor(authHeader);
+    assertOperationalVendor(vendor);
+    const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
+    const item = companyAdminDataService.contentItems.get(id);
+    if (!item || item.tenantId !== tenantId || item.contentType !== 'BANNER') {
+      throw new NotFoundException('Hero banner not found.');
+    }
+    if (item.vendorId !== vendor.id) {
+      throw new ForbiddenException('You are not authorized to delete another vendor’s hero banner.');
+    }
+    if (item.status === 'PUBLISHED') {
+      throw new BadRequestException('Live published banners cannot be deleted directly by a vendor. Please contact Admin to unpublish.');
+    }
+
+    companyAdminDataService.contentItems.delete(id);
+    await companyAdminPersistenceService.remove(CompanyContentModel, id);
+    return { success: true, data: { id, deleted: true } };
   }
 }

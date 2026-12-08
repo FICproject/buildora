@@ -10,17 +10,41 @@ class HomeBannerModel extends HomeBanner {
     required super.ctaLabel,
     required super.ctaUrl,
     required super.imageUrl,
+    super.desktopImageUrl,
+    super.mobileImageUrl,
+    super.position,
   });
+
+  static DateTime? _parseBoundaryDate(dynamic raw, {required bool endOfDay}) {
+    if (raw == null) return null;
+    final clean = raw.toString().trim();
+    if (clean.isEmpty) return null;
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(clean)) {
+      return DateTime.tryParse(
+        '${clean}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}',
+      );
+    }
+    return DateTime.tryParse(clean);
+  }
 
   static HomeBannerModel? tryFromJson(Map<String, dynamic> json) {
     final status = (json['status'] ?? 'PUBLISHED').toString().toUpperCase();
     final isActive = json['isActive'] as bool? ?? true;
-    if (!isActive ||
-        status == 'DRAFT' ||
-        status == 'INACTIVE' ||
-        status == 'ARCHIVED') {
+    if (!isActive || status != 'PUBLISHED') {
       return null;
     }
+    final rawApproval = json['approvalStatus']?.toString().trim().toUpperCase();
+    if (rawApproval != null &&
+        rawApproval.isNotEmpty &&
+        rawApproval != 'APPROVED') {
+      return null;
+    }
+
+    final now = DateTime.now();
+    final startDate = _parseBoundaryDate(json['startDate'], endOfDay: false);
+    if (startDate != null && now.isBefore(startDate)) return null;
+    final endDate = _parseBoundaryDate(json['endDate'], endOfDay: true);
+    if (endDate != null && now.isAfter(endDate)) return null;
 
     final title = (json['title'] ?? '').toString().trim();
     final ctaUrl = (json['ctaUrl'] ?? '/products').toString().trim();
@@ -29,8 +53,20 @@ class HomeBannerModel extends HomeBanner {
     final publishedPayload = json['publishedPayload'];
     final payloadMap =
         publishedPayload is Map<String, dynamic> ? publishedPayload : null;
-    final image =
-        (json['imageUrl'] ?? payloadMap?['imageUrl'] ?? '').toString().trim();
+    final desktopImage = (json['desktopImageUrl'] ??
+            payloadMap?['desktopImageUrl'] ??
+            json['imageUrl'] ??
+            payloadMap?['imageUrl'] ??
+            '')
+        .toString()
+        .trim();
+    final mobileImage = (json['mobileImageUrl'] ??
+            payloadMap?['mobileImageUrl'] ??
+            desktopImage)
+        .toString()
+        .trim();
+    final effectiveMobileImage =
+        mobileImage.isNotEmpty ? mobileImage : desktopImage;
 
     return HomeBannerModel(
       id: (json['id'] ?? title).toString(),
@@ -39,7 +75,10 @@ class HomeBannerModel extends HomeBanner {
       subtitle: (json['subtitle'] ?? '').toString().trim(),
       ctaLabel: (json['ctaLabel'] ?? 'Explore Now').toString().trim(),
       ctaUrl: ctaUrl,
-      imageUrl: image,
+      imageUrl: effectiveMobileImage,
+      desktopImageUrl: desktopImage,
+      mobileImageUrl: mobileImage,
+      position: (json['position'] as num?)?.toInt() ?? 999,
     );
   }
 }

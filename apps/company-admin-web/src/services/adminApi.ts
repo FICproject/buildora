@@ -950,8 +950,30 @@ export const adminApi = {
     }),
 
   // Website Content
-  getContent: (type = 'ALL') =>
-    rawRequest<any[]>(`/company-admin/content?type=${encodeURIComponent(type)}`),
+  uploadBannerImage: async (
+    file: File,
+    variant: 'DESKTOP' | 'MOBILE' = 'DESKTOP'
+  ): Promise<{ url: string; width: number; height: number; fileSize: number; mimeType: string; variant: 'DESKTOP' | 'MOBILE' }> => {
+    const store = useAdminAuthStore.getState();
+    const formData = new FormData();
+    formData.append('image', file);
+    formData.append('variant', variant);
+    const headers: Record<string, string> = {};
+    if (store.accessToken) headers['Authorization'] = `Bearer ${store.accessToken}`;
+    if (store.tenant?.id) headers['x-tenant-id'] = store.tenant.id;
+    const res = await fetch(`${API_BASE}/company-admin/content/upload-banner-image?variant=${encodeURIComponent(variant)}`, {
+      method: 'POST',
+      headers,
+      body: formData,
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json?.message || 'Failed to upload banner image');
+    return json.data || json;
+  },
+  getContent: (type = 'ALL', approvalStatus = 'ALL') =>
+    rawRequest<any[]>(
+      `/company-admin/content?type=${encodeURIComponent(type)}&approvalStatus=${encodeURIComponent(approvalStatus)}`
+    ),
   createContent: (payload: any) =>
     rawRequest<any>('/company-admin/content', {
       method: 'POST',
@@ -966,6 +988,26 @@ export const adminApi = {
     rawRequest<any>(`/company-admin/content/${id}/publish`, { method: 'POST' }),
   unpublishContent: (id: string) =>
     rawRequest<any>(`/company-admin/content/${id}/unpublish`, { method: 'POST' }),
+  approveContent: (id: string, payload?: { publishNow?: boolean; notes?: string; position?: number }) =>
+    rawRequest<any>(`/company-admin/content/${encodeURIComponent(id)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(payload || { publishNow: true }),
+    }),
+  rejectContent: (id: string, reason: string) =>
+    rawRequest<any>(`/company-admin/content/${encodeURIComponent(id)}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  requestContentChanges: (id: string, notes: string) =>
+    rawRequest<any>(`/company-admin/content/${encodeURIComponent(id)}/request-changes`, {
+      method: 'POST',
+      body: JSON.stringify({ notes }),
+    }),
+  reorderContent: (orderedIds: string[]) =>
+    rawRequest<any>('/company-admin/content/reorder', {
+      method: 'POST',
+      body: JSON.stringify({ orderedIds }),
+    }),
   deleteContent: (id: string) =>
     rawRequest<any>(`/company-admin/content/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getKnowledgeHub: () => rawRequest<any>('/company-admin/content/knowledge-hub'),

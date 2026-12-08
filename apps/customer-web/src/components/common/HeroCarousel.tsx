@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useLocationStore } from '../../store/useLocationStore';
 import { useStoreConfigStore } from '../../store/useStoreConfigStore';
+import { filterPublishedCmsItems } from '../../utils/storefrontContent';
 
 interface SlideData {
   id: string | number;
@@ -48,7 +49,10 @@ export const HeroCarousel: React.FC = () => {
 
   const { pincode, locality, warehouseName, etaMinutes } = useLocationStore();
   const storeConfig = useStoreConfigStore((s) => s.config);
-  const apiBanners: any[] = storeConfig?.content?.banners || [];
+  const apiBanners = React.useMemo(
+    () => filterPublishedCmsItems(storeConfig?.content?.banners || [], 'BANNER'),
+    [storeConfig?.content?.banners]
+  );
 
   const slides: SlideData[] = React.useMemo(() => {
     if (apiBanners.length > 0) {
@@ -64,7 +68,7 @@ export const HeroCarousel: React.FC = () => {
           highlights: Array.isArray(b.publishedPayload?.highlights) ? b.publishedPayload.highlights : [storeConfig?.city || 'Bengaluru', 'GST Verified'],
           ctaText: b.ctaLabel || 'Browse Catalog',
           ctaLink: b.ctaUrl || '/products',
-          imageUrl: b.imageUrl || b.publishedPayload?.imageUrl || '',
+          imageUrl: b.desktopImageUrl || b.imageUrl || b.publishedPayload?.desktopImageUrl || b.publishedPayload?.imageUrl || '',
           fallbackGradient: style.fallbackGradient,
           icon: style.icon,
         };

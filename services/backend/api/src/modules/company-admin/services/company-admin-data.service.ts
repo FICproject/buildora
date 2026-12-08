@@ -191,6 +191,20 @@ export interface CompanyQuotationRecord {
   updatedAt: string;
 }
 
+export interface ContentAuditHistoryEntry {
+  id: string;
+  action: string;
+  actorId: string;
+  actorName: string;
+  actorRole: 'ADMIN' | 'VENDOR' | 'SYSTEM';
+  fromApprovalStatus?: string;
+  toApprovalStatus?: string;
+  fromStatus?: string;
+  toStatus?: string;
+  notes?: string;
+  timestamp: string;
+}
+
 export interface CompanyContentRecord {
   id: string;
   tenantId: string;
@@ -207,8 +221,23 @@ export interface CompanyContentRecord {
   ctaLabel?: string;
   ctaUrl?: string;
   imageUrl?: string;
+  desktopImageUrl?: string;
+  mobileImageUrl?: string;
   position: number;
   status: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED';
+  isActive?: boolean;
+  approvalStatus?: 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'CHANGES_REQUESTED';
+  vendorId?: string;
+  vendorName?: string;
+  submittedByRole?: 'ADMIN' | 'VENDOR';
+  submittedById?: string;
+  submittedAt?: string;
+  reviewedBy?: string;
+  reviewedById?: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
+  changeRequestNotes?: string;
+  auditHistory?: ContentAuditHistoryEntry[];
   draftPayload: Record<string, any>;
   publishedPayload?: Record<string, any>;
   startDate?: string;
@@ -952,19 +981,38 @@ export class CompanyAdminDataService implements OnModuleInit {
         ctaUrl: '/products',
         imageUrl:
           'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1200&q=80',
+        desktopImageUrl:
+          'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1280&q=80',
+        mobileImageUrl:
+          'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1080&q=80',
         position: 1,
         status: 'PUBLISHED',
+        isActive: true,
+        approvalStatus: 'APPROVED',
+        submittedByRole: 'ADMIN',
+        submittedById: 'admin@buildora.in',
+        submittedAt: nowIso,
+        reviewedBy: 'admin@buildora.in',
+        reviewedAt: nowIso,
         draftPayload: {
           headline: '60-Minute Site Delivery Across Bengaluru',
           subheadline:
             'Cement, TMT Steel, Electricals & Plumbing dispatched direct from verified warehouses.',
           themeColor: '#23438F',
+          desktopImageUrl:
+            'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1280&q=80',
+          mobileImageUrl:
+            'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1080&q=80',
         },
         publishedPayload: {
           headline: '60-Minute Site Delivery Across Bengaluru',
           subheadline:
             'Cement, TMT Steel, Electricals & Plumbing dispatched direct from verified warehouses.',
           themeColor: '#23438F',
+          desktopImageUrl:
+            'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1280&q=80',
+          mobileImageUrl:
+            'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1080&q=80',
         },
         updatedBy: 'admin@buildora.in',
         updatedAt: nowIso,
@@ -1013,6 +1061,13 @@ export class CompanyAdminDataService implements OnModuleInit {
         ctaUrl: '/products',
         position: 1,
         status: 'PUBLISHED',
+        isActive: true,
+        approvalStatus: 'APPROVED',
+        submittedByRole: 'ADMIN',
+        submittedById: 'hyd-admin@buildora.in',
+        submittedAt: nowIso,
+        reviewedBy: 'hyd-admin@buildora.in',
+        reviewedAt: nowIso,
         draftPayload: { headline: 'Hyderabad Express Construction Supply' },
         publishedPayload: { headline: 'Hyderabad Express Construction Supply' },
         updatedBy: 'hyd-admin@buildora.in',
@@ -1341,7 +1396,9 @@ export class CompanyAdminDataService implements OnModuleInit {
       for (const t of tenants) this.tenants.set(t.id, t);
       for (const u of users) this.adminUsers.set(u.id, u);
       for (const q of quotes) this.quotations.set(q.id, q);
-      for (const c of contents) this.contentItems.set(c.id, c);
+      for (const c of contents) {
+        this.contentItems.set(c.id, this.normalizeContentRecord(c));
+      }
       for (const dp of partners) this.deliveryPartners.set(dp.id, dp);
       // Replace offline placeholder customer seeds with real MongoDB registered customer records
       for (const [custId, existingCust] of Array.from(this.customers.entries())) {
@@ -4180,6 +4237,30 @@ export class CompanyAdminDataService implements OnModuleInit {
     };
   }
 
+  normalizeContentRecord(raw: CompanyContentRecord): CompanyContentRecord {
+    const isVendorSubmission = Boolean(raw.vendorId) || raw.submittedByRole === 'VENDOR';
+    const desktopImg = String(
+      raw.desktopImageUrl || raw.imageUrl || raw.publishedPayload?.desktopImageUrl || raw.draftPayload?.desktopImageUrl || ''
+    ).trim();
+    const mobileImg = String(
+      raw.mobileImageUrl || raw.publishedPayload?.mobileImageUrl || raw.draftPayload?.mobileImageUrl || desktopImg || ''
+    ).trim();
+    const defaultApproval: CompanyContentRecord['approvalStatus'] = isVendorSubmission
+      ? raw.approvalStatus || (raw.status === 'PUBLISHED' ? 'APPROVED' : 'PENDING')
+      : raw.approvalStatus || 'APPROVED';
+
+    return {
+      ...raw,
+      isActive: raw.isActive !== false,
+      desktopImageUrl: desktopImg || undefined,
+      mobileImageUrl: mobileImg || undefined,
+      imageUrl: desktopImg || raw.imageUrl || '',
+      submittedByRole: raw.submittedByRole || (isVendorSubmission ? 'VENDOR' : 'ADMIN'),
+      approvalStatus: defaultApproval,
+      auditHistory: Array.isArray(raw.auditHistory) ? raw.auditHistory : [],
+    };
+  }
+
   getPublishedStorefrontContent(tenantId: string) {
     const cleanTenant = tenantId || DEFAULT_TENANT_ID;
     const now = Date.now();
@@ -4191,8 +4272,13 @@ export class CompanyAdminDataService implements OnModuleInit {
       return new Date(clean).getTime();
     };
     const items = Array.from(this.contentItems.values())
-      .filter((c) => c.tenantId === cleanTenant && c.status === 'PUBLISHED' && (c as any).isActive !== false)
+      .map((raw) => this.normalizeContentRecord(raw))
+      .filter((c) => c.tenantId === cleanTenant && c.status === 'PUBLISHED' && c.isActive !== false)
       .filter((c) => {
+        if (c.contentType === 'BANNER') {
+          // Strict gate: never surface unapproved vendor or pending/rejected/changes_requested banners
+          if (c.approvalStatus !== 'APPROVED') return false;
+        }
         if (c.startDate) {
           const s = parseDateBoundary(c.startDate, false);
           if (!Number.isNaN(s) && now < s) return false;
@@ -4205,9 +4291,28 @@ export class CompanyAdminDataService implements OnModuleInit {
       })
       .sort((a, b) => Number(a.position ?? 999) - Number(b.position ?? 999));
 
+    const publishedBanners = items
+      .filter((i) => i.contentType === 'BANNER')
+      .map((b) => {
+        const desktop = b.desktopImageUrl || b.imageUrl || b.publishedPayload?.desktopImageUrl || '';
+        const mobile = b.mobileImageUrl || b.publishedPayload?.mobileImageUrl || desktop || '';
+        return {
+          ...b,
+          imageUrl: desktop,
+          desktopImageUrl: desktop,
+          mobileImageUrl: mobile,
+          publishedPayload: {
+            ...(b.publishedPayload || {}),
+            imageUrl: desktop,
+            desktopImageUrl: desktop,
+            mobileImageUrl: mobile,
+          },
+        };
+      });
+
     return {
       tenantId: cleanTenant,
-      banners: items.filter((i) => i.contentType === 'BANNER'),
+      banners: publishedBanners,
       announcements: items.filter((i) => i.contentType === 'ANNOUNCEMENT'),
       // Deprecated Website Content types (removed from Admin WebsiteContentPage CMS) are excluded
       // so orphaned DB blocks never resurface on storefront clients.

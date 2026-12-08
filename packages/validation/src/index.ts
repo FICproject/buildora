@@ -1579,3 +1579,117 @@ export function validateRewardPointsPerUnit(raw: unknown): {
   }
   return { isValid: true, value: parsed };
 }
+
+export const MAX_HERO_BANNER_IMAGE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+
+export const HERO_BANNER_SPECS = {
+  DESKTOP: {
+    recommendedWidth: 1280,
+    recommendedHeight: 800,
+    minWidth: 800,
+    minHeight: 500,
+    maxWidth: 3840,
+    maxHeight: 2400,
+    minAspectRatio: 1.4,
+    maxAspectRatio: 1.95,
+    aspectLabel: '16:10 (1.40:1 – 1.95:1)',
+  },
+  MOBILE: {
+    recommendedWidth: 1080,
+    recommendedHeight: 600,
+    minWidth: 720,
+    minHeight: 400,
+    maxWidth: 2560,
+    maxHeight: 1440,
+    minAspectRatio: 1.5,
+    maxAspectRatio: 2.15,
+    aspectLabel: '16:9 / 1.8:1 (1.50:1 – 2.15:1)',
+  },
+} as const;
+
+export const APPROVED_VENDOR_BANNER_CTA_PREFIXES = [
+  '/products',
+  '/deals',
+  '/new-launches',
+  '/categories',
+  '/order-materials',
+  '/bulk-quote',
+] as const;
+
+export function validateHeroBannerDimensions(
+  width: number,
+  height: number,
+  variant: 'DESKTOP' | 'MOBILE'
+): { isValid: boolean; error?: string } {
+  const spec = HERO_BANNER_SPECS[variant];
+  const label = variant === 'DESKTOP' ? 'Desktop Hero Banner' : 'Mobile Hero Banner';
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return { isValid: false, error: `Invalid ${label} image dimensions.` };
+  }
+  if (width < spec.minWidth || height < spec.minHeight) {
+    return {
+      isValid: false,
+      error: `${label} (${width}×${height}px) is below minimum resolution (${spec.minWidth}×${spec.minHeight}px; recommended ${spec.recommendedWidth}×${spec.recommendedHeight}px).`,
+    };
+  }
+  if (width > spec.maxWidth || height > spec.maxHeight) {
+    return {
+      isValid: false,
+      error: `${label} (${width}×${height}px) exceeds maximum resolution (${spec.maxWidth}×${spec.maxHeight}px).`,
+    };
+  }
+  const ratio = width / height;
+  if (ratio < spec.minAspectRatio || ratio > spec.maxAspectRatio) {
+    return {
+      isValid: false,
+      error: `${label} aspect ratio (${ratio.toFixed(2)}:1) is outside allowed range ${spec.aspectLabel}. Recommended: ${spec.recommendedWidth}×${spec.recommendedHeight}px.`,
+    };
+  }
+  return { isValid: true };
+}
+
+export function isApprovedVendorBannerCtaUrl(rawUrl?: string): {
+  isValid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) {
+    return { isValid: true, normalized: '/products' };
+  }
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith('http://') ||
+    lower.startsWith('https://') ||
+    lower.startsWith('//') ||
+    lower.startsWith('javascript:') ||
+    lower.startsWith('data:')
+  ) {
+    return {
+      isValid: false,
+      normalized: '',
+      error:
+        'Vendor banners may only link to approved internal BUILDORA storefront routes (e.g. /products, /deals, /new-launches, /categories/<slug>).',
+    };
+  }
+  if (!trimmed.startsWith('/')) {
+    return {
+      isValid: false,
+      normalized: '',
+      error: 'CTA destination must be an internal storefront route starting with "/".',
+    };
+  }
+  const pathOnly = trimmed.split('?')[0].split('#')[0];
+  const allowed = APPROVED_VENDOR_BANNER_CTA_PREFIXES.some(
+    (prefix) => pathOnly === prefix || pathOnly.startsWith(`${prefix}/`)
+  );
+  if (!allowed) {
+    return {
+      isValid: false,
+      normalized: '',
+      error: `Destination "${pathOnly}" is not allowed for vendor banners. Allowed routes: ${APPROVED_VENDOR_BANNER_CTA_PREFIXES.join(', ')}.`,
+    };
+  }
+  return { isValid: true, normalized: trimmed };
+}
+

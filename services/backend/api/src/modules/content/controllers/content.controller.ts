@@ -1,10 +1,26 @@
-import { Controller, Get, Post, Param, Body, Headers, Header, Query } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Headers, Header, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { dbStore } from '../../../database/store';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { DEFAULT_TENANT_ID } from '../../vendors/controllers/vendor.controller';
+import { storageService } from '../../vendors/services/storage.service';
 
 @Controller('api/v1')
 export class ContentController {
+  @Get('content/uploads/hero-banners/:filename')
+  async serveHeroBannerImage(
+    @Param('filename') filename: string,
+    @Res() res: Response
+  ) {
+    const fileMeta = await storageService.getHeroBannerFileAsync(filename);
+    res.setHeader('Content-Type', fileMeta.mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    if (fileMeta.buffer) {
+      return res.send(fileMeta.buffer);
+    }
+    return res.sendFile(fileMeta.filePath);
+  }
+
   @Get('content/storefront')
   @Header('Cache-Control', 'no-store, no-cache, must-revalidate')
   getPublishedStorefront(@Headers('x-tenant-id') tenantId?: string) {

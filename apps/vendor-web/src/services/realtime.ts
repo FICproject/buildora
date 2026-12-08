@@ -179,6 +179,13 @@ export function initVendorRealtime() {
     socket.on(extraEvt, (payload) => refreshAll(extraEvt, payload));
   }
 
+  for (const bannerEvt of ['banner.approved', 'banner.rejected', 'banner.changes_requested']) {
+    socket.on(bannerEvt, (payload) => {
+      window.dispatchEvent(new CustomEvent('buildora:vendor-banner-updated', { detail: payload }));
+      refreshAll(bannerEvt, payload);
+    });
+  }
+
   socket.on('support.ticket.updated', (payload) => {
     refreshAll('support.ticket.updated', payload);
   });

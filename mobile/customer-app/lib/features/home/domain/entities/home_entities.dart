@@ -10,6 +10,9 @@ class HomeBanner extends Equatable {
   final String ctaLabel;
   final String ctaUrl;
   final String imageUrl;
+  final String desktopImageUrl;
+  final String mobileImageUrl;
+  final int position;
 
   const HomeBanner({
     required this.id,
@@ -19,11 +22,24 @@ class HomeBanner extends Equatable {
     required this.ctaLabel,
     required this.ctaUrl,
     required this.imageUrl,
+    this.desktopImageUrl = '',
+    this.mobileImageUrl = '',
+    this.position = 999,
   });
 
   @override
-  List<Object?> get props =>
-      [id, badge, title, subtitle, ctaLabel, ctaUrl, imageUrl];
+  List<Object?> get props => [
+        id,
+        badge,
+        title,
+        subtitle,
+        ctaLabel,
+        ctaUrl,
+        imageUrl,
+        desktopImageUrl,
+        mobileImageUrl,
+        position,
+      ];
 }
 
 /// Active category node for Quick Category strip and Explore Categories grid.

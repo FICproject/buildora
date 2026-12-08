@@ -7,16 +7,24 @@ import {
   MAX_LOGO_SIZE_BYTES,
   MAX_KYC_DOC_SIZE_BYTES,
   MAX_PRODUCT_IMAGE_SIZE_BYTES,
+  MAX_HERO_BANNER_IMAGE_SIZE_BYTES,
   MIN_PRODUCT_IMAGE_DIMENSION,
   MAX_PRODUCT_IMAGE_DIMENSION,
   ALLOWED_KYC_DOCUMENT_TYPES,
   validateLogoFileMetadata,
   validateKycDocumentMetadata,
+  validateHeroBannerDimensions,
   detectImageSignature,
   detectKycDocumentSignature,
   extractImageDimensionsFromBuffer
 } from '@buildora/validation';
-import { VendorLogoMetadata, VendorKycDocument, ProductImageItem } from '@buildora/types';
+import {
+  VendorLogoMetadata,
+  VendorKycDocument,
+  ProductImageItem,
+  HeroBannerImageUploadMeta,
+  HeroBannerVariant,
+} from '@buildora/types';
 
 const StoredBinaryFileSchema = new Schema(
   {
@@ -47,13 +55,20 @@ export class StorageService {
   private readonly localDocDir = path.resolve(process.cwd(), 'uploads', 'vendor-docs');
   private readonly localPartnerDocDir = path.resolve(process.cwd(), 'uploads', 'delivery-partner-docs');
   private readonly localProductImagesDir = path.resolve(process.cwd(), 'uploads', 'product-images');
+  private readonly localHeroBannersDir = path.resolve(process.cwd(), 'uploads', 'hero-banners');
 
   constructor() {
     this.ensureLocalDirs();
   }
 
   private ensureLocalDirs() {
-    for (const dir of [this.localLogoDir, this.localDocDir, this.localPartnerDocDir, this.localProductImagesDir]) {
+    for (const dir of [
+      this.localLogoDir,
+      this.localDocDir,
+      this.localPartnerDocDir,
+      this.localProductImagesDir,
+      this.localHeroBannersDir,
+    ]) {
       try {
         if (!fs.existsSync(dir)) {
           fs.mkdirSync(dir, { recursive: true });
@@ -304,6 +319,144 @@ export class StorageService {
     const mimeType =
       ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
     return { filePath, mimeType };
+  }
+
+  /**
+   * Validates and stores an uploaded Hero Banner image (JPG, JPEG, PNG, WEBP <= 2 MB),
+   * enforcing responsive dimensions and aspect ratio tolerances per DESKTOP / MOBILE slot.
+   */
+  async uploadHeroBannerImage(
+    buffer: Buffer,
+    originalName: string,
+    reportedMimeType: string,
+    variant: HeroBannerVariant = 'DESKTOP',
+    baseUrl?: string
+  ): Promise<HeroBannerImageUploadMeta> {
+    const cleanVariant: HeroBannerVariant =
+      String(variant || 'DESKTOP').toUpperCase() === 'MOBILE' ? 'MOBILE' : 'DESKTOP';
+
+    if (!buffer || buffer.length === 0) {
+      throw new BadRequestException('Uploaded hero banner image file is empty.');
+    }
+    if (buffer.length > MAX_HERO_BANNER_IMAGE_SIZE_BYTES) {
+      throw new BadRequestException('Hero banner image file size must not exceed 2 MB.');
+    }
+
+    const metaCheck = validateLogoFileMetadata(reportedMimeType, buffer.length, originalName);
+    if (!metaCheck.isValid) {
+      throw new BadRequestException(
+        (metaCheck.error || '').replace(/for business logos/i, 'for hero banners').replace(/Business logo/i, 'Hero banner')
+      );
+    }
+
+    const detected = this.detectImageTypeFromBuffer(buffer);
+    if (!detected) {
+      throw new BadRequestException(
+        'Invalid banner image file content. File signature does not match genuine JPG, JPEG, PNG, or WEBP.'
+      );
+    }
+
+    const dims = extractImageDimensionsFromBuffer(buffer);
+    if (!dims) {
+      throw new BadRequestException(
+        'Unable to read valid banner image dimensions. Please upload an uncorrupted JPG, PNG, or WEBP image.'
+      );
+    }
+
+    const dimCheck = validateHeroBannerDimensions(dims.width, dims.height, cleanVariant);
+    if (!dimCheck.isValid) {
+      throw new BadRequestException(dimCheck.error || 'Hero banner image dimensions do not match required specifications.');
+    }
+
+    const imgId = `hban-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const variantPrefix = cleanVariant === 'MOBILE' ? 'mobile' : 'desktop';
+    const safeFileName = `hero-banner-${variantPrefix}-${crypto.randomUUID()}.${detected.ext}`;
+    const uploadedAt = new Date().toISOString();
+
+    const s3Bucket = process.env.AWS_S3_BUCKET;
+    if (s3Bucket && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {
+      const region = process.env.AWS_REGION || 'ap-south-1';
+      const url = `https://${s3Bucket}.s3.${region}.amazonaws.com/hero-banners/${safeFileName}`;
+      return {
+        id: imgId,
+        url,
+        fileName: originalName,
+        mimeType: detected.mimeType,
+        fileSize: buffer.length,
+        width: dims.width,
+        height: dims.height,
+        variant: cleanVariant,
+        storageProvider: 'S3',
+        storageKey: safeFileName,
+        uploadedAt,
+      };
+    }
+
+    this.ensureLocalDirs();
+    const targetPath = path.join(this.localHeroBannersDir, safeFileName);
+    await fs.promises.writeFile(targetPath, buffer);
+    await this.persistBinaryFile('hero-banner', safeFileName, originalName, detected.mimeType, buffer, uploadedAt);
+
+    const origin = baseUrl || `http://localhost:${process.env.PORT || 3000}`;
+    return {
+      id: imgId,
+      url: `${origin}/api/v1/content/uploads/hero-banners/${safeFileName}`,
+      fileName: originalName,
+      mimeType: detected.mimeType,
+      fileSize: buffer.length,
+      width: dims.width,
+      height: dims.height,
+      variant: cleanVariant,
+      storageProvider: 'LOCAL_OBJECT_STORAGE',
+      storageKey: safeFileName,
+      uploadedAt,
+    };
+  }
+
+  async getHeroBannerFileAsync(
+    filename: string
+  ): Promise<{ filePath: string; buffer?: Buffer; mimeType: string }> {
+    const cleanName = path.basename(String(filename || '').split('?')[0]);
+    if (!cleanName || !/^hero-banner-(desktop|mobile)-[a-f0-9-]+\.(jpg|jpeg|png|webp)$/i.test(cleanName)) {
+      throw new NotFoundException('Requested hero banner image not found.');
+    }
+
+    const ext = path.extname(cleanName).toLowerCase();
+    const mimeType =
+      ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+
+    const filePath = path.join(this.localHeroBannersDir, cleanName);
+    if (fs.existsSync(filePath)) {
+      const stat = fs.statSync(filePath);
+      if (stat.size > 0) {
+        return { filePath, mimeType };
+      }
+    }
+
+    if (this.isMongoReady()) {
+      try {
+        const stored: any = await StoredBinaryFileModel.findOne({ storageKey: cleanName }).lean().exec();
+        const rawData = stored?.data;
+        const buffer = rawData
+          ? Buffer.isBuffer(rawData)
+            ? rawData
+            : Buffer.from(rawData.buffer || rawData)
+          : null;
+        if (buffer && buffer.length > 0) {
+          try {
+            this.ensureLocalDirs();
+            await fs.promises.writeFile(filePath, buffer);
+          } catch {
+            // Serve buffer directly if local disk write fails
+          }
+          return { filePath, buffer, mimeType: stored?.mimeType || mimeType };
+        }
+      } catch (err: any) {
+        this.logger.warn(`Hero banner Mongo recovery failed for ${cleanName}: ${err.message}`);
+      }
+    }
+
+    throw new NotFoundException('Hero banner image file does not exist in storage.');
   }
 
   /**

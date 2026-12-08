@@ -33,6 +33,7 @@ import { VendorSettingsPage } from '../pages/settings/VendorSettingsPage';
 import { VendorReturnsPage } from '../pages/returns/VendorReturnsPage';
 import { VendorNewLaunchesPage } from '../pages/new-launches/VendorNewLaunchesPage';
 import { VendorInvoicesPage } from '../pages/invoices/VendorInvoicesPage';
+import { VendorWebsiteContentPage } from '../pages/content/VendorWebsiteContentPage';
 
 export const AppRoutes: React.FC = () => {
   const { isAuthenticated, vendor } = useVendorAuthStore();
@@ -81,6 +82,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="/bulk-pricing" element={<VendorPricingOffersPage initialTab="BULK_TIERS" />} />
           <Route path="/promotions" element={<VendorPricingOffersPage initialTab="PROMOTIONS" />} />
           <Route path="/new-launches" element={<VendorNewLaunchesPage />} />
+          <Route path="/website-content" element={<VendorWebsiteContentPage />} />
           <Route path="/warehouses" element={<VendorWarehousesPage />} />
           <Route path="/delivery" element={<VendorDeliveryPage />} />
           <Route path="/customers" element={<VendorCustomersPage initialTab="DIRECTORY" />} />
