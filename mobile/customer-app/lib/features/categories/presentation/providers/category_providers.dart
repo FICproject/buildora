@@ -78,6 +78,7 @@ class CategoriesState {
 /// Manages loading, caching, refreshing, Main Category selection, and search state.
 class CategoriesController extends Notifier<CategoriesState> {
   CancelToken? _activeCancelToken;
+  Future<void>? _inFlightLoad;
 
   @override
   CategoriesState build() {
@@ -95,6 +96,10 @@ class CategoriesController extends Notifier<CategoriesState> {
       }
       return;
     }
+    if (_inFlightLoad != null) {
+      await _inFlightLoad;
+      return;
+    }
     await load();
   }
 
@@ -110,37 +115,48 @@ class CategoriesController extends Notifier<CategoriesState> {
       clearError: true,
     );
 
-    try {
-      final snapshot =
-          await ref.read(categoriesRepositoryProvider).loadTaxonomy(
-                forceRefresh: forceRefresh,
-                cancelToken: cancelToken,
-              );
-      if (cancelToken.isCancelled) return;
+    final Future<void> runLoad = () async {
+      try {
+        final snapshot =
+            await ref.read(categoriesRepositoryProvider).loadTaxonomy(
+                  forceRefresh: forceRefresh,
+                  cancelToken: cancelToken,
+                );
+        if (cancelToken.isCancelled) return;
 
-      String? nextSelectedId = state.selectedMainCategoryId;
-      final stillValid = nextSelectedId != null &&
-          snapshot.mainCategories.any((m) => m.id == nextSelectedId);
-      if (!stillValid) {
-        nextSelectedId = snapshot.mainCategories.isNotEmpty
-            ? snapshot.mainCategories.first.id
-            : null;
+        String? nextSelectedId = state.selectedMainCategoryId;
+        final stillValid = nextSelectedId != null &&
+            snapshot.mainCategories.any((m) => m.id == nextSelectedId);
+        if (!stillValid) {
+          nextSelectedId = snapshot.mainCategories.isNotEmpty
+              ? snapshot.mainCategories.first.id
+              : null;
+        }
+
+        state = state.copyWith(
+          taxonomy: snapshot,
+          selectedMainCategoryId: nextSelectedId,
+          isLoading: false,
+          isRefreshing: false,
+          clearError: true,
+        );
+      } catch (e) {
+        if (cancelToken.isCancelled) return;
+        state = state.copyWith(
+          isLoading: false,
+          isRefreshing: false,
+          errorMessage: e.toString(),
+        );
       }
+    }();
 
-      state = state.copyWith(
-        taxonomy: snapshot,
-        selectedMainCategoryId: nextSelectedId,
-        isLoading: false,
-        isRefreshing: false,
-        clearError: true,
-      );
-    } catch (e) {
-      if (cancelToken.isCancelled) return;
-      state = state.copyWith(
-        isLoading: false,
-        isRefreshing: false,
-        errorMessage: e.toString(),
-      );
+    _inFlightLoad = runLoad;
+    try {
+      await runLoad;
+    } finally {
+      if (identical(_inFlightLoad, runLoad)) {
+        _inFlightLoad = null;
+      }
     }
   }
 
@@ -303,4 +319,49 @@ final categoryDetailProvider =
     ref.onDispose(() => cancelToken.cancel('categoryDetailProvider disposed'));
     return repo.loadCategoryDetail(slugOrId, cancelToken: cancelToken);
   },
+);
+
+/// Two-level navigation state of the split-pane category sidebar.
+enum CategoryLeftNavMode {
+  mainSelection,
+  childSelection,
+}
+
+/// Preserved split-pane category selection state for a route key across back navigation.
+class CategorySplitNavSelection {
+  final CategoryLeftNavMode leftNavMode;
+  final String? selectedMainSlug;
+  final String? selectedChildSlug;
+  final String? selectedProductTypeSlug;
+
+  const CategorySplitNavSelection({
+    required this.leftNavMode,
+    this.selectedMainSlug,
+    this.selectedChildSlug,
+    this.selectedProductTypeSlug,
+  });
+}
+
+/// In-memory navigation memory keyed by category listing route so returning from
+/// Product Details preserves selected main/child category and sidebar level.
+class CategorySplitNavMemoryNotifier
+    extends Notifier<Map<String, CategorySplitNavSelection>> {
+  @override
+  Map<String, CategorySplitNavSelection> build() => const {};
+
+  void save(String routeKey, CategorySplitNavSelection selection) {
+    state = {...state, routeKey: selection};
+  }
+
+  void clearRoute(String routeKey) {
+    if (!state.containsKey(routeKey)) return;
+    final next = Map<String, CategorySplitNavSelection>.from(state);
+    next.remove(routeKey);
+    state = next;
+  }
+}
+
+final categorySplitNavMemoryProvider = NotifierProvider<
+    CategorySplitNavMemoryNotifier, Map<String, CategorySplitNavSelection>>(
+  CategorySplitNavMemoryNotifier.new,
 );

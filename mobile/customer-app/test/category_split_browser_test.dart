@@ -442,7 +442,7 @@ void main() {
   });
 
   testWidgets(
-      'Split-pane category screen expands active main, switches children & mains, filters inline, caches & shows zero ratings',
+      'Split-pane category screen uses two-level Category navigation, switches mains & children, filters inline, caches & shows zero ratings',
       (tester) async {
     SharedPreferences.setMockInitialValues({'onboarding_completed': true});
     final prefs = await SharedPreferences.getInstance();
@@ -468,19 +468,30 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Only Civil & Interiors expanded on left rail; Electrical children remain collapsed
+    // State 1 (Initial): Category heading + Main Categories shown; NO child categories simultaneously
     expect(find.byKey(const Key('category_split_left_rail')), findsOneWidget);
-    expect(find.byKey(const Key('cat_nav_all_civil-interiors')), findsOneWidget);
-    expect(find.byKey(const Key('cat_nav_child_cement')), findsOneWidget);
+    expect(find.byKey(const Key('split_left_category_heading')), findsOneWidget);
+    expect(find.byKey(const Key('split_main_cat_civil-interiors')), findsOneWidget);
+    expect(find.byKey(const Key('split_main_cat_electrical')), findsOneWidget);
+    expect(find.byKey(const Key('cat_nav_child_cement')), findsNothing);
     expect(find.byKey(const Key('cat_nav_child_wires-cables')), findsNothing);
 
-    // Main category products appear on right side without star ratings
+    // Main category products appear on right side without star ratings or unit/bulk/free-delivery clutter
     expect(find.text('UltraTech OPC 53 Cement'), findsOneWidget);
     expect(find.text('Dalmia DSP PPC Cement'), findsOneWidget);
     expect(find.byIcon(Icons.star_rounded), findsNothing);
     expect(find.text('Finolex FR Copper Wire 90m'), findsNothing);
 
-    // Select Cement child category -> shows Product Type pills and Cement items
+    // Step 2: Select Civil & Interiors -> hides main category list and reveals ONLY its child categories
+    await tester.tap(find.byKey(const Key('split_main_cat_civil-interiors')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('split_main_cat_electrical')), findsNothing);
+    expect(find.byKey(const Key('split_active_main_header_civil-interiors')), findsOneWidget);
+    expect(find.byKey(const Key('cat_nav_child_cement')), findsOneWidget);
+    expect(find.byKey(const Key('cat_nav_child_tmt-steel')), findsOneWidget);
+    expect(find.byKey(const Key('cat_nav_child_wires-cables')), findsNothing);
+
+    // Step 3: Select Cement child category -> shows Product Type pills and Cement items
     await tester.tap(find.byKey(const Key('cat_nav_child_cement')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('product_type_opc-53-cement')), findsOneWidget);
@@ -502,28 +513,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No Products in TMT Steel Bars'), findsOneWidget);
 
-    // Switch to Electrical Main Category -> collapses Civil & Interiors children, expands Electrical
+    // Step 4: Tap "Category" heading -> returns to Main Category Selection, then select Electrical
+    await tester.tap(find.byKey(const Key('split_left_category_heading')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('split_main_cat_electrical')), findsOneWidget);
+    expect(find.byKey(const Key('cat_nav_child_tmt-steel')), findsNothing);
+
     await tester.tap(find.byKey(const Key('split_main_cat_electrical')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('split_main_cat_civil-interiors')), findsNothing);
+    expect(find.byKey(const Key('split_active_main_header_electrical')), findsOneWidget);
     expect(find.byKey(const Key('cat_nav_child_cement')), findsNothing);
-    expect(find.byKey(const Key('cat_nav_all_electrical')), findsOneWidget);
     expect(find.byKey(const Key('cat_nav_child_wires-cables')), findsOneWidget);
     expect(find.text('Finolex FR Copper Wire 90m'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Switching back to Civil & Interiors uses kept-alive cache (no new fetch)
     final requestsBeforeReturn = searchRepo.requests.length;
+    await tester.tap(find.byKey(const Key('split_left_category_heading')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('split_main_cat_civil-interiors')));
     await tester.pumpAndSettle();
     expect(searchRepo.requests.length, requestsBeforeReturn);
     expect(find.text('UltraTech OPC 53 Cement'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Sort bottom sheet excludes Ratings and preserves active main category
-    await tester.tap(find.byKey(const Key('cat_sort_btn')));
+    // Standalone Sort & 60-Min toolbar buttons removed; Filter sheet hosts Sort By + Delivery & Stock + category filters
+    expect(find.byKey(const Key('cat_sort_btn')), findsNothing);
+    expect(find.byKey(const Key('cat_asap_btn')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('cat_filter_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('filter_group_brand')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('filter_group_sort')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Rating'), findsNothing);
     await tester.tap(find.text('Price – Low to High'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_sheet_apply')));
     await tester.pumpAndSettle();
     expect(searchRepo.requests.last.sortBy, CatalogSortOption.priceLowToHigh);
     expect(searchRepo.requests.last.mainCategorySlug, 'civil-interiors');
@@ -536,7 +563,7 @@ void main() {
     await tester.tap(find.text('Dalmia (1)'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Apply Filters (1)'));
+    await tester.tap(find.text('Show Products'));
     await tester.pumpAndSettle();
     expect(find.text('Dalmia DSP PPC Cement'), findsOneWidget);
     expect(find.text('UltraTech OPC 53 Cement'), findsNothing);

@@ -47,6 +47,7 @@ class FilterConfigurationModel {
         final name =
             (rawDim['name'] ?? rawDim['label'] ?? id).toString().trim();
         if (id.isEmpty || name.isEmpty) continue;
+        if (id.toLowerCase() == 'rating') continue;
         if (!seenDimIds.add(id.toLowerCase())) continue;
 
         final rawType = (rawDim['type'] ?? 'checkbox').toString().toLowerCase();

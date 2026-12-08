@@ -388,7 +388,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('categories_nav_deals')));
       await tester.pumpAndSettle();
-      expect(find.text('Deals & Offers'), findsOneWidget);
+      expect(find.text('Deals'), findsAtLeastNWidgets(1));
       expect(tester.takeException(), isNull);
     });
 

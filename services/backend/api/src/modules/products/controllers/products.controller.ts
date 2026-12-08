@@ -20,9 +20,80 @@ import {
   getAttributeTemplatesForCategory,
 } from '@buildora/constants';
 import { normalizeProductPackaging } from '@buildora/utils';
-import { vendorRecords, vendorProducts } from '../../vendors/controllers/vendor.controller';
+import { vendorRecords, vendorProducts, vendorPromotions } from '../../vendors/controllers/vendor.controller';
 import { taxonomyService } from '../../catalogue/services/taxonomy.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
+
+export function filterEligibleNewLaunchProducts<
+  T extends { id?: string; productTypeId?: string; newLaunchCollectionId?: string; isNewLaunch?: boolean }
+>(products: T[], tenantId: string, collectionNeedle?: string): T[] {
+  const cleanTenant = tenantId || 'tenant-buildora-blr';
+  const activeCollections = taxonomyService.getNewLaunchCollections(cleanTenant, true);
+
+  if (collectionNeedle && collectionNeedle.trim()) {
+    const needle = collectionNeedle.trim().toLowerCase();
+    const matched = activeCollections.find(
+      (c) => c.slug.toLowerCase() === needle || c.id.toLowerCase() === needle
+    );
+    if (!matched) return [];
+    const curatedSet = new Set(matched.productIds || []);
+    const mappedTypeIds = new Set(
+      (matched.categoryMappings || [])
+        .filter((m) => m.childCategoryId)
+        .map((m) => m.childCategoryId!)
+    );
+    return products.filter(
+      (p) =>
+        (p.id && curatedSet.has(p.id)) ||
+        p.newLaunchCollectionId === matched.id ||
+        Boolean(p.productTypeId && mappedTypeIds.has(p.productTypeId))
+    );
+  }
+
+  const activeCollectionIds = new Set(activeCollections.map((c) => c.id));
+  const curatedIds = new Set(activeCollections.flatMap((c) => c.productIds || []));
+  const mappedTypeIds = new Set(
+    activeCollections
+      .flatMap((c) => c.categoryMappings || [])
+      .filter((m) => m.childCategoryId)
+      .map((m) => m.childCategoryId!)
+  );
+
+  return products.filter(
+    (p) =>
+      Boolean(p.isNewLaunch) ||
+      (p.id ? curatedIds.has(p.id) : false) ||
+      Boolean(p.newLaunchCollectionId && activeCollectionIds.has(p.newLaunchCollectionId)) ||
+      Boolean(p.productTypeId && mappedTypeIds.has(p.productTypeId))
+  );
+}
+
+export function filterEligibleDealProducts<
+  T extends { id?: string; vendorProductId?: string; mrp?: number; price?: number }
+>(products: T[], tenantId: string): T[] {
+  const cleanTenant = tenantId || 'tenant-buildora-blr';
+  const now = Date.now();
+  const activePromoProductIds = new Set<string>();
+
+  for (const promo of vendorPromotions as any[]) {
+    if (promo.tenantId && promo.tenantId !== cleanTenant) continue;
+    if (promo.status !== 'ACTIVE') continue;
+    const startMs = promo.startDate ? new Date(promo.startDate).getTime() : NaN;
+    const endMs = promo.endDate ? new Date(promo.endDate).getTime() : NaN;
+    if (!Number.isNaN(startMs) && startMs > now) continue;
+    if (!Number.isNaN(endMs) && endMs < now) continue;
+    for (const pid of promo.applicableProductIds || []) {
+      if (pid) activePromoProductIds.add(String(pid));
+    }
+  }
+
+  return products.filter(
+    (p) =>
+      Number(p.mrp || 0) > Number(p.price || 0) ||
+      Boolean(p.id && activePromoProductIds.has(p.id)) ||
+      Boolean(p.vendorProductId && activePromoProductIds.has(p.vendorProductId))
+  );
+}
 
 const MAX_SEARCH_QUERY_LENGTH = 120;
 
@@ -312,6 +383,9 @@ export class ProductsController {
     @Query('rating') rating?: string,
     @Query('specifications') specifications?: string,
     @Query('newLaunch') newLaunch?: string,
+    @Query('deals') deals?: string,
+    @Query('collection') collection?: string,
+    @Query('newLaunchCollectionId') collectionId?: string,
     @Query('type') type?: string,
     @Query('size') size?: string,
     @Query('sortBy') sortBy?: string,
@@ -482,8 +556,12 @@ export class ProductsController {
         result = result.filter((p) => p.rating >= minRating);
       }
     }
-    if (newLaunch === 'true') {
-      result = result.filter((p) => p.isNewLaunch);
+    const effectiveCollection = collection || collectionId;
+    if (newLaunch === 'true' || (effectiveCollection && effectiveCollection.trim())) {
+      result = filterEligibleNewLaunchProducts(result, cleanTenant, effectiveCollection);
+    }
+    if (deals === 'true') {
+      result = filterEligibleDealProducts(result, cleanTenant);
     }
     if (type) {
       const types = type.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);

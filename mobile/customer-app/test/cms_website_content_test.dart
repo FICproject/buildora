@@ -499,28 +499,87 @@ void main() {
       expect(parsedDeals.coupons.length, 1);
 
       mainAdapter.onGet(
-        '/deals',
+        '/taxonomy',
         (s) => s.reply(200, {
           'success': true,
           'data': {
-            'coupons': [
+            'mainCategories': [
               {
-                'id': 'cp-1',
-                'code': 'BUILD60',
-                'description': 'Flat Rs 300 off',
+                'id': 'mc-1',
+                'name': 'Civil & Interiors',
+                'slug': 'civil-interiors',
+                'sortOrder': 1,
+                'isActive': true,
+                'showInNavigation': true,
+                'childCategories': [
+                  {
+                    'id': 'cat-1',
+                    'name': 'Cement',
+                    'slug': 'cement',
+                    'mainCategoryId': 'mc-1',
+                    'mainCategorySlug': 'civil-interiors',
+                    'mainCategoryName': 'Civil & Interiors',
+                    'isActive': true,
+                    'sortOrder': 1,
+                  }
+                ],
               }
             ],
-            'promotions': [],
-            'dealsContent': [
+            'childCategories': [
               {
-                'id': 'cms-deal-20',
-                'contentType': 'DEAL',
-                'title': 'Monsoon Concrete Bundle',
-                'status': 'PUBLISHED',
-                'position': 1,
+                'id': 'cat-1',
+                'name': 'Cement',
+                'slug': 'cement',
+                'mainCategoryId': 'mc-1',
+                'mainCategorySlug': 'civil-interiors',
+                'mainCategoryName': 'Civil & Interiors',
+                'isActive': true,
+                'sortOrder': 1,
               }
             ],
-            'products': [],
+          },
+        }),
+      );
+      mainAdapter.onGet(
+        '/products',
+        (s) => s.reply(200, {
+          'success': true,
+          'data': [
+            {
+              'id': 'prod-deal-cms-1',
+              'name': 'UltraTech Super Cement 50kg',
+              'slug': 'ultratech-super-cement',
+              'brand': 'UltraTech',
+              'price': 365,
+              'mrp': 410,
+              'discount': 11,
+              'unit': 'Bag',
+              'availableStock': 120,
+              'inStock': true,
+              'isAsap60': true,
+            }
+          ],
+          'meta': {'total': 1, 'page': 1, 'limit': 12, 'totalPages': 1},
+        }),
+      );
+      mainAdapter.onGet(
+        '/filters',
+        (s) => s.reply(200, {
+          'success': true,
+          'data': {
+            'hasFilterConfiguration': true,
+            'filterConfigVersion': 1,
+            'totalMatchingProducts': 1,
+            'availableFilters': [
+              {
+                'id': 'brand',
+                'name': 'Brand',
+                'type': 'checkbox',
+                'options': [
+                  {'value': 'UltraTech', 'label': 'UltraTech', 'count': 1},
+                ],
+              },
+            ],
           },
         }),
       );
@@ -540,7 +599,8 @@ void main() {
 
       expect(find.text('Featured Deal Highlights'), findsNothing);
       expect(find.text('Monsoon Concrete Bundle'), findsNothing);
-      expect(find.text('BUILD60'), findsWidgets);
+      expect(find.text('Deals'), findsWidgets);
+      expect(find.text('UltraTech Super Cement 50kg'), findsOneWidget);
     });
   });
 }

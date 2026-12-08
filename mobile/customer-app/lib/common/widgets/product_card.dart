@@ -41,6 +41,7 @@ class BuildoraProductCard extends StatefulWidget {
   final double? freeDeliveryThreshold;
   final String? specSubtitle;
   final bool showGstLabel;
+  final bool categoryListingMode;
   final VoidCallback? onTap;
   final VoidCallback? onToggleWishlist;
   final VoidCallback? onAddToCart;
@@ -75,6 +76,7 @@ class BuildoraProductCard extends StatefulWidget {
     this.freeDeliveryThreshold,
     this.specSubtitle,
     this.showGstLabel = true,
+    this.categoryListingMode = false,
     this.onTap,
     this.onToggleWishlist,
     this.onAddToCart,
@@ -90,6 +92,17 @@ class BuildoraProductCard extends StatefulWidget {
     final scale = textScale.clamp(1.0, 1.3);
     final imageSide = math.max(96.0, cardWidth - 16.0);
     return imageSide + (216.0 * scale);
+  }
+
+  /// Compact category-listing grid extent with larger prominent image area and zero filler gaps.
+  static double preferredCategoryGridExtent({
+    required double cardWidth,
+    double textScale = 1.0,
+  }) {
+    final scale = textScale.clamp(1.0, 1.3);
+    final innerWidth = math.max(112.0, cardWidth - 14.0);
+    final imageHeight = (innerWidth * 1.10).clamp(124.0, 195.0);
+    return imageHeight + (154.0 * scale);
   }
 
   @override
@@ -165,13 +178,29 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
     );
   }
 
-  double _resolveImageHeight(BoxConstraints constraints) {
+  double _resolveImageHeight(
+    BoxConstraints constraints,
+    double textScale,
+  ) {
+    final hasSpeedOrBrand = widget.isAsap60 ||
+        (widget.brand != null && widget.brand!.trim().isNotEmpty);
+
+    if (widget.categoryListingMode) {
+      final ideal = (constraints.maxWidth * 1.10).clamp(124.0, 195.0);
+      if (!constraints.hasBoundedHeight) return ideal;
+      final estimatedMinContent =
+          (116.0 + (hasSpeedOrBrand ? 22.0 : 0.0)) * textScale;
+      final maxAllowed = math.max(
+        104.0,
+        constraints.maxHeight - estimatedMinContent,
+      );
+      return math.min(ideal, maxAllowed);
+    }
+
     final idealSquare = math.max(92.0, constraints.maxWidth - 16.0);
     if (!constraints.hasBoundedHeight) return idealSquare;
 
     // Reserve minimal height needed for metadata, price, and CTA so tight test bounds never overflow
-    final hasSpeedOrBrand = widget.isAsap60 ||
-        (widget.brand != null && widget.brand!.trim().isNotEmpty);
     final hasBulk = widget.bulkPricing.isNotEmpty;
     final hasFreeDel =
         widget.freeDeliveryThreshold != null && widget.freeDeliveryThreshold! > 0;
@@ -189,6 +218,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35);
     final outOfStock = widget.availableStock <= 0;
     final images = _effectiveImages;
     final discount = _discountPercent;
@@ -196,6 +226,8 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
     final cleanSpec = (widget.specSubtitle ?? '').trim();
     final showSpec = cleanSpec.isNotEmpty &&
         cleanSpec.toLowerCase() != widget.unit.trim().toLowerCase();
+    final isCategoryCompact = widget.categoryListingMode;
+    final ctaHeight = isCategoryCompact ? 34.0 : 36.0;
 
     return GestureDetector(
       onTap: widget.onTap,
@@ -206,25 +238,30 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
           border: Border.all(color: AppColors.border),
           boxShadow: AppShadows.card,
         ),
-        padding: const EdgeInsets.all(AppSpacing.sm),
+        padding: EdgeInsets.all(isCategoryCompact ? 7 : AppSpacing.sm),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final imageHeight = _resolveImageHeight(constraints);
+            final imageHeight = _resolveImageHeight(constraints, textScale);
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // 1. Prominent 1:1 Product Image Stage + Top Badges
+                // 1. Prominent Product Image Stage + Top Badges
                 Stack(
                   children: [
                     ClipRRect(
                       borderRadius: AppRadius.mdAll,
                       child: Container(
+                        key: isCategoryCompact
+                            ? Key('cat_card_image_stage_${widget.name}')
+                            : null,
                         height: imageHeight,
                         width: double.infinity,
-                        color: AppColors.surfaceSubtle,
-                        padding: const EdgeInsets.all(6),
+                        color: isCategoryCompact
+                            ? const Color(0xFFF6F8FB)
+                            : AppColors.surfaceSubtle,
+                        padding: EdgeInsets.all(isCategoryCompact ? 4 : 6),
                         child: images.isEmpty
                             ? const Icon(
                                 Icons.inventory_2_outlined,
@@ -295,7 +332,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                           isWishlisted: widget.isWishlisted,
                           isLoading: widget.isWishlistLoading,
                           hasError: widget.hasWishlistError,
-                          size: 30,
+                          size: isCategoryCompact ? 28 : 30,
                           onPressed: widget.onToggleWishlist,
                         ),
                       ),
@@ -303,43 +340,54 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                 ),
                 const SizedBox(height: 6),
 
-                // 2. Speed Badge (never truncated) & Brand
+                // 2. Compact 60-Min Speed Pill & Brand
                 if (widget.isAsap60 || hasBrand) ...[
                   Row(
                     children: [
                       if (widget.isAsap60)
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2.5,
-                          ),
+                          key: isCategoryCompact
+                              ? Key('cat_card_asap_badge_${widget.name}')
+                              : null,
+                          padding: isCategoryCompact
+                              ? const EdgeInsets.symmetric(
+                                  horizontal: 4.5,
+                                  vertical: 1.5,
+                                )
+                              : const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2.5,
+                                ),
                           decoration: BoxDecoration(
                             color: AppColors.infoBg,
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            borderRadius: BorderRadius.circular(
+                              isCategoryCompact ? AppRadius.pill : AppRadius.sm,
+                            ),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
                                 Icons.bolt_rounded,
-                                size: 11,
+                                size: isCategoryCompact ? 9.5 : 11,
                                 color: AppColors.brandBlue700,
                               ),
-                              SizedBox(width: 2),
+                              SizedBox(width: isCategoryCompact ? 1.5 : 2),
                               Text(
                                 '60 MIN',
                                 style: TextStyle(
                                   color: AppColors.brandBlue700,
-                                  fontSize: 10,
+                                  fontSize: isCategoryCompact ? 8.5 : 10,
                                   fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.1,
+                                  height: 1.1,
+                                  letterSpacing: isCategoryCompact ? 0 : 0.1,
                                 ),
                               ),
                             ],
                           ),
                         ),
                       if (widget.isAsap60 && hasBrand)
-                        const SizedBox(width: 6),
+                        SizedBox(width: isCategoryCompact ? 5 : 6),
                       if (hasBrand)
                         Expanded(
                           child: Text(
@@ -350,6 +398,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                                 .textTheme
                                 .labelSmall
                                 ?.copyWith(
+                                  fontSize: isCategoryCompact ? 11 : null,
                                   color: AppColors.textSecondary,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -357,38 +406,40 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  SizedBox(height: isCategoryCompact ? 3 : 4),
                 ],
 
-                // 3. Product Name & Unit / Pack Info (packed cleanly without void gaps)
+                // 3. Product Name (& optional Unit/Spec subtitle on non-category surfaces)
                 Text(
                   widget.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontSize: 13,
+                        fontSize: isCategoryCompact ? 12.5 : 13,
                         color: AppColors.textPrimary,
                         fontWeight: FontWeight.w700,
                         height: 1.2,
                       ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    'Per ${widget.unit}',
-                    if (widget.rewardPointsPerUnit > 0)
-                      '+${widget.rewardPointsPerUnit} pts',
-                    if (showSpec) cleanSpec,
-                  ].join(' • '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppColors.textMuted,
-                      ),
-                ),
-                const SizedBox(height: 6),
+                if (!isCategoryCompact) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      'Per ${widget.unit}',
+                      if (widget.rewardPointsPerUnit > 0)
+                        '+${widget.rewardPointsPerUnit} pts',
+                      if (showSpec) cleanSpec,
+                    ].join(' • '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppColors.textMuted,
+                        ),
+                  ),
+                ],
+                SizedBox(height: isCategoryCompact ? 4 : 6),
 
-                // 4. Untruncated INR Selling Price, Original MRP & GST Label
+                // 4. Untruncated INR Selling Price & Original MRP
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 5,
@@ -397,7 +448,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                     Text(
                       AppConstants.formatInr(widget.sellingPrice),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontSize: 15.5,
+                            fontSize: isCategoryCompact ? 15 : 15.5,
                             fontWeight: FontWeight.w800,
                             color: AppColors.textPrimary,
                           ),
@@ -406,12 +457,12 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                       Text(
                         AppConstants.formatInr(widget.mrp),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              fontSize: 11.5,
+                              fontSize: isCategoryCompact ? 11 : 11.5,
                               decoration: TextDecoration.lineThrough,
                               color: AppColors.textMuted,
                             ),
                       ),
-                    if (widget.showGstLabel)
+                    if (widget.showGstLabel && !isCategoryCompact)
                       const Text(
                         '(Incl GST)',
                         style: TextStyle(
@@ -422,7 +473,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                       ),
                   ],
                 ),
-                if (widget.bulkPricing.isNotEmpty) ...[
+                if (!isCategoryCompact && widget.bulkPricing.isNotEmpty) ...[
                   const SizedBox(height: 3),
                   BulkPriceTriggerChip(
                     productName: widget.name,
@@ -432,7 +483,8 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                     compact: true,
                   ),
                 ],
-                if (widget.freeDeliveryThreshold != null &&
+                if (!isCategoryCompact &&
+                    widget.freeDeliveryThreshold != null &&
                     widget.freeDeliveryThreshold! > 0) ...[
                   const SizedBox(height: 2),
                   Text(
@@ -453,7 +505,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                 // 5. Stock Availability / Add-to-Cart CTA
                 if (outOfStock)
                   Container(
-                    height: 36,
+                    height: ctaHeight,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: AppColors.surfaceSubtle,
@@ -483,7 +535,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                 else if (widget.hasMultipleVariants)
                   SizedBox(
                     width: double.infinity,
-                    height: 36,
+                    height: ctaHeight,
                     child: OutlinedButton(
                       onPressed: widget.isCartLoading ? null : widget.onAddToCart,
                       style: OutlinedButton.styleFrom(
@@ -491,7 +543,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                             color: AppColors.actionGreen, width: 1.3),
                         foregroundColor: AppColors.actionGreen,
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: const Size(0, 36),
+                        minimumSize: Size(0, ctaHeight),
                         shape: RoundedRectangleBorder(
                             borderRadius: AppRadius.smAll),
                       ),
@@ -566,7 +618,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                         : SizedBox(
                             key: const ValueKey<String>('add_btn'),
                             width: double.infinity,
-                            height: 36,
+                            height: ctaHeight,
                             child: OutlinedButton(
                               onPressed: widget.isCartLoading
                                   ? null
@@ -578,7 +630,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
                                 ),
                                 foregroundColor: AppColors.actionGreen,
                                 padding: EdgeInsets.zero,
-                                minimumSize: const Size(0, 36),
+                                minimumSize: Size(0, ctaHeight),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: AppRadius.smAll,
                                 ),

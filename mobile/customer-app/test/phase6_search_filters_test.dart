@@ -703,16 +703,7 @@ void main() {
     await tester.tap(find.byKey(const Key('open_filters_button')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('filter_bottom_sheet_root')), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('UltraTech Cement (2)'),
-      150,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const Key('filter_sheet_listview')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    expect(find.byKey(const Key('filter_group_brand')), findsOneWidget);
     expect(find.text('UltraTech Cement (2)'), findsOneWidget);
 
     await tester
@@ -722,8 +713,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('active_chips_clear_all')), findsNothing);
 
-    // Open FilterBottomSheet: validate invalid Price range, then apply Brand + Grade + InStock
+    // Open FilterBottomSheet: validate invalid Price range, then apply Brand
     await tester.tap(find.byKey(const Key('open_filters_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter_group_price')));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.byKey(const Key('filter_min_price_input')), '600');
@@ -734,26 +727,14 @@ void main() {
     expect(find.text('Minimum price cannot exceed maximum price.'),
         findsOneWidget);
 
-    // Reset invalid prices & select Brand
+    // Reset invalid prices & switch back to Brand group
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Reset Price'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Reset Price'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('filter_opt_brand_UltraTech Cement')),
-      150,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const Key('filter_sheet_listview')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.ensureVisible(
-      find.byKey(const Key('filter_opt_brand_UltraTech Cement')),
-    );
+    await tester.tap(find.byKey(const Key('filter_group_brand')));
     await tester.pumpAndSettle();
     await tester
         .tap(find.byKey(const Key('filter_opt_brand_UltraTech Cement')));

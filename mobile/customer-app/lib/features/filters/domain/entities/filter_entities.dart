@@ -140,6 +140,13 @@ class ActiveFilterChipItem {
   });
 }
 
+/// Standardized listing mode sharing the common split-pane catalog interface.
+enum CatalogListingMode {
+  category,
+  newLaunches,
+  deals,
+}
+
 /// Immutable filter + sort state shared between Search Results, Category Listing, Filter Sheet & Sort Sheet.
 class ActiveCatalogFilters {
   final String? mainCategorySlug;
@@ -155,6 +162,8 @@ class ActiveCatalogFilters {
   final bool inStockOnly;
   final bool asapOnly;
   final bool newLaunchOnly;
+  final bool dealsOnly;
+  final String? collectionSlug;
   final CatalogSortOption sortBy;
 
   const ActiveCatalogFilters({
@@ -171,6 +180,8 @@ class ActiveCatalogFilters {
     this.inStockOnly = false,
     this.asapOnly = false,
     this.newLaunchOnly = false,
+    this.dealsOnly = false,
+    this.collectionSlug,
     this.sortBy = CatalogSortOption.relevance,
   });
 
@@ -205,6 +216,8 @@ class ActiveCatalogFilters {
     bool? inStockOnly,
     bool? asapOnly,
     bool? newLaunchOnly,
+    bool? dealsOnly,
+    String? collectionSlug,
     CatalogSortOption? sortBy,
   }) {
     return ActiveCatalogFilters(
@@ -223,11 +236,13 @@ class ActiveCatalogFilters {
       inStockOnly: inStockOnly ?? this.inStockOnly,
       asapOnly: asapOnly ?? this.asapOnly,
       newLaunchOnly: newLaunchOnly ?? this.newLaunchOnly,
+      dealsOnly: dealsOnly ?? this.dealsOnly,
+      collectionSlug: collectionSlug ?? this.collectionSlug,
       sortBy: sortBy ?? this.sortBy,
     );
   }
 
-  /// Clears user-applied filters while preserving current category/search scope & active sorting.
+  /// Clears user-applied filters while preserving current category/search/listing-mode scope & active sorting.
   ActiveCatalogFilters clearAllFilters() {
     return ActiveCatalogFilters(
       mainCategorySlug: mainCategorySlug,
@@ -235,6 +250,8 @@ class ActiveCatalogFilters {
       productTypeSlug: productTypeSlug,
       searchQuery: searchQuery,
       newLaunchOnly: newLaunchOnly,
+      dealsOnly: dealsOnly,
+      collectionSlug: collectionSlug,
       sortBy: sortBy,
     );
   }
@@ -377,6 +394,9 @@ class ActiveCatalogFilters {
       'max': maxPrice,
       'st': inStockOnly,
       'asap': asapOnly,
+      'nl': newLaunchOnly,
+      'dl': dealsOnly,
+      'col': collectionSlug ?? '',
       'sort': sortBy.apiValue,
     });
   }
@@ -420,6 +440,12 @@ class ActiveCatalogFilters {
     }
     if (newLaunchOnly) {
       params['newLaunch'] = 'true';
+    }
+    if (dealsOnly) {
+      params['deals'] = 'true';
+    }
+    if (collectionSlug != null && collectionSlug!.trim().isNotEmpty) {
+      params['collection'] = collectionSlug!.trim();
     }
     if (minPrice != null) {
       params['minPrice'] = minPrice!.round().toString();

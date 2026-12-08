@@ -18,9 +18,9 @@ import '../../../cart/domain/repositories/cart_repository.dart';
 import '../../../cart/presentation/providers/cart_providers.dart';
 import '../../../cart/presentation/providers/product_card_actions.dart';
 import '../../../cart/presentation/widgets/cart_badge_button.dart';
+import '../../../filters/domain/entities/filter_entities.dart';
 import '../../../filters/presentation/providers/filter_providers.dart';
 import '../../../filters/presentation/widgets/filter_bottom_sheet.dart';
-import '../../../filters/presentation/widgets/sort_bottom_sheet.dart';
 import '../../../wishlist/presentation/providers/wishlist_providers.dart';
 import '../../domain/entities/category_entities.dart';
 import '../../domain/repositories/categories_repository.dart';
@@ -29,18 +29,23 @@ import '../widgets/category_split_browser_widgets.dart';
 
 /// Split-pane Category Browsing & Product Listing screen for `/categories/:slug`
 /// and `/categories/:slug/:childSlug`:
-/// - Left vertical navigation rail displaying all active Main Categories with only
-///   the currently active Main Category expanded vertically into "All" + Child Categories.
+/// - Left vertical navigation rail implementing two-level navigation:
+///   State 1 ("Category" main-category selection), State 2 (selected main category
+///   displaying only its child categories), and State 3 (selected child category).
 /// - Right product listing pane with sticky Filter, Sort, 60-Min, and Product Type
-///   chips, live product count, 2-column responsive product grid, and infinite scroll.
+///   chips, live product count, 2-column compact prominent-image grid, and infinite scroll.
 class CategoryDetailScreen extends ConsumerStatefulWidget {
   final String slugOrId;
   final String? initialChildSlugOrId;
+  final CatalogListingMode listingMode;
+  final String? collectionSlug;
 
   const CategoryDetailScreen({
     super.key,
-    required this.slugOrId,
+    this.slugOrId = '',
     this.initialChildSlugOrId,
+    this.listingMode = CatalogListingMode.category,
+    this.collectionSlug,
   });
 
   @override
@@ -51,21 +56,35 @@ class CategoryDetailScreen extends ConsumerStatefulWidget {
 class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
   final ScrollController _leftScrollController = ScrollController();
   final ScrollController _rightScrollController = ScrollController();
+  final TextEditingController _scopedSearchCtrl = TextEditingController();
+  Timer? _searchDebounce;
 
   bool _isResolvingRoute = true;
   CategoryUnavailableException? _unavailableException;
   String? _routeError;
 
+  CategoryLeftNavMode _leftNavMode = CategoryLeftNavMode.mainSelection;
   String? _selectedMainSlug;
   String? _selectedChildSlug;
   String? _selectedProductTypeSlug;
+  String? _activeCollectionSlug;
+  String _scopedSearchQuery = '';
+  bool _isSearchExpanded = false;
   MainCategoryNode? _fallbackMainNode;
   ChildCategoryNode? _fallbackChildNode;
   CatalogScopeKey? _currentScope;
 
+  String get _routeMemoryKey =>
+      '${widget.listingMode.name}::${widget.collectionSlug ?? ''}::${widget.slugOrId}::${widget.initialChildSlugOrId ?? ''}';
+
+  bool get _isSpecialMode => widget.listingMode != CatalogListingMode.category;
+
   @override
   void initState() {
     super.initState();
+    _activeCollectionSlug = widget.collectionSlug?.trim().isNotEmpty == true
+        ? widget.collectionSlug!.trim()
+        : null;
     _rightScrollController.addListener(_onRightScroll);
     Future.microtask(() => _resolveInitialContext());
   }
@@ -74,13 +93,20 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
   void didUpdateWidget(covariant CategoryDetailScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.slugOrId != widget.slugOrId ||
-        oldWidget.initialChildSlugOrId != widget.initialChildSlugOrId) {
+        oldWidget.initialChildSlugOrId != widget.initialChildSlugOrId ||
+        oldWidget.listingMode != widget.listingMode ||
+        oldWidget.collectionSlug != widget.collectionSlug) {
+      _activeCollectionSlug = widget.collectionSlug?.trim().isNotEmpty == true
+          ? widget.collectionSlug!.trim()
+          : null;
       Future.microtask(() => _resolveInitialContext());
     }
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _scopedSearchCtrl.dispose();
     _leftScrollController.dispose();
     _rightScrollController.dispose();
     super.dispose();
@@ -124,6 +150,61 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
 
       final catState = ref.read(categoriesControllerProvider);
       final snapshot = catState.taxonomy;
+
+      if (_isSpecialMode) {
+        ChildCategoryNode? resolvedChild;
+        MainCategoryNode? resolvedMain;
+        final childParam = widget.initialChildSlugOrId?.trim() ?? '';
+        if (snapshot != null && childParam.isNotEmpty) {
+          resolvedChild = snapshot.findChildByIdOrSlug(childParam);
+          if (resolvedChild != null) {
+            final mainKey = resolvedChild.mainCategorySlug.isNotEmpty
+                ? resolvedChild.mainCategorySlug
+                : resolvedChild.mainCategoryId;
+            resolvedMain = snapshot.findMainByIdOrSlug(mainKey);
+          }
+        }
+
+        final savedSelection = forceRefresh
+            ? null
+            : ref.read(categorySplitNavMemoryProvider)[_routeMemoryKey];
+
+        final initialMode = savedSelection?.leftNavMode ??
+            (resolvedChild != null
+                ? CategoryLeftNavMode.childSelection
+                : CategoryLeftNavMode.mainSelection);
+        final effectiveMainSlug =
+            savedSelection != null ? savedSelection.selectedMainSlug : resolvedMain?.slug;
+        final effectiveChildSlug = savedSelection != null
+            ? savedSelection.selectedChildSlug
+            : resolvedChild?.slug;
+        final effectiveProductTypeSlug = savedSelection?.selectedProductTypeSlug;
+
+        if (snapshot != null &&
+            effectiveMainSlug != null &&
+            effectiveMainSlug.isNotEmpty) {
+          resolvedMain =
+              snapshot.findMainByIdOrSlug(effectiveMainSlug) ?? resolvedMain;
+        }
+        if (snapshot != null &&
+            effectiveChildSlug != null &&
+            effectiveChildSlug.isNotEmpty) {
+          resolvedChild =
+              snapshot.findChildByIdOrSlug(effectiveChildSlug) ?? resolvedChild;
+        }
+
+        setState(() {
+          _leftNavMode = initialMode;
+          _selectedMainSlug = effectiveMainSlug;
+          _selectedChildSlug = effectiveChildSlug;
+          _selectedProductTypeSlug = effectiveProductTypeSlug;
+          _fallbackMainNode = resolvedMain;
+          _fallbackChildNode = resolvedChild;
+          _isResolvingRoute = false;
+        });
+        _persistNavState();
+        return;
+      }
 
       MainCategoryNode? resolvedMain;
       ChildCategoryNode? resolvedChild;
@@ -173,6 +254,16 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
         resolvedChild = detail.level == CategoryHierarchyLevel.child
             ? detail.childCategory
             : null;
+        final childParam = widget.initialChildSlugOrId?.trim() ?? '';
+        if (resolvedChild == null && childParam.isNotEmpty) {
+          final childDetail = await ref
+              .read(categoriesRepositoryProvider)
+              .loadCategoryDetail(childParam, forceRefresh: forceRefresh);
+          if (!mounted) return;
+          if (childDetail.level == CategoryHierarchyLevel.child) {
+            resolvedChild = childDetail.childCategory;
+          }
+        }
       }
 
       final fallbackMains = snapshot?.mainCategories ?? const [];
@@ -185,14 +276,40 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
             .selectMainCategory(resolvedMain.id);
       }
 
+      final savedSelection = forceRefresh
+          ? null
+          : ref.read(categorySplitNavMemoryProvider)[_routeMemoryKey];
+
+      final initialMode = savedSelection?.leftNavMode ??
+          (resolvedChild != null
+              ? CategoryLeftNavMode.childSelection
+              : CategoryLeftNavMode.mainSelection);
+      final effectiveMainSlug =
+          savedSelection?.selectedMainSlug ?? resolvedMainSlug;
+      final effectiveChildSlug = savedSelection != null
+          ? savedSelection.selectedChildSlug
+          : resolvedChild?.slug;
+      final effectiveProductTypeSlug = savedSelection?.selectedProductTypeSlug;
+
+      if (snapshot != null) {
+        resolvedMain =
+            snapshot.findMainByIdOrSlug(effectiveMainSlug) ?? resolvedMain;
+        if (effectiveChildSlug != null && effectiveChildSlug.isNotEmpty) {
+          resolvedChild =
+              snapshot.findChildByIdOrSlug(effectiveChildSlug) ?? resolvedChild;
+        }
+      }
+
       setState(() {
-        _selectedMainSlug = resolvedMainSlug;
-        _selectedChildSlug = resolvedChild?.slug;
-        _selectedProductTypeSlug = null;
+        _leftNavMode = initialMode;
+        _selectedMainSlug = effectiveMainSlug;
+        _selectedChildSlug = effectiveChildSlug;
+        _selectedProductTypeSlug = effectiveProductTypeSlug;
         _fallbackMainNode = resolvedMain;
         _fallbackChildNode = resolvedChild;
         _isResolvingRoute = false;
       });
+      _persistNavState();
     } on CategoryUnavailableException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -223,11 +340,96 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     }
   }
 
+  void _persistNavState() {
+    final mainSlug = _selectedMainSlug;
+    if (!_isSpecialMode && (mainSlug == null || mainSlug.isEmpty)) return;
+    ref.read(categorySplitNavMemoryProvider.notifier).save(
+          _routeMemoryKey,
+          CategorySplitNavSelection(
+            leftNavMode: _leftNavMode,
+            selectedMainSlug: mainSlug,
+            selectedChildSlug: _selectedChildSlug,
+            selectedProductTypeSlug: _selectedProductTypeSlug,
+          ),
+        );
+  }
+
+  void _onSelectAllRoot() {
+    if (_leftNavMode == CategoryLeftNavMode.mainSelection &&
+        _selectedMainSlug == null &&
+        _selectedChildSlug == null &&
+        _selectedProductTypeSlug == null) {
+      return;
+    }
+    setState(() {
+      _leftNavMode = CategoryLeftNavMode.mainSelection;
+      _selectedMainSlug = null;
+      _selectedChildSlug = null;
+      _selectedProductTypeSlug = null;
+      _fallbackMainNode = null;
+      _fallbackChildNode = null;
+    });
+    _persistNavState();
+    _scrollRightToTop();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 160), () {
+      if (!mounted) return;
+      final clean = value.trim();
+      if (clean == _scopedSearchQuery) return;
+      setState(() => _scopedSearchQuery = clean);
+      _scrollRightToTop();
+    });
+  }
+
+  void _closeScopedSearch() {
+    _searchDebounce?.cancel();
+    _scopedSearchCtrl.clear();
+    setState(() {
+      _isSearchExpanded = false;
+      _scopedSearchQuery = '';
+    });
+    _scrollRightToTop();
+  }
+
+  void _onTapCategoryHeading() {
+    if (_leftNavMode == CategoryLeftNavMode.mainSelection) return;
+    setState(() {
+      _leftNavMode = CategoryLeftNavMode.mainSelection;
+    });
+    _persistNavState();
+    if (_leftScrollController.hasClients) {
+      _leftScrollController.jumpTo(0);
+    }
+  }
+
   void _onSelectMain(MainCategoryNode main) {
     ref.read(categoriesControllerProvider.notifier).selectMainCategory(main.id);
-    final alreadyAll = _selectedMainSlug?.toLowerCase() == main.slug.toLowerCase() &&
-        _selectedChildSlug == null &&
-        _selectedProductTypeSlug == null;
+    final switchingMain =
+        _selectedMainSlug?.toLowerCase() != main.slug.toLowerCase();
+
+    setState(() {
+      _leftNavMode = CategoryLeftNavMode.childSelection;
+      _selectedMainSlug = main.slug;
+      _selectedChildSlug = null;
+      _selectedProductTypeSlug = null;
+      _fallbackMainNode = main;
+      _fallbackChildNode = null;
+    });
+    _persistNavState();
+    if (switchingMain) {
+      _scrollRightToTop();
+    }
+    if (_leftScrollController.hasClients) {
+      _leftScrollController.jumpTo(0);
+    }
+  }
+
+  void _onSelectActiveMainAll(MainCategoryNode main) {
+    final alreadyAll =
+        _selectedChildSlug == null && _selectedProductTypeSlug == null;
     if (alreadyAll) return;
 
     setState(() {
@@ -237,22 +439,26 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
       _fallbackMainNode = main;
       _fallbackChildNode = null;
     });
+    _persistNavState();
     _scrollRightToTop();
   }
 
   void _onSelectChild(ChildCategoryNode child, MainCategoryNode parentMain) {
     final alreadyChild =
-        _selectedChildSlug?.toLowerCase() == child.slug.toLowerCase() &&
+        _leftNavMode == CategoryLeftNavMode.childSelection &&
+            _selectedChildSlug?.toLowerCase() == child.slug.toLowerCase() &&
             _selectedProductTypeSlug == null;
     if (alreadyChild) return;
 
     setState(() {
+      _leftNavMode = CategoryLeftNavMode.childSelection;
       _selectedMainSlug = parentMain.slug;
       _selectedChildSlug = child.slug;
       _selectedProductTypeSlug = null;
       _fallbackMainNode = parentMain;
       _fallbackChildNode = child;
     });
+    _persistNavState();
     _scrollRightToTop();
   }
 
@@ -261,6 +467,7 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     setState(() {
       _selectedProductTypeSlug = productTypeSlug;
     });
+    _persistNavState();
     _scrollRightToTop();
   }
 
@@ -304,22 +511,13 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
       filterConfig: state.filterConfig,
       isLoadingFilters: state.isLoadingFilters,
       filtersError: state.filtersError,
+      includeSortGroup: true,
       onRetryLoadFilters: () => ref
           .read(cachedCatalogListingProvider(scope).notifier)
           .loadInitial(forceRefresh: true),
       onApply: (updated) => ref
           .read(cachedCatalogListingProvider(scope).notifier)
           .applyFilters(updated),
-    );
-  }
-
-  void _openSortSheet(CatalogScopeKey scope, CatalogListingState state) {
-    SortBottomSheet.show(
-      context,
-      selectedOption: state.filters.sortBy,
-      onSelect: (option) => ref
-          .read(cachedCatalogListingProvider(scope).notifier)
-          .updateSort(option),
     );
   }
 
@@ -334,20 +532,30 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
 
     final selectedMain = _resolveSelectedMain(snapshot);
     final selectedChild = _resolveSelectedChild(selectedMain);
-    final headerTitle =
-        selectedChild?.name ?? selectedMain?.name ?? 'Categories';
+    final headerTitle = switch (widget.listingMode) {
+      CatalogListingMode.newLaunches => 'New Launches',
+      CatalogListingMode.deals => 'Deals',
+      CatalogListingMode.category =>
+        selectedChild?.name ?? selectedMain?.name ?? 'Categories',
+    };
 
     CatalogScopeKey? activeScope;
     if (!_isResolvingRoute &&
         _unavailableException == null &&
         _routeError == null &&
-        _selectedMainSlug != null) {
+        (_isSpecialMode || _selectedMainSlug != null)) {
       activeScope = CatalogScopeKey(
         mainCategorySlug: selectedChild == null
             ? (selectedMain?.slug ?? _selectedMainSlug)
             : null,
         categorySlug: selectedChild?.slug ?? _selectedChildSlug,
         productTypeSlug: _selectedProductTypeSlug,
+        searchQuery: _isSpecialMode && _scopedSearchQuery.isNotEmpty
+            ? _scopedSearchQuery
+            : null,
+        newLaunchOnly: widget.listingMode == CatalogListingMode.newLaunches,
+        dealsOnly: widget.listingMode == CatalogListingMode.deals,
+        collectionSlug: _activeCollectionSlug,
         displayTitle: headerTitle,
       );
     }
@@ -389,28 +597,65 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
             if (context.canPop()) {
               context.pop();
             } else {
-              context.go(RouteNames.categories);
+              context.go(_isSpecialMode ? RouteNames.home : RouteNames.categories);
             }
           },
         ),
         titleSpacing: 0,
-        title: Text(
-          headerTitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: _isSpecialMode && _isSearchExpanded
+            ? TextField(
+                key: const Key('listing_scoped_search_input'),
+                controller: _scopedSearchCtrl,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontSize: 14,
+                    ),
+                decoration: InputDecoration(
+                  hintText: widget.listingMode == CatalogListingMode.newLaunches
+                      ? 'Search in New Launches...'
+                      : 'Search in Deals...',
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                onChanged: _onSearchChanged,
+                onSubmitted: (val) {
+                  _searchDebounce?.cancel();
+                  setState(() => _scopedSearchQuery = val.trim());
+                },
+              )
+            : Text(
+                headerTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
         actions: [
-          IconButton(
-            key: const Key('category_split_search_btn'),
-            tooltip: 'Search materials',
-            icon: const Icon(Icons.search_rounded),
-            onPressed: () => context.push(RouteNames.search),
-          ),
+          if (_isSpecialMode && _isSearchExpanded)
+            IconButton(
+              key: const Key('listing_scoped_search_close'),
+              tooltip: 'Clear search',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: _closeScopedSearch,
+            )
+          else
+            IconButton(
+              key: const Key('category_split_search_btn'),
+              tooltip: 'Search materials',
+              icon: const Icon(Icons.search_rounded),
+              onPressed: () {
+                if (_isSpecialMode) {
+                  setState(() => _isSearchExpanded = true);
+                } else {
+                  context.push(RouteNames.search);
+                }
+              },
+            ),
           const CartBadgeActionButton(
             buttonKey: Key('category_split_cart_btn'),
           ),
           IconButton(
-            tooltip: 'Refresh category',
+            tooltip: 'Refresh listing',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _handleFullRefresh,
           ),
@@ -458,7 +703,7 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
       );
     }
 
-    if (mainCategories.isEmpty || activeScope == null) {
+    if (activeScope == null || (!_isSpecialMode && mainCategories.isEmpty)) {
       return const BuildoraEmptyState(
         icon: Icons.category_outlined,
         title: 'No Active Categories',
@@ -470,78 +715,136 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     final listingNotifier =
         ref.read(cachedCatalogListingProvider(activeScope).notifier);
 
-    final effectiveMain = selectedMain ?? mainCategories.first;
+    final effectiveMain = _isSpecialMode
+        ? selectedMain
+        : (selectedMain ?? (mainCategories.isNotEmpty ? mainCategories.first : null));
     final activeProductTypes =
         selectedChild?.productTypes ?? const <ProductTypeNode>[];
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        CategorySplitLeftNavRail(
-          controller: _leftScrollController,
-          mainCategories: mainCategories,
-          selectedMainSlug: effectiveMain.slug,
-          selectedChildSlug: selectedChild?.slug,
-          width: railWidth,
-          onSelectMain: _onSelectMain,
-          onSelectChild: (child) => _onSelectChild(child, effectiveMain),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CategoryRightToolbar(
-                activeFilterCount: listingState.filters.activeFilterCount,
-                sortOption: listingState.filters.sortBy,
-                asapOnly: listingState.filters.asapOnly,
-                isLoadingFilters: listingState.isLoadingFilters,
-                productTypes: activeProductTypes,
-                selectedProductTypeSlug: _selectedProductTypeSlug,
-                activeChips: listingState.activeChips,
-                onTapFilters: () =>
-                    _openFilterSheet(activeScope, listingState),
-                onTapSort: () => _openSortSheet(activeScope, listingState),
-                onToggleAsap: (enabled) => listingNotifier.applyFilters(
-                  listingState.filters.copyWith(asapOnly: enabled),
-                ),
-                onSelectProductType: _onSelectProductType,
-                onRemoveChip: listingNotifier.removeFilterChip,
-                onClearAllFilters: listingNotifier.clearAllFilters,
+    return LayoutBuilder(
+      builder: (context, bodyConstraints) {
+        final layoutWidth = bodyConstraints.maxWidth;
+        final effectiveRailWidth = layoutWidth >= AppDimensions.tabletMinWidth
+            ? 112.0
+            : layoutWidth < 360
+                ? 74.0
+                : 86.0;
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CategorySplitLeftNavRail(
+              controller: _leftScrollController,
+              mainCategories: mainCategories,
+              selectedMainSlug: effectiveMain?.slug,
+              selectedChildSlug: selectedChild?.slug,
+              leftNavMode: _leftNavMode,
+              width: effectiveRailWidth,
+              showAllRootOption: _isSpecialMode,
+              allRootLabel: 'All',
+              allRootIcon: widget.listingMode == CatalogListingMode.deals
+                  ? Icons.local_offer_outlined
+                  : widget.listingMode == CatalogListingMode.newLaunches
+                      ? Icons.rocket_launch_outlined
+                      : Icons.apps_rounded,
+              onSelectAllRoot: _onSelectAllRoot,
+              onTapCategoryHeading: _onTapCategoryHeading,
+              onSelectMain: _onSelectMain,
+              onSelectActiveMainAll: () {
+                if (effectiveMain != null) {
+                  _onSelectActiveMainAll(effectiveMain);
+                }
+              },
+              onSelectChild: (child) {
+                if (effectiveMain != null) {
+                  _onSelectChild(child, effectiveMain);
+                }
+              },
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CategoryRightToolbar(
+                    activeFilterCount: listingState.filters.activeFilterCount,
+                    isLoadingFilters: listingState.isLoadingFilters,
+                    productTypes: activeProductTypes,
+                    selectedProductTypeSlug: _selectedProductTypeSlug,
+                    activeCollectionLabel: _activeCollectionSlug != null
+                        ? _formatSlugTitle(_activeCollectionSlug!)
+                        : null,
+                    onClearCollection: _activeCollectionSlug != null
+                        ? () {
+                            setState(() => _activeCollectionSlug = null);
+                            _scrollRightToTop();
+                          }
+                        : null,
+                    activeChips: listingState.activeChips,
+                    onTapFilters: () =>
+                        _openFilterSheet(activeScope, listingState),
+                    onSelectProductType: _onSelectProductType,
+                    onRemoveChip: listingNotifier.removeFilterChip,
+                    onClearAllFilters: listingNotifier.clearAllFilters,
+                  ),
+                  if (categoriesState.errorMessage != null)
+                    BuildoraNetworkBanner(
+                      message: 'Could not refresh categories.',
+                      onRetry: _handleFullRefresh,
+                    ),
+                  Expanded(
+                    child: _RightProductGridPane(
+                      scrollController: _rightScrollController,
+                      scope: activeScope,
+                      listingState: listingState,
+                      listingMode: widget.listingMode,
+                      activeCollectionSlug: _activeCollectionSlug,
+                      selectedMain: effectiveMain,
+                      selectedChild: selectedChild,
+                      selectedProductTypeSlug: _selectedProductTypeSlug,
+                      onRefresh: _handleFullRefresh,
+                      onClearFilters: () {
+                        _searchDebounce?.cancel();
+                        _scopedSearchCtrl.clear();
+                        setState(() {
+                          _selectedProductTypeSlug = null;
+                          _scopedSearchQuery = '';
+                        });
+                        unawaited(listingNotifier.clearAllFilters());
+                      },
+                      onBrowseMainAll: () {
+                        if (_isSpecialMode) {
+                          _onSelectAllRoot();
+                        } else if (effectiveMain != null) {
+                          _onSelectMain(effectiveMain);
+                        }
+                      },
+                    ),
+                  ),
+                ],
               ),
-              if (categoriesState.errorMessage != null)
-                BuildoraNetworkBanner(
-                  message: 'Could not refresh categories.',
-                  onRetry: _handleFullRefresh,
-                ),
-              Expanded(
-                child: _RightProductGridPane(
-                  scrollController: _rightScrollController,
-                  scope: activeScope,
-                  listingState: listingState,
-                  selectedMain: effectiveMain,
-                  selectedChild: selectedChild,
-                  selectedProductTypeSlug: _selectedProductTypeSlug,
-                  onRefresh: _handleFullRefresh,
-                  onClearFilters: () {
-                    setState(() => _selectedProductTypeSlug = null);
-                    unawaited(listingNotifier.clearAllFilters());
-                  },
-                  onBrowseMainAll: () => _onSelectMain(effectiveMain),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
+}
+
+String _formatSlugTitle(String slug) {
+  return slug
+      .split('-')
+      .where((w) => w.isNotEmpty)
+      .map((w) => w[0].toUpperCase() + w.substring(1))
+      .join(' ');
 }
 
 class _RightProductGridPane extends ConsumerWidget {
   final ScrollController scrollController;
   final CatalogScopeKey scope;
   final CatalogListingState listingState;
-  final MainCategoryNode selectedMain;
+  final CatalogListingMode listingMode;
+  final String? activeCollectionSlug;
+  final MainCategoryNode? selectedMain;
   final ChildCategoryNode? selectedChild;
   final String? selectedProductTypeSlug;
   final Future<void> Function() onRefresh;
@@ -552,6 +855,8 @@ class _RightProductGridPane extends ConsumerWidget {
     required this.scrollController,
     required this.scope,
     required this.listingState,
+    required this.listingMode,
+    this.activeCollectionSlug,
     required this.selectedMain,
     required this.selectedChild,
     required this.selectedProductTypeSlug,
@@ -567,14 +872,43 @@ class _RightProductGridPane extends ConsumerWidget {
     final freeThreshold =
         ref.watch(appShellProvider.select((s) => s.freeDeliveryThreshold));
 
-    final selectedTitle = selectedChild?.name ?? selectedMain.name;
-    final parentTitle = selectedChild != null ? selectedMain.name : null;
-    final description =
-        selectedChild?.description ?? selectedMain.description;
-    final headerCount = !listingState.isLoadingProducts &&
+    final String selectedTitle;
+    final String? parentTitle;
+    final String description;
+    if (selectedChild != null) {
+      selectedTitle = selectedChild!.name;
+      parentTitle = selectedMain?.name;
+      description = selectedChild!.description;
+    } else if (selectedMain != null) {
+      selectedTitle = selectedMain!.name;
+      parentTitle = listingMode == CatalogListingMode.newLaunches
+          ? 'New Launches'
+          : listingMode == CatalogListingMode.deals
+              ? 'Deals'
+              : null;
+      description = selectedMain!.description;
+    } else if (listingMode == CatalogListingMode.newLaunches) {
+      selectedTitle = activeCollectionSlug != null
+          ? _formatSlugTitle(activeCollectionSlug!)
+          : 'All New Launches';
+      parentTitle = activeCollectionSlug != null ? 'New Launches' : null;
+      description = 'Latest launched and approved construction materials';
+    } else if (listingMode == CatalogListingMode.deals) {
+      selectedTitle = 'All Deals';
+      parentTitle = null;
+      description = 'Active promotional offers and verified discounted materials';
+    } else {
+      selectedTitle = 'Categories';
+      parentTitle = null;
+      description = '';
+    }
+
+    final int? headerCount = !listingState.isLoadingProducts &&
             listingState.productsError == null
         ? listingState.pagination.total
-        : (selectedChild?.productCount ?? selectedMain.productCount);
+        : (listingMode == CatalogListingMode.category
+            ? (selectedChild?.productCount ?? selectedMain?.productCount)
+            : null);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -590,11 +924,11 @@ class _RightProductGridPane extends ConsumerWidget {
                 horizontalPad * 2 -
                 (crossAxisCount - 1) * gridGap) /
             crossAxisCount;
-        final baseExtent = BuildoraProductCard.preferredGridExtent(
+        final baseExtent = BuildoraProductCard.preferredCategoryGridExtent(
           cardWidth: cardWidth,
           textScale: MediaQuery.textScalerOf(context).scale(1.0),
         );
-        final cardExtent = cardWidth < 145 ? baseExtent + 12.0 : baseExtent;
+        final cardExtent = cardWidth < 135 ? baseExtent + 6.0 : baseExtent;
 
         final headerSliver = SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -608,7 +942,8 @@ class _RightProductGridPane extends ConsumerWidget {
               title: selectedTitle,
               parentTitle: parentTitle,
               description: description,
-              itemCount: headerCount > 0 ? headerCount : null,
+              itemCount:
+                  headerCount != null && headerCount > 0 ? headerCount : null,
             ),
           ),
         );
@@ -656,8 +991,25 @@ class _RightProductGridPane extends ConsumerWidget {
 
         if (listingState.products.isEmpty) {
           final hasActiveFilters = listingState.filters.hasAnyFilter ||
+              (listingState.filters.searchQuery?.isNotEmpty ?? false) ||
               (selectedProductTypeSlug != null &&
                   selectedProductTypeSlug!.isNotEmpty);
+          final emptyTitle = hasActiveFilters
+              ? 'No Matching Products'
+              : listingMode == CatalogListingMode.newLaunches &&
+                      selectedMain == null &&
+                      selectedChild == null
+                  ? 'No New Launches Available'
+                  : listingMode == CatalogListingMode.deals &&
+                          selectedMain == null &&
+                          selectedChild == null
+                      ? 'No Active Deals Right Now'
+                      : 'No Products in $selectedTitle';
+          final emptyBrowseLabel = listingMode == CatalogListingMode.newLaunches
+              ? 'View All New Launches'
+              : listingMode == CatalogListingMode.deals
+                  ? 'View All Deals'
+                  : 'View All ${selectedMain?.name ?? ''}';
           return CustomScrollView(
             slivers: [
               headerSliver,
@@ -670,12 +1022,14 @@ class _RightProductGridPane extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         BuildoraEmptyState(
-                          icon: Icons.inventory_2_outlined,
-                          title: hasActiveFilters
-                              ? 'No Matching Products'
-                              : 'No Products in $selectedTitle',
+                          icon: listingMode == CatalogListingMode.deals
+                              ? Icons.local_offer_outlined
+                              : listingMode == CatalogListingMode.newLaunches
+                                  ? Icons.rocket_launch_outlined
+                                  : Icons.inventory_2_outlined,
+                          title: emptyTitle,
                           subtitle: hasActiveFilters
-                              ? 'Try clearing filters or selecting another product type.'
+                              ? 'Try clearing search or filters to see more products.'
                               : 'Products will appear here automatically once active in our catalogue.',
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -688,12 +1042,14 @@ class _RightProductGridPane extends ConsumerWidget {
                               onPressed: onClearFilters,
                             ),
                           )
-                        else if (selectedChild != null)
+                        else if (selectedChild != null ||
+                            (listingMode != CatalogListingMode.category &&
+                                selectedMain != null))
                           SizedBox(
-                            width: 190,
+                            width: 210,
                             child: BuildoraOutlinedButton(
                               key: const Key('cat_empty_browse_main'),
-                              label: 'View All ${selectedMain.name}',
+                              label: emptyBrowseLabel,
                               onPressed: onBrowseMainAll,
                             ),
                           ),
@@ -772,6 +1128,8 @@ class _RightProductGridPane extends ConsumerWidget {
                         specSubtitle: product.specSubtitle.isNotEmpty
                             ? product.specSubtitle
                             : null,
+                        showGstLabel: false,
+                        categoryListingMode: true,
                         showWishlistButton: true,
                         showCartActions: true,
                         onTap: () => context.push(
@@ -782,8 +1140,13 @@ class _RightProductGridPane extends ConsumerWidget {
                           context: context,
                           ref: ref,
                           productId: product.id,
-                          fallbackRoute:
-                              '/categories/${Uri.encodeComponent(selectedMain.slug)}',
+                          fallbackRoute: switch (listingMode) {
+                            CatalogListingMode.newLaunches =>
+                              RouteNames.newLaunches,
+                            CatalogListingMode.deals => RouteNames.deals,
+                            CatalogListingMode.category =>
+                              '/categories/${Uri.encodeComponent(selectedMain?.slug ?? '')}',
+                          },
                         ),
                         onAddToCart: () =>
                             ProductCardCoordinator.handleAddToCart(

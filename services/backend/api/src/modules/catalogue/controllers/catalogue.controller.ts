@@ -9,6 +9,8 @@ import { verifyCustomerToken } from '../../../common/customer-auth.util';
 import { dbStore } from '../../../database/store';
 import {
   buildVendorProductLookup,
+  filterEligibleDealProducts,
+  filterEligibleNewLaunchProducts,
   isProductCustomerVisible,
   matchesProductSearch,
   toCompactProductSummary,
@@ -635,6 +637,8 @@ export class CatalogueController {
     @Query('maxPrice') maxPrice?: string,
     @Query('inStockOnly') inStockOnly?: string,
     @Query('asapOnly') asapOnly?: string,
+    @Query('newLaunch') newLaunch?: string,
+    @Query('deals') deals?: string,
     @Query('specifications') specifications?: string
   ) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
@@ -779,12 +783,18 @@ export class CatalogueController {
     );
 
     // Filter customer-visible approved products scoped to matched category/subcategory/search
-    const visibleProducts = dbStore.products
+    let visibleProducts = dbStore.products
       .filter((p) => isProductCustomerVisible(p, cleanTenant))
       .map((p) => ({
         ...p,
         ...taxonomyService.resolveAndValidateProductTaxonomy(p, { strictChildMatch: false, tenantId: cleanTenant }),
       }));
+    if (newLaunch === 'true') {
+      visibleProducts = filterEligibleNewLaunchProducts(visibleProducts, cleanTenant);
+    }
+    if (deals === 'true') {
+      visibleProducts = filterEligibleDealProducts(visibleProducts, cleanTenant);
+    }
     if (canonicalSlug && !matchedChild && !matchedMain) {
       return {
         success: true,
@@ -810,11 +820,17 @@ export class CatalogueController {
         undefined,
         allChildren
       );
+      const isSpecialListing = newLaunch === 'true' || deals === 'true';
+      const normalizedAvailableFilters = isSpecialListing
+        ? globalAvailableFilters.map((f) =>
+            f.id === 'category' ? { ...f, id: 'childCategory', name: 'Category' } : f
+          )
+        : globalAvailableFilters;
       return {
         success: true,
         data: {
           filterConfigs: [],
-          availableFilters: globalAvailableFilters,
+          availableFilters: normalizedAvailableFilters,
           hasFilterConfiguration: false,
           filterConfigVersion: taxonomyService.getFilterSyncVersion(cleanTenant),
           attributes: [],
@@ -962,9 +978,7 @@ export class CatalogueController {
       .map((p: any) => this.normalizePromotionForCustomer(p, customerId));
     const vpLookup = buildVendorProductLookup();
     const visibleProducts = dbStore.products.filter((p) => isProductCustomerVisible(p, cleanTenant, vpLookup));
-    const discountedProducts = visibleProducts.filter(
-      (p) => Number(p.mrp || 0) > Number(p.price || 0)
-    );
+    const discountedProducts = filterEligibleDealProducts(visibleProducts, cleanTenant);
     const dealProductsPayload = isMobileHome
       ? discountedProducts.slice(0, 24).map(toCompactProductSummary)
       : discountedProducts;

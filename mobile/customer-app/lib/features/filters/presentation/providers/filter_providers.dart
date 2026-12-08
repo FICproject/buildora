@@ -28,6 +28,8 @@ class CatalogScopeKey {
   final String? initialBrand;
   final String? searchQuery;
   final bool newLaunchOnly;
+  final bool dealsOnly;
+  final String? collectionSlug;
   final String? displayTitle;
 
   const CatalogScopeKey({
@@ -37,6 +39,8 @@ class CatalogScopeKey {
     this.initialBrand,
     this.searchQuery,
     this.newLaunchOnly = false,
+    this.dealsOnly = false,
+    this.collectionSlug,
     this.displayTitle,
   });
 
@@ -50,6 +54,8 @@ class CatalogScopeKey {
           : const [],
       searchQuery: searchQuery,
       newLaunchOnly: newLaunchOnly,
+      dealsOnly: dealsOnly,
+      collectionSlug: collectionSlug,
     );
   }
 
@@ -62,7 +68,9 @@ class CatalogScopeKey {
         other.productTypeSlug == productTypeSlug &&
         other.initialBrand == initialBrand &&
         other.searchQuery == searchQuery &&
-        other.newLaunchOnly == newLaunchOnly;
+        other.newLaunchOnly == newLaunchOnly &&
+        other.dealsOnly == dealsOnly &&
+        other.collectionSlug == collectionSlug;
   }
 
   @override
@@ -73,6 +81,8 @@ class CatalogScopeKey {
         initialBrand,
         searchQuery,
         newLaunchOnly,
+        dealsOnly,
+        collectionSlug,
       );
 }
 

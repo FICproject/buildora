@@ -1,41 +1,76 @@
 import 'package:flutter/material.dart';
 import '../../../../common/widgets/buildora_network_image.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
-import '../../../../core/animations/app_animations.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../filters/domain/entities/filter_entities.dart';
 import '../../../filters/presentation/widgets/active_filter_chips_bar.dart';
 import '../../domain/entities/category_entities.dart';
+import '../providers/category_providers.dart';
 
-/// Vertical accordion navigation rail on the left side of the split-pane
-/// category browser. Displays all active Main Categories while keeping only
-/// the active Main Category expanded with its "All" + Child Category tiles.
+/// Two-level category navigation rail on the left side of the split-pane browser:
+/// - State 1 ([CategoryLeftNavMode.mainSelection]): displays a pinned "Category" heading
+///   and the list of active Main Categories (without child categories).
+/// - State 2 & 3 ([CategoryLeftNavMode.childSelection]): displays the tappable "Category"
+///   switcher heading at top, the selected Main Category header directly below it,
+///   and ONLY that Main Category's configured Child Categories.
 class CategorySplitLeftNavRail extends StatelessWidget {
   final List<MainCategoryNode> mainCategories;
-  final String selectedMainSlug;
+  final String? selectedMainSlug;
   final String? selectedChildSlug;
+  final CategoryLeftNavMode leftNavMode;
   final double width;
+  final bool showAllRootOption;
+  final String allRootLabel;
+  final IconData allRootIcon;
+  final VoidCallback? onSelectAllRoot;
+  final VoidCallback onTapCategoryHeading;
   final ValueChanged<MainCategoryNode> onSelectMain;
+  final VoidCallback onSelectActiveMainAll;
   final ValueChanged<ChildCategoryNode> onSelectChild;
   final ScrollController? controller;
 
   const CategorySplitLeftNavRail({
     super.key,
     required this.mainCategories,
-    required this.selectedMainSlug,
+    this.selectedMainSlug,
     required this.selectedChildSlug,
+    required this.leftNavMode,
     required this.width,
+    this.showAllRootOption = false,
+    this.allRootLabel = 'All',
+    this.allRootIcon = Icons.apps_rounded,
+    this.onSelectAllRoot,
+    required this.onTapCategoryHeading,
     required this.onSelectMain,
+    required this.onSelectActiveMainAll,
     required this.onSelectChild,
     this.controller,
   });
 
+  MainCategoryNode? _findActiveMain(String normalizedSelectedMain) {
+    if (normalizedSelectedMain.isEmpty) {
+      return mainCategories.isNotEmpty ? mainCategories.first : null;
+    }
+    for (final main in mainCategories) {
+      if (main.slug.trim().toLowerCase() == normalizedSelectedMain) {
+        return main;
+      }
+    }
+    return mainCategories.isNotEmpty ? mainCategories.first : null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final normalizedSelectedMain = selectedMainSlug.trim().toLowerCase();
+    final normalizedSelectedMain = (selectedMainSlug ?? '').trim().toLowerCase();
     final normalizedSelectedChild = selectedChildSlug?.trim().toLowerCase();
+    final activeMain = _findActiveMain(normalizedSelectedMain);
+    final isMainSelectionMode =
+        leftNavMode == CategoryLeftNavMode.mainSelection;
+    final isViewingAllInMain =
+        normalizedSelectedChild == null || normalizedSelectedChild.isEmpty;
+    final totalMainItems =
+        mainCategories.length + (showAllRootOption ? 1 : 0);
 
     return Container(
       key: const Key('category_split_left_rail'),
@@ -44,72 +79,261 @@ class CategorySplitLeftNavRail extends StatelessWidget {
         color: AppColors.surfaceWhite,
         border: Border(right: BorderSide(color: AppColors.border)),
       ),
-      child: ListView.builder(
-        controller: controller,
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-        itemCount: mainCategories.length,
-        itemBuilder: (context, index) {
-          final main = mainCategories[index];
-          final isMainExpanded =
-              main.slug.trim().toLowerCase() == normalizedSelectedMain;
-          final isAllSelected =
-              isMainExpanded && (normalizedSelectedChild == null || normalizedSelectedChild.isEmpty);
-
-          return Column(
-            key: Key('split_main_group_${main.slug}'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _MainCategoryRailTile(
-                key: Key('split_main_cat_${main.slug}'),
-                main: main,
-                isExpanded: isMainExpanded,
-                isMainActiveSelected: isAllSelected,
-                onTap: () => onSelectMain(main),
-              ),
-              AnimatedSize(
-                duration: reduceMotion ? Duration.zero : BuildoraMotion.fast,
-                curve: BuildoraMotion.defaultCurve,
-                alignment: Alignment.topCenter,
-                child: isMainExpanded
-                    ? _ExpandedChildRailGroup(
-                        main: main,
-                        isAllSelected: isAllSelected,
-                        selectedChildSlug: normalizedSelectedChild,
-                        onSelectAll: () => onSelectMain(main),
-                        onSelectChild: onSelectChild,
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              const Divider(
-                height: 1,
-                thickness: 0.6,
-                color: AppColors.border,
-              ),
-            ],
-          );
-        },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CategoryHeadingHeader(
+            key: const Key('split_left_category_heading'),
+            isMainSelectionMode: isMainSelectionMode,
+            onTap: onTapCategoryHeading,
+          ),
+          if (!isMainSelectionMode && activeMain != null)
+            _SelectedMainHeaderTile(
+              key: Key('split_active_main_header_${activeMain.slug}'),
+              main: activeMain,
+              isAllSelected: isViewingAllInMain,
+              onTap: onSelectActiveMainAll,
+            ),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              child: isMainSelectionMode
+                  ? ListView.separated(
+                      key: const ValueKey<String>('rail_main_list'),
+                      controller: controller,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.xs,
+                      ),
+                      itemCount: totalMainItems,
+                      separatorBuilder: (_, __) => const Divider(
+                        height: 1,
+                        thickness: 0.6,
+                        color: AppColors.border,
+                      ),
+                      itemBuilder: (context, index) {
+                        if (showAllRootOption && index == 0) {
+                          return _AllRootRailTile(
+                            key: const Key('split_left_all_root'),
+                            label: allRootLabel,
+                            icon: allRootIcon,
+                            isSelected: normalizedSelectedMain.isEmpty,
+                            onTap: onSelectAllRoot ?? () {},
+                          );
+                        }
+                        final mainIndex =
+                            index - (showAllRootOption ? 1 : 0);
+                        final main = mainCategories[mainIndex];
+                        final isSelected = normalizedSelectedMain.isNotEmpty &&
+                            main.slug.trim().toLowerCase() ==
+                                normalizedSelectedMain;
+                        return _MainCategoryRailTile(
+                          key: Key('split_main_cat_${main.slug}'),
+                          main: main,
+                          isSelected: isSelected,
+                          onTap: () => onSelectMain(main),
+                        );
+                      },
+                    )
+                  : activeMain == null || activeMain.childCategories.isEmpty
+                      ? ListView(
+                          key: const ValueKey<String>('rail_child_empty'),
+                          controller: controller,
+                          padding: const EdgeInsets.all(AppSpacing.sm),
+                          children: [
+                            Text(
+                              'No sub-categories',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(color: AppColors.textMuted),
+                            ),
+                          ],
+                        )
+                      : ListView.separated(
+                          key: ValueKey<String>(
+                            'rail_child_list_${activeMain.slug}',
+                          ),
+                          controller: controller,
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          itemCount: activeMain.childCategories.length,
+                          separatorBuilder: (_, __) => const Divider(
+                            height: 1,
+                            thickness: 0.5,
+                            color: AppColors.border,
+                          ),
+                          itemBuilder: (context, index) {
+                            final child = activeMain.childCategories[index];
+                            final isSelected =
+                                child.slug.trim().toLowerCase() ==
+                                    normalizedSelectedChild;
+                            return _ChildRailOptionTile(
+                              key: Key('cat_nav_child_${child.slug}'),
+                              label: child.name,
+                              imageUrl: child.imageUrl,
+                              isSelected: isSelected,
+                              onTap: () => onSelectChild(child),
+                            );
+                          },
+                        ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _MainCategoryRailTile extends StatelessWidget {
-  final MainCategoryNode main;
-  final bool isExpanded;
-  final bool isMainActiveSelected;
+class _CategoryHeadingHeader extends StatelessWidget {
+  final bool isMainSelectionMode;
   final VoidCallback onTap;
 
-  const _MainCategoryRailTile({
+  const _CategoryHeadingHeader({
     super.key,
-    required this.main,
-    required this.isExpanded,
-    required this.isMainActiveSelected,
+    required this.isMainSelectionMode,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = isExpanded
+    return Material(
+      color: isMainSelectionMode
+          ? AppColors.brandBlue50
+          : AppColors.surfaceSubtle,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          decoration: const BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: AppColors.border),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                isMainSelectionMode
+                    ? Icons.grid_view_rounded
+                    : Icons.chevron_left_rounded,
+                size: isMainSelectionMode ? 14 : 16,
+                color: AppColors.brandBlue800,
+              ),
+              const SizedBox(width: 2),
+              Flexible(
+                child: Text(
+                  'Category',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        fontSize: 11.5,
+                        color: AppColors.brandBlue900,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectedMainHeaderTile extends StatelessWidget {
+  final MainCategoryNode main;
+  final bool isAllSelected;
+  final VoidCallback onTap;
+
+  const _SelectedMainHeaderTile({
+    super.key,
+    required this.main,
+    required this.isAllSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: isAllSelected
+          ? AppColors.brandBlue50.withValues(alpha: 0.72)
+          : AppColors.surfaceWhite,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: const BorderSide(color: AppColors.border),
+              right: isAllSelected
+                  ? const BorderSide(color: AppColors.brandBlue800, width: 3)
+                  : BorderSide.none,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceWhite,
+                  borderRadius: AppRadius.smAll,
+                  border: Border.all(
+                    color: AppColors.brandBlue700.withValues(alpha: 0.45),
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: BuildoraNetworkImage.isValidRemoteUrl(main.imageUrl)
+                    ? BuildoraNetworkImage(
+                        imageUrl: main.imageUrl,
+                        fit: BoxFit.cover,
+                        fallbackIcon: Icons.apartment_rounded,
+                      )
+                    : const Icon(
+                        Icons.apartment_rounded,
+                        size: 18,
+                        color: AppColors.brandBlue800,
+                      ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                main.name,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      fontSize: 10.5,
+                      height: 1.15,
+                      color: AppColors.brandBlue900,
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AllRootRailTile extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _AllRootRailTile({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = isSelected
         ? AppColors.brandBlue50.withValues(alpha: 0.72)
         : AppColors.surfaceWhite;
 
@@ -119,7 +343,7 @@ class _MainCategoryRailTile extends StatelessWidget {
         onTap: onTap,
         child: Stack(
           children: [
-            if (isExpanded)
+            if (isSelected)
               Positioned(
                 top: 6,
                 bottom: 6,
@@ -135,88 +359,47 @@ class _MainCategoryRailTile extends StatelessWidget {
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(6, 10, 8, 8),
+              padding: const EdgeInsets.fromLTRB(6, 10, 8, 10),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: isExpanded
-                              ? AppColors.surfaceWhite
-                              : AppColors.surfaceSubtle,
-                          borderRadius: AppRadius.mdAll,
-                          border: Border.all(
-                            color: isExpanded
-                                ? AppColors.brandBlue700.withValues(alpha: 0.45)
-                                : AppColors.border,
-                            width: isExpanded ? 1.2 : 1,
-                          ),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: BuildoraNetworkImage.isValidRemoteUrl(main.imageUrl)
-                            ? BuildoraNetworkImage(
-                                imageUrl: main.imageUrl,
-                                fit: BoxFit.cover,
-                                fallbackIcon: Icons.apartment_rounded,
-                              )
-                            : Icon(
-                                Icons.apartment_rounded,
-                                size: 22,
-                                color: isExpanded
-                                    ? AppColors.brandBlue800
-                                    : AppColors.textSecondary,
-                              ),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.surfaceWhite
+                          : AppColors.surfaceSubtle,
+                      borderRadius: AppRadius.mdAll,
+                      border: Border.all(
+                        color: isSelected
+                            ? AppColors.brandBlue700.withValues(alpha: 0.55)
+                            : AppColors.border,
+                        width: isSelected ? 1.4 : 1,
                       ),
-                      Positioned(
-                        right: -3,
-                        bottom: -3,
-                        child: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: BoxDecoration(
-                            color: isExpanded
-                                ? AppColors.brandBlue800
-                                : AppColors.surfaceWhite,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: isExpanded
-                                  ? AppColors.brandBlue800
-                                  : AppColors.border,
-                            ),
-                          ),
-                          child: Icon(
-                            isExpanded
-                                ? Icons.keyboard_arrow_up_rounded
-                                : Icons.keyboard_arrow_down_rounded,
-                            size: 12,
-                            color: isExpanded
-                                ? Colors.white
-                                : AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 21,
+                      color: isSelected
+                          ? AppColors.brandBlue800
+                          : AppColors.textSecondary,
+                    ),
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    main.name,
+                    label,
                     textAlign: TextAlign.center,
-                    maxLines: 3,
-                    softWrap: true,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           fontSize: 10.5,
                           height: 1.2,
-                          color: isExpanded
+                          color: isSelected
                               ? AppColors.brandBlue900
                               : AppColors.textSecondary,
                           fontWeight:
-                              isExpanded ? FontWeight.w800 : FontWeight.w600,
+                              isSelected ? FontWeight.w800 : FontWeight.w600,
                         ),
                   ),
                 ],
@@ -229,47 +412,102 @@ class _MainCategoryRailTile extends StatelessWidget {
   }
 }
 
-class _ExpandedChildRailGroup extends StatelessWidget {
+class _MainCategoryRailTile extends StatelessWidget {
   final MainCategoryNode main;
-  final bool isAllSelected;
-  final String? selectedChildSlug;
-  final VoidCallback onSelectAll;
-  final ValueChanged<ChildCategoryNode> onSelectChild;
+  final bool isSelected;
+  final VoidCallback onTap;
 
-  const _ExpandedChildRailGroup({
+  const _MainCategoryRailTile({
+    super.key,
     required this.main,
-    required this.isAllSelected,
-    required this.selectedChildSlug,
-    required this.onSelectAll,
-    required this.onSelectChild,
+    required this.isSelected,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.scaffoldBg.withValues(alpha: 0.7),
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _ChildRailOptionTile(
-            key: Key('cat_nav_all_${main.slug}'),
-            label: 'All',
-            imageUrl: main.imageUrl,
-            isAllTile: true,
-            isSelected: isAllSelected,
-            onTap: onSelectAll,
-          ),
-          for (final child in main.childCategories)
-            _ChildRailOptionTile(
-              key: Key('cat_nav_child_${child.slug}'),
-              label: child.name,
-              imageUrl: child.imageUrl,
-              isAllTile: false,
-              isSelected: child.slug.trim().toLowerCase() == selectedChildSlug,
-              onTap: () => onSelectChild(child),
+    final bgColor = isSelected
+        ? AppColors.brandBlue50.withValues(alpha: 0.72)
+        : AppColors.surfaceWhite;
+
+    return Material(
+      color: bgColor,
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
+          children: [
+            if (isSelected)
+              Positioned(
+                top: 6,
+                bottom: 6,
+                right: 0,
+                child: Container(
+                  width: 3.5,
+                  decoration: const BoxDecoration(
+                    color: AppColors.brandBlue800,
+                    borderRadius: BorderRadius.horizontal(
+                      left: Radius.circular(4),
+                    ),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 10, 8, 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.surfaceWhite
+                          : AppColors.surfaceSubtle,
+                      borderRadius: AppRadius.mdAll,
+                      border: Border.all(
+                        color: isSelected
+                            ? AppColors.brandBlue700.withValues(alpha: 0.55)
+                            : AppColors.border,
+                        width: isSelected ? 1.4 : 1,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: BuildoraNetworkImage.isValidRemoteUrl(main.imageUrl)
+                        ? BuildoraNetworkImage(
+                            imageUrl: main.imageUrl,
+                            fit: BoxFit.cover,
+                            fallbackIcon: Icons.apartment_rounded,
+                          )
+                        : Icon(
+                            Icons.apartment_rounded,
+                            size: 22,
+                            color: isSelected
+                                ? AppColors.brandBlue800
+                                : AppColors.textSecondary,
+                          ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    main.name,
+                    textAlign: TextAlign.center,
+                    maxLines: 3,
+                    softWrap: true,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontSize: 10.5,
+                          height: 1.2,
+                          color: isSelected
+                              ? AppColors.brandBlue900
+                              : AppColors.textSecondary,
+                          fontWeight:
+                              isSelected ? FontWeight.w800 : FontWeight.w600,
+                        ),
+                  ),
+                ],
+              ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -278,7 +516,6 @@ class _ExpandedChildRailGroup extends StatelessWidget {
 class _ChildRailOptionTile extends StatelessWidget {
   final String label;
   final String imageUrl;
-  final bool isAllTile;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -286,7 +523,6 @@ class _ChildRailOptionTile extends StatelessWidget {
     super.key,
     required this.label,
     required this.imageUrl,
-    required this.isAllTile,
     required this.isSelected,
     required this.onTap,
   });
@@ -295,8 +531,8 @@ class _ChildRailOptionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: isSelected
-          ? AppColors.surfaceWhite
-          : Colors.transparent,
+          ? AppColors.brandOrange50.withValues(alpha: 0.45)
+          : AppColors.surfaceWhite,
       child: InkWell(
         onTap: onTap,
         child: Stack(
@@ -317,7 +553,7 @@ class _ChildRailOptionTile extends StatelessWidget {
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(6, 7, 8, 7),
+              padding: const EdgeInsets.fromLTRB(6, 8, 8, 8),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -327,7 +563,7 @@ class _ChildRailOptionTile extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: isSelected
                           ? AppColors.brandBlue50
-                          : AppColors.surfaceWhite,
+                          : AppColors.surfaceSubtle,
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: isSelected
@@ -337,27 +573,19 @@ class _ChildRailOptionTile extends StatelessWidget {
                       ),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: isAllTile
-                        ? Icon(
-                            Icons.apps_rounded,
-                            size: 20,
+                    child: BuildoraNetworkImage.isValidRemoteUrl(imageUrl)
+                        ? BuildoraNetworkImage(
+                            imageUrl: imageUrl,
+                            fit: BoxFit.cover,
+                            fallbackIcon: Icons.category_outlined,
+                          )
+                        : Icon(
+                            Icons.category_outlined,
+                            size: 19,
                             color: isSelected
                                 ? AppColors.brandOrange600
-                                : AppColors.brandBlue700,
-                          )
-                        : BuildoraNetworkImage.isValidRemoteUrl(imageUrl)
-                            ? BuildoraNetworkImage(
-                                imageUrl: imageUrl,
-                                fit: BoxFit.cover,
-                                fallbackIcon: Icons.category_outlined,
-                              )
-                            : Icon(
-                                Icons.category_outlined,
-                                size: 19,
-                                color: isSelected
-                                    ? AppColors.brandOrange600
-                                    : AppColors.textSecondary,
-                              ),
+                                : AppColors.textSecondary,
+                          ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -386,19 +614,17 @@ class _ChildRailOptionTile extends StatelessWidget {
   }
 }
 
-/// Sticky Filter, Sort, 60-Min quick toggle, Product Type pills, and
+/// Sticky Filter trigger pill, optional Product Type pills, and
 /// active filter chips bar docked cleanly at the top of the right listing pane.
 class CategoryRightToolbar extends StatelessWidget {
   final int activeFilterCount;
-  final CatalogSortOption sortOption;
-  final bool asapOnly;
   final bool isLoadingFilters;
   final List<ProductTypeNode> productTypes;
   final String? selectedProductTypeSlug;
+  final String? activeCollectionLabel;
+  final VoidCallback? onClearCollection;
   final List<ActiveFilterChipItem> activeChips;
   final VoidCallback onTapFilters;
-  final VoidCallback onTapSort;
-  final ValueChanged<bool> onToggleAsap;
   final ValueChanged<String?> onSelectProductType;
   final ValueChanged<ActiveFilterChipItem> onRemoveChip;
   final VoidCallback onClearAllFilters;
@@ -406,15 +632,13 @@ class CategoryRightToolbar extends StatelessWidget {
   const CategoryRightToolbar({
     super.key,
     required this.activeFilterCount,
-    required this.sortOption,
-    required this.asapOnly,
     required this.isLoadingFilters,
     required this.productTypes,
     required this.selectedProductTypeSlug,
+    this.activeCollectionLabel,
+    this.onClearCollection,
     required this.activeChips,
     required this.onTapFilters,
-    required this.onTapSort,
-    required this.onToggleAsap,
     required this.onSelectProductType,
     required this.onRemoveChip,
     required this.onClearAllFilters,
@@ -422,58 +646,63 @@ class CategoryRightToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sortLabel = sortOption == CatalogSortOption.relevance
-        ? 'Sort'
-        : _compactSortLabel(sortOption);
-
     return Material(
       color: AppColors.surfaceWhite,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
+          Container(
             height: 44,
             width: double.infinity,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: 6,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _CompactPillAction(
-                    key: const Key('cat_filter_btn'),
-                    icon: Icons.tune_rounded,
-                    label: 'Filter',
-                    badgeCount: activeFilterCount,
-                    highlighted: activeFilterCount > 0,
-                    isLoading: isLoadingFilters,
-                    onTap: onTapFilters,
-                  ),
-                  const SizedBox(width: 6),
-                  _CompactPillAction(
-                    key: const Key('cat_sort_btn'),
-                    icon: Icons.swap_vert_rounded,
-                    label: sortLabel,
-                    highlighted: sortOption != CatalogSortOption.relevance,
-                    trailingIcon: Icons.keyboard_arrow_down_rounded,
-                    onTap: onTapSort,
-                  ),
-                  const SizedBox(width: 6),
-                  _CompactPillAction(
-                    key: const Key('cat_asap_btn'),
-                    icon: Icons.bolt_rounded,
-                    label: '60-Min',
-                    highlighted: asapOnly,
-                    accentColor: AppColors.brandOrange600,
-                    onTap: () => onToggleAsap(!asapOnly),
-                  ),
-                ],
-              ),
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: 6,
+            ),
+            child: _CompactPillAction(
+              key: const Key('cat_filter_btn'),
+              icon: Icons.tune_rounded,
+              label: 'Filter',
+              badgeCount: activeFilterCount,
+              highlighted: activeFilterCount > 0,
+              isLoading: isLoadingFilters,
+              onTap: onTapFilters,
             ),
           ),
+          if (activeCollectionLabel != null &&
+              activeCollectionLabel!.trim().isNotEmpty &&
+              onClearCollection != null) ...[
+            const Divider(height: 1, color: AppColors.border),
+            SizedBox(
+              height: 40,
+              width: double.infinity,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: 5,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ProductTypePill(
+                      key: const Key('collection_switch_all'),
+                      label: 'All Launches',
+                      selected: false,
+                      onTap: onClearCollection!,
+                    ),
+                    const SizedBox(width: 6),
+                    _ProductTypePill(
+                      key: const Key('collection_active_pill'),
+                      label: activeCollectionLabel!,
+                      selected: true,
+                      onTap: onClearCollection!,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           if (productTypes.isNotEmpty) ...[
             const Divider(height: 1, color: AppColors.border),
             SizedBox(
@@ -528,16 +757,6 @@ class CategoryRightToolbar extends StatelessWidget {
       ),
     );
   }
-
-  String _compactSortLabel(CatalogSortOption option) {
-    return switch (option) {
-      CatalogSortOption.priceLowToHigh => 'Price Low-High',
-      CatalogSortOption.priceHighToLow => 'Price High-Low',
-      CatalogSortOption.discount => 'Discount',
-      CatalogSortOption.latest => 'Newest',
-      CatalogSortOption.relevance => 'Sort',
-    };
-  }
 }
 
 class _CompactPillAction extends StatelessWidget {
@@ -546,8 +765,6 @@ class _CompactPillAction extends StatelessWidget {
   final int badgeCount;
   final bool highlighted;
   final bool isLoading;
-  final IconData? trailingIcon;
-  final Color? accentColor;
   final VoidCallback onTap;
 
   const _CompactPillAction({
@@ -557,14 +774,12 @@ class _CompactPillAction extends StatelessWidget {
     this.badgeCount = 0,
     this.highlighted = false,
     this.isLoading = false,
-    this.trailingIcon,
-    this.accentColor,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = accentColor ?? AppColors.brandBlue800;
+    const activeColor = AppColors.brandBlue800;
     return Material(
       color: highlighted
           ? activeColor.withValues(alpha: 0.1)
@@ -615,16 +830,9 @@ class _CompactPillAction extends StatelessWidget {
                   ),
                 ),
               ],
-              if (trailingIcon != null) ...[
-                const SizedBox(width: 2),
-                Icon(
-                  trailingIcon,
-                  size: 15,
-                  color: highlighted ? activeColor : AppColors.textSecondary,
-                ),
-              ] else if (isLoading && badgeCount == 0) ...[
+              if (isLoading && badgeCount == 0) ...[
                 const SizedBox(width: 5),
-                SizedBox(
+                const SizedBox(
                   width: 10,
                   height: 10,
                   child: CircularProgressIndicator(

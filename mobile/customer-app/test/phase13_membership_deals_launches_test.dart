@@ -3,6 +3,13 @@ import 'dart:io';
 import 'package:customer_app/app.dart';
 import 'package:customer_app/core/auth/auth_foundation_notifier.dart';
 import 'package:customer_app/core/auth/auth_state.dart';
+import 'package:customer_app/features/cart/domain/entities/cart_entities.dart';
+import 'package:customer_app/features/cart/domain/repositories/cart_repository.dart';
+import 'package:customer_app/features/cart/presentation/providers/cart_providers.dart';
+import 'package:customer_app/features/categories/domain/entities/category_entities.dart';
+import 'package:customer_app/features/categories/domain/repositories/categories_repository.dart';
+import 'package:customer_app/features/categories/presentation/providers/category_providers.dart';
+import 'package:customer_app/features/categories/presentation/screens/category_detail_screen.dart';
 import 'package:customer_app/features/checkout/domain/entities/checkout_entities.dart';
 import 'package:customer_app/features/checkout/domain/repositories/checkout_repository.dart';
 import 'package:customer_app/features/checkout/presentation/providers/checkout_providers.dart';
@@ -11,7 +18,23 @@ import 'package:customer_app/features/deals/domain/repositories/deals_repository
 import 'package:customer_app/features/deals/presentation/providers/deals_providers.dart';
 import 'package:customer_app/features/deals/presentation/screens/deals_screen.dart';
 import 'package:customer_app/features/deals/presentation/screens/offer_detail_screen.dart';
+import 'package:customer_app/features/filters/domain/entities/filter_entities.dart';
+import 'package:customer_app/features/filters/domain/repositories/filter_repository.dart';
+import 'package:customer_app/features/filters/presentation/providers/filter_providers.dart';
 import 'package:customer_app/features/home/domain/entities/home_entities.dart';
+import 'package:customer_app/features/new_launches/data/models/new_launch_models.dart';
+import 'package:customer_app/features/new_launches/domain/entities/new_launch_entities.dart';
+import 'package:customer_app/features/new_launches/domain/repositories/new_launches_repository.dart';
+import 'package:customer_app/features/new_launches/presentation/providers/new_launches_providers.dart';
+import 'package:customer_app/features/new_launches/presentation/screens/new_launch_collection_screen.dart';
+import 'package:customer_app/features/new_launches/presentation/screens/new_launches_screen.dart';
+import 'package:customer_app/features/search/domain/entities/search_entities.dart';
+import 'package:customer_app/features/search/domain/repositories/search_repository.dart';
+import 'package:customer_app/features/search/presentation/providers/search_providers.dart';
+import 'package:customer_app/features/wishlist/domain/entities/wishlist_entities.dart';
+import 'package:customer_app/features/wishlist/domain/repositories/wishlist_repository.dart';
+import 'package:customer_app/features/wishlist/presentation/providers/wishlist_providers.dart';
+import 'package:dio/dio.dart';
 import 'package:customer_app/features/membership/data/models/membership_models.dart';
 import 'package:customer_app/features/membership/domain/entities/membership_entities.dart';
 import 'package:customer_app/features/membership/domain/repositories/membership_repository.dart';
@@ -20,12 +43,6 @@ import 'package:customer_app/features/membership/presentation/screens/membership
 import 'package:customer_app/features/membership/presentation/screens/membership_history_screen.dart';
 import 'package:customer_app/features/membership/presentation/screens/membership_plans_comparison_screen.dart';
 import 'package:customer_app/features/membership/presentation/screens/membership_screen.dart';
-import 'package:customer_app/features/new_launches/data/models/new_launch_models.dart';
-import 'package:customer_app/features/new_launches/domain/entities/new_launch_entities.dart';
-import 'package:customer_app/features/new_launches/domain/repositories/new_launches_repository.dart';
-import 'package:customer_app/features/new_launches/presentation/providers/new_launches_providers.dart';
-import 'package:customer_app/features/new_launches/presentation/screens/new_launch_collection_screen.dart';
-import 'package:customer_app/features/new_launches/presentation/screens/new_launches_screen.dart';
 import 'package:customer_app/features/payments/presentation/providers/payment_providers.dart';
 import 'package:customer_app/features/payments/services/razorpay_payment_service.dart';
 import 'package:customer_app/features/profile/data/profile_repository.dart';
@@ -774,6 +791,238 @@ class _StubCheckoutRepo implements CheckoutRepository {
       throw UnimplementedError();
 }
 
+class _Phase13ListingCatRepo implements CategoriesRepository {
+  static const _hinges = ChildCategoryNode(
+    id: 'cat-hinges',
+    name: 'Hinges',
+    slug: 'hinges',
+    sortOrder: 1,
+    productCount: 2,
+    mainCategoryId: 'mc-furn',
+    mainCategorySlug: 'furniture-hardware',
+    mainCategoryName: 'Furniture & Architectural Hardware',
+    isActive: true,
+  );
+  static const _main = MainCategoryNode(
+    id: 'mc-furn',
+    name: 'Furniture & Architectural Hardware',
+    slug: 'furniture-hardware',
+    sortOrder: 1,
+    productCount: 2,
+    showInNavigation: true,
+    isActive: true,
+    childCategories: [_hinges],
+  );
+
+  @override
+  Future<TaxonomyHierarchySnapshot> loadTaxonomy({
+    bool forceRefresh = false,
+    CancelToken? cancelToken,
+  }) async =>
+      TaxonomyHierarchySnapshot(
+        mainCategories: const [_main],
+        childCategories: const [_hinges],
+        productTypes: const [],
+        fetchedAt: DateTime(2026, 12, 8),
+      );
+
+  @override
+  Future<CategoryDetailResult> loadCategoryDetail(
+    String slugOrId, {
+    bool forceRefresh = false,
+    CancelToken? cancelToken,
+  }) async =>
+      CategoryDetailResult(
+        level: CategoryHierarchyLevel.main,
+        mainCategory: _main,
+        childCategories: const [_hinges],
+        fetchedAt: DateTime(2026, 12, 8),
+      );
+
+  @override
+  void clearCache() {}
+}
+
+class _Phase13ListingSearchRepo implements SearchRepository {
+  bool returnEmpty = false;
+  ActiveCatalogFilters? lastFilters;
+
+  @override
+  Future<PaginatedProductsResult> searchAndFilterProducts({
+    required ActiveCatalogFilters filters,
+    required int page,
+    required int limit,
+    CancelToken? cancelToken,
+  }) async {
+    lastFilters = filters;
+    if (returnEmpty) {
+      return const PaginatedProductsResult(
+        items: [],
+        total: 0,
+        page: 1,
+        limit: 12,
+        totalPages: 1,
+      );
+    }
+    if (filters.dealsOnly) {
+      return const PaginatedProductsResult(
+        items: [
+          CatalogProductItem(
+            id: 'prod-wire-1',
+            name: 'Finolex FR PVC Insulated Wire 1.5 sqmm',
+            slug: 'finolex-fr-wire-1-5',
+            brand: 'Finolex',
+            price: 1650,
+            mrp: 1990,
+            discount: 17,
+            unit: 'coil',
+            availableStock: 45,
+            inStock: true,
+          ),
+        ],
+        total: 1,
+        page: 1,
+        limit: 12,
+        totalPages: 1,
+      );
+    }
+    return const PaginatedProductsResult(
+      items: [
+        CatalogProductItem(
+          id: 'p-nl-1',
+          name: 'Hettich Sensys Soft-Close Hinge',
+          slug: 'hettich-sensys-hinge',
+          brand: 'Hettich',
+          price: 380,
+          mrp: 450,
+          discount: 16,
+          unit: 'pair',
+          availableStock: 60,
+          inStock: true,
+        ),
+        CatalogProductItem(
+          id: 'p-nl-2',
+          name: 'Ebco Telescopic Channel 18 Inch',
+          slug: 'ebco-channel-18',
+          brand: 'Ebco',
+          price: 295,
+          mrp: 350,
+          discount: 16,
+          unit: 'pair',
+          availableStock: 20,
+          inStock: true,
+        ),
+      ],
+      total: 2,
+      page: 1,
+      limit: 12,
+      totalPages: 1,
+    );
+  }
+
+  @override
+  Future<SearchSuggestionsBundle> fetchSuggestions(
+    String query, {
+    CancelToken? cancelToken,
+  }) async =>
+      SearchSuggestionsBundle(query: query);
+
+  @override
+  List<String> loadRecentSearches() => const [];
+  @override
+  Future<void> saveRecentSearch(String term) async {}
+  @override
+  Future<void> removeRecentSearch(String term) async {}
+  @override
+  Future<void> clearRecentSearches() async {}
+}
+
+class _Phase13ListingFilterRepo implements FilterRepository {
+  @override
+  Future<FilterConfigurationResult> loadFilters({
+    required ActiveCatalogFilters contextFilters,
+    bool forceRefresh = false,
+    CancelToken? cancelToken,
+  }) async =>
+      FilterConfigurationResult(
+        dimensions: const [],
+        hasFilterConfiguration: false,
+        filterConfigVersion: 1,
+        totalMatchingProducts: 1,
+        fetchedAt: DateTime(2026, 12, 8),
+      );
+
+  @override
+  void clearCache() {}
+}
+
+class _Phase13CartStub implements CartRepository {
+  @override
+  Future<CartSnapshot> addServerCartItem({
+    required String productId,
+    String? variantId,
+    int? quantity,
+    double? expectedUnitPrice,
+  }) async =>
+      const CartSnapshot();
+  @override
+  Future<void> clearLocalGuestCart() async {}
+  @override
+  Future<CartSnapshot> clearServerCart() async => const CartSnapshot();
+  @override
+  Future<CartSnapshot> fetchServerCart({CancelToken? cancelToken}) async =>
+      const CartSnapshot();
+  @override
+  List<CartItemEntity> loadLocalGuestCart() => const [];
+  @override
+  Future<CartSnapshot> mergeGuestCart({
+    required List<CartItemEntity> guestItems,
+    required String idempotencyKey,
+  }) async =>
+      const CartSnapshot();
+  @override
+  Future<CartSnapshot> removeServerCartItem({
+    required String productId,
+    String? variantId,
+  }) async =>
+      const CartSnapshot();
+  @override
+  Future<void> saveLocalGuestCart(List<CartItemEntity> items) async {}
+  @override
+  Future<CartSnapshot> updateServerCartItemQuantity({
+    required String productId,
+    String? variantId,
+    required int quantity,
+  }) async =>
+      const CartSnapshot();
+  @override
+  Future<CartSnapshot> validateGuestItems({
+    required List<CartItemEntity> guestItems,
+  }) async =>
+      const CartSnapshot();
+}
+
+class _Phase13WishStub implements WishlistRepository {
+  @override
+  Future<List<WishlistProductItem>> addWishlistItem(String productId) async =>
+      const [];
+  @override
+  Future<List<WishlistProductItem>> fetchWishlist({
+    CancelToken? cancelToken,
+  }) async =>
+      const [];
+  @override
+  Future<WishlistMoveToCartResult> moveWishlistItemToCart({
+    required String productId,
+    String? variantId,
+    int? quantity,
+  }) async =>
+      const WishlistMoveToCartResult(wishlist: [], cart: CartSnapshot());
+  @override
+  Future<List<WishlistProductItem>> removeWishlistItem(String productId) async =>
+      const [];
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -785,7 +1034,7 @@ void main() {
     test(
         'NewLaunchCollectionModel skips DRAFT/inactive collections and non-APPROVED SKUs',
         () {
-      final overview = NewLaunchesOverviewDataModel.fromJson({
+      final overview = NewLaunchesOverviewDataModel.fromJson(const {
         'collections': [
           {
             'id': 'col-draft',
@@ -843,7 +1092,7 @@ void main() {
     test(
         'MembershipPlanModel parses dynamic backend prices, eligibility & wallet independence',
         () {
-      final plan = MembershipPlanModel.fromJson({
+      final plan = MembershipPlanModel.fromJson(const {
         'id': 'plan-gold',
         'code': 'GOLD',
         'name': 'Buildora Gold',
@@ -1032,7 +1281,7 @@ void main() {
     });
 
     testWidgets(
-        'DealsScreen & OfferDetailScreen validate membership-restricted and expired offers',
+        'DealsScreen uses standardized split product listing & OfferDetailScreen validates membership-restricted and expired offers',
         (tester) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -1043,18 +1292,24 @@ void main() {
                 .overrideWith(() => _TestAuthNotifier(authenticated: true)),
             dealsRepositoryProvider.overrideWithValue(dealsRepo),
             checkoutRepositoryProvider.overrideWithValue(_StubCheckoutRepo()),
+            categoriesRepositoryProvider
+                .overrideWithValue(_Phase13ListingCatRepo()),
+            searchRepositoryProvider
+                .overrideWithValue(_Phase13ListingSearchRepo()),
+            filterRepositoryProvider
+                .overrideWithValue(_Phase13ListingFilterRepo()),
+            cartRepositoryProvider.overrideWithValue(_Phase13CartStub()),
+            wishlistRepositoryProvider.overrideWithValue(_Phase13WishStub()),
           ],
           child: const MaterialApp(home: DealsScreen()),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('SITE500'), findsOneWidget);
-      expect(find.text('GOLD1500'), findsOneWidget);
-      expect(find.text('Exclusive to Buildora GOLD & higher members.'),
-          findsOneWidget);
-      expect(
-          find.text('Whole-House Wiring Coil Bundle Savings'), findsOneWidget);
+      expect(find.byType(CategoryDetailScreen), findsOneWidget);
+      expect(find.text('Deals'), findsOneWidget);
+      expect(find.text('Finolex FR PVC Insulated Wire 1.5 sqmm'), findsOneWidget);
+      expect(find.text('SITE500'), findsNothing);
 
       // Expired offer blocks validation
       await tester.pumpWidget(
@@ -1078,29 +1333,44 @@ void main() {
     });
 
     testWidgets(
-        'NewLaunchesScreen & Collection Screen filter, sort, handle empty and errors',
+        'NewLaunchesScreen & Collection Screen use standardized split product listing without campaign cards',
         (tester) async {
+      final searchRepo = _Phase13ListingSearchRepo();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
-            newLaunchesRepositoryProvider.overrideWithValue(launchesRepo),
+            categoriesRepositoryProvider
+                .overrideWithValue(_Phase13ListingCatRepo()),
+            searchRepositoryProvider.overrideWithValue(searchRepo),
+            filterRepositoryProvider
+                .overrideWithValue(_Phase13ListingFilterRepo()),
+            cartRepositoryProvider.overrideWithValue(_Phase13CartStub()),
+            wishlistRepositoryProvider.overrideWithValue(_Phase13WishStub()),
           ],
           child: const MaterialApp(home: NewLaunchesScreen()),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Cabinet Hardware'), findsOneWidget);
+      expect(find.byType(CategoryDetailScreen), findsOneWidget);
+      expect(find.text('New Launches'), findsOneWidget);
+      expect(find.text('Promotional Launch Campaigns'), findsNothing);
       expect(find.text('Hettich Sensys Soft-Close Hinge'), findsOneWidget);
 
-      // Collection Detail Screen filters by brand & shows Load More pagination
+      // Collection Detail route reuses the same split listing scoped to collectionSlug
       await tester.pumpWidget(
         ProviderScope(
           key: UniqueKey(),
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
-            newLaunchesRepositoryProvider.overrideWithValue(launchesRepo),
+            categoriesRepositoryProvider
+                .overrideWithValue(_Phase13ListingCatRepo()),
+            searchRepositoryProvider.overrideWithValue(searchRepo),
+            filterRepositoryProvider
+                .overrideWithValue(_Phase13ListingFilterRepo()),
+            cartRepositoryProvider.overrideWithValue(_Phase13CartStub()),
+            wishlistRepositoryProvider.overrideWithValue(_Phase13WishStub()),
           ],
           child: const MaterialApp(
             home: NewLaunchCollectionScreen(slug: 'cabinet-hardware'),
@@ -1108,26 +1378,29 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Load More Products'), findsOneWidget);
-      await tester.tap(find.text('Ebco'));
-      await tester.pumpAndSettle();
-      expect(launchesRepo.lastBrandFilter, 'Ebco');
+      expect(searchRepo.lastFilters?.collectionSlug, 'cabinet-hardware');
       expect(find.text('Ebco Telescopic Channel 18 Inch'), findsOneWidget);
 
-      // Empty state check
-      launchesRepo.returnEmpty = true;
+      // Empty state check when zero launch items are returned
+      searchRepo.returnEmpty = true;
       await tester.pumpWidget(
         ProviderScope(
           key: UniqueKey(),
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
-            newLaunchesRepositoryProvider.overrideWithValue(launchesRepo),
+            categoriesRepositoryProvider
+                .overrideWithValue(_Phase13ListingCatRepo()),
+            searchRepositoryProvider.overrideWithValue(searchRepo),
+            filterRepositoryProvider
+                .overrideWithValue(_Phase13ListingFilterRepo()),
+            cartRepositoryProvider.overrideWithValue(_Phase13CartStub()),
+            wishlistRepositoryProvider.overrideWithValue(_Phase13WishStub()),
           ],
           child: const MaterialApp(home: NewLaunchesScreen()),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('No New Launches Yet'), findsOneWidget);
+      expect(find.text('No New Launches Available'), findsOneWidget);
     });
 
     testWidgets(
@@ -1180,6 +1453,15 @@ void main() {
                 membershipRepositoryProvider.overrideWithValue(memRepo),
                 dealsRepositoryProvider.overrideWithValue(dealsRepo),
                 newLaunchesRepositoryProvider.overrideWithValue(launchesRepo),
+                categoriesRepositoryProvider
+                    .overrideWithValue(_Phase13ListingCatRepo()),
+                searchRepositoryProvider
+                    .overrideWithValue(_Phase13ListingSearchRepo()),
+                filterRepositoryProvider
+                    .overrideWithValue(_Phase13ListingFilterRepo()),
+                cartRepositoryProvider.overrideWithValue(_Phase13CartStub()),
+                wishlistRepositoryProvider
+                    .overrideWithValue(_Phase13WishStub()),
                 profileRepositoryProvider.overrideWithValue(profileRepo),
                 razorpayPaymentServiceProvider.overrideWithValue(rzp),
                 checkoutRepositoryProvider
@@ -1207,6 +1489,14 @@ void main() {
           membershipRepositoryProvider.overrideWithValue(memRepo),
           dealsRepositoryProvider.overrideWithValue(dealsRepo),
           newLaunchesRepositoryProvider.overrideWithValue(launchesRepo),
+          categoriesRepositoryProvider
+              .overrideWithValue(_Phase13ListingCatRepo()),
+          searchRepositoryProvider
+              .overrideWithValue(_Phase13ListingSearchRepo()),
+          filterRepositoryProvider
+              .overrideWithValue(_Phase13ListingFilterRepo()),
+          cartRepositoryProvider.overrideWithValue(_Phase13CartStub()),
+          wishlistRepositoryProvider.overrideWithValue(_Phase13WishStub()),
           profileRepositoryProvider.overrideWithValue(profileRepo),
           initialLocationProvider.overrideWithValue(RouteNames.membership),
         ],
@@ -1224,11 +1514,11 @@ void main() {
       expect(find.text('BUILDORA 60 Membership'), findsOneWidget);
       container.read(appRouterProvider).go(RouteNames.deals);
       await tester.pumpAndSettle();
-      expect(find.text('SITE500'), findsOneWidget);
+      expect(find.text('Deals'), findsOneWidget);
 
       container.read(appRouterProvider).go(RouteNames.newLaunches);
       await tester.pumpAndSettle();
-      expect(find.text('Cabinet Hardware'), findsOneWidget);
+      expect(find.text('New Launches'), findsOneWidget);
 
       container.read(appRouterProvider).go(RouteNames.profile);
       await tester.pumpAndSettle();
