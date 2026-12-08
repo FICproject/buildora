@@ -1,6 +1,7 @@
 import 'package:customer_app/common/widgets/product_card.dart';
 import 'package:customer_app/features/products/data/models/product_models.dart';
 import 'package:customer_app/features/search/data/models/search_models.dart';
+import 'package:customer_app/features/search/domain/entities/search_entities.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -364,5 +365,104 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.textContaining('UltraTech'), findsOneWidget);
+  });
+
+  testWidgets(
+      'All 20 products + large/decimal prices render cleanly in 2-col grid without truncation, gap, or overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final parsedAll = seededProducts
+        .map(CatalogProductModel.tryFromJson)
+        .whereType<CatalogProductItem>()
+        .toList();
+    expect(parsedAll.length, 20);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LayoutBuilder(
+            builder: (ctx, constraints) {
+              const cols = 2;
+              final cardWidth = (constraints.maxWidth - 24 - 12) / cols;
+              final extent = BuildoraProductCard.preferredGridExtent(
+                cardWidth: cardWidth,
+                textScale: MediaQuery.textScalerOf(ctx).scale(1.0),
+              );
+              return GridView.builder(
+                padding: const EdgeInsets.all(12),
+                itemCount: parsedAll.length + 2,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  mainAxisExtent: extent,
+                ),
+                itemBuilder: (_, idx) {
+                  if (idx == parsedAll.length) {
+                    return const BuildoraProductCard(
+                      key: Key('large_price_card'),
+                      name: 'Commercial Steel Truss Bundle',
+                      brand: 'JSW Steel',
+                      sellingPrice: 125000,
+                      mrp: 145000,
+                      unit: 'Tonne',
+                      freeDeliveryThreshold: 1000,
+                    );
+                  }
+                  if (idx == parsedAll.length + 1) {
+                    return const BuildoraProductCard(
+                      key: Key('decimal_price_card'),
+                      name: 'Precision Tile Spacer Pack',
+                      brand: 'Roff',
+                      sellingPrice: 1250.50,
+                      mrp: 1499.50,
+                      unit: 'Box',
+                      isAsap60: false,
+                    );
+                  }
+                  final p = parsedAll[idx];
+                  return BuildoraProductCard(
+                    name: p.name,
+                    brand: p.brand.isNotEmpty ? p.brand : null,
+                    imageUrl: p.imageUrl,
+                    imageUrls: p.imageUrls,
+                    sellingPrice: p.price,
+                    mrp: p.mrp,
+                    discountPercent: p.discount > 0 ? p.discount : null,
+                    unit: p.unit.isNotEmpty ? p.unit : 'unit',
+                    availableStock: p.availableStock,
+                    isAsap60: p.isAsap60,
+                    bulkPricing: p.bulkPricing,
+                    freeDeliveryThreshold: 1000,
+                    specSubtitle:
+                        p.specSubtitle.isNotEmpty ? p.specSubtitle : null,
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // Scroll to verify large & decimal price cards also render cleanly without overflow/truncation
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('decimal_price_card')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
+
+    expect(find.text('₹1,25,000'), findsOneWidget);
+    expect(find.text('₹1,45,000'), findsOneWidget);
+    expect(find.text('₹1,250.50'), findsOneWidget);
+    expect(find.text('₹1,499.50'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

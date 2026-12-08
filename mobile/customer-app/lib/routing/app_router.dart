@@ -159,8 +159,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            MainShellScaffold(navigationShell: navigationShell),
+        pageBuilder: (context, state, navigationShell) => NoTransitionPage<void>(
+          key: state.pageKey,
+          child: MainShellScaffold(navigationShell: navigationShell),
+        ),
         branches: [
           StatefulShellBranch(
             routes: [
@@ -185,9 +187,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: ':childSlug',
                         builder: (_, state) => CategoryDetailScreen(
-                          slugOrId: state.pathParameters['childSlug'] ??
-                              state.pathParameters['slug'] ??
-                              '',
+                          slugOrId: state.pathParameters['slug'] ?? '',
+                          initialChildSlugOrId:
+                              state.pathParameters['childSlug'],
                         ),
                       ),
                     ],

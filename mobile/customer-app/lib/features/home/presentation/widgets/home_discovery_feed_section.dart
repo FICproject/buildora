@@ -75,7 +75,11 @@ class HomeDiscoveryFeedSliverGrid extends ConsumerWidget {
             ? 1
             : (totalWidth < 600 ? 2 : (totalWidth < 900 ? 3 : 4));
         final cardWidth = (gridWidth - (cols - 1) * AppSpacing.md) / cols;
-        final cardHeight = (cardWidth / 1.45) + 224.0;
+        final textScale = MediaQuery.textScalerOf(ctx).scale(1.0);
+        final cardHeight = BuildoraProductCard.preferredGridExtent(
+          cardWidth: cardWidth,
+          textScale: textScale,
+        );
 
         return SliverPadding(
           padding: EdgeInsets.symmetric(horizontal: horizontalPad),
@@ -115,6 +119,8 @@ class HomeDiscoveryFeedSliverGrid extends ConsumerWidget {
                   imageUrls: product.imageUrls,
                   sellingPrice: product.price,
                   mrp: product.hasValidDiscount ? product.mrp : product.price,
+                  discountPercent:
+                      product.hasValidDiscount ? product.discountPercent : null,
                   unit: product.unit,
                   availableStock: effectiveStock,
                   isAsap60: product.isAsap60,

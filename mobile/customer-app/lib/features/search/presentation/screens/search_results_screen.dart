@@ -278,7 +278,14 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
             : width >= AppDimensions.tabletMinWidth
                 ? 3
                 : 2;
-        final cardAspectRatio = width < 420 ? 0.54 : 0.63;
+        final cardWidth = (width -
+                AppSpacing.md * 2 -
+                (crossAxisCount - 1) * AppSpacing.sm) /
+            crossAxisCount;
+        final cardExtent = BuildoraProductCard.preferredGridExtent(
+          cardWidth: cardWidth,
+          textScale: MediaQuery.textScalerOf(context).scale(1.0),
+        );
 
         if (state.isLoadingProducts && state.products.isEmpty) {
           return Padding(
@@ -288,7 +295,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                 crossAxisCount: crossAxisCount,
                 mainAxisSpacing: AppSpacing.sm,
                 crossAxisSpacing: AppSpacing.sm,
-                childAspectRatio: cardAspectRatio,
+                mainAxisExtent: cardExtent,
               ),
               itemCount: 6,
               itemBuilder: (_, __) => const ProductCardSkeleton(),
@@ -359,7 +366,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                     crossAxisCount: crossAxisCount,
                     mainAxisSpacing: AppSpacing.sm,
                     crossAxisSpacing: AppSpacing.sm,
-                    childAspectRatio: cardAspectRatio,
+                    mainAxisExtent: cardExtent,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -382,10 +389,12 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                         imageUrls: product.imageUrls,
                         sellingPrice: product.price,
                         mrp: product.mrp,
+                        discountPercent: product.discount > 0
+                            ? product.discount
+                            : null,
                         unit: product.unit.isNotEmpty ? product.unit : 'unit',
                         availableStock: effectiveStock,
                         isAsap60: product.isAsap60,
-                        rating: product.rating,
                         isWishlisted: wishlistState.contains(product.id),
                         isWishlistLoading: wishlistState.isPending(product.id),
                         hasWishlistError: wishlistState.hasError(product.id),

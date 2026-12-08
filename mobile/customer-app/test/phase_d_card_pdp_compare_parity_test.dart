@@ -289,9 +289,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Gallery trust badges & DeliveryInfoBar (90 Mins & Online Payment because price > 50k COD limit)
-      expect(find.byKey(const Key('pdp_gallery_guarantee_badges')), findsOneWidget);
-      expect(find.text('Brand Certified Fresh Stock'), findsOneWidget);
+      // Cleaned PDP gallery (no guarantee badges/thumbnails/ratings) & DeliveryInfoBar (90 Mins & Online Payment)
+      expect(find.byKey(const Key('pdp_gallery_guarantee_badges')), findsNothing);
+      expect(find.byKey(const Key('pdp_thumbnails_list')), findsNothing);
+      expect(find.text('Brand Certified Fresh Stock'), findsNothing);
+      expect(find.text('Instant B2B GST ITC Invoicing'), findsNothing);
+      expect(find.byIcon(Icons.star_rounded), findsNothing);
       expect(find.byKey(const Key('pdp_delivery_info_bar')), findsOneWidget);
       expect(find.text('90 Mins'), findsOneWidget);
       expect(find.text('Online Payment (UPI / Card)'), findsOneWidget);

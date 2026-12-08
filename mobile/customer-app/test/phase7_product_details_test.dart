@@ -20,6 +20,7 @@ import 'package:customer_app/features/products/domain/entities/product_entities.
 import 'package:customer_app/features/products/domain/repositories/product_repository.dart';
 import 'package:customer_app/features/products/presentation/providers/product_providers.dart';
 import 'package:customer_app/features/products/presentation/screens/product_details_screen.dart';
+import 'package:customer_app/features/products/presentation/widgets/product_image_gallery.dart';
 import 'package:customer_app/features/search/domain/entities/search_entities.dart';
 import 'package:customer_app/features/search/domain/repositories/search_repository.dart';
 import 'package:customer_app/features/search/presentation/providers/search_providers.dart';
@@ -565,14 +566,37 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Header, pricing, vendor privacy-safe details & GST
+    // Header, pricing, vendor privacy-safe details & GST (ratings, guarantee badges, breadcrumbs, thumbnails removed)
     expect(find.byKey(const Key('pdp_product_name')), findsOneWidget);
+    expect(find.byKey(const Key('pdp_thumbnails_list')), findsNothing);
+    expect(find.byKey(const Key('pdp_gallery_guarantee_badges')), findsNothing);
+    expect(find.text('Brand Certified Fresh Stock'), findsNothing);
+    expect(find.text('Instant B2B GST ITC Invoicing'), findsNothing);
+    expect(find.text('1/3'), findsOneWidget);
+    expect(find.byKey(const Key('pdp_gallery_dots')), findsOneWidget);
     expect(find.text('₹1,240'), findsWidgets);
     expect(find.text('₹1,350'), findsWidgets);
     expect(find.text('Incl. of 28% GST • Per 50 Kg Bag'), findsOneWidget);
-    expect(find.text('4.9'), findsOneWidget);
+    expect(find.text('4.9'), findsNothing);
+    expect(find.byIcon(Icons.star_rounded), findsNothing);
     expect(find.text('Sold & dispatched by Supreme Materials BLR (Bengaluru)'),
         findsOneWidget);
+
+    // Swipe horizontally across main gallery image updates counter 1/3 -> 2/3 -> 1/3
+    await tester.fling(
+      find.byKey(const Key('pdp_gallery_pageview')),
+      const Offset(-350, 0),
+      800,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2/3'), findsOneWidget);
+    await tester.fling(
+      find.byKey(const Key('pdp_gallery_pageview')),
+      const Offset(350, 0),
+      800,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1/3'), findsOneWidget);
 
     // Gallery zoom opens fullscreen lightbox & closes
     await tester.tap(find.byKey(const Key('pdp_zoom_preview_button')));
@@ -804,5 +828,84 @@ void main() {
       tileProduct!.specifications.firstWhere((s) => s.label == 'Size').value,
       '600 mm x 600 mm',
     );
+  });
+
+  testWidgets(
+      'ProductImageGallery hides counter & dots for 1 image, supports multi-image swipe & graceful empty fallback',
+      (tester) async {
+    var active = 0;
+
+    // 1. Single-image product: no thumbnail strip, no counter, no dots
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProductImageGallery(
+            imageUrls: const ['https://example.com/only.jpg'],
+            activeIndex: 0,
+            discountPercent: 0,
+            productName: 'Single Image SKU',
+            onIndexChanged: (i) => active = i,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('pdp_gallery_dots')), findsNothing);
+    expect(find.byKey(const Key('pdp_image_counter')), findsNothing);
+    expect(find.byKey(const Key('pdp_thumbnails_list')), findsNothing);
+    expect(find.byKey(const Key('pdp_zoom_preview_button')), findsOneWidget);
+
+    // 2. Multi-image product: counter 1/2, dots present, swipe changes index cleanly
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (ctx, setState) => ProductImageGallery(
+              imageUrls: const [
+                'https://example.com/one.jpg',
+                'not-a-valid-url',
+              ],
+              activeIndex: active,
+              discountPercent: 15,
+              productName: 'Two Image SKU',
+              onIndexChanged: (i) => setState(() => active = i),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('pdp_gallery_dots')), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
+    expect(find.text('15% OFF'), findsOneWidget);
+
+    await tester.fling(
+      find.byKey(const Key('pdp_gallery_pageview')),
+      const Offset(-350, 0),
+      800,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(active, 1);
+    expect(find.text('2/2'), findsOneWidget);
+    expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
+
+    // 3. Empty image list: graceful empty fallback
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProductImageGallery(
+            imageUrls: const [],
+            activeIndex: 0,
+            discountPercent: 0,
+            productName: 'No Image SKU',
+            onIndexChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('No product image available'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

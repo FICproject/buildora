@@ -8,7 +8,6 @@ import '../../../../common/widgets/app_feedback.dart';
 import '../../../../common/widgets/buildora_logo.dart';
 import '../../../../common/widgets/search_field.dart';
 import '../../../../constants/app_constants.dart';
-import '../../../../core/animations/app_animations.dart';
 import '../../../../core/auth/auth_foundation_notifier.dart';
 import '../../../../providers/core_providers.dart';
 import '../../../../routing/route_names.dart';
@@ -95,10 +94,9 @@ class HomeTopAppBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return BuildoraFadeIn(
-      duration: BuildoraMotion.fast,
-      child: Container(
-        color: AppColors.surfaceWhite,
+    return Container(
+      key: const Key('home_top_app_bar'),
+      color: AppColors.surfaceWhite,
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.lg,
           AppSpacing.sm,
@@ -220,8 +218,7 @@ class HomeTopAppBar extends ConsumerWidget {
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -291,52 +288,18 @@ class _HomeSearchHeaderState extends State<HomeSearchHeader> {
         AppSpacing.lg,
         0,
         AppSpacing.lg,
-        AppSpacing.md,
+        AppSpacing.sm,
       ),
       child: ResponsiveContainer(
         padding: EdgeInsets.zero,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            BuildoraSearchField(
-              key: const Key('home_search_field'),
-              controller: _controller,
-              hintText: _rotatingPrompts[_hintIndex],
-              onTap: widget.onSearchTap,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: _handleSubmit,
-              onClear: () => setState(() {}),
-            ),
-            if (widget.recentSearches.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              SizedBox(
-                height: 30,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: widget.recentSearches.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 6),
-                  itemBuilder: (ctx, idx) {
-                    final term = widget.recentSearches[idx];
-                    return ActionChip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: const Icon(
-                        Icons.history_rounded,
-                        size: 14,
-                        color: AppColors.brandBlue700,
-                      ),
-                      label: Text(
-                        term,
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                      backgroundColor: AppColors.surfaceSubtle,
-                      side: const BorderSide(color: AppColors.border),
-                      onPressed: () => widget.onSearchSubmit(term),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ],
+        child: BuildoraSearchField(
+          key: const Key('home_search_field'),
+          controller: _controller,
+          hintText: _rotatingPrompts[_hintIndex],
+          onTap: widget.onSearchTap,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: _handleSubmit,
+          onClear: () => setState(() {}),
         ),
       ),
     );

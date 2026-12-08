@@ -43,6 +43,7 @@ import { formatCurrency } from '@buildora/utils';
 import { formatLocationDisplay } from '../../utils';
 import { LocationModal } from './LocationModal';
 import { CartDrawer } from './CartDrawer';
+import { WishlistDrawer } from './WishlistDrawer';
 import { SmartSearchBar } from './SmartSearchBar';
 import { NotificationPopover } from './NotificationPopover';
 
@@ -67,6 +68,7 @@ export const Header: React.FC = () => {
 
   // Modals & Drawers state
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
+  const [isWishlistDrawerOpen, setIsWishlistDrawerOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Active mega menu department dropdown & click-selected category state
@@ -320,11 +322,7 @@ export const Header: React.FC = () => {
   };
 
   const handleWishlistClick = () => {
-    if (isAuthenticated) {
-      navigate('/wishlist');
-    } else {
-      openAuthModal('/wishlist', 'Sign in to view and sync your saved Wishlist.');
-    }
+    setIsWishlistDrawerOpen(true);
   };
 
   const getDepartmentCategories = (deptSlug: string) => getMainChildCategories(deptSlug);
@@ -487,7 +485,8 @@ export const Header: React.FC = () => {
                 type="button"
                 onClick={handleWishlistClick}
                 className="h-9 w-9 relative rounded-xl text-slate-700 hover:text-brand-blue-900 hover:bg-slate-100 transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer"
-                title={isAuthenticated ? 'View Saved Materials (Wishlist)' : 'Sign In to View Wishlist'}
+                title="My Wishlist"
+                aria-label="Open Wishlist Drawer"
               >
                 <Heart className="w-[18px] h-[18px]" />
                 {wishlistItems.length > 0 && (
@@ -586,7 +585,8 @@ export const Header: React.FC = () => {
                   type="button"
                   onClick={handleWishlistClick}
                   className="relative p-2 rounded-xl text-slate-700 hover:bg-slate-100 cursor-pointer"
-                  title={isAuthenticated ? 'Wishlist' : 'Sign In for Wishlist'}
+                  title="My Wishlist"
+                  aria-label="Open Wishlist Drawer"
                 >
                   <Heart className="w-4 h-4" />
                   {wishlistItems.length > 0 && (
@@ -693,7 +693,8 @@ export const Header: React.FC = () => {
                   type="button"
                   onClick={handleWishlistClick}
                   className="relative p-1.5 rounded-xl text-slate-700 hover:bg-slate-100 min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
-                  title={isAuthenticated ? 'Saved Materials' : 'Sign In for Wishlist'}
+                  title="My Wishlist"
+                  aria-label="Open Wishlist Drawer"
                 >
                   <Heart className="w-4 h-4" />
                   {wishlistItems.length > 0 && (
@@ -1573,6 +1574,7 @@ export const Header: React.FC = () => {
       {/* Persistent Modals */}
       <LocationModal />
       <CartDrawer isOpen={isCartDrawerOpen} onClose={() => setIsCartDrawerOpen(false)} />
+      <WishlistDrawer isOpen={isWishlistDrawerOpen} onClose={() => setIsWishlistDrawerOpen(false)} />
     </>
   );
 };

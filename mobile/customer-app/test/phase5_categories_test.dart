@@ -581,19 +581,15 @@ void main() {
     expect(find.text('OPC 53, PPC & waterproof grey cements.'), findsOneWidget);
     expect(find.text('OPC 53 Grade Cement'), findsOneWidget);
 
-    // Tap nested Product Type -> navigates to /products (`SearchResultsScreen`)
+    // Tap nested Product Type -> filters inline within split-pane CategoryDetailScreen
     await tester.tap(find.byKey(const Key('product_type_opc-53-cement')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('search_results_screen_root')), findsOneWidget);
-    expect(find.text('OPC 53 Grade Cement'), findsWidgets);
-
-    // Pop back to Cement detail, then back to Categories tab (state preserved)
-    await tester.pageBack();
-    await tester.pumpAndSettle();
     expect(
         find.byKey(const Key('category_detail_screen_cement')), findsOneWidget);
+    expect(find.text('OPC 53 Grade Cement'), findsWidgets);
 
+    // Pop back from split-pane CategoryDetailScreen to Categories tab (state preserved)
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('categories_screen_root')), findsOneWidget);

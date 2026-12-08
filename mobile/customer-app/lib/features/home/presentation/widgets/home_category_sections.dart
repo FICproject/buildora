@@ -4,7 +4,6 @@ import '../../../../common/widgets/buildora_network_image.dart';
 import '../../../../common/widgets/category_card.dart';
 import '../../../../common/widgets/section_header.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
-import '../../../../core/animations/app_animations.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_dimensions.dart';
@@ -80,14 +79,12 @@ class QuickCategoryStrip extends StatelessWidget {
           }
 
           final category = slice.data[idx];
-          return BuildoraFadeIn(
-            duration: Duration(milliseconds: 180 + (idx.clamp(0, 5) * 40)),
-            child: InkWell(
-              key: Key('quick_cat_${category.slug}'),
-              borderRadius: AppRadius.mdAll,
-              onTap: () =>
-                  ctx.push('/categories/${Uri.encodeComponent(category.slug)}'),
-              child: SizedBox(
+          return InkWell(
+            key: Key('quick_cat_${category.slug}'),
+            borderRadius: AppRadius.mdAll,
+            onTap: () =>
+                ctx.push('/categories/${Uri.encodeComponent(category.slug)}'),
+            child: SizedBox(
                 width: 82,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.start,
@@ -131,8 +128,7 @@ class QuickCategoryStrip extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
-          );
+            );
         },
       ),
     );

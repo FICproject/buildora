@@ -11,9 +11,9 @@ import '../../theme/app_spacing.dart';
 import 'bulk_pricing_sheet.dart';
 import 'status_badge.dart';
 
-/// Mobile-first BUILDORA 60 product card with multi-image swipe carousel,
-/// ASAP/discount badges, animated wishlist toggle, (Incl GST), bulk slab trigger,
-/// free delivery hint, spec subtitle, and Add-to-Cart / "{N} Options" CTA.
+/// Mobile-first BUILDORA 60 product card with square 1:1 image showcase,
+/// ASAP/discount badges, animated wishlist toggle, untruncated INR pricing,
+/// (Incl GST), bulk slab trigger, free delivery hint, and Add-to-Cart / Options CTA.
 class BuildoraProductCard extends StatefulWidget {
   final String name;
   final String? brand;
@@ -21,6 +21,7 @@ class BuildoraProductCard extends StatefulWidget {
   final List<String> imageUrls;
   final double sellingPrice;
   final double mrp;
+  final int? discountPercent;
   final String unit;
   final int availableStock;
   final bool isAsap60;
@@ -33,7 +34,6 @@ class BuildoraProductCard extends StatefulWidget {
   final int? maxOrderQuantity;
   final bool hasMultipleVariants;
   final int variantCount;
-  final double? rating;
   final bool showWishlistButton;
   final bool showCartActions;
   final int rewardPointsPerUnit;
@@ -53,6 +53,7 @@ class BuildoraProductCard extends StatefulWidget {
     required this.sellingPrice,
     required this.mrp,
     required this.unit,
+    this.discountPercent,
     this.brand,
     this.imageUrl,
     this.imageUrls = const [],
@@ -67,7 +68,6 @@ class BuildoraProductCard extends StatefulWidget {
     this.maxOrderQuantity,
     this.hasMultipleVariants = false,
     this.variantCount = 0,
-    this.rating,
     this.showWishlistButton = true,
     this.showCartActions = true,
     this.rewardPointsPerUnit = 0,
@@ -81,6 +81,16 @@ class BuildoraProductCard extends StatefulWidget {
     this.onIncrement,
     this.onDecrement,
   });
+
+  /// Consistent grid/carousel card extent for a 1:1 product image + compact body.
+  static double preferredGridExtent({
+    required double cardWidth,
+    double textScale = 1.0,
+  }) {
+    final scale = textScale.clamp(1.0, 1.3);
+    final imageSide = math.max(96.0, cardWidth - 16.0);
+    return imageSide + (216.0 * scale);
+  }
 
   @override
   State<BuildoraProductCard> createState() => _BuildoraProductCardState();
@@ -102,6 +112,9 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
 
   int get _discountPercent {
     if (widget.mrp <= widget.sellingPrice || widget.mrp <= 0) return 0;
+    if (widget.discountPercent != null && widget.discountPercent! > 0) {
+      return widget.discountPercent!;
+    }
     return (((widget.mrp - widget.sellingPrice) / widget.mrp) * 100).round();
   }
 
@@ -136,7 +149,7 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
   Widget _buildSingleImage(String url) {
     return CachedNetworkImage(
       imageUrl: url,
-      fit: BoxFit.cover,
+      fit: BoxFit.contain,
       placeholder: (_, __) => const Center(
         child: SizedBox(
           width: 20,
@@ -147,9 +160,30 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
       errorWidget: (_, __, ___) => const Icon(
         Icons.inventory_2_outlined,
         color: AppColors.textMuted,
-        size: 32,
+        size: 36,
       ),
     );
+  }
+
+  double _resolveImageHeight(BoxConstraints constraints) {
+    final idealSquare = math.max(92.0, constraints.maxWidth - 16.0);
+    if (!constraints.hasBoundedHeight) return idealSquare;
+
+    // Reserve minimal height needed for metadata, price, and CTA so tight test bounds never overflow
+    final hasSpeedOrBrand = widget.isAsap60 ||
+        (widget.brand != null && widget.brand!.trim().isNotEmpty);
+    final hasBulk = widget.bulkPricing.isNotEmpty;
+    final hasFreeDel =
+        widget.freeDeliveryThreshold != null && widget.freeDeliveryThreshold! > 0;
+    final estimatedMinContent = 138.0 +
+        (hasSpeedOrBrand ? 22.0 : 0.0) +
+        (hasBulk ? 20.0 : 0.0) +
+        (hasFreeDel ? 16.0 : 0.0);
+    final maxAllowedImage = math.max(
+      84.0,
+      constraints.maxHeight - 16.0 - estimatedMinContent,
+    );
+    return math.min(idealSquare, maxAllowedImage);
   }
 
   @override
@@ -158,6 +192,10 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
     final outOfStock = widget.availableStock <= 0;
     final images = _effectiveImages;
     final discount = _discountPercent;
+    final hasBrand = widget.brand != null && widget.brand!.trim().isNotEmpty;
+    final cleanSpec = (widget.specSubtitle ?? '').trim();
+    final showSpec = cleanSpec.isNotEmpty &&
+        cleanSpec.toLowerCase() != widget.unit.trim().toLowerCase();
 
     return GestureDetector(
       onTap: widget.onTap,
@@ -168,432 +206,407 @@ class _BuildoraProductCardState extends State<BuildoraProductCard> {
           border: Border.all(color: AppColors.border),
           boxShadow: AppShadows.card,
         ),
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Product Image Carousel + Top Badges
-            Stack(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final imageHeight = _resolveImageHeight(constraints);
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                ClipRRect(
-                  borderRadius: AppRadius.mdAll,
-                  child: AspectRatio(
-                    aspectRatio: 1.45,
-                    child: Container(
-                      color: AppColors.surfaceSubtle,
-                      child: images.isEmpty
-                          ? const Icon(
-                              Icons.inventory_2_outlined,
-                              color: AppColors.textMuted,
-                              size: 32,
-                            )
-                          : images.length == 1
-                              ? _buildSingleImage(images.first)
-                              : PageView.builder(
-                                  key: Key('card_image_pager_${widget.name}'),
-                                  controller: _imagePageController,
-                                  itemCount: images.length,
-                                  onPageChanged: (i) =>
-                                      setState(() => _activeImageIdx = i),
-                                  itemBuilder: (_, idx) =>
-                                      _buildSingleImage(images[idx]),
-                                ),
-                    ),
-                  ),
-                ),
-                if (images.length > 1)
-                  Positioned(
-                    bottom: 6,
-                    left: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.48),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: List.generate(images.length.clamp(0, 5), (i) {
-                          final active = i == _activeImageIdx;
-                          return Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                            width: active ? 8 : 4,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? Colors.white
-                                  : Colors.white.withValues(alpha: 0.55),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          );
-                        }),
+                // 1. Prominent 1:1 Product Image Stage + Top Badges
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: AppRadius.mdAll,
+                      child: Container(
+                        height: imageHeight,
+                        width: double.infinity,
+                        color: AppColors.surfaceSubtle,
+                        padding: const EdgeInsets.all(6),
+                        child: images.isEmpty
+                            ? const Icon(
+                                Icons.inventory_2_outlined,
+                                color: AppColors.textMuted,
+                                size: 36,
+                              )
+                            : images.length == 1
+                                ? _buildSingleImage(images.first)
+                                : PageView.builder(
+                                    key: Key('card_image_pager_${widget.name}'),
+                                    controller: _imagePageController,
+                                    itemCount: images.length,
+                                    onPageChanged: (i) =>
+                                        setState(() => _activeImageIdx = i),
+                                    itemBuilder: (_, idx) =>
+                                        _buildSingleImage(images[idx]),
+                                  ),
                       ),
                     ),
-                  ),
-                if (discount > 0)
-                  Positioned(
-                    top: 6,
-                    left: 6,
-                    child: StatusBadge(
-                      label: '$discount% OFF',
-                      tone: StatusBadgeTone.orange,
-                    ),
-                  ),
-                if (widget.showWishlistButton)
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: AnimatedWishlistButton(
-                      isWishlisted: widget.isWishlisted,
-                      isLoading: widget.isWishlistLoading,
-                      hasError: widget.hasWishlistError,
-                      size: 32,
-                      onPressed: widget.onToggleWishlist,
-                    ),
-                  ),
-                if (widget.rating != null && widget.rating! > 0)
-                  Positioned(
-                    bottom: 6,
-                    right: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceWhite.withValues(alpha: 0.94),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.star_rounded,
-                            size: 11,
-                            color: AppColors.success,
+                    if (images.length > 1)
+                      Positioned(
+                        bottom: 6,
+                        left: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
                           ),
-                          const SizedBox(width: 2),
-                          Text(
-                            widget.rating!.toStringAsFixed(1),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.48),
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children:
+                                List.generate(images.length.clamp(0, 5), (i) {
+                              final active = i == _activeImageIdx;
+                              return Container(
+                                margin:
+                                    const EdgeInsets.symmetric(horizontal: 1.5),
+                                width: active ? 8 : 4,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: active
+                                      ? Colors.white
+                                      : Colors.white.withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
+                      ),
+                    if (discount > 0)
+                      Positioned(
+                        top: 6,
+                        left: 6,
+                        child: StatusBadge(
+                          label: '$discount% OFF',
+                          tone: StatusBadgeTone.orange,
+                        ),
+                      ),
+                    if (widget.showWishlistButton)
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: AnimatedWishlistButton(
+                          isWishlisted: widget.isWishlisted,
+                          isLoading: widget.isWishlistLoading,
+                          hasError: widget.hasWishlistError,
+                          size: 30,
+                          onPressed: widget.onToggleWishlist,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+
+                // 2. Speed Badge (never truncated) & Brand
+                if (widget.isAsap60 || hasBrand) ...[
+                  Row(
+                    children: [
+                      if (widget.isAsap60)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.infoBg,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.bolt_rounded,
+                                size: 11,
+                                color: AppColors.brandBlue700,
+                              ),
+                              SizedBox(width: 2),
+                              Text(
+                                '60 MIN',
+                                style: TextStyle(
+                                  color: AppColors.brandBlue700,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (widget.isAsap60 && hasBrand)
+                        const SizedBox(width: 6),
+                      if (hasBrand)
+                        Expanded(
+                          child: Text(
+                            widget.brand!.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: Theme.of(context)
                                 .textTheme
                                 .labelSmall
                                 ?.copyWith(
-                                  color: AppColors.success,
-                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w600,
                                 ),
                           ),
-                        ],
-                      ),
-                    ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
+                  const SizedBox(height: 4),
+                ],
 
-            // ASAP 60 & Brand (single-line height preserved cleanly)
-            Row(
-              children: [
-                if (widget.isAsap60)
-                  const Flexible(
-                    fit: FlexFit.loose,
-                    child: StatusBadge(
-                      label: '60 MIN',
-                      tone: StatusBadgeTone.info,
-                      icon: Icons.bolt_rounded,
-                    ),
-                  ),
-                if (widget.isAsap60 &&
-                    widget.brand != null &&
-                    widget.brand!.isNotEmpty)
-                  const SizedBox(width: 6),
-                if (widget.brand != null && widget.brand!.isNotEmpty)
-                  Expanded(
-                    child: Text(
-                      widget.brand!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.xs),
-
-            // Product Title, Spec/Pack Info, Price (Incl GST), Bulk Trigger, Free Delivery Hint
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              color: AppColors.textPrimary,
-                              height: 1.2,
-                            ),
+                // 3. Product Name & Unit / Pack Info (packed cleanly without void gaps)
+                Text(
+                  widget.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontSize: 13,
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
                       ),
-                      const SizedBox(height: 2),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    'Per ${widget.unit}',
+                    if (widget.rewardPointsPerUnit > 0)
+                      '+${widget.rewardPointsPerUnit} pts',
+                    if (showSpec) cleanSpec,
+                  ].join(' • '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                ),
+                const SizedBox(height: 6),
+
+                // 4. Untruncated INR Selling Price, Original MRP & GST Label
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 5,
+                  runSpacing: 1,
+                  children: [
+                    Text(
+                      AppConstants.formatInr(widget.sellingPrice),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                    ),
+                    if (widget.mrp > widget.sellingPrice)
                       Text(
-                        [
-                          'Per ${widget.unit}',
-                          if (widget.rewardPointsPerUnit > 0)
-                            '+${widget.rewardPointsPerUnit} pts',
-                          if (widget.specSubtitle != null &&
-                              widget.specSubtitle!.trim().isNotEmpty)
-                            widget.specSubtitle!.trim(),
-                        ].join(' • '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        AppConstants.formatInr(widget.mrp),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontSize: 11.5,
+                              decoration: TextDecoration.lineThrough,
                               color: AppColors.textMuted,
                             ),
                       ),
-                    ],
+                    if (widget.showGstLabel)
+                      const Text(
+                        '(Incl GST)',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          color: AppColors.textMuted,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                  ],
+                ),
+                if (widget.bulkPricing.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  BulkPriceTriggerChip(
+                    productName: widget.name,
+                    basePrice: widget.sellingPrice,
+                    unit: widget.unit,
+                    tiers: widget.bulkPricing,
+                    compact: true,
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
+                ],
+                if (widget.freeDeliveryThreshold != null &&
+                    widget.freeDeliveryThreshold! > 0) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Free Delivery on ${AppConstants.formatInr(widget.freeDeliveryThreshold!)}+',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 9.5,
+                      color: AppColors.actionGreen,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+
+                if (constraints.hasBoundedHeight) const Spacer(),
+                const SizedBox(height: 6),
+
+                // 5. Stock Availability / Add-to-Cart CTA
+                if (outOfStock)
+                  Container(
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSubtle,
+                      borderRadius: AppRadius.smAll,
+                    ),
+                    child: Text(
+                      'Out of Stock',
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  )
+                else if (!widget.showCartActions)
+                  Container(
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.successBg,
+                      borderRadius: AppRadius.smAll,
+                    ),
+                    child: Text(
+                      'In Stock',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: AppColors.success,
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                  )
+                else if (widget.hasMultipleVariants)
+                  SizedBox(
+                    width: double.infinity,
+                    height: 36,
+                    child: OutlinedButton(
+                      onPressed: widget.isCartLoading ? null : widget.onAddToCart,
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(
+                            color: AppColors.actionGreen, width: 1.3),
+                        foregroundColor: AppColors.actionGreen,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 36),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: AppRadius.smAll),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Flexible(
                             child: Text(
-                              AppConstants.formatInr(widget.sellingPrice),
+                              widget.variantCount > 1
+                                  ? '${widget.variantCount} Options'
+                                  : 'SELECT OPTION',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                            ),
-                          ),
-                          if (widget.mrp > widget.sellingPrice) ...[
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                AppConstants.formatInr(widget.mrp),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      decoration: TextDecoration.lineThrough,
-                                      color: AppColors.textMuted,
-                                    ),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                          ],
-                          if (widget.showGstLabel) ...[
-                            const SizedBox(width: 4),
-                            const Text(
-                              '(Incl GST)',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                color: AppColors.textMuted,
-                                fontWeight: FontWeight.w500,
+                          ),
+                          if (widget.cartQuantity > 0) ...[
+                            const SizedBox(width: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: AppColors.actionGreen,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '${widget.cartQuantity}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                ),
                               ),
                             ),
                           ],
                         ],
                       ),
-                      if (widget.bulkPricing.isNotEmpty)
-                        BulkPriceTriggerChip(
-                          productName: widget.name,
-                          basePrice: widget.sellingPrice,
-                          unit: widget.unit,
-                          tiers: widget.bulkPricing,
-                          compact: true,
-                        ),
-                      if (widget.freeDeliveryThreshold != null &&
-                          widget.freeDeliveryThreshold! > 0)
-                        Text(
-                          'Free Delivery on ${AppConstants.formatInr(widget.freeDeliveryThreshold!)}+',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 9.5,
-                            color: AppColors.actionGreen,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-
-            // Stock availability / Add-to-Cart CTA
-            if (outOfStock)
-              Container(
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceSubtle,
-                  borderRadius: AppRadius.smAll,
-                ),
-                child: Text(
-                  'Out of Stock',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-              )
-            else if (!widget.showCartActions)
-              Container(
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.successBg,
-                  borderRadius: AppRadius.smAll,
-                ),
-                child: Text(
-                  'In Stock',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppColors.success,
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              )
-            else if (widget.hasMultipleVariants)
-              SizedBox(
-                width: double.infinity,
-                height: 36,
-                child: OutlinedButton(
-                  onPressed: widget.isCartLoading ? null : widget.onAddToCart,
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(
-                        color: AppColors.actionGreen, width: 1.3),
-                    foregroundColor: AppColors.actionGreen,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 36),
-                    shape:
-                        RoundedRectangleBorder(borderRadius: AppRadius.smAll),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          widget.variantCount > 1
-                              ? '${widget.variantCount} Options'
-                              : 'SELECT OPTION',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      if (widget.cartQuantity > 0) ...[
-                        const SizedBox(width: 5),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 5, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: AppColors.actionGreen,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '${widget.cartQuantity}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
+                    ),
+                  )
+                else
+                  AnimatedSwitcher(
+                    duration: reduceMotion ? Duration.zero : BuildoraMotion.fast,
+                    child: widget.cartQuantity > 0
+                        ? SizedBox(
+                            key: const ValueKey<String>('stepper'),
+                            width: double.infinity,
+                            child: CartQuantitySelector(
+                              quantity: widget.cartQuantity,
+                              minQuantity: math.min(
+                                widget.minOrderQuantity,
+                                widget.maxOrderQuantity != null &&
+                                        widget.maxOrderQuantity! > 0
+                                    ? math.min(widget.availableStock,
+                                        widget.maxOrderQuantity!)
+                                    : widget.availableStock,
+                              ),
+                              maxQuantity: widget.maxOrderQuantity != null &&
+                                      widget.maxOrderQuantity! > 0
+                                  ? math.min(widget.availableStock,
+                                      widget.maxOrderQuantity!)
+                                  : widget.availableStock,
+                              isLoading: widget.isCartLoading,
+                              compact: true,
+                              onDecrement: widget.onDecrement,
+                              onIncrement: widget.onIncrement,
                             ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              )
-            else
-              AnimatedSwitcher(
-                duration: reduceMotion ? Duration.zero : BuildoraMotion.fast,
-                child: widget.cartQuantity > 0
-                    ? SizedBox(
-                        key: const ValueKey<String>('stepper'),
-                        width: double.infinity,
-                        child: CartQuantitySelector(
-                          quantity: widget.cartQuantity,
-                          minQuantity: math.min(
-                            widget.minOrderQuantity,
-                            widget.maxOrderQuantity != null &&
-                                    widget.maxOrderQuantity! > 0
-                                ? math.min(widget.availableStock,
-                                    widget.maxOrderQuantity!)
-                                : widget.availableStock,
-                          ),
-                          maxQuantity: widget.maxOrderQuantity != null &&
-                                  widget.maxOrderQuantity! > 0
-                              ? math.min(widget.availableStock,
-                                  widget.maxOrderQuantity!)
-                              : widget.availableStock,
-                          isLoading: widget.isCartLoading,
-                          compact: true,
-                          onDecrement: widget.onDecrement,
-                          onIncrement: widget.onIncrement,
-                        ),
-                      )
-                    : SizedBox(
-                        key: const ValueKey<String>('add_btn'),
-                        width: double.infinity,
-                        height: 36,
-                        child: OutlinedButton(
-                          onPressed: widget.isCartLoading
-                              ? null
-                              : widget.onAddToCart,
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(
-                              color: AppColors.actionGreen,
-                              width: 1.3,
-                            ),
-                            foregroundColor: AppColors.actionGreen,
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, 36),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppRadius.smAll,
-                            ),
-                          ),
-                          child: widget.isCartLoading
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      AppColors.actionGreen,
-                                    ),
-                                  ),
-                                )
-                              : const Text(
-                                  'ADD TO CART',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                          )
+                        : SizedBox(
+                            key: const ValueKey<String>('add_btn'),
+                            width: double.infinity,
+                            height: 36,
+                            child: OutlinedButton(
+                              onPressed: widget.isCartLoading
+                                  ? null
+                                  : widget.onAddToCart,
+                              style: OutlinedButton.styleFrom(
+                                side: const BorderSide(
+                                  color: AppColors.actionGreen,
+                                  width: 1.3,
                                 ),
-                        ),
-                      ),
-              ),
-          ],
+                                foregroundColor: AppColors.actionGreen,
+                                padding: EdgeInsets.zero,
+                                minimumSize: const Size(0, 36),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: AppRadius.smAll,
+                                ),
+                              ),
+                              child: widget.isCartLoading
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        valueColor: AlwaysStoppedAnimation<Color>(
+                                          AppColors.actionGreen,
+                                        ),
+                                      ),
+                                    )
+                                  : const Text(
+                                      'ADD TO CART',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );

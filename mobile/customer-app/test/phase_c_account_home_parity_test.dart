@@ -5,6 +5,7 @@ import 'package:customer_app/features/home/domain/entities/home_entities.dart';
 import 'package:customer_app/features/home/domain/repositories/home_repository.dart';
 import 'package:customer_app/features/home/presentation/widgets/home_banner_carousel.dart';
 import 'package:customer_app/features/home/presentation/widgets/home_knowledge_section.dart';
+import 'package:customer_app/features/home/presentation/widgets/home_top_bar.dart';
 import 'package:customer_app/features/membership/domain/entities/membership_entities.dart';
 import 'package:customer_app/features/membership/presentation/providers/membership_providers.dart';
 import 'package:customer_app/features/orders/domain/entities/order_entities.dart';
@@ -361,10 +362,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('First Banner Dispatch'), findsOneWidget);
-      expect(find.byKey(const Key('home_dark_store_status_bar')), findsOneWidget);
-      expect(find.text('Live Bengaluru Dark Store Network • Online'),
-          findsOneWidget);
-      expect(find.text('45m ETA'), findsOneWidget);
+      expect(find.byKey(const Key('home_dark_store_status_bar')), findsNothing);
+      expect(find.textContaining('Live Bengaluru Dark Store Network'),
+          findsNothing);
+      expect(find.text('45m ETA'), findsNothing);
 
       await tester.tap(find.byKey(const Key('home_banner_next_btn')));
       await tester.pumpAndSettle();
@@ -373,6 +374,32 @@ void main() {
       await tester.tap(find.byKey(const Key('home_banner_prev_btn')));
       await tester.pumpAndSettle();
       expect(find.text('First Banner Dispatch'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'HomeSearchHeader omits recent search chips directly below Homepage search bar',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomeSearchHeader(
+              recentSearches: const ['electrical wires and cables', 'cement'],
+              onSearchSubmit: (_) {},
+              onSearchTap: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('home_search_field')), findsOneWidget);
+      expect(find.text('electrical wires and cables'), findsNothing);
+      expect(find.text('cement'), findsNothing);
+      expect(find.byType(ActionChip), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

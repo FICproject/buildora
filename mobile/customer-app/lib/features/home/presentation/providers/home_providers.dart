@@ -162,6 +162,7 @@ class HomeNotifier extends Notifier<HomeState> {
   CancelToken? _discoveryToken;
   bool _loadedOnce = false;
   bool _isDiscoveryFetching = false;
+  DateTime? _lastResumeSyncAt;
   String _discoverySeed = '';
   final Set<String> _inFlightSections = <String>{};
   final Set<String> _seenDiscoveryIds = <String>{};
@@ -443,6 +444,19 @@ class HomeNotifier extends Notifier<HomeState> {
     }
     if (futures.isEmpty) return;
     await Future.wait(futures);
+  }
+
+  Future<void> recoverOnResume() async {
+    final now = DateTime.now();
+    if (_lastResumeSyncAt != null &&
+        now.difference(_lastResumeSyncAt!) < const Duration(seconds: 5)) {
+      return;
+    }
+    _lastResumeSyncAt = now;
+    await Future.wait([
+      retryBanners(),
+      _retryFailedOrEmptySections(),
+    ]);
   }
 
   Future<void> loadInitial() async {

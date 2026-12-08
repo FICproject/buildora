@@ -232,7 +232,12 @@ class _WishlistScreenState extends ConsumerState<WishlistScreen> {
             : width >= AppDimensions.tabletMinWidth
                 ? 3
                 : 2;
-        final aspectRatio = width < 380 ? 0.54 : 0.61;
+        final cardWidth = (width -
+                AppSpacing.md * 2 -
+                (crossAxisCount - 1) * AppSpacing.sm) /
+            crossAxisCount;
+        final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.3);
+        final cardExtent = cardWidth + 168.0 * textScale;
 
         return RefreshIndicator(
           color: AppColors.brandBlue800,
@@ -244,7 +249,7 @@ class _WishlistScreenState extends ConsumerState<WishlistScreen> {
               crossAxisCount: crossAxisCount,
               mainAxisSpacing: AppSpacing.sm,
               crossAxisSpacing: AppSpacing.sm,
-              childAspectRatio: aspectRatio,
+              mainAxisExtent: cardExtent,
             ),
             itemCount: state.items.length,
             itemBuilder: (context, idx) {
@@ -307,12 +312,13 @@ class _WishlistProductCard extends StatelessWidget {
                 ClipRRect(
                   borderRadius: AppRadius.mdAll,
                   child: AspectRatio(
-                    aspectRatio: 1.4,
+                    aspectRatio: 1.0,
                     child: Container(
                       color: AppColors.surfaceSubtle,
+                      padding: const EdgeInsets.all(6),
                       child: BuildoraNetworkImage(
                         imageUrl: item.imageUrl,
-                        fit: BoxFit.cover,
+                        fit: BoxFit.contain,
                         fallbackIcon: Icons.inventory_2_outlined,
                       ),
                     ),

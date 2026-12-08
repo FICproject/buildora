@@ -36,7 +36,10 @@ class StorefrontProductGrid extends ConsumerWidget {
         final w = constraints.maxWidth;
         final cols = w < 350 ? 1 : (w < 680 ? 2 : 3);
         final cardWidth = (w - (cols - 1) * AppSpacing.md) / cols;
-        final cardHeight = (cardWidth / 1.45) + 216.0;
+        final cardHeight = BuildoraProductCard.preferredGridExtent(
+          cardWidth: cardWidth,
+          textScale: MediaQuery.textScalerOf(context).scale(1.0),
+        );
 
         return GridView.builder(
           shrinkWrap: true,
@@ -67,6 +70,8 @@ class StorefrontProductGrid extends ConsumerWidget {
               imageUrls: product.imageUrls,
               sellingPrice: product.price,
               mrp: product.hasValidDiscount ? product.mrp : product.price,
+              discountPercent:
+                  product.hasValidDiscount ? product.discountPercent : null,
               unit: product.unit,
               availableStock: effectiveStock,
               isAsap60: product.isAsap60,
@@ -181,10 +186,10 @@ class CatalogProductGridCard extends ConsumerWidget {
       imageUrls: product.imageUrls,
       sellingPrice: product.price,
       mrp: product.mrp,
+      discountPercent: product.discount > 0 ? product.discount : null,
       unit: product.unit.isNotEmpty ? product.unit : 'unit',
       availableStock: effectiveStock,
       isAsap60: product.isAsap60,
-      rating: product.rating,
       isWishlisted: wishlistState.contains(product.id),
       isWishlistLoading: wishlistState.isPending(product.id),
       hasWishlistError: wishlistState.hasError(product.id),

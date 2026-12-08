@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../common/widgets/buildora_network_image.dart';
 import '../../../../common/widgets/empty_error_states.dart';
+import '../../../../common/widgets/product_card.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
 import '../../../../common/widgets/storefront_product_grid.dart';
 import '../../../../core/api/api_endpoints.dart';
@@ -456,7 +457,10 @@ class _BrandDetailBody extends ConsumerWidget {
                         final w = constraints.maxWidth;
                         final cols = w < 350 ? 1 : (w < 680 ? 2 : 3);
                         final cardWidth = (w - (cols - 1) * AppSpacing.sm) / cols;
-                        final cardHeight = (cardWidth / 1.45) + 216.0;
+                        final cardHeight = BuildoraProductCard.preferredGridExtent(
+                          cardWidth: cardWidth,
+                          textScale: MediaQuery.textScalerOf(context).scale(1.0),
+                        );
                         return GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),

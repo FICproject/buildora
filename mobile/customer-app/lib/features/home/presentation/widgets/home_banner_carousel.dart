@@ -166,8 +166,6 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
     }
 
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final cityLabel =
-        widget.storeCity.trim().isNotEmpty ? widget.storeCity.trim() : 'Bengaluru';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -232,12 +230,6 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
               ),
             ],
           ],
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        _LiveDarkStoreStatusBar(
-          cityLabel: cityLabel,
-          etaMinutes: widget.etaMinutes,
-          isServiceable: widget.isServiceable,
         ),
         if (banners.length > 1) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -437,88 +429,6 @@ class _BannerArrowButton extends StatelessWidget {
             child: Icon(icon, size: 20, color: Colors.white),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _LiveDarkStoreStatusBar extends StatelessWidget {
-  final String cityLabel;
-  final int etaMinutes;
-  final bool isServiceable;
-
-  const _LiveDarkStoreStatusBar({
-    required this.cityLabel,
-    required this.etaMinutes,
-    required this.isServiceable,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const Key('home_dark_store_status_bar'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs + 2,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.brandBlue950,
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(
-          color: AppColors.brandBlue800.withValues(alpha: 0.45),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: isServiceable
-                  ? const Color(0xFF34D399)
-                  : AppColors.brandOrange500,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              'Live $cityLabel Dark Store Network • Online',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: isServiceable
-                  ? const Color(0xFF064E3B)
-                  : AppColors.brandOrange700,
-              borderRadius: AppRadius.smAll,
-              border: Border.all(
-                color: isServiceable
-                    ? const Color(0xFF10B981).withValues(alpha: 0.45)
-                    : AppColors.brandOrange500,
-              ),
-            ),
-            child: Text(
-              isServiceable
-                  ? (etaMinutes > 0 ? '${etaMinutes}m ETA' : 'Active Fleet')
-                  : 'Check Zone',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

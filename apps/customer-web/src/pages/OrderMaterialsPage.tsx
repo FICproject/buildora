@@ -63,7 +63,6 @@ const SORT_OPTIONS = [
   { value: 'relevance', label: 'Relevance' },
   { value: 'price_asc', label: 'Price: Low to High' },
   { value: 'price_desc', label: 'Price: High to Low' },
-  { value: 'rating', label: 'Top Rated' },
   { value: 'discount', label: 'Highest Discount' },
   { value: 'latest', label: 'Newest First' },
 ];

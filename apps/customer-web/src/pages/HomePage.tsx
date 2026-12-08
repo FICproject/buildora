@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Clock,
   ArrowRight,
   Calculator,
   PhoneCall,
@@ -10,7 +9,6 @@ import {
   TrendingUp,
   Layers,
   Award,
-  Star,
   CheckCircle2,
   Smartphone,
   Flame,
@@ -109,21 +107,6 @@ export const HomePage: React.FC = () => {
     };
   }, [loadExploreCategories]);
 
-  // Flash Deals Countdown Timer
-  const [timeLeft, setTimeLeft] = useState({ hours: 8, minutes: 42, seconds: 19 });
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev.seconds > 0) return { ...prev, seconds: prev.seconds - 1 };
-        if (prev.minutes > 0) return { ...prev, minutes: 59, seconds: 59 };
-        if (prev.hours > 0) return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
-        return { hours: 12, minutes: 0, seconds: 0 };
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   // Filtered product slices using real API data
   const dealsOfTheDay = products.filter((p) => p.isDealOfTheDay || p.discount >= 10);
   const bestSellers = products.filter((p) => p.isBestSeller);
@@ -205,12 +188,6 @@ export const HomePage: React.FC = () => {
                 <span className="bg-brand-orange-500 text-white text-[10px] sm:text-[11px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider animate-pulse flex items-center gap-1">
                   <Flame className="w-3.5 h-3.5 fill-current" /> Deals of the Day
                 </span>
-                <div className="flex items-center gap-1 text-xs font-mono font-black text-slate-800 bg-white px-2.5 py-0.5 rounded-lg border border-brand-orange-200 shadow-sm">
-                  <Clock className="w-3.5 h-3.5 text-brand-orange-500" />
-                  <span>
-                    {String(timeLeft.hours).padStart(2, '0')}:{String(timeLeft.minutes).padStart(2, '0')}:{String(timeLeft.seconds).padStart(2, '0')}
-                  </span>
-                </div>
               </div>
               <h2 className="text-lg sm:text-2xl font-black text-slate-900 mt-1">
                 Today's Special Site Material Discounts
@@ -600,11 +577,6 @@ export const HomePage: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
-              <div className="flex text-amber-400">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-current" />
-                ))}
-              </div>
               <p className="text-xs text-slate-600 leading-relaxed italic">
                 "Our tiling mason ran out of tile adhesive at 3 PM. Traditional suppliers asked for 2 days. Buildora 60 delivered 10 bags of Roff adhesive to our Indiranagar site in 48 minutes flat. Saved our daily labour cost!"
               </p>
@@ -615,11 +587,6 @@ export const HomePage: React.FC = () => {
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
-              <div className="flex text-amber-400">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-current" />
-                ))}
-              </div>
               <p className="text-xs text-slate-600 leading-relaxed italic">
                 "As an electrical contractor managing 4 residential sites simultaneously, getting genuine Havells wires with instant B2B GST tax invoices directly to my phone is a game changer."
               </p>
@@ -630,11 +597,6 @@ export const HomePage: React.FC = () => {
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
-              <div className="flex text-amber-400">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-current" />
-                ))}
-              </div>
               <p className="text-xs text-slate-600 leading-relaxed italic">
                 "The material estimator tool is extremely accurate. It calculated my terrace waterproofing compound and cement requirements with zero wastage."
               </p>

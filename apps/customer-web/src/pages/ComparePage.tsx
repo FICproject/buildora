@@ -4,7 +4,6 @@ import { Scale, X, ShoppingCart, Trash2, CheckCircle2, Zap } from 'lucide-react'
 import { useCompareStore } from '../store/useCompareStore';
 import { useCartStore } from '../store/useCartStore';
 import { formatCurrency } from '@buildora/utils';
-import { RatingStars } from '../components/ui/RatingStars';
 import { Button } from '../components/ui/Button';
 
 export const ComparePage: React.FC = () => {
@@ -115,16 +114,6 @@ export const ComparePage: React.FC = () => {
               {items.map((prod) => (
                 <td key={prod.id} className="p-4 font-medium text-slate-800">
                   {prod.category}
-                </td>
-              ))}
-            </tr>
-
-            {/* Rating */}
-            <tr className="hover:bg-slate-50/50">
-              <td className="p-4 font-bold text-slate-700 bg-slate-50/30">Customer Rating</td>
-              {items.map((prod) => (
-                <td key={prod.id} className="p-4">
-                  <RatingStars rating={prod.rating} count={prod.reviewCount} />
                 </td>
               ))}
             </tr>

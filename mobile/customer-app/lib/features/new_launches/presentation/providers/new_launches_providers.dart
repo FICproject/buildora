@@ -177,9 +177,6 @@ List<HomeProduct> applyNewLaunchFiltersAndSort(
     case CatalogSortOption.discount:
       result.sort((a, b) => b.discountPercent.compareTo(a.discountPercent));
       break;
-    case CatalogSortOption.rating:
-      result.sort((a, b) => b.rating.compareTo(a.rating));
-      break;
     case CatalogSortOption.latest:
       result.sort((a, b) {
         if (a.isNewLaunch && !b.isNewLaunch) return -1;

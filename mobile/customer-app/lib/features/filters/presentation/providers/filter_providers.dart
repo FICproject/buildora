@@ -429,6 +429,13 @@ final catalogListingProvider = NotifierProvider.autoDispose
   CatalogListingController.new,
 );
 
+/// Kept-alive listing cache keyed by [CatalogScopeKey] for smooth split-pane
+/// category switching without losing loaded products, filters, or scroll state.
+final cachedCatalogListingProvider = NotifierProvider.family<
+    CatalogListingController, CatalogListingState, CatalogScopeKey>(
+  CatalogListingController.new,
+);
+
 /// Dynamic filter dimensions synced from `/api/v1/filters` for [scope].
 final filterConfigurationProvider =
     Provider.autoDispose.family<FilterConfigurationResult?, CatalogScopeKey>(

@@ -9,7 +9,6 @@ enum CatalogSortOption {
   relevance('relevance', 'Relevance'),
   priceLowToHigh('price_asc', 'Price – Low to High'),
   priceHighToLow('price_desc', 'Price – High to Low'),
-  rating('rating', 'Highest Rated'),
   discount('discount', 'Best Discount'),
   latest('latest', 'Newest Launches');
 
@@ -23,7 +22,6 @@ enum CatalogSortOption {
     return switch (norm) {
       'price_asc' || 'price-low' => CatalogSortOption.priceLowToHigh,
       'price_desc' || 'price-high' => CatalogSortOption.priceHighToLow,
-      'rating' => CatalogSortOption.rating,
       'discount' => CatalogSortOption.discount,
       'latest' => CatalogSortOption.latest,
       _ => CatalogSortOption.relevance,

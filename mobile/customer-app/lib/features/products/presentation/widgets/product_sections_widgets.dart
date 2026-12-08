@@ -26,7 +26,7 @@ import '../../domain/entities/product_entities.dart';
 import '../providers/product_providers.dart';
 import 'sanitized_rich_text_view.dart';
 
-/// Displays Breadcrumbs, Brand link, complete Product Name, verified Rating,
+/// Displays Brand link (when distinct from product name), complete Product Name,
 /// Selling Price + MRP + Discount + GST note, Availability & Vendor Dispatch info.
 class ProductHeaderAndPricingSection extends ConsumerWidget {
   final ProductDetailsViewState state;
@@ -121,118 +121,42 @@ class ProductHeaderAndPricingSection extends ConsumerWidget {
         ),
     };
 
+    final showDistinctBrand = prod.brand.trim().isNotEmpty &&
+        prod.brand.trim().toLowerCase() != prod.name.trim().toLowerCase();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (prod.childCategoryName.isNotEmpty) ...[
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 4,
-            runSpacing: 2,
-            children: [
-              InkWell(
-                onTap: () => context.push(
-                  Uri(
-                    path:
-                        '/categories/${Uri.encodeComponent(prod.childCategorySlug)}',
-                  ).toString(),
-                ),
-                child: Text(
-                  prod.childCategoryName,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: AppColors.brandBlue700,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-              ),
-              if (prod.productTypeName.isNotEmpty &&
-                  prod.productTypeName.toLowerCase() !=
-                      prod.childCategoryName.toLowerCase()) ...[
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 16,
-                  color: AppColors.textMuted,
-                ),
-                Text(
-                  prod.productTypeName,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                ),
-              ],
-            ],
+        if (showDistinctBrand) ...[
+          InkWell(
+            onTap: () {
+              if (prod.brandSlug.trim().isNotEmpty) {
+                context.push(
+                  '/brands/${Uri.encodeComponent(prod.brandSlug.trim())}',
+                );
+                return;
+              }
+              context.push(
+                Uri(
+                  path: '/products',
+                  queryParameters: {
+                    'brand': prod.brand,
+                    'name': prod.brand,
+                  },
+                ).toString(),
+              );
+            },
+            child: Text(
+              prod.brand.toUpperCase(),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: AppColors.brandBlue800,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.7,
+                  ),
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
         ],
-        Row(
-          children: [
-            if (prod.brand.isNotEmpty)
-              InkWell(
-                onTap: () {
-                  if (prod.brandSlug.trim().isNotEmpty) {
-                    context.push(
-                      '/brands/${Uri.encodeComponent(prod.brandSlug.trim())}',
-                    );
-                    return;
-                  }
-                  context.push(
-                    Uri(
-                      path: '/products',
-                      queryParameters: {
-                        'brand': prod.brand,
-                        'name': prod.brand,
-                      },
-                    ).toString(),
-                  );
-                },
-                child: Text(
-                  prod.brand.toUpperCase(),
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: AppColors.brandBlue800,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.7,
-                      ),
-                ),
-              ),
-            const Spacer(),
-            if (prod.rating != null && prod.rating! > 0)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.successBg,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.star_rounded,
-                      size: 14,
-                      color: AppColors.success,
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      prod.rating!.toStringAsFixed(1),
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: AppColors.success,
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    if (prod.reviewCount > 0) ...[
-                      const SizedBox(width: 4),
-                      Text(
-                        '(${prod.reviewCount})',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xs),
         Text(
           prod.name,
           key: const Key('pdp_product_name'),
@@ -1126,7 +1050,10 @@ class RelatedProductsHorizontalSection extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         SizedBox(
-          height: 334,
+          height: BuildoraProductCard.preferredGridExtent(
+            cardWidth: 178,
+            textScale: MediaQuery.textScalerOf(context).scale(1.0),
+          ),
           child: isLoading && products.isEmpty
               ? const Center(child: CircularProgressIndicator())
               : ListView.separated(
@@ -1146,7 +1073,7 @@ class RelatedProductsHorizontalSection extends ConsumerWidget {
                         : p.availableStock.clamp(1, 99999);
 
                     return SizedBox(
-                      width: 176,
+                      width: 178,
                       child: BuildoraProductCard(
                         key: Key('pdp_related_card_${p.id}'),
                         name: p.name,
@@ -1155,10 +1082,10 @@ class RelatedProductsHorizontalSection extends ConsumerWidget {
                         imageUrls: p.imageUrls,
                         sellingPrice: p.price,
                         mrp: p.mrp,
+                        discountPercent: p.discount > 0 ? p.discount : null,
                         unit: p.unit.isNotEmpty ? p.unit : 'unit',
                         availableStock: effectiveStock,
                         isAsap60: p.isAsap60,
-                        rating: p.rating,
                         isWishlisted: wishlistState.contains(p.id),
                         isWishlistLoading: wishlistState.isPending(p.id),
                         hasWishlistError: wishlistState.hasError(p.id),

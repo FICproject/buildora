@@ -63,7 +63,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      unawaited(ref.read(homeProvider.notifier).retryBanners());
+      unawaited(ref.read(homeProvider.notifier).recoverOnResume());
     }
   }
 
@@ -180,7 +180,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
               // Main Home Sections inside ResponsiveContainer
               SliverPadding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                padding: const EdgeInsets.only(
+                  top: AppSpacing.md,
+                  bottom: AppSpacing.lg,
+                ),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     // Avoid repeating identical timeout cards when a unified top banner is shown.
@@ -217,7 +220,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           },
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.xl),
+                      const SizedBox(height: AppSpacing.lg),
 
                       // 2. Quick Category Navigation Strip
                       ResponsiveContainer(

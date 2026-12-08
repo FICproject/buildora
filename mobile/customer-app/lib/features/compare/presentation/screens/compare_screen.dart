@@ -193,16 +193,6 @@ class CompareScreen extends ConsumerWidget {
                                   .toList(),
                             ),
                             _buildRow(
-                              'Rating',
-                              items
-                                  .map(
-                                    (e) => e.rating != null && e.rating! > 0
-                                        ? '${e.rating!.toStringAsFixed(1)} ★ (${e.reviewCount})'
-                                        : 'New',
-                                  )
-                                  .toList(),
-                            ),
-                            _buildRow(
                               'Stock',
                               items
                                   .map(

@@ -8,8 +8,7 @@ import '../../domain/entities/home_entities.dart';
 import 'home_product_section.dart';
 
 /// Deal of the Day section styled after the Customer Website reference.
-/// Only renders active, non-expired backend deals and shows a live countdown
-/// only when a real future end timestamp is configured on the backend.
+/// Only renders active, non-expired backend deals cleanly without countdown timers.
 class HomeDealOfTheDaySection extends StatefulWidget {
   final List<HomeProduct> products;
   final DateTime? dealEndsAt;
@@ -30,14 +29,13 @@ class HomeDealOfTheDaySection extends StatefulWidget {
 }
 
 class _HomeDealOfTheDaySectionState extends State<HomeDealOfTheDaySection> {
-  Timer? _countdownTimer;
-  Duration? _remaining;
+  Timer? _expiryTimer;
   bool _notifiedExpiry = false;
 
   @override
   void initState() {
     super.initState();
-    _syncTimer();
+    _syncExpiryWatcher();
   }
 
   @override
@@ -46,42 +44,29 @@ class _HomeDealOfTheDaySectionState extends State<HomeDealOfTheDaySection> {
     if (oldWidget.dealEndsAt != widget.dealEndsAt ||
         oldWidget.products.length != widget.products.length) {
       _notifiedExpiry = false;
-      _syncTimer();
+      _syncExpiryWatcher();
     }
   }
 
   @override
   void dispose() {
-    _countdownTimer?.cancel();
+    _expiryTimer?.cancel();
     super.dispose();
   }
 
-  void _syncTimer() {
-    _countdownTimer?.cancel();
+  void _syncExpiryWatcher() {
+    _expiryTimer?.cancel();
     final endsAt = widget.dealEndsAt;
-    if (endsAt == null) {
-      _remaining = null;
-      return;
-    }
+    if (endsAt == null) return;
 
     final initial = endsAt.difference(DateTime.now());
     if (initial <= Duration.zero) {
-      _remaining = Duration.zero;
       _notifyExpiredOnce();
       return;
     }
 
-    _remaining = initial;
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      final diff = endsAt.difference(DateTime.now());
-      if (diff <= Duration.zero) {
-        _countdownTimer?.cancel();
-        setState(() => _remaining = Duration.zero);
-        _notifyExpiredOnce();
-      } else {
-        setState(() => _remaining = diff);
-      }
+    _expiryTimer = Timer(initial, () {
+      if (mounted) _notifyExpiredOnce();
     });
   }
 
@@ -93,16 +78,6 @@ class _HomeDealOfTheDaySectionState extends State<HomeDealOfTheDaySection> {
     });
   }
 
-  String _formatCountdown(Duration d) {
-    final hours = d.inHours.clamp(0, 999);
-    final minutes = d.inMinutes.remainder(60);
-    final seconds = d.inSeconds.remainder(60);
-    final hh = hours.toString().padLeft(2, '0');
-    final mm = minutes.toString().padLeft(2, '0');
-    final ss = seconds.toString().padLeft(2, '0');
-    return '$hh:$mm:$ss';
-  }
-
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
@@ -112,8 +87,6 @@ class _HomeDealOfTheDaySectionState extends State<HomeDealOfTheDaySection> {
     if (activeProducts.isEmpty) {
       return const SizedBox.shrink();
     }
-
-    final showTimer = _remaining != null && _remaining! > Duration.zero;
 
     return Container(
       key: const Key('home_deal_of_the_day_section'),
@@ -135,78 +108,35 @@ class _HomeDealOfTheDaySectionState extends State<HomeDealOfTheDaySection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Container(
-                key: const Key('home_deal_of_the_day_badge'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+          Container(
+            key: const Key('home_deal_of_the_day_badge'),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 4,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.brandOrange600,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.local_fire_department_rounded,
+                  size: 13,
+                  color: Colors.white,
                 ),
-                decoration: BoxDecoration(
-                  color: AppColors.brandOrange600,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.local_fire_department_rounded,
-                      size: 13,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'DEAL OF THE DAY',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.4,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              if (showTimer)
-                Container(
-                  key: const Key('home_deal_countdown_timer'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceWhite,
-                    borderRadius: AppRadius.smAll,
-                    border: Border.all(
-                      color: AppColors.brandOrange500.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.schedule_rounded,
-                        size: 13,
-                        color: AppColors.brandOrange600,
+                const SizedBox(width: 4),
+                Text(
+                  'DEAL OF THE DAY',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.4,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        _formatCountdown(_remaining!),
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: AppColors.textPrimary,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                      ),
-                    ],
-                  ),
                 ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Row(

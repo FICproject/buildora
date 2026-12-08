@@ -1,55 +1,387 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../common/widgets/app_buttons.dart';
-import '../../../../common/widgets/buildora_network_image.dart';
+import '../../../../common/widgets/bottom_sticky_cart_bar.dart';
 import '../../../../common/widgets/empty_error_states.dart';
-import '../../../../common/widgets/section_header.dart';
+import '../../../../common/widgets/network_error_banner.dart';
+import '../../../../common/widgets/product_card.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
+import '../../../../core/realtime/order_socket_provider.dart';
+import '../../../../providers/core_providers.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_dimensions.dart';
 import '../../../../theme/app_spacing.dart';
+import '../../../cart/domain/repositories/cart_repository.dart';
+import '../../../cart/presentation/providers/cart_providers.dart';
+import '../../../cart/presentation/providers/product_card_actions.dart';
+import '../../../cart/presentation/widgets/cart_badge_button.dart';
+import '../../../filters/presentation/providers/filter_providers.dart';
+import '../../../filters/presentation/widgets/filter_bottom_sheet.dart';
+import '../../../filters/presentation/widgets/sort_bottom_sheet.dart';
+import '../../../wishlist/presentation/providers/wishlist_providers.dart';
 import '../../domain/entities/category_entities.dart';
 import '../../domain/repositories/categories_repository.dart';
 import '../providers/category_providers.dart';
-import '../widgets/category_widgets.dart';
+import '../widgets/category_split_browser_widgets.dart';
 
-/// Category landing screen for `/categories/:slug` resolving both MAIN categories
-/// (listing active Child Categories) and CHILD categories (listing active Product Types
-/// and linking directly to the filtered product catalogue).
-class CategoryDetailScreen extends ConsumerWidget {
+/// Split-pane Category Browsing & Product Listing screen for `/categories/:slug`
+/// and `/categories/:slug/:childSlug`:
+/// - Left vertical navigation rail displaying all active Main Categories with only
+///   the currently active Main Category expanded vertically into "All" + Child Categories.
+/// - Right product listing pane with sticky Filter, Sort, 60-Min, and Product Type
+///   chips, live product count, 2-column responsive product grid, and infinite scroll.
+class CategoryDetailScreen extends ConsumerStatefulWidget {
   final String slugOrId;
+  final String? initialChildSlugOrId;
 
   const CategoryDetailScreen({
     super.key,
     required this.slugOrId,
+    this.initialChildSlugOrId,
   });
 
-  void _navigateToProducts(
-    BuildContext context,
-    CategoryListingContext listingContext,
-  ) {
-    context.push(
-      listingContext.buildRouteLocation(),
-      extra: listingContext,
-    );
-  }
+  @override
+  ConsumerState<CategoryDetailScreen> createState() =>
+      _CategoryDetailScreenState();
+}
 
-  Future<void> _refreshDetail(WidgetRef ref) async {
-    ref.read(categoriesRepositoryProvider).clearCache();
-    ref.invalidate(categoryDetailProvider(slugOrId));
-    await ref.read(categoryDetailProvider(slugOrId).future);
+class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
+  final ScrollController _leftScrollController = ScrollController();
+  final ScrollController _rightScrollController = ScrollController();
+
+  bool _isResolvingRoute = true;
+  CategoryUnavailableException? _unavailableException;
+  String? _routeError;
+
+  String? _selectedMainSlug;
+  String? _selectedChildSlug;
+  String? _selectedProductTypeSlug;
+  MainCategoryNode? _fallbackMainNode;
+  ChildCategoryNode? _fallbackChildNode;
+  CatalogScopeKey? _currentScope;
+
+  @override
+  void initState() {
+    super.initState();
+    _rightScrollController.addListener(_onRightScroll);
+    Future.microtask(() => _resolveInitialContext());
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final asyncDetail = ref.watch(categoryDetailProvider(slugOrId));
+  void didUpdateWidget(covariant CategoryDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.slugOrId != widget.slugOrId ||
+        oldWidget.initialChildSlugOrId != widget.initialChildSlugOrId) {
+      Future.microtask(() => _resolveInitialContext());
+    }
+  }
+
+  @override
+  void dispose() {
+    _leftScrollController.dispose();
+    _rightScrollController.dispose();
+    super.dispose();
+  }
+
+  void _onRightScroll() {
+    final scope = _currentScope;
+    if (scope == null || !_rightScrollController.hasClients) return;
+    final pos = _rightScrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 280) {
+      ref.read(cachedCatalogListingProvider(scope).notifier).loadNextPage();
+    }
+  }
+
+  void _scrollRightToTop() {
+    if (_rightScrollController.hasClients) {
+      _rightScrollController.jumpTo(0);
+    }
+  }
+
+  Future<void> _resolveInitialContext({bool forceRefresh = false}) async {
+    if (!mounted) return;
+    setState(() {
+      _isResolvingRoute = true;
+      _unavailableException = null;
+      _routeError = null;
+    });
+
+    try {
+      if (forceRefresh) {
+        ref.read(categoriesRepositoryProvider).clearCache();
+        ref.read(filterRepositoryProvider).clearCache();
+        ref.invalidate(cachedCatalogListingProvider);
+        await ref
+            .read(categoriesControllerProvider.notifier)
+            .load(forceRefresh: true);
+      } else {
+        await ref.read(categoriesControllerProvider.notifier).ensureLoaded();
+      }
+      if (!mounted) return;
+
+      final catState = ref.read(categoriesControllerProvider);
+      final snapshot = catState.taxonomy;
+
+      MainCategoryNode? resolvedMain;
+      ChildCategoryNode? resolvedChild;
+
+      if (snapshot != null) {
+        final targetMain = snapshot.findMainByIdOrSlug(widget.slugOrId);
+        final targetChild = snapshot.findChildByIdOrSlug(widget.slugOrId);
+
+        if (targetMain != null) {
+          resolvedMain = targetMain;
+          final childParam = widget.initialChildSlugOrId?.trim() ?? '';
+          if (childParam.isNotEmpty) {
+            resolvedChild = snapshot.findChildByIdOrSlug(childParam);
+            if (resolvedChild == null) {
+              // Verify if the deep-linked child exists or is inactive/404.
+              final childDetail = await ref
+                  .read(categoriesRepositoryProvider)
+                  .loadCategoryDetail(childParam, forceRefresh: forceRefresh);
+              if (!mounted) return;
+              if (childDetail.level == CategoryHierarchyLevel.child) {
+                resolvedChild = childDetail.childCategory;
+              }
+            }
+          }
+        } else if (targetChild != null) {
+          resolvedChild = targetChild;
+          final mainLookupKey = targetChild.mainCategorySlug.isNotEmpty
+              ? targetChild.mainCategorySlug
+              : targetChild.mainCategoryId;
+          resolvedMain = snapshot.findMainByIdOrSlug(mainLookupKey);
+        }
+      }
+
+      if (resolvedMain == null && resolvedChild == null) {
+        final detail = await ref
+            .read(categoriesRepositoryProvider)
+            .loadCategoryDetail(widget.slugOrId, forceRefresh: forceRefresh);
+        if (!mounted) return;
+        resolvedMain = detail.mainCategory ??
+            (snapshot != null && detail.childCategory != null
+                ? snapshot.findMainByIdOrSlug(
+                    detail.childCategory!.mainCategorySlug.isNotEmpty
+                        ? detail.childCategory!.mainCategorySlug
+                        : detail.childCategory!.mainCategoryId,
+                  )
+                : null);
+        resolvedChild = detail.level == CategoryHierarchyLevel.child
+            ? detail.childCategory
+            : null;
+      }
+
+      final fallbackMains = snapshot?.mainCategories ?? const [];
+      final resolvedMainSlug = resolvedMain?.slug ??
+          (fallbackMains.isNotEmpty ? fallbackMains.first.slug : widget.slugOrId);
+
+      if (resolvedMain != null) {
+        ref
+            .read(categoriesControllerProvider.notifier)
+            .selectMainCategory(resolvedMain.id);
+      }
+
+      setState(() {
+        _selectedMainSlug = resolvedMainSlug;
+        _selectedChildSlug = resolvedChild?.slug;
+        _selectedProductTypeSlug = null;
+        _fallbackMainNode = resolvedMain;
+        _fallbackChildNode = resolvedChild;
+        _isResolvingRoute = false;
+      });
+    } on CategoryUnavailableException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _unavailableException = e;
+        _isResolvingRoute = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _routeError = e.toString();
+        _isResolvingRoute = false;
+      });
+    }
+  }
+
+  Future<void> _handleFullRefresh() async {
+    ref.read(categoriesRepositoryProvider).clearCache();
+    ref.read(filterRepositoryProvider).clearCache();
+    ref.invalidate(cachedCatalogListingProvider);
+    await ref
+        .read(categoriesControllerProvider.notifier)
+        .load(forceRefresh: true);
+    final scope = _currentScope;
+    if (mounted && scope != null) {
+      await ref
+          .read(cachedCatalogListingProvider(scope).notifier)
+          .loadInitial(forceRefresh: true);
+    }
+  }
+
+  void _onSelectMain(MainCategoryNode main) {
+    ref.read(categoriesControllerProvider.notifier).selectMainCategory(main.id);
+    final alreadyAll = _selectedMainSlug?.toLowerCase() == main.slug.toLowerCase() &&
+        _selectedChildSlug == null &&
+        _selectedProductTypeSlug == null;
+    if (alreadyAll) return;
+
+    setState(() {
+      _selectedMainSlug = main.slug;
+      _selectedChildSlug = null;
+      _selectedProductTypeSlug = null;
+      _fallbackMainNode = main;
+      _fallbackChildNode = null;
+    });
+    _scrollRightToTop();
+  }
+
+  void _onSelectChild(ChildCategoryNode child, MainCategoryNode parentMain) {
+    final alreadyChild =
+        _selectedChildSlug?.toLowerCase() == child.slug.toLowerCase() &&
+            _selectedProductTypeSlug == null;
+    if (alreadyChild) return;
+
+    setState(() {
+      _selectedMainSlug = parentMain.slug;
+      _selectedChildSlug = child.slug;
+      _selectedProductTypeSlug = null;
+      _fallbackMainNode = parentMain;
+      _fallbackChildNode = child;
+    });
+    _scrollRightToTop();
+  }
+
+  void _onSelectProductType(String? productTypeSlug) {
+    if (_selectedProductTypeSlug == productTypeSlug) return;
+    setState(() {
+      _selectedProductTypeSlug = productTypeSlug;
+    });
+    _scrollRightToTop();
+  }
+
+  MainCategoryNode? _resolveSelectedMain(TaxonomyHierarchySnapshot? snapshot) {
+    final slug = _selectedMainSlug;
+    if (slug == null) return null;
+    if (snapshot != null) {
+      final matched = snapshot.findMainByIdOrSlug(slug);
+      if (matched != null) return matched;
+    }
+    if (_fallbackMainNode != null &&
+        _fallbackMainNode!.slug.toLowerCase() == slug.toLowerCase()) {
+      return _fallbackMainNode;
+    }
+    return snapshot?.mainCategories.isNotEmpty == true
+        ? snapshot!.mainCategories.first
+        : null;
+  }
+
+  ChildCategoryNode? _resolveSelectedChild(MainCategoryNode? main) {
+    final slug = _selectedChildSlug;
+    if (slug == null || slug.isEmpty) return null;
+    if (main != null) {
+      for (final child in main.childCategories) {
+        if (child.slug.toLowerCase() == slug.toLowerCase()) {
+          return child;
+        }
+      }
+    }
+    if (_fallbackChildNode != null &&
+        _fallbackChildNode!.slug.toLowerCase() == slug.toLowerCase()) {
+      return _fallbackChildNode;
+    }
+    return null;
+  }
+
+  void _openFilterSheet(CatalogScopeKey scope, CatalogListingState state) {
+    FilterBottomSheet.show(
+      context,
+      initialFilters: state.filters,
+      filterConfig: state.filterConfig,
+      isLoadingFilters: state.isLoadingFilters,
+      filtersError: state.filtersError,
+      onRetryLoadFilters: () => ref
+          .read(cachedCatalogListingProvider(scope).notifier)
+          .loadInitial(forceRefresh: true),
+      onApply: (updated) => ref
+          .read(cachedCatalogListingProvider(scope).notifier)
+          .applyFilters(updated),
+    );
+  }
+
+  void _openSortSheet(CatalogScopeKey scope, CatalogListingState state) {
+    SortBottomSheet.show(
+      context,
+      selectedOption: state.filters.sortBy,
+      onSelect: (option) => ref
+          .read(cachedCatalogListingProvider(scope).notifier)
+          .updateSort(option),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final categoriesState = ref.watch(categoriesControllerProvider);
+    final snapshot = categoriesState.taxonomy;
+    final mainCategories = snapshot?.mainCategories ??
+        (_fallbackMainNode != null
+            ? <MainCategoryNode>[_fallbackMainNode!]
+            : const <MainCategoryNode>[]);
+
+    final selectedMain = _resolveSelectedMain(snapshot);
+    final selectedChild = _resolveSelectedChild(selectedMain);
+    final headerTitle =
+        selectedChild?.name ?? selectedMain?.name ?? 'Categories';
+
+    CatalogScopeKey? activeScope;
+    if (!_isResolvingRoute &&
+        _unavailableException == null &&
+        _routeError == null &&
+        _selectedMainSlug != null) {
+      activeScope = CatalogScopeKey(
+        mainCategorySlug: selectedChild == null
+            ? (selectedMain?.slug ?? _selectedMainSlug)
+            : null,
+        categorySlug: selectedChild?.slug ?? _selectedChildSlug,
+        productTypeSlug: _selectedProductTypeSlug,
+        displayTitle: headerTitle,
+      );
+    }
+    _currentScope = activeScope;
+
+    // Reload active scope whenever the customer's delivery pincode/city changes.
+    ref.listen<(String, String)>(
+      appShellProvider.select((s) => (s.pincode, s.city)),
+      (prev, next) {
+        if (prev != next) {
+          unawaited(_handleFullRefresh());
+        }
+      },
+    );
+
+    // Sync Admin category/product updates pushed over socket seamlessly.
+    ref.listen<OrderSocketUiState>(orderSocketProvider, (_, nextSocket) {
+      if (nextSocket.latestEvent?.eventName == 'content.published') {
+        unawaited(_handleFullRefresh());
+      }
+    });
+
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final railWidth = screenWidth >= AppDimensions.tabletMinWidth
+        ? 112.0
+        : screenWidth < 360
+            ? 72.0
+            : 86.0;
 
     return Scaffold(
-      key: Key('category_detail_screen_$slugOrId'),
+      key: Key('category_detail_screen_${widget.slugOrId}'),
       backgroundColor: AppColors.scaffoldBg,
       appBar: AppBar(
+        backgroundColor: AppColors.surfaceWhite,
         leading: IconButton(
           tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
@@ -61,334 +393,143 @@ class CategoryDetailScreen extends ConsumerWidget {
             }
           },
         ),
+        titleSpacing: 0,
         title: Text(
-          asyncDetail.value?.name.isNotEmpty == true
-              ? asyncDetail.value!.name
-              : 'Category',
+          headerTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         actions: [
           IconButton(
-            tooltip: 'All Categories',
-            icon: const Icon(Icons.grid_view_rounded),
-            onPressed: () => context.go(RouteNames.categories),
+            key: const Key('category_split_search_btn'),
+            tooltip: 'Search materials',
+            icon: const Icon(Icons.search_rounded),
+            onPressed: () => context.push(RouteNames.search),
+          ),
+          const CartBadgeActionButton(
+            buttonKey: Key('category_split_cart_btn'),
+          ),
+          IconButton(
+            tooltip: 'Refresh category',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _handleFullRefresh,
           ),
         ],
       ),
-      body: asyncDetail.when(
-        loading: () => const _CategoryDetailSkeleton(),
-        error: (error, _) {
-          if (error is CategoryUnavailableException) {
-            return _UnavailableCategoryView(
-              slugOrId: error.slugOrId,
-              message: error.message,
-              onBrowseCategories: () => context.go(RouteNames.categories),
-              onRetry: () => _refreshDetail(ref),
-            );
-          }
-          return BuildoraErrorState(
-            message: 'Unable to load category details right now.',
-            onRetry: () => _refreshDetail(ref),
-          );
-        },
-        data: (detail) => _CategoryDetailContent(
-          detail: detail,
-          onRefresh: () => _refreshDetail(ref),
-          onOpenParentMain: (main) =>
-              context.push('/categories/${Uri.encodeComponent(main.slug)}'),
-          onOpenChild: (child) =>
-              context.push('/categories/${Uri.encodeComponent(child.slug)}'),
-          onSelectProductType: (pt) {
-            final child = detail.childCategory;
-            final listing = CategoryListingContext(
-              level: CategoryHierarchyLevel.productType,
-              categoryId: child?.id ?? pt.childCategoryId,
-              categorySlug: child?.slug ?? pt.categorySlug,
-              categoryName: pt.name,
-              mainCategoryId: child?.mainCategoryId ?? detail.mainCategory?.id,
-              mainCategorySlug:
-                  child?.mainCategorySlug ?? detail.mainCategory?.slug,
-              mainCategoryName:
-                  child?.mainCategoryName ?? detail.mainCategory?.name,
-              parentCategoryId: child?.id,
-              parentCategorySlug: child?.slug,
-              parentCategoryName: child?.name,
-              productTypeId: pt.id,
-              productTypeSlug: pt.slug,
-              productTypeName: pt.name,
-              productCount: pt.productCount,
-            );
-            _navigateToProducts(context, listing);
-          },
-          onBrowseAllProducts: () {
-            if (detail.level == CategoryHierarchyLevel.main) {
-              final main = detail.mainCategory;
-              _navigateToProducts(
-                context,
-                CategoryListingContext(
-                  level: CategoryHierarchyLevel.main,
-                  categoryId: main?.id ?? detail.id,
-                  categorySlug: main?.slug ?? detail.slug,
-                  categoryName: detail.name,
-                  mainCategoryId: main?.id ?? detail.id,
-                  mainCategorySlug: main?.slug ?? detail.slug,
-                  mainCategoryName: detail.name,
-                  productCount: detail.resolvedProductCount,
-                ),
-              );
-            } else {
-              final child = detail.childCategory;
-              _navigateToProducts(
-                context,
-                CategoryListingContext(
-                  level: CategoryHierarchyLevel.child,
-                  categoryId: child?.id ?? detail.id,
-                  categorySlug: child?.slug ?? detail.slug,
-                  categoryName: detail.name,
-                  mainCategoryId:
-                      child?.mainCategoryId ?? detail.mainCategory?.id,
-                  mainCategorySlug:
-                      child?.mainCategorySlug ?? detail.mainCategory?.slug,
-                  mainCategoryName:
-                      child?.mainCategoryName ?? detail.mainCategory?.name,
-                  parentCategoryId:
-                      child?.mainCategoryId ?? detail.mainCategory?.id,
-                  parentCategorySlug:
-                      child?.mainCategorySlug ?? detail.mainCategory?.slug,
-                  parentCategoryName:
-                      child?.mainCategoryName ?? detail.mainCategory?.name,
-                  productCount: detail.resolvedProductCount,
-                ),
-              );
-            }
-          },
-        ),
+      body: _buildBody(
+        context: context,
+        railWidth: railWidth,
+        categoriesState: categoriesState,
+        mainCategories: mainCategories,
+        selectedMain: selectedMain,
+        selectedChild: selectedChild,
+        activeScope: activeScope,
       ),
+      bottomNavigationBar: const BottomStickyCartBar(),
     );
   }
-}
 
-class _CategoryDetailContent extends StatelessWidget {
-  final CategoryDetailResult detail;
-  final Future<void> Function() onRefresh;
-  final ValueChanged<MainCategoryNode> onOpenParentMain;
-  final ValueChanged<ChildCategoryNode> onOpenChild;
-  final ValueChanged<ProductTypeNode> onSelectProductType;
-  final VoidCallback onBrowseAllProducts;
+  Widget _buildBody({
+    required BuildContext context,
+    required double railWidth,
+    required CategoriesState categoriesState,
+    required List<MainCategoryNode> mainCategories,
+    required MainCategoryNode? selectedMain,
+    required ChildCategoryNode? selectedChild,
+    required CatalogScopeKey? activeScope,
+  }) {
+    if (_unavailableException != null) {
+      return _UnavailableCategoryView(
+        slugOrId: _unavailableException!.slugOrId,
+        message: _unavailableException!.message,
+        onBrowseCategories: () => context.go(RouteNames.categories),
+        onRetry: () => _resolveInitialContext(forceRefresh: true),
+      );
+    }
 
-  const _CategoryDetailContent({
-    required this.detail,
-    required this.onRefresh,
-    required this.onOpenParentMain,
-    required this.onOpenChild,
-    required this.onSelectProductType,
-    required this.onBrowseAllProducts,
-  });
+    if (_isResolvingRoute && mainCategories.isEmpty) {
+      return CategorySplitSkeleton(railWidth: railWidth);
+    }
 
-  @override
-  Widget build(BuildContext context) {
-    final parentMain = detail.level == CategoryHierarchyLevel.child
-        ? detail.mainCategory
-        : null;
+    if (_routeError != null && mainCategories.isEmpty) {
+      return BuildoraErrorState(
+        message: 'Unable to load category details right now.',
+        onRetry: () => _resolveInitialContext(forceRefresh: true),
+      );
+    }
 
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      color: AppColors.brandBlue800,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _HierarchyBreadcrumbBar(
-                    parentMain: parentMain,
-                    currentName: detail.name,
-                    onTapCategories: () => context.go(RouteNames.categories),
-                    onTapParentMain: parentMain == null
-                        ? null
-                        : () => onOpenParentMain(parentMain),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _CategoryHeroCard(
-                    detail: detail,
-                    onBrowseProducts: onBrowseAllProducts,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (detail.level == CategoryHierarchyLevel.main) ...[
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.xs,
-                AppSpacing.md,
-                AppSpacing.sm,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: BuildoraSectionHeader(
-                  title: 'Categories in ${detail.name}',
-                  subtitle: detail.childCategories.isNotEmpty
-                      ? '${detail.childCategories.length} active categories'
-                      : null,
-                ),
-              ),
-            ),
-            if (detail.childCategories.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.lg),
-                  child: BuildoraEmptyState(
-                    icon: Icons.inventory_2_outlined,
-                    title: 'No Child Categories Available',
-                    subtitle:
-                        'You can still browse products directly under this department.',
-                  ),
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  0,
-                  AppSpacing.md,
-                  AppSpacing.xl,
-                ),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount:
-                        AppDimensions.productGridCrossAxisCount(context),
-                    mainAxisSpacing: AppSpacing.sm,
-                    crossAxisSpacing: AppSpacing.sm,
-                    childAspectRatio: 0.9,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final child = detail.childCategories[index];
-                      return ChildCategoryGridCard(
-                        category: child,
-                        animationIndex: index,
-                        onTap: () => onOpenChild(child),
-                      );
-                    },
-                    childCount: detail.childCategories.length,
-                  ),
-                ),
-              ),
-          ] else ...[
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.xs,
-                AppSpacing.md,
-                AppSpacing.xl,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (detail.productTypes.isNotEmpty) ...[
-                      BuildoraSectionHeader(
-                        title: 'Product Types',
-                        subtitle:
-                            'Select a specific material type or browse all ${detail.name}',
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      ProductTypeChipGrid(
-                        productTypes: detail.productTypes,
-                        onSelect: onSelectProductType,
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                    ] else ...[
-                      const BuildoraEmptyState(
-                        icon: Icons.layers_clear_outlined,
-                        title: 'Direct Material Category',
-                        subtitle:
-                            'Browse all available SKUs in this category directly in our catalogue.',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    BuildoraPrimaryButton(
-                      key: Key('browse_all_${detail.slug}'),
-                      label: 'Browse All ${detail.name}',
-                      leadingIcon: Icons.storefront_outlined,
-                      onPressed: onBrowseAllProducts,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
+    if (mainCategories.isEmpty || activeScope == null) {
+      return const BuildoraEmptyState(
+        icon: Icons.category_outlined,
+        title: 'No Active Categories',
+        subtitle: 'Please check back once categories are published.',
+      );
+    }
 
-class _HierarchyBreadcrumbBar extends StatelessWidget {
-  final MainCategoryNode? parentMain;
-  final String currentName;
-  final VoidCallback onTapCategories;
-  final VoidCallback? onTapParentMain;
+    final listingState = ref.watch(cachedCatalogListingProvider(activeScope));
+    final listingNotifier =
+        ref.read(cachedCatalogListingProvider(activeScope).notifier);
 
-  const _HierarchyBreadcrumbBar({
-    required this.parentMain,
-    required this.currentName,
-    required this.onTapCategories,
-    this.onTapParentMain,
-  });
+    final effectiveMain = selectedMain ?? mainCategories.first;
+    final activeProductTypes =
+        selectedChild?.productTypes ?? const <ProductTypeNode>[];
 
-  @override
-  Widget build(BuildContext context) {
-    final textStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: AppColors.textSecondary,
-          fontWeight: FontWeight.w600,
-        );
-
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 4,
-      runSpacing: 4,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        InkWell(
-          onTap: onTapCategories,
-          borderRadius: AppRadius.smAll,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-            child: Text(
-              'Categories',
-              style: textStyle?.copyWith(color: AppColors.brandBlue700),
-            ),
-          ),
+        CategorySplitLeftNavRail(
+          controller: _leftScrollController,
+          mainCategories: mainCategories,
+          selectedMainSlug: effectiveMain.slug,
+          selectedChildSlug: selectedChild?.slug,
+          width: railWidth,
+          onSelectMain: _onSelectMain,
+          onSelectChild: (child) => _onSelectChild(child, effectiveMain),
         ),
-        const Icon(Icons.chevron_right_rounded,
-            size: 16, color: AppColors.textMuted),
-        if (parentMain != null) ...[
-          InkWell(
-            key: Key('breadcrumb_main_${parentMain!.slug}'),
-            onTap: onTapParentMain,
-            borderRadius: AppRadius.smAll,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-              child: Text(
-                parentMain!.name,
-                style: textStyle?.copyWith(color: AppColors.brandBlue700),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CategoryRightToolbar(
+                activeFilterCount: listingState.filters.activeFilterCount,
+                sortOption: listingState.filters.sortBy,
+                asapOnly: listingState.filters.asapOnly,
+                isLoadingFilters: listingState.isLoadingFilters,
+                productTypes: activeProductTypes,
+                selectedProductTypeSlug: _selectedProductTypeSlug,
+                activeChips: listingState.activeChips,
+                onTapFilters: () =>
+                    _openFilterSheet(activeScope, listingState),
+                onTapSort: () => _openSortSheet(activeScope, listingState),
+                onToggleAsap: (enabled) => listingNotifier.applyFilters(
+                  listingState.filters.copyWith(asapOnly: enabled),
+                ),
+                onSelectProductType: _onSelectProductType,
+                onRemoveChip: listingNotifier.removeFilterChip,
+                onClearAllFilters: listingNotifier.clearAllFilters,
               ),
-            ),
-          ),
-          const Icon(
-            Icons.chevron_right_rounded,
-            size: 16,
-            color: AppColors.textMuted,
-          ),
-        ],
-        Text(
-          currentName,
-          style: textStyle?.copyWith(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w700,
+              if (categoriesState.errorMessage != null)
+                BuildoraNetworkBanner(
+                  message: 'Could not refresh categories.',
+                  onRetry: _handleFullRefresh,
+                ),
+              Expanded(
+                child: _RightProductGridPane(
+                  scrollController: _rightScrollController,
+                  scope: activeScope,
+                  listingState: listingState,
+                  selectedMain: effectiveMain,
+                  selectedChild: selectedChild,
+                  selectedProductTypeSlug: _selectedProductTypeSlug,
+                  onRefresh: _handleFullRefresh,
+                  onClearFilters: () {
+                    setState(() => _selectedProductTypeSlug = null);
+                    unawaited(listingNotifier.clearAllFilters());
+                  },
+                  onBrowseMainAll: () => _onSelectMain(effectiveMain),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -396,110 +537,359 @@ class _HierarchyBreadcrumbBar extends StatelessWidget {
   }
 }
 
-class _CategoryHeroCard extends StatelessWidget {
-  final CategoryDetailResult detail;
-  final VoidCallback onBrowseProducts;
+class _RightProductGridPane extends ConsumerWidget {
+  final ScrollController scrollController;
+  final CatalogScopeKey scope;
+  final CatalogListingState listingState;
+  final MainCategoryNode selectedMain;
+  final ChildCategoryNode? selectedChild;
+  final String? selectedProductTypeSlug;
+  final Future<void> Function() onRefresh;
+  final VoidCallback onClearFilters;
+  final VoidCallback onBrowseMainAll;
 
-  const _CategoryHeroCard({
-    required this.detail,
-    required this.onBrowseProducts,
+  const _RightProductGridPane({
+    required this.scrollController,
+    required this.scope,
+    required this.listingState,
+    required this.selectedMain,
+    required this.selectedChild,
+    required this.selectedProductTypeSlug,
+    required this.onRefresh,
+    required this.onClearFilters,
+    required this.onBrowseMainAll,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final count = detail.resolvedProductCount;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceWhite,
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  color: AppColors.brandBlue50,
-                  borderRadius: AppRadius.mdAll,
-                  border: Border.all(color: AppColors.border),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cartState = ref.watch(cartProvider);
+    final wishlistState = ref.watch(wishlistProvider);
+    final freeThreshold =
+        ref.watch(appShellProvider.select((s) => s.freeDeliveryThreshold));
+
+    final selectedTitle = selectedChild?.name ?? selectedMain.name;
+    final parentTitle = selectedChild != null ? selectedMain.name : null;
+    final description =
+        selectedChild?.description ?? selectedMain.description;
+    final headerCount = !listingState.isLoadingProducts &&
+            listingState.productsError == null
+        ? listingState.pagination.total
+        : (selectedChild?.productCount ?? selectedMain.productCount);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final rightWidth = constraints.maxWidth;
+        final crossAxisCount = rightWidth >= 660
+            ? 3
+            : rightWidth < 255
+                ? 1
+                : 2;
+        final horizontalPad = rightWidth < 280 ? 8.0 : AppSpacing.sm;
+        final gridGap = rightWidth < 280 ? 6.0 : AppSpacing.sm;
+        final cardWidth = (rightWidth -
+                horizontalPad * 2 -
+                (crossAxisCount - 1) * gridGap) /
+            crossAxisCount;
+        final baseExtent = BuildoraProductCard.preferredGridExtent(
+          cardWidth: cardWidth,
+          textScale: MediaQuery.textScalerOf(context).scale(1.0),
+        );
+        final cardExtent = cardWidth < 145 ? baseExtent + 12.0 : baseExtent;
+
+        final headerSliver = SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPad,
+            AppSpacing.sm,
+            horizontalPad,
+            AppSpacing.xs,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: CategorySelectedHeaderStrip(
+              title: selectedTitle,
+              parentTitle: parentTitle,
+              description: description,
+              itemCount: headerCount > 0 ? headerCount : null,
+            ),
+          ),
+        );
+
+        if (listingState.isLoadingProducts && listingState.products.isEmpty) {
+          return CustomScrollView(
+            slivers: [
+              headerSliver,
+              SliverPadding(
+                padding: EdgeInsets.all(horizontalPad),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: crossAxisCount,
+                    mainAxisSpacing: gridGap,
+                    crossAxisSpacing: gridGap,
+                    mainAxisExtent: cardExtent,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (_, __) => const ProductCardSkeleton(),
+                    childCount: 6,
+                  ),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: BuildoraNetworkImage.isValidRemoteUrl(detail.imageUrl)
-                    ? BuildoraNetworkImage(
-                        imageUrl: detail.imageUrl,
-                        fit: BoxFit.cover,
-                        fallbackIcon: Icons.category_outlined,
-                      )
-                    : const Icon(
-                        Icons.category_outlined,
-                        size: 32,
-                        color: AppColors.brandBlue700,
-                      ),
               ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      detail.level == CategoryHierarchyLevel.main
-                          ? 'MAIN DEPARTMENT'
-                          : 'CATEGORY',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColors.brandOrange600,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
+            ],
+          );
+        }
+
+        if (listingState.productsError != null &&
+            listingState.products.isEmpty) {
+          return CustomScrollView(
+            slivers: [
+              headerSliver,
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: BuildoraErrorState(
+                  message: 'Unable to load products right now.',
+                  onRetry: () => ref
+                      .read(cachedCatalogListingProvider(scope).notifier)
+                      .loadInitial(forceRefresh: true),
+                ),
+              ),
+            ],
+          );
+        }
+
+        if (listingState.products.isEmpty) {
+          final hasActiveFilters = listingState.filters.hasAnyFilter ||
+              (selectedProductTypeSlug != null &&
+                  selectedProductTypeSlug!.isNotEmpty);
+          return CustomScrollView(
+            slivers: [
+              headerSliver,
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        BuildoraEmptyState(
+                          icon: Icons.inventory_2_outlined,
+                          title: hasActiveFilters
+                              ? 'No Matching Products'
+                              : 'No Products in $selectedTitle',
+                          subtitle: hasActiveFilters
+                              ? 'Try clearing filters or selecting another product type.'
+                              : 'Products will appear here automatically once active in our catalogue.',
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        if (hasActiveFilters)
+                          SizedBox(
+                            width: 190,
+                            child: BuildoraPrimaryButton(
+                              key: const Key('cat_empty_clear_filters'),
+                              label: 'Clear All Filters',
+                              onPressed: onClearFilters,
+                            ),
+                          )
+                        else if (selectedChild != null)
+                          SizedBox(
+                            width: 190,
+                            child: BuildoraOutlinedButton(
+                              key: const Key('cat_empty_browse_main'),
+                              label: 'View All ${selectedMain.name}',
+                              onPressed: onBrowseMainAll,
+                            ),
                           ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      detail.name,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+
+        final pag = listingState.pagination;
+        return RefreshIndicator(
+          onRefresh: onRefresh,
+          color: AppColors.brandBlue800,
+          child: CustomScrollView(
+            key: const Key('category_right_products_scroll'),
+            controller: scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              headerSliver,
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPad,
+                  AppSpacing.xs,
+                  horizontalPad,
+                  AppSpacing.md,
+                ),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: crossAxisCount,
+                    mainAxisSpacing: gridGap,
+                    crossAxisSpacing: gridGap,
+                    mainAxisExtent: cardExtent,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final product = listingState.products[index];
+                      final variantId = product.defaultVariantId;
+                      final cartQty = product.hasMultipleVariants
+                          ? cartState.totalQuantityForProduct(product.id)
+                          : cartState.quantityFor(product.id, variantId);
+                      final isCartLoading =
+                          cartState.isLineBusy(product.id, variantId);
+                      final effectiveStock = product.isEffectivelyOutOfStock
+                          ? 0
+                          : product.availableStock.clamp(1, 99999);
+
+                      return BuildoraProductCard(
+                        key: Key('category_product_card_${product.id}'),
+                        name: product.name,
+                        brand: product.brand.isNotEmpty ? product.brand : null,
+                        imageUrl: product.imageUrl,
+                        imageUrls: product.imageUrls,
+                        sellingPrice: product.price,
+                        mrp: product.mrp,
+                        discountPercent:
+                            product.discount > 0 ? product.discount : null,
+                        unit: product.unit.isNotEmpty ? product.unit : 'unit',
+                        availableStock: effectiveStock,
+                        isAsap60: product.isAsap60,
+                        isWishlisted: wishlistState.contains(product.id),
+                        isWishlistLoading:
+                            wishlistState.isPending(product.id),
+                        hasWishlistError: wishlistState.hasError(product.id),
+                        cartQuantity: cartQty,
+                        isCartLoading: isCartLoading,
+                        minOrderQuantity: product.moq,
+                        maxOrderQuantity: product.maxOrderQuantity,
+                        hasMultipleVariants: product.hasMultipleVariants,
+                        variantCount: product.variantCount,
+                        rewardPointsPerUnit: product.rewardPointsPerUnit,
+                        bulkPricing: product.bulkPricing,
+                        freeDeliveryThreshold: freeThreshold,
+                        specSubtitle: product.specSubtitle.isNotEmpty
+                            ? product.specSubtitle
+                            : null,
+                        showWishlistButton: true,
+                        showCartActions: true,
+                        onTap: () => context.push(
+                          '/products/${Uri.encodeComponent(product.slug)}',
+                        ),
+                        onToggleWishlist: () =>
+                            ProductCardCoordinator.handleWishlistToggle(
+                          context: context,
+                          ref: ref,
+                          productId: product.id,
+                          fallbackRoute:
+                              '/categories/${Uri.encodeComponent(selectedMain.slug)}',
+                        ),
+                        onAddToCart: () =>
+                            ProductCardCoordinator.handleAddToCart(
+                          context: context,
+                          ref: ref,
+                          hasMultipleVariants: product.hasMultipleVariants,
+                          request: CartAddRequest(
+                            productId: product.id,
+                            variantId: variantId,
+                            quantity: product.moq,
+                            expectedUnitPrice: product.price,
+                            name: product.name,
+                            slug: product.slug,
+                            brand: product.brand,
+                            imageUrl: product.imageUrl,
+                            unit: product.unit.isNotEmpty ? product.unit : 'unit',
+                            price: product.price,
+                            mrp: product.mrp,
+                            gstRate: product.gstRate,
+                            moq: product.moq,
+                            rewardPointsPerUnit: product.rewardPointsPerUnit,
+                            maxOrderQuantity: product.maxOrderQuantity,
+                            maxStock: effectiveStock,
+                            isAsap60: product.isAsap60,
+                            vendorId: product.vendorId.isNotEmpty
+                                ? product.vendorId
+                                : 'vnd-apex-01',
+                            vendorName: product.vendorName.isNotEmpty
+                                ? product.vendorName
+                                : 'Buildora Verified Supplier',
                           ),
-                    ),
-                    if (count > 0) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        '$count ${count == 1 ? 'product' : 'products'} available',
-                        style:
-                            Theme.of(context).textTheme.labelMedium?.copyWith(
-                                  color: AppColors.brandBlue700,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                      ),
+                        ),
+                        onIncrement: () =>
+                            ProductCardCoordinator.handleStepQuantity(
+                          context: context,
+                          ref: ref,
+                          productId: product.id,
+                          variantId: variantId,
+                          nextQuantity: cartQty + 1,
+                        ),
+                        onDecrement: () =>
+                            ProductCardCoordinator.handleStepQuantity(
+                          context: context,
+                          ref: ref,
+                          productId: product.id,
+                          variantId: variantId,
+                          nextQuantity: cartQty - 1,
+                        ),
+                      );
+                    },
+                    childCount: listingState.products.length,
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+                  child: Column(
+                    children: [
+                      if (pag.isLoadingMore)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+                          child: Center(
+                            child: SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: AppColors.brandBlue800,
+                              ),
+                            ),
+                          ),
+                        )
+                      else if (pag.loadMoreError != null)
+                        Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: BuildoraOutlinedButton(
+                            label: 'Retry Loading More',
+                            onPressed: () => ref
+                                .read(cachedCatalogListingProvider(scope)
+                                    .notifier)
+                                .loadNextPage(),
+                          ),
+                        )
+                      else if (!pag.hasMore &&
+                          listingState.products.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.sm,
+                          ),
+                          child: Text(
+                            'Showing all ${listingState.products.length} products',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(color: AppColors.textMuted),
+                          ),
+                        ),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ],
           ),
-          if (detail.description.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              detail.description,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                    height: 1.4,
-                  ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          BuildoraOutlinedButton(
-            key: Key('hero_browse_products_${detail.slug}'),
-            label: 'View Catalogue Products',
-            onPressed: onBrowseProducts,
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -544,40 +934,6 @@ class _UnavailableCategoryView extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _CategoryDetailSkeleton extends StatelessWidget {
-  const _CategoryDetailSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const ShimmerBox(width: 180, height: 16),
-          const SizedBox(height: AppSpacing.md),
-          const ShimmerBox(height: 152),
-          const SizedBox(height: AppSpacing.lg),
-          const ShimmerBox(width: 150, height: 18),
-          const SizedBox(height: AppSpacing.md),
-          Expanded(
-            child: GridView.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: AppSpacing.sm,
-                crossAxisSpacing: AppSpacing.sm,
-                childAspectRatio: 0.9,
-              ),
-              itemCount: 4,
-              itemBuilder: (_, __) => const ShimmerBox(height: 120),
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -6,7 +6,8 @@ import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
 
 /// Swipeable product image gallery supporting primary-image ordering,
-/// thumbnail switching, discount pill, and full-screen interactive pinch-to-zoom preview.
+/// swipe gesture indicators, image counter badge, discount pill,
+/// and full-screen interactive pinch-to-zoom preview.
 class ProductImageGallery extends StatefulWidget {
   final List<String> imageUrls;
   final int activeIndex;
@@ -114,6 +115,8 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
                 )
               else
                 PageView.builder(
+                  key: const Key('pdp_gallery_pageview'),
+                  physics: const BouncingScrollPhysics(),
                   controller: _pageController,
                   itemCount: images.length,
                   onPageChanged: widget.onIndexChanged,
@@ -148,6 +151,47 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
                     tone: StatusBadgeTone.orange,
                   ),
                 ),
+              if (images.length > 1)
+                Positioned(
+                  bottom: AppSpacing.md + 6,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        key: const Key('pdp_gallery_dots'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.42),
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: List.generate(images.length, (i) {
+                            final active = i == safeIdx;
+                            return AnimatedContainer(
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : BuildoraMotion.fast,
+                              margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                              width: active ? 14 : 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? Colors.white
+                                    : Colors.white.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (images.isNotEmpty)
                 Positioned(
                   bottom: AppSpacing.md,
@@ -173,17 +217,18 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
                             color: Colors.white,
                             size: 14,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            images.length > 1
-                                ? '${safeIdx + 1}/${images.length}'
-                                : 'Zoom',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                          if (images.length > 1) ...[
+                            const SizedBox(width: 4),
+                            Text(
+                              '${safeIdx + 1}/${images.length}',
+                              key: const Key('pdp_image_counter'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
@@ -192,118 +237,7 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
             ],
           ),
         ),
-        if (images.length > 1) ...[
-          const SizedBox(height: AppSpacing.sm),
-          SizedBox(
-            height: 62,
-            child: ListView.separated(
-              key: const Key('pdp_thumbnails_list'),
-              scrollDirection: Axis.horizontal,
-              itemCount: images.length,
-              separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
-              itemBuilder: (context, idx) {
-                final isSelected = idx == safeIdx;
-                return InkWell(
-                  key: Key('pdp_thumb_$idx'),
-                  onTap: () => widget.onIndexChanged(idx),
-                  borderRadius: AppRadius.mdAll,
-                  child: Container(
-                    width: 62,
-                    height: 62,
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceWhite,
-                      borderRadius: AppRadius.mdAll,
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.brandBlue600
-                            : AppColors.border,
-                        width: isSelected ? 2 : 1,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: BuildoraNetworkImage.isValidRemoteUrl(images[idx])
-                        ? BuildoraNetworkImage(
-                            imageUrl: images[idx],
-                            fit: BoxFit.cover,
-                            fallbackIcon: Icons.inventory_2_outlined,
-                          )
-                        : const Icon(
-                            Icons.inventory_2_outlined,
-                            color: AppColors.textMuted,
-                            size: 20,
-                          ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.sm),
-        const Wrap(
-          key: Key('pdp_gallery_guarantee_badges'),
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
-          children: [
-            _GalleryGuaranteeChip(
-              icon: Icons.verified_rounded,
-              label: 'Brand Certified Fresh Stock',
-              tint: AppColors.actionGreen,
-              bg: AppColors.successBg,
-            ),
-            _GalleryGuaranteeChip(
-              icon: Icons.receipt_long_outlined,
-              label: 'Instant B2B GST ITC Invoicing',
-              tint: AppColors.brandBlue800,
-              bg: AppColors.brandBlue50,
-            ),
-          ],
-        ),
       ],
-    );
-  }
-}
-
-class _GalleryGuaranteeChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color tint;
-  final Color bg;
-
-  const _GalleryGuaranteeChip({
-    required this.icon,
-    required this.label,
-    required this.tint,
-    required this.bg,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: AppRadius.smAll,
-        border: Border.all(color: tint.withValues(alpha: 0.28)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: tint),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: tint,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../../../common/widgets/product_card.dart';
 import '../../../../common/widgets/section_header.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
-import '../../../../core/animations/app_animations.dart';
 import '../../../../providers/core_providers.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
@@ -160,9 +159,14 @@ class ProductHorizontalList extends ConsumerWidget {
 
     final freeThreshold =
         ref.watch(appShellProvider.select((s) => s.freeDeliveryThreshold));
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final carouselHeight = BuildoraProductCard.preferredGridExtent(
+      cardWidth: 186,
+      textScale: textScale,
+    );
 
     return SizedBox(
-      height: 344,
+      height: carouselHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: products.length,
@@ -186,131 +190,98 @@ class ProductHorizontalList extends ConsumerWidget {
           final lineKey = '${product.id}::${variantId ?? ''}';
           final isCartLoading = pendingCartLines.contains(lineKey);
 
-          return BuildoraFadeIn(
-            duration: BuildoraMotion.fast,
-            child: SizedBox(
-              width: 184,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: BuildoraProductCard(
-                      key: Key('$cardKeyPrefix${product.id}'),
-                      name: product.name,
-                      brand: product.brand.isNotEmpty ? product.brand : null,
-                      imageUrl: product.imageUrl,
-                      imageUrls: product.imageUrls,
-                      sellingPrice: product.price,
-                      mrp: product.hasValidDiscount
-                          ? product.mrp
-                          : product.price,
-                      unit: product.unit,
-                      availableStock: effectiveStock,
-                      isAsap60: product.isAsap60,
-                      isWishlisted: wishlistedIds.contains(product.id),
-                      isWishlistLoading: pendingWishlist.contains(product.id),
-                      hasWishlistError: errorWishlist.contains(product.id),
-                      cartQuantity: cartQty,
-                      isCartLoading: isCartLoading,
-                      minOrderQuantity: product.moq,
-                      maxOrderQuantity: product.maxOrderQuantity,
-                      hasMultipleVariants: product.hasMultipleVariants,
-                      variantCount: product.variantCount,
-                      rewardPointsPerUnit: product.rewardPointsPerUnit,
-                      bulkPricing: product.bulkPricing,
-                      freeDeliveryThreshold: freeThreshold,
-                      specSubtitle: product.specSubtitle.isNotEmpty
-                          ? product.specSubtitle
-                          : null,
-                      onTap: () => onProductTap(product),
-                      onToggleWishlist: () {
-                        if (onWishlistTap != null) {
-                          onWishlistTap!(product);
-                          return;
-                        }
-                        ProductCardCoordinator.handleWishlistToggle(
-                          context: context,
-                          ref: ref,
-                          productId: product.id,
-                          fallbackRoute: RouteNames.home,
-                        );
-                      },
-                      onAddToCart: () {
-                        if (onAddToCartTap != null &&
-                            !product.hasMultipleVariants) {
-                          onAddToCartTap!(product);
-                          return;
-                        }
-                        ProductCardCoordinator.handleAddToCart(
-                          context: context,
-                          ref: ref,
-                          hasMultipleVariants: product.hasMultipleVariants,
-                          request: CartAddRequest(
-                            productId: product.id,
-                            variantId: variantId,
-                            quantity: product.moq,
-                            expectedUnitPrice: product.price,
-                            name: product.name,
-                            slug: product.slug,
-                            brand: product.brand,
-                            imageUrl: product.imageUrl,
-                            unit: product.unit,
-                            price: product.price,
-                            mrp: product.hasValidDiscount
-                                ? product.mrp
-                                : product.price,
-                            moq: product.moq,
-                            maxOrderQuantity: product.maxOrderQuantity,
-                            maxStock: effectiveStock,
-                            isAsap60: product.isAsap60,
-                            vendorId: product.vendorId.isNotEmpty
-                                ? product.vendorId
-                                : 'vnd-apex-01',
-                            vendorName: product.vendorName.isNotEmpty
-                                ? product.vendorName
-                                : 'Buildora Verified Supplier',
-                          ),
-                        );
-                      },
-                      onIncrement: () =>
-                          ProductCardCoordinator.handleStepQuantity(
-                        context: context,
-                        ref: ref,
-                        productId: product.id,
-                        variantId: variantId,
-                        nextQuantity: cartQty + 1,
-                      ),
-                      onDecrement: () =>
-                          ProductCardCoordinator.handleStepQuantity(
-                        context: context,
-                        ref: ref,
-                        productId: product.id,
-                        variantId: variantId,
-                        nextQuantity: cartQty - 1,
-                      ),
-                    ),
+          return SizedBox(
+            width: 186,
+            child: BuildoraProductCard(
+              key: Key('$cardKeyPrefix${product.id}'),
+              name: product.name,
+              brand: product.brand.isNotEmpty ? product.brand : null,
+              imageUrl: product.imageUrl,
+              imageUrls: product.imageUrls,
+              sellingPrice: product.price,
+              mrp: product.hasValidDiscount ? product.mrp : product.price,
+              discountPercent:
+                  product.hasValidDiscount ? product.discountPercent : null,
+              unit: product.unit,
+              availableStock: effectiveStock,
+              isAsap60: product.isAsap60,
+              isWishlisted: wishlistedIds.contains(product.id),
+              isWishlistLoading: pendingWishlist.contains(product.id),
+              hasWishlistError: errorWishlist.contains(product.id),
+              cartQuantity: cartQty,
+              isCartLoading: isCartLoading,
+              minOrderQuantity: product.moq,
+              maxOrderQuantity: product.maxOrderQuantity,
+              hasMultipleVariants: product.hasMultipleVariants,
+              variantCount: product.variantCount,
+              rewardPointsPerUnit: product.rewardPointsPerUnit,
+              bulkPricing: product.bulkPricing,
+              freeDeliveryThreshold: freeThreshold,
+              specSubtitle: product.specSubtitle.isNotEmpty
+                  ? product.specSubtitle
+                  : null,
+              onTap: () => onProductTap(product),
+              onToggleWishlist: () {
+                if (onWishlistTap != null) {
+                  onWishlistTap!(product);
+                  return;
+                }
+                ProductCardCoordinator.handleWishlistToggle(
+                  context: context,
+                  ref: ref,
+                  productId: product.id,
+                  fallbackRoute: RouteNames.home,
+                );
+              },
+              onAddToCart: () {
+                if (onAddToCartTap != null && !product.hasMultipleVariants) {
+                  onAddToCartTap!(product);
+                  return;
+                }
+                ProductCardCoordinator.handleAddToCart(
+                  context: context,
+                  ref: ref,
+                  hasMultipleVariants: product.hasMultipleVariants,
+                  request: CartAddRequest(
+                    productId: product.id,
+                    variantId: variantId,
+                    quantity: product.moq,
+                    expectedUnitPrice: product.price,
+                    name: product.name,
+                    slug: product.slug,
+                    brand: product.brand,
+                    imageUrl: product.imageUrl,
+                    unit: product.unit,
+                    price: product.price,
+                    mrp: product.hasValidDiscount
+                        ? product.mrp
+                        : product.price,
+                    moq: product.moq,
+                    maxOrderQuantity: product.maxOrderQuantity,
+                    maxStock: effectiveStock,
+                    isAsap60: product.isAsap60,
+                    vendorId: product.vendorId.isNotEmpty
+                        ? product.vendorId
+                        : 'vnd-apex-01',
+                    vendorName: product.vendorName.isNotEmpty
+                        ? product.vendorName
+                        : 'Buildora Verified Supplier',
                   ),
-                  if (product.rating > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, left: 4),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.star_rounded,
-                            size: 14,
-                            color: AppColors.brandOrange500,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            product.reviewCount > 0
-                                ? '${product.rating.toStringAsFixed(1)} (${product.reviewCount})'
-                                : product.rating.toStringAsFixed(1),
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+                );
+              },
+              onIncrement: () => ProductCardCoordinator.handleStepQuantity(
+                context: context,
+                ref: ref,
+                productId: product.id,
+                variantId: variantId,
+                nextQuantity: cartQty + 1,
+              ),
+              onDecrement: () => ProductCardCoordinator.handleStepQuantity(
+                context: context,
+                ref: ref,
+                productId: product.id,
+                variantId: variantId,
+                nextQuantity: cartQty - 1,
               ),
             ),
           );

@@ -424,14 +424,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // AppBar, Default "Select Location", Search placeholder & Recent Search chips
+      // AppBar, Default "Select Location", Search placeholder (Recent Search chip removed from Homepage)
       expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
       expect(find.text('Select Location'), findsOneWidget);
       expect(
         find.text('Search construction materials, brands and products...'),
         findsOneWidget,
       );
-      expect(find.text('UltraTech Cement'), findsOneWidget);
+      expect(find.text('UltraTech Cement'), findsNothing);
 
       // Promotional Banner Carousel loaded real published banner (draft hidden)
       expect(find.text('Bulk Cement Site Supply'), findsOneWidget);
@@ -520,13 +520,19 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.text('UltraTech Cement'),
+        find.byKey(const Key('home_search_field')),
         -250,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('UltraTech Cement'));
+      await tester.tap(find.byKey(const Key('home_search_field')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('search_screen_root')), findsOneWidget);
+      expect(find.text('UltraTech Cement'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('search_screen_input')),
+        'UltraTech Cement',
+      );
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Search all results for "UltraTech Cement"'),
           findsOneWidget);
     });

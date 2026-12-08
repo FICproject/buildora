@@ -269,11 +269,15 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                 Expanded(
                   child: Row(
                     children: [
-                      Text(
-                        'Filters',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+                      Flexible(
+                        child: Text(
+                          'Filters',
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                        ),
                       ),
                       if (_draft.activeFilterCount > 0) ...[
                         const SizedBox(width: AppSpacing.xs),
@@ -304,6 +308,14 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                 if (_draft.hasAnyFilter)
                   TextButton(
                     key: const Key('filter_sheet_clear_all'),
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
                     onPressed: _clearAllDraft,
                     child: const Text('Clear All'),
                   ),
@@ -544,19 +556,31 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
             ),
           ],
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => _syncPriceDraft(clearInputs: true),
-                child: const Text('Reset Price'),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              FilledButton.tonal(
-                onPressed: _syncPriceDraft,
-                child: const Text('Set Range'),
-              ),
-            ],
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                TextButton(
+                  onPressed: () => _syncPriceDraft(clearInputs: true),
+                  child: const Text('Reset Price'),
+                ),
+                FilledButton.tonal(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 38),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: 8,
+                    ),
+                  ),
+                  onPressed: _syncPriceDraft,
+                  child: const Text('Set Range'),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -759,6 +783,11 @@ class _AccordionSection extends StatelessWidget {
                     TextButton(
                       onPressed: onResetSection,
                       style: TextButton.styleFrom(
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         visualDensity: VisualDensity.compact,
                       ),
                       child: const Text('Reset'),

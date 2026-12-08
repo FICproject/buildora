@@ -322,11 +322,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Deal of the Day renders above Explore Categories with real timer and active items only
+      // Deal of the Day renders above Explore Categories without countdown timer and with active items only
       expect(find.byKey(const Key('home_deal_of_the_day_section')),
           findsOneWidget);
       expect(find.text('Deal of the Day'), findsOneWidget);
-      expect(find.byKey(const Key('home_deal_countdown_timer')), findsOneWidget);
+      expect(find.byKey(const Key('home_deal_countdown_timer')), findsNothing);
+      expect(find.byIcon(Icons.schedule_rounded), findsNothing);
       expect(find.text('JSW Active Deal TMT Bar'), findsAtLeastNWidgets(1));
       expect(find.text('Expired Deal Cement'), findsNothing);
       expect(find.text('Unpublished Deal Tile'), findsNothing);

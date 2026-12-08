@@ -2,8 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Heart,
-  ShieldCheck,
-  Building2,
   ChevronRight,
   ChevronLeft,
   ChevronDown,
@@ -151,6 +149,7 @@ export const ProductDetailPage: React.FC = () => {
   const { requireAuth } = useAuthStore();
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [isZoomed, setIsZoomed] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | undefined>(undefined);
@@ -399,7 +398,26 @@ export const ProductDetailPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12">
           {/* Left Column: Product Image Gallery */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="relative aspect-square rounded-3xl bg-white border border-slate-200/80 overflow-hidden shadow-card flex items-center justify-center p-4">
+            <div
+              className="relative aspect-square rounded-3xl bg-white border border-slate-200/80 overflow-hidden shadow-card flex items-center justify-center p-4 select-none"
+              onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
+              onTouchEnd={(e) => {
+                if (touchStartX === null || galleryImages.length <= 1) return;
+                const diff = touchStartX - e.changedTouches[0].clientX;
+                if (Math.abs(diff) > 40) {
+                  setActiveImageIndex((prev) =>
+                    diff > 0
+                      ? prev < galleryImages.length - 1
+                        ? prev + 1
+                        : 0
+                      : prev > 0
+                        ? prev - 1
+                        : galleryImages.length - 1
+                  );
+                }
+                setTouchStartX(null);
+              }}
+            >
               {activeImageUrl ? (
                 <img
                   src={activeImageUrl}
@@ -416,10 +434,37 @@ export const ProductDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsLightboxOpen(true)}
-                  className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white text-[11px] font-semibold cursor-pointer"
+                  className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white text-[11px] font-semibold cursor-pointer flex items-center gap-1.5"
                 >
-                  Enlarge Preview
+                  <span>Enlarge Preview</span>
+                  {galleryImages.length > 1 && (
+                    <span className="text-white/90 font-bold">
+                      {safeImageIndex + 1}/{galleryImages.length}
+                    </span>
+                  )}
                 </button>
+              )}
+              {galleryImages.length > 1 && (
+                <div
+                  className="absolute bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-slate-900/45 backdrop-blur-xs px-2 py-1 rounded-full"
+                  data-testid="pdp-gallery-dots"
+                >
+                  {galleryImages.map((_: string, idx: number) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveImageIndex(idx);
+                        setIsZoomed(false);
+                      }}
+                      aria-label={`View image ${idx + 1}`}
+                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                        safeImageIndex === idx ? 'w-4 bg-white' : 'w-1.5 bg-white/60 hover:bg-white/85'
+                      }`}
+                    />
+                  ))}
+                </div>
               )}
               {activeDiscount > 0 && (
                 <div className="absolute top-3.5 left-3.5">
@@ -512,37 +557,6 @@ export const ProductDetailPage: React.FC = () => {
               </div>
             )}
 
-            {/* Thumbnails */}
-            {galleryImages.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar" data-testid="pdp-thumbnails">
-                {galleryImages.map((img: string, idx: number) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      setActiveImageIndex(idx);
-                      setIsZoomed(false);
-                    }}
-                    className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl border-2 overflow-hidden bg-white flex-shrink-0 cursor-pointer ${safeImageIndex === idx ? 'border-brand-blue-600 shadow-sm' : 'border-slate-200'
-                      }`}
-                  >
-                    <img src={img} alt={`${product.name} thumbnail ${idx + 1}`} className="w-full h-full object-cover" />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Safety & Authenticity Guarantees */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-200 text-xs text-slate-600">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>100% Brand Certified Fresh Stock</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-brand-blue-700 flex-shrink-0" />
-                <span>Instant B2B GST ITC Invoicing</span>
-              </div>
-            </div>
           </div>
 
           {/* Right Column: Details & Purchasing */}
@@ -550,15 +564,22 @@ export const ProductDetailPage: React.FC = () => {
             {/* Quick Delivery & Payment Information Bar (Above Title) */}
             <ProductDeliveryInfoBar product={product} />
 
-            {/* Brand & Title (Cleanly reorganized - Phase 8: rating/SKU/stock row removed) */}
+            {/* Brand & Title (only show brand if distinct from product title) */}
             <div>
-              <Link
-                to={`/brands/${product.brandSlug}`}
-                className="text-xs font-black text-brand-blue-800 uppercase tracking-widest hover:underline"
-              >
-                {product.brand}
-              </Link>
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-900 mt-1 leading-tight">
+              {product.brand &&
+                product.brand.trim().toLowerCase() !== product.name.trim().toLowerCase() && (
+                <Link
+                  to={`/brands/${product.brandSlug}`}
+                  className="text-xs font-black text-brand-blue-800 uppercase tracking-widest hover:underline"
+                >
+                  {product.brand}
+                </Link>
+              )}
+              <h1 className={`text-xl sm:text-2xl lg:text-3xl font-black text-slate-900 leading-tight ${
+                product.brand && product.brand.trim().toLowerCase() !== product.name.trim().toLowerCase()
+                  ? 'mt-1'
+                  : ''
+              }`}>
                 {product.name}
               </h1>
             </div>

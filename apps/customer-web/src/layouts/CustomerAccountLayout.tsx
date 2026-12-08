@@ -11,7 +11,6 @@ import {
   LogOut,
   ChevronRight,
   ShieldCheck,
-  Heart,
   LayoutDashboard,
   Lock,
   ArrowRight,
@@ -20,7 +19,6 @@ import {
 import { Header } from '../components/common/Header';
 import { Footer } from '../components/common/Footer';
 import { useAuthStore } from '../store/useAuthStore';
-import { useWishlistStore } from '../store/useWishlistStore';
 import { formatCurrency } from '@buildora/utils';
 import { Button } from '../components/ui/Button';
 import { ScrollToTop } from '../components/common/ScrollToTop';
@@ -30,7 +28,6 @@ export const CustomerAccountLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isAuthenticated, logout, openAuthModal } = useAuthStore();
-  const { items: wishlistItems } = useWishlistStore();
   const profileFields = extractCustomerProfileFields(user);
   const displayName = profileFields.fullName || (profileFields.phone ? `+91 ${profileFields.phone}` : 'Customer Account');
   const avatarInitial = (profileFields.fullName || profileFields.phone || 'C').charAt(0).toUpperCase();
@@ -41,12 +38,6 @@ export const CustomerAccountLayout: React.FC = () => {
     { label: 'My Orders', path: '/account/orders', icon: Package },
     { label: 'Site Addresses', path: '/account/addresses', icon: MapPin },
     { label: 'Buildora Wallet', path: '/account/wallet', icon: Wallet },
-    {
-      label: 'Saved Materials',
-      path: '/account/wishlist',
-      icon: Heart,
-      badge: wishlistItems.length > 0 ? `${wishlistItems.length}` : undefined
-    },
     { label: 'Shopping Lists', path: '/account/projects', icon: FolderKanban },
     { label: 'Support Desk', path: '/account/support', icon: LifeBuoy }
   ];
@@ -222,15 +213,7 @@ export const CustomerAccountLayout: React.FC = () => {
                               <Icon className="w-4 h-4" />
                               <span>{item.label}</span>
                             </div>
-                            {item.badge ? (
-                              <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                                isActive ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'
-                              }`}>
-                                {item.badge}
-                              </span>
-                            ) : (
-                              <ChevronRight className="w-3.5 h-3.5 opacity-60" />
-                            )}
+                            <ChevronRight className="w-3.5 h-3.5 opacity-60" />
                           </NavLink>
                         );
                       })}

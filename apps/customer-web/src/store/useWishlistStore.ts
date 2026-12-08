@@ -23,6 +23,7 @@ interface WishlistStoreState {
   clearItems: () => void;
   isInWishlist: (productId: string) => boolean;
   toggleItem: (product: Product) => boolean;
+  fetchFromServer: () => Promise<Product[]>;
   syncMergeWithServer: () => Promise<Product[]>;
 }
 
@@ -68,6 +69,22 @@ export const useWishlistStore = create<WishlistStoreState>()(
         }
         get().addItem(product);
         return true;
+      },
+
+      fetchFromServer: async () => {
+        if (!hasAuthToken()) return get().items;
+        set({ isSyncing: true });
+        try {
+          const serverItems = await api.getWishlist();
+          if (Array.isArray(serverItems)) {
+            set({ items: serverItems, isSyncing: false });
+            return serverItems;
+          }
+        } catch {
+          // Retain cached wishlist items if request fails
+        }
+        set({ isSyncing: false });
+        return get().items;
       },
 
       syncMergeWithServer: async () => {

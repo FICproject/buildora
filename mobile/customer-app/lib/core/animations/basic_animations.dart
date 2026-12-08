@@ -33,8 +33,9 @@ class BuildoraFadeIn extends StatelessWidget {
       tween: Tween<double>(begin: 0, end: 1),
       duration: duration,
       curve: curve,
-      builder: (_, value, childWidget) =>
-          Opacity(opacity: value, child: childWidget),
+      builder: (_, value, childWidget) => value >= 0.999
+          ? childWidget!
+          : Opacity(opacity: value, child: childWidget),
       child: child,
     );
   }
@@ -86,16 +87,18 @@ class BuildoraSlideIn extends StatelessWidget {
       tween: Tween<double>(begin: 0, end: 1),
       duration: duration,
       curve: BuildoraMotion.defaultCurve,
-      builder: (_, t, childWidget) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(
-            beginOffset.dx * (1 - t),
-            beginOffset.dy * (1 - t),
-          ),
-          child: childWidget,
-        ),
-      ),
+      builder: (_, t, childWidget) => t >= 0.999
+          ? childWidget!
+          : Opacity(
+              opacity: t,
+              child: Transform.translate(
+                offset: Offset(
+                  beginOffset.dx * (1 - t),
+                  beginOffset.dy * (1 - t),
+                ),
+                child: childWidget,
+              ),
+            ),
       child: child,
     );
   }

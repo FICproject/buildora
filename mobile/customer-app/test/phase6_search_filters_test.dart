@@ -682,11 +682,15 @@ void main() {
     expect(find.text('Birla White Cement'), findsOneWidget);
     expect(find.text('ACC Gold Water Shield'), findsNothing);
 
-    // Paginate to page 2 -> loads remaining 2 products with zero duplicates
-    await tester
-        .ensureVisible(find.byKey(const Key('load_more_products_button')));
-    await tester.tap(find.byKey(const Key('load_more_products_button')));
+    // Paginate to page 2 (via Load More tap or scroll-threshold prefetch) -> loads remaining 2 products
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -160));
     await tester.pumpAndSettle();
+    final loadMoreBtn = find.byKey(const Key('load_more_products_button'));
+    if (loadMoreBtn.evaluate().isNotEmpty) {
+      await tester.ensureVisible(loadMoreBtn);
+      await tester.tap(loadMoreBtn);
+      await tester.pumpAndSettle();
+    }
     await tester.scrollUntilVisible(
       find.text('Showing all 4 results'),
       200,
