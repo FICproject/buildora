@@ -57,21 +57,16 @@ class StartupController extends Notifier<StartupState> {
         _restoreAndCheck(),
       ]);
 
-      final cache = ref.read(localCacheProvider);
       final authState = ref.read(authFoundationProvider);
 
-      if (!cache.hasCompletedOnboarding) {
-        state = const StartupState(destination: StartupDestination.onboarding);
-        return;
-      }
-
-      // Per Customer Website rules, both authenticated users and returning
-      // logged-out/expired-session users enter the Storefront Home (`/`) seamlessly,
-      // while protected routes redirect to `/login`.
-      if (authState.status == AuthStatus.authenticated) {
-        state = const StartupState(destination: StartupDestination.home);
-      } else {
-        state = const StartupState(destination: StartupDestination.home);
+      switch (authState.status) {
+        case AuthStatus.authenticated:
+        case AuthStatus.guest:
+          state = const StartupState(destination: StartupDestination.home);
+        case AuthStatus.unauthenticatedFirstLaunch:
+        case AuthStatus.sessionExpired:
+        case AuthStatus.initializing:
+          state = const StartupState(destination: StartupDestination.login);
       }
     } catch (e) {
       AppLogger.error('Startup', 'App initialization failed', e.toString());
@@ -90,12 +85,23 @@ class StartupController extends Notifier<StartupState> {
     final hasCachedToken = await authNotifier.hydrateLocalSession();
     if (!hasCachedToken) return;
 
-    // Validate `/auth/session` promptly; if the backend is slow (>1.2s), let the user
-    // proceed to Home immediately while validation finishes asynchronously in background.
+    final authState = ref.read(authFoundationProvider);
+    final isLocallyExpired = authState.sessionExpiresAt != null &&
+        DateTime.now().isAfter(authState.sessionExpiresAt!
+            .subtract(const Duration(seconds: 15)));
+
+    // Validate `/auth/session` (and `/auth/refresh` if needed).
+    // If token is already locally expired, wait up to 3s for refresh before routing;
+    // otherwise gate at 1.2s so slow networks never freeze the splash screen.
     final gate = Completer<void>();
-    final timer = Timer(const Duration(milliseconds: 1200), () {
-      if (!gate.isCompleted) gate.complete();
-    });
+    final timer = Timer(
+      isLocallyExpired
+          ? const Duration(milliseconds: 3000)
+          : const Duration(milliseconds: 1200),
+      () {
+        if (!gate.isCompleted) gate.complete();
+      },
+    );
     final validation = authNotifier.restoreSession().whenComplete(() {
       timer.cancel();
       if (!gate.isCompleted) gate.complete();

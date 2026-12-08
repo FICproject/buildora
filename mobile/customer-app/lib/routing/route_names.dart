@@ -15,6 +15,7 @@ class RouteNames {
   static const String cart = '/cart';
   static const String orders = '/orders';
   static const String account = '/account';
+  static const String accountOverview = '/account/overview';
 
   // Storefront & Discovery
   static const String search = '/search';

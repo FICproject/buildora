@@ -12,6 +12,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../cart/domain/repositories/cart_repository.dart';
 import '../../../cart/presentation/providers/cart_providers.dart';
+import '../../../cart/presentation/providers/product_card_actions.dart';
 import '../../../filters/domain/entities/filter_entities.dart';
 import '../../../search/domain/entities/search_entities.dart';
 import '../../../search/presentation/providers/search_providers.dart';
@@ -305,6 +306,14 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
 
   Future<void> _addAllToCart(SiteProjectEntity project) async {
     if (project.materials.isEmpty) return;
+    if (!await ProductCardCoordinator.ensureAuthenticated(
+      context,
+      ref,
+      redirectFrom: RouteNames.projects,
+    )) {
+      return;
+    }
+    if (!mounted) return;
     final notifier = ref.read(cartProvider.notifier);
     int added = 0;
     for (final mat in project.materials) {

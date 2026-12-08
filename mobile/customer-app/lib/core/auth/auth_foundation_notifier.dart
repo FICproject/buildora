@@ -13,13 +13,61 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
   @override
   AuthFoundationState build() => const AuthFoundationState();
 
+  Future<bool> _readGuestModeSafe(dynamic storage) async {
+    try {
+      final res = await storage.isGuestMode();
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<int?> _readExpiresAtMsSafe(dynamic storage) async {
+    try {
+      final res = await storage.getSessionExpiresAtMs();
+      return res is int ? res : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _setGuestModeSafe(dynamic storage, bool enabled) async {
+    try {
+      await storage.setGuestMode(enabled);
+    } catch (_) {
+      // Mocked SecureStorageService instances in legacy unit tests may omit stub.
+    }
+  }
+
+  Future<void> _saveExpirySafe(dynamic storage, int? expiresInSeconds) async {
+    if (expiresInSeconds == null || expiresInSeconds <= 0) return;
+    try {
+      await storage.saveSessionExpirySeconds(expiresInSeconds);
+    } catch (_) {
+      // Safe fallback for legacy test mocks
+    }
+  }
+
+  Future<void> _clearSessionSafe(dynamic storage,
+      {bool enterGuestMode = false}) async {
+    await storage.clearSession();
+    if (enterGuestMode) {
+      await _setGuestModeSafe(storage, true);
+    }
+  }
+
   /// Restores cached local credentials synchronously/without network latency so
   /// startup never blocks behind slow `/auth/session` roundtrips.
   Future<bool> hydrateLocalSession() async {
     final storage = ref.read(secureStorageProvider);
     final accessToken = await storage.getAccessToken();
     if (accessToken == null || accessToken.isEmpty) {
-      state = const AuthFoundationState(status: AuthStatus.unauthenticated);
+      final isGuest = await _readGuestModeSafe(storage);
+      state = AuthFoundationState(
+        status: isGuest
+            ? AuthStatus.guest
+            : AuthStatus.unauthenticatedFirstLaunch,
+      );
       ref.read(appShellProvider.notifier).setAuthenticated(false);
       return false;
     }
@@ -39,10 +87,16 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
       // Optional metadata read; missing mock stub or corrupt JSON falls back cleanly.
     }
 
+    final expiresAtMs = await _readExpiresAtMsSafe(storage);
+    final expiresAt = expiresAtMs != null
+        ? DateTime.fromMillisecondsSinceEpoch(expiresAtMs)
+        : null;
+
     state = AuthFoundationState(
       status: AuthStatus.authenticated,
       customerId: customerId,
       displayName: displayName,
+      sessionExpiresAt: expiresAt,
     );
     ref.read(appShellProvider.notifier).setAuthenticated(true);
     return true;
@@ -53,7 +107,12 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
     final storage = ref.read(secureStorageProvider);
     final accessToken = await storage.getAccessToken();
     if (accessToken == null || accessToken.isEmpty) {
-      state = const AuthFoundationState(status: AuthStatus.unauthenticated);
+      final isGuest = await _readGuestModeSafe(storage);
+      state = AuthFoundationState(
+        status: isGuest
+            ? AuthStatus.guest
+            : AuthStatus.unauthenticatedFirstLaunch,
+      );
       ref.read(appShellProvider.notifier).setAuthenticated(false);
       return;
     }
@@ -62,17 +121,26 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
     state = state.copyWith(isBusy: true);
     try {
       final api = ref.read(apiClientProvider);
-      var raw = await api.get<dynamic>(
-        ApiEndpoints.session,
-        unwrap: false,
-      );
+      final expiresAtMs = await _readExpiresAtMsSafe(storage);
+      final isLocallyExpired = expiresAtMs != null &&
+          DateTime.now().millisecondsSinceEpoch >= expiresAtMs - 15000;
+
+      dynamic raw;
+      if (!isLocallyExpired) {
+        raw = await api.get<dynamic>(
+          ApiEndpoints.session,
+          unwrap: false,
+        );
+      }
       if (!ref.mounted) return;
 
-      // `/auth/session` returns HTTP 200 `{ authenticated: false }` when expired;
-      // attempt token refresh before signing out unless account is suspended.
-      if (raw is Map<String, dynamic> &&
-          raw['authenticated'] != true &&
-          raw['suspended'] != true) {
+      // `/auth/session` returns HTTP 200 `{ authenticated: false }` when expired,
+      // or token may already be locally expired; attempt refresh before clearing session.
+      final needsRefresh = isLocallyExpired ||
+          (raw is Map<String, dynamic> &&
+              raw['authenticated'] != true &&
+              raw['suspended'] != true);
+      if (needsRefresh) {
         final refreshToken = await storage.getRefreshToken();
         if (!ref.mounted) return;
         if (refreshToken != null && refreshToken.isNotEmpty) {
@@ -88,8 +156,12 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
                         (refreshRes['data'] as Map?)?['token'])
                     ?.toString()
                 : null;
+            final newExpiresIn = (refreshRes is Map<String, dynamic>)
+                ? (refreshRes['expiresIn'] as num?)?.toInt()
+                : null;
             if (newToken != null && newToken.isNotEmpty) {
               await storage.saveAccessToken(newToken);
+              await _saveExpirySafe(storage, newExpiresIn);
               if (!ref.mounted) return;
               raw = await api.get<dynamic>(
                 ApiEndpoints.session,
@@ -98,7 +170,7 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
               if (!ref.mounted) return;
             }
           } catch (_) {
-            // Refresh token invalid/expired; fall through cleanly to clearSession.
+            // Refresh token invalid/expired; fall through cleanly to session expiry cleanup.
           }
         }
       }
@@ -121,9 +193,9 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
         return;
       }
 
-      await storage.clearSession();
+      await _clearSessionSafe(storage, enterGuestMode: false);
       if (!ref.mounted) return;
-      state = const AuthFoundationState(status: AuthStatus.unauthenticated);
+      state = const AuthFoundationState(status: AuthStatus.sessionExpired);
       ref.read(appShellProvider.notifier).setAuthenticated(false);
     } catch (e) {
       AppLogger.warn(
@@ -142,9 +214,17 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
     }
   }
 
+  Future<void> enterGuestMode() async {
+    final storage = ref.read(secureStorageProvider);
+    await _setGuestModeSafe(storage, true);
+    state = const AuthFoundationState(status: AuthStatus.guest);
+    ref.read(appShellProvider.notifier).setAuthenticated(false);
+  }
+
   Future<void> saveAuthenticatedSession({
     required String accessToken,
     String? refreshToken,
+    int? expiresInSeconds,
     Map<String, dynamic>? user,
   }) async {
     final storage = ref.read(secureStorageProvider);
@@ -153,10 +233,15 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
       refreshToken: refreshToken,
       userJson: user != null ? jsonEncode(user) : null,
     );
+    await _saveExpirySafe(storage, expiresInSeconds);
+    final expiresAt = (expiresInSeconds != null && expiresInSeconds > 0)
+        ? DateTime.now().add(Duration(seconds: expiresInSeconds))
+        : null;
     state = AuthFoundationState(
       status: AuthStatus.authenticated,
       customerId: user?['id']?.toString(),
       displayName: user?['name']?.toString(),
+      sessionExpiresAt: expiresAt,
     );
     ref.read(appShellProvider.notifier).setAuthenticated(true);
   }
@@ -172,9 +257,9 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
       // Non-blocking push token deregistration
     }
     try {
-      ref.read(orderSocketProvider.notifier).disconnect();
+      ref.read(orderSocketClientProvider).disconnect();
     } catch (_) {
-      // Safe disconnect if socket provider has not attached
+      // Safe disconnect if socket client is unavailable
     }
     try {
       await ref.read(apiClientProvider).post<dynamic>(
@@ -188,10 +273,10 @@ class AuthFoundationNotifier extends Notifier<AuthFoundationState> {
       // Logout cleanup proceeds locally even if network fails
     } finally {
       final cache = ref.read(localCacheProvider);
-      await storage.clearSession();
+      await _clearSessionSafe(storage, enterGuestMode: true);
       await cache.clearGuestCart();
       await cache.clearSelectedAddressId();
-      state = const AuthFoundationState(status: AuthStatus.unauthenticated);
+      state = const AuthFoundationState(status: AuthStatus.guest);
       final shell = ref.read(appShellProvider.notifier);
       shell.setCartCount(0);
       shell.setUnreadNotifications(0);

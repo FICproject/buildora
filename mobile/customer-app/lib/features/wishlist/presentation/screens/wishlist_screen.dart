@@ -150,21 +150,34 @@ class _WishlistScreenState extends ConsumerState<WishlistScreen> {
               children: [
                 const BuildoraEmptyState(
                   icon: Icons.favorite_border_rounded,
-                  title: 'Sign In to View Saved Materials',
+                  title: 'Sign In Required',
                   subtitle:
-                      'Keep construction materials, fixtures, and tools synced with your BUILDORA 60 account across web and mobile.',
+                      'Please sign in to your BUILDORA 60 account to continue with this action.',
                 ),
                 const SizedBox(height: AppSpacing.md),
-                SizedBox(
-                  width: 220,
-                  child: BuildoraPrimaryButton(
-                    key: const Key('wishlist_login_cta'),
-                    label: 'Sign In',
-                    onPressed: () {
-                      final encoded = Uri.encodeComponent(RouteNames.wishlist);
-                      context.push('${RouteNames.login}?from=$encoded');
-                    },
-                  ),
+                Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.sm,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    BuildoraButton(
+                      key: const Key('wishlist_continue_browsing_cta'),
+                      label: 'Continue Browsing',
+                      fullWidth: false,
+                      variant: BuildoraButtonVariant.outline,
+                      onPressed: () => context.go(RouteNames.home),
+                    ),
+                    BuildoraButton(
+                      key: const Key('wishlist_login_cta'),
+                      label: 'Sign In',
+                      fullWidth: false,
+                      variant: BuildoraButtonVariant.brandOrange,
+                      onPressed: () {
+                        final encoded = Uri.encodeComponent(RouteNames.wishlist);
+                        context.push('${RouteNames.login}?from=$encoded');
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),

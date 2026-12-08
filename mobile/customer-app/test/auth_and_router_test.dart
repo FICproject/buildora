@@ -12,6 +12,7 @@ import 'package:customer_app/providers/core_providers.dart';
 import 'package:customer_app/routing/app_router.dart';
 import 'package:customer_app/routing/route_names.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -141,7 +142,7 @@ void main() {
       await container.read(authFoundationProvider.notifier).restoreSession();
       expect(
         container.read(authFoundationProvider).status,
-        AuthStatus.unauthenticated,
+        AuthStatus.unauthenticatedFirstLaunch,
       );
     });
 
@@ -183,7 +184,7 @@ void main() {
       await container.read(authFoundationProvider.notifier).logout();
       expect(
         container.read(authFoundationProvider).status,
-        AuthStatus.unauthenticated,
+        AuthStatus.guest,
       );
       verify(() => mockStorage.clearSession()).called(1);
     });
@@ -213,11 +214,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Tapping Orders when unauthenticated triggers guard redirect -> LoginScreen
+      // Tapping Orders tab as guest shows friendly Sign In Required prompt
       await tester.tap(find.text('Orders').last);
       await tester.pumpAndSettle();
-      expect(find.text('Welcome Back!'), findsOneWidget);
-      expect(find.text('Continue'), findsOneWidget);
+      expect(find.byKey(const Key('orders_guest_prompt')), findsOneWidget);
+      expect(find.text('Sign In Required'), findsOneWidget);
+
+      // Navigating to protected /checkout while unauthenticated redirects to /login?from=%2Fcheckout
+      container.read(appRouterProvider).go(RouteNames.checkout);
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to Your Account'), findsOneWidget);
+      expect(find.text('Login / Sign Up with OTP'), findsOneWidget);
 
       // Navigating to unknown path renders Page Not Found + Back to Home
       container.read(appRouterProvider).go('/does-not-exist');

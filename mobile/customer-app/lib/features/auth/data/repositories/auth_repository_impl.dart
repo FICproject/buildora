@@ -55,6 +55,7 @@ class AuthRepositoryImpl implements AuthRepository {
       await _authFoundation.saveAuthenticatedSession(
         accessToken: result.accessToken,
         refreshToken: result.refreshToken,
+        expiresInSeconds: result.expiresIn,
         user: result.user?.toMap(),
       );
       return result;

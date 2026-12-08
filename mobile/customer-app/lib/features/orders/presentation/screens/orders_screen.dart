@@ -6,6 +6,7 @@ import '../../../../common/widgets/app_buttons.dart';
 import '../../../../common/widgets/empty_error_states.dart';
 import '../../../../common/widgets/search_field.dart';
 import '../../../../common/widgets/shimmer_loading.dart';
+import '../../../../core/auth/auth_foundation_notifier.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
@@ -32,7 +33,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     super.initState();
     _scrollController.addListener(_handleScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (mounted && ref.read(authFoundationProvider).isAuthenticated) {
         ref.read(customerOrdersProvider.notifier).loadOrders();
       }
     });
@@ -106,6 +107,58 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isAuth = ref.watch(
+      authFoundationProvider.select((s) => s.isAuthenticated),
+    );
+    if (!isAuth) {
+      return Scaffold(
+        key: const Key('orders_guest_prompt'),
+        backgroundColor: AppColors.scaffoldBg,
+        appBar: AppBar(title: const Text('My Orders')),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const BuildoraEmptyState(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'Sign In Required',
+                  subtitle:
+                      'Please sign in to your BUILDORA 60 account to continue with this action.',
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.sm,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    BuildoraButton(
+                      key: const Key('orders_continue_browsing_cta'),
+                      label: 'Continue Browsing',
+                      fullWidth: false,
+                      variant: BuildoraButtonVariant.outline,
+                      onPressed: () => context.go(RouteNames.home),
+                    ),
+                    BuildoraButton(
+                      key: const Key('orders_login_cta'),
+                      label: 'Sign In',
+                      fullWidth: false,
+                      variant: BuildoraButtonVariant.brandOrange,
+                      onPressed: () {
+                        final encoded = Uri.encodeComponent(RouteNames.orders);
+                        context.push('${RouteNames.login}?from=$encoded');
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final ordersState = ref.watch(customerOrdersProvider);
 
     return Scaffold(

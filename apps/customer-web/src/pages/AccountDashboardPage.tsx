@@ -186,9 +186,15 @@ export const AccountDashboardPage: React.FC = () => {
               <div className="text-sm font-bold text-slate-800">
                 Order #{activeOrders[0].orderNumber} &bull; Estimated: {activeOrders[0].estimatedDeliveryTime}
               </div>
-              <div className="text-xs text-slate-500">
-                Vehicle: {activeOrders[0].deliveryPartner?.vehicleNumber} &bull; Driver: {activeOrders[0].deliveryPartner?.name}
-              </div>
+              {activeOrders[0].deliveryPartner ? (
+                <div className="text-xs text-slate-500">
+                  Vehicle: {activeOrders[0].deliveryPartner?.vehicleNumber || 'Assigned'} &bull; Driver: {activeOrders[0].deliveryPartner?.name}
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500">
+                  Status: {String(activeOrders[0].status || 'ORDER_PLACED').replace(/_/g, ' ')}
+                </div>
+              )}
             </div>
           </div>
           <Button

@@ -12,6 +12,7 @@ import '../../../products/domain/entities/product_entities.dart';
 import '../../../products/presentation/providers/product_providers.dart';
 import '../../domain/repositories/cart_repository.dart';
 import '../providers/cart_providers.dart';
+import '../providers/product_card_actions.dart';
 import 'cart_quantity_selector.dart';
 
 /// Compact bottom sheet allowing customers to pick an exact purchasable
@@ -86,6 +87,14 @@ class _QuickVariantPickerSheetState
   }
 
   Future<void> _addVariant(ProductDetail prod, ProductVariantItem v) async {
+    if (!await ProductCardCoordinator.ensureAuthenticated(
+      context,
+      ref,
+      redirectFrom: '/products/${Uri.encodeComponent(prod.slug)}',
+    )) {
+      return;
+    }
+    if (!mounted) return;
     final res = await ref.read(cartProvider.notifier).addItem(
           CartAddRequest(
             productId: prod.id,

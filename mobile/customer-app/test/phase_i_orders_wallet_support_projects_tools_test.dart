@@ -415,7 +415,7 @@ void main() {
     expect(estimate.totalEstimatedCost, greaterThan(2000000));
   });
 
-  testWidgets('Wallet Rewards filter chip queries REWARD category',
+  testWidgets('Wallet Rewards filter option in bottom sheet queries REWARD category',
       (tester) async {
     final walletRepo = _PhaseIWalletRepo();
     final container = await buildBaseContainer(walletRepo: walletRepo);
@@ -429,8 +429,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Rewards'), findsOneWidget);
-    await tester.tap(find.text('Rewards'));
+    expect(find.byKey(const Key('wallet_ledger_filter_btn')), findsOneWidget);
+    expect(find.byKey(const Key('wallet_filter_type_REWARD')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('wallet_ledger_filter_btn')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('wallet_filter_type_REWARD')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('wallet_filter_apply_btn')));
     await tester.pumpAndSettle();
 
     expect(

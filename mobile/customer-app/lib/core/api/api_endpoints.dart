@@ -168,4 +168,16 @@ class ApiEndpoints {
   static String knowledgeHubArticle(String slug) =>
       '/knowledge-hub/${Uri.encodeComponent(slug)}';
   static const String contact = '/contact';
+
+  // Construction Calculator
+  static const String constructionCalculatorConfig =
+      '/construction-calculator/config';
+  static const String constructionCalculatorCalculate =
+      '/construction-calculator/calculate';
+  static const String constructionCalculatorProjects =
+      '/construction-calculator/projects';
+  static String constructionCalculatorProjectById(String id) =>
+      '/construction-calculator/projects/${Uri.encodeComponent(id)}';
+  static const String constructionCalculatorQuotes =
+      '/construction-calculator/quotes';
 }

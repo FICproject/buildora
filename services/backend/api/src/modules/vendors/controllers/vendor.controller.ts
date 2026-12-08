@@ -8138,22 +8138,43 @@ export class VendorController implements OnModuleInit {
       enrichedItems.reduce((s: number, it: any) => s + Number(it.totalAmount || 0), 0) ||
       computedSubtotal + computedGst;
 
-    const dispatchAssign = companyAdminDataService.dispatchAssignments.get(o.orderNumber) as any;
+    const readyOrBeyondStages = new Set([
+      'READY_FOR_PICKUP',
+      'READY_FOR_DISPATCH',
+      'ASSIGNED',
+      'PICKED_UP',
+      'DISPATCHED',
+      'IN_TRANSIT',
+      'OUT_FOR_DELIVERY',
+      'DELIVERED',
+      'COMPLETED',
+      'FAILED_ATTEMPT',
+    ]);
+    const statusUpper = String(o.status || '').toUpperCase();
+    const dispatchAssign =
+      (companyAdminDataService.dispatchAssignments.get(o.id) as any) ||
+      (companyAdminDataService.dispatchAssignments.get(o.orderNumber) as any);
+    const hasScopedAssign =
+      Boolean(shipment?.partnerId) ||
+      (readyOrBeyondStages.has(statusUpper) &&
+        dispatchAssign &&
+        (!dispatchAssign.vendorOrderId || dispatchAssign.vendorOrderId === o.id));
     const assignedPartnerName = shipment?.partnerName || dispatchAssign?.partnerName;
-    const deliveryPartner = shipment?.driverName || dispatchAssign?.driverName
-      ? {
-          partnerId: shipment?.partnerId || dispatchAssign?.partnerId,
-          partnerName: assignedPartnerName || 'Delivery Partner Fleet',
-          driverName: shipment?.driverName || dispatchAssign?.driverName,
-          driverPhone: shipment?.driverPhone || dispatchAssign?.driverPhone,
-          vehicleNumber: shipment?.vehicleNumber || dispatchAssign?.vehicleNumber,
-          vehicleType: shipment?.vehicleType || dispatchAssign?.vehicleType,
-          assignmentStatus: shipment?.status || dispatchAssign?.status || 'ASSIGNED',
-          assignedAt: dispatchAssign?.assignedAt || shipment?.updatedAt,
-          pickedUpAt: shipment?.dispatchedAt || o.pickedUpAt,
-          deliveredAt: shipment?.deliveredAt || o.deliveredAt,
-        }
-      : null;
+    const deliveryPartner =
+      hasScopedAssign && (shipment?.driverName || dispatchAssign?.driverName || shipment?.partnerName)
+        ? {
+            partnerId: shipment?.partnerId || dispatchAssign?.partnerId,
+            partnerName: assignedPartnerName || 'Delivery Partner Fleet',
+            driverName: shipment?.driverName || dispatchAssign?.driverName,
+            driverPhone: shipment?.driverPhone || dispatchAssign?.driverPhone,
+            vehicleNumber: shipment?.vehicleNumber || dispatchAssign?.vehicleNumber,
+            vehicleType: shipment?.vehicleType || dispatchAssign?.vehicleType,
+            assignmentStatus: shipment?.status || dispatchAssign?.status || 'ASSIGNED',
+            assignedAt: dispatchAssign?.assignedAt || shipment?.updatedAt,
+            pickedUpAt: shipment?.dispatchedAt || o.pickedUpAt,
+            deliveredAt: shipment?.deliveredAt || o.deliveredAt,
+          }
+        : null;
 
     const deliveryAddress = master?.deliveryAddress || o.deliveryAddress || {};
     const pickupLocation = {
@@ -8232,8 +8253,6 @@ export class VendorController implements OnModuleInit {
       ].includes(rawUpper),
       canMarkReadyForPickup: [
         'PREPARING',
-        'VENDOR_ACCEPTED',
-        'ACCEPTED',
         'PICKING_IN_PROGRESS',
         'PACKING_IN_PROGRESS',
         'PROCESSING',
@@ -8453,12 +8472,18 @@ export class VendorController implements OnModuleInit {
 
     const requestedStatus = String(body.status || '').toUpperCase();
     if (
-      ['PICKED_UP', 'DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED'].includes(
-        requestedStatus
-      )
+      [
+        'ASSIGNED',
+        'PICKED_UP',
+        'DISPATCHED',
+        'IN_TRANSIT',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'COMPLETED',
+      ].includes(requestedStatus)
     ) {
       throw new ForbiddenException(
-        'Vendors cannot manually mark an order Picked Up, Out for Delivery, or Delivered. Authorized Delivery Partner confirmation is required.'
+        'Vendors cannot assign or mark an order Picked Up, Out for Delivery, or Delivered. Delivery Partner confirmation is required.'
       );
     }
 

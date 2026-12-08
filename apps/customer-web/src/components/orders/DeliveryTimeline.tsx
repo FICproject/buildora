@@ -116,16 +116,19 @@ export function computeMasterMilestoneStates(
     };
   }
 
-  if (st === 'READY_FOR_DISPATCH') {
+  if (['READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'ASSIGNED'].includes(st)) {
     return {
       ORDER_PLACED: 'completed',
       READY_FOR_DISPATCH: 'completed',
-      OUT_FOR_DELIVERY: hasAssignedShipment ? 'current' : 'upcoming',
+      OUT_FOR_DELIVERY: hasAssignedShipment || st === 'ASSIGNED' ? 'current' : 'upcoming',
       DELIVERED: 'upcoming',
     };
   }
 
   const isPreparing = [
+    'VENDOR_ACCEPTED',
+    'ACCEPTED',
+    'PREPARING',
     'PICKING_IN_PROGRESS',
     'PICKING',
     'PROCESSING',
@@ -135,7 +138,7 @@ export function computeMasterMilestoneStates(
   if (isPreparing) {
     return {
       ORDER_PLACED: 'completed',
-      READY_FOR_DISPATCH: 'current',
+      READY_FOR_DISPATCH: ['VENDOR_ACCEPTED', 'ACCEPTED'].includes(st) ? 'upcoming' : 'current',
       OUT_FOR_DELIVERY: 'upcoming',
       DELIVERED: 'upcoming',
     };
@@ -169,9 +172,20 @@ export const DeliveryTimeline: React.FC<DeliveryTimelineProps> = ({
   const rawStatus = String(target?.status || order?.status || 'ORDER_PLACED').toUpperCase();
   const timelineEvents: any[] = useMemo(() => {
     const base = Array.isArray(target?.timeline) ? target.timeline : [];
-    const fallback = Array.isArray(order?.timeline) ? order.timeline : [];
+    // Only merge master-order payment/creation events when viewing an individual vendor split
+    const masterBase = Array.isArray(order?.timeline)
+      ? activeSplit
+        ? order.timeline.filter((e: any) =>
+            ['ORDER_PLACED', 'PAYMENT_VERIFIED', 'PAYMENT_PENDING'].includes(
+              String(e?.status || '').toUpperCase()
+            )
+          )
+        : order.timeline
+      : [];
     const hist = Array.isArray(target?.statusHistory)
       ? target.statusHistory
+      : activeSplit
+      ? []
       : Array.isArray(order?.statusHistory)
       ? order.statusHistory
       : [];
@@ -183,20 +197,50 @@ export const DeliveryTimeline: React.FC<DeliveryTimelineProps> = ({
       timestamp: h.timestamp,
     }));
 
-    return [...base, ...fallback, ...normalizedHist, ...shipEvts].filter((e) => e && e.status);
-  }, [target, order, activeShipment]);
+    return [...base, ...masterBase, ...normalizedHist, ...shipEvts].filter(
+      (e) =>
+        e &&
+        e.status &&
+        !(
+          String(e.status).toUpperCase() === 'CONFIRMED' &&
+          e.title === 'Vendor Dispatch Allocation'
+        )
+    );
+  }, [target, order, activeSplit, activeShipment]);
 
   const findLatestEvent = (statuses: string[]) => {
     const upper = statuses.map((s) => s.toUpperCase());
     return [...timelineEvents].reverse().find((e) => upper.includes(String(e.status).toUpperCase()));
   };
 
+  const shipStatusUpper = String(activeShipment?.status || '').toUpperCase();
+  const isPostReadyStage =
+    [
+      'READY_FOR_PICKUP',
+      'READY_FOR_DISPATCH',
+      'ASSIGNED',
+      'PICKED_UP',
+      'DISPATCHED',
+      'IN_TRANSIT',
+      'OUT_FOR_DELIVERY',
+      'PARTIALLY_DISPATCHED',
+      'PARTIALLY_DELIVERED',
+      'DELIVERED',
+      'COMPLETED',
+      'FAILED_ATTEMPT',
+    ].includes(rawStatus) ||
+    ['ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'].includes(
+      shipStatusUpper
+    );
+
   const hasAssignedVehicle = Boolean(
-    activeShipment?.driverName ||
-      activeShipment?.vehicleNumber ||
-      activeSplit?.driver?.name ||
-      order?.deliveryPartner?.vehicleNumber ||
-      (activeShipment?.status && ['ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(String(activeShipment.status).toUpperCase()))
+    isPostReadyStage &&
+      (activeShipment?.partnerId ||
+        activeShipment?.driverName ||
+        activeShipment?.vehicleNumber ||
+        activeSplit?.driver?.name ||
+        (!activeSplit && order?.deliveryPartner?.vehicleNumber) ||
+        ['ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(shipStatusUpper))
   );
 
   const states = useMemo(
@@ -210,11 +254,11 @@ export const DeliveryTimeline: React.FC<DeliveryTimelineProps> = ({
 
     // Events lookup
     const placedEvt = findLatestEvent(['ORDER_PLACED', 'NEW']);
-    const paymentEvt = findLatestEvent(['PAYMENT_VERIFIED', 'CONFIRMED']);
+    const paymentEvt = findLatestEvent(['PAYMENT_VERIFIED']);
     const vendorAcceptedEvt = findLatestEvent(['VENDOR_ACCEPTED', 'ACCEPTED', 'PARTIALLY_ACCEPTED']);
-    const pickingEvt = findLatestEvent(['PICKING_IN_PROGRESS', 'PICKING', 'PROCESSING']);
+    const pickingEvt = findLatestEvent(['PREPARING', 'PICKING_IN_PROGRESS', 'PICKING', 'PROCESSING']);
     const packingEvt = findLatestEvent(['PACKING_IN_PROGRESS', 'PACKED']);
-    const readyEvt = findLatestEvent(['READY_FOR_DISPATCH']);
+    const readyEvt = findLatestEvent(['READY_FOR_PICKUP', 'READY_FOR_DISPATCH']);
     const assignedEvt = findLatestEvent(['ASSIGNED']);
     const dispatchedEvt = findLatestEvent(['DISPATCHED', 'PICKED_UP', 'PARTIALLY_DISPATCHED']);
     const transitEvt = findLatestEvent(['IN_TRANSIT']);
@@ -237,7 +281,7 @@ export const DeliveryTimeline: React.FC<DeliveryTimelineProps> = ({
       orderPlacedSubs.push({
         label: 'Payment verified',
         detail: order?.paymentChannelDetails || order?.paymentMethod || undefined,
-        timestamp: paymentEvt?.timestamp || order?.updatedAt || order?.createdAt,
+        timestamp: paymentEvt?.timestamp || order?.paidAt,
       });
     } else {
       orderPlacedSubs.push({
@@ -293,21 +337,41 @@ export const DeliveryTimeline: React.FC<DeliveryTimelineProps> = ({
 
     // 3. Out for Delivery Sub-details (never fabricate driver, vehicle, or ETA)
     const deliverySubs: SubDetailItem[] = [];
-    const driverName = activeShipment?.driverName || activeSplit?.driver?.name || order?.driverName;
-    const driverPhone = activeShipment?.driverPhone || activeSplit?.driver?.phone || order?.deliveryPartner?.phone;
-    const partnerName = activeShipment?.partnerName || order?.deliveryPartner?.name;
-    const vehicleNumber =
-      activeShipment?.vehicleNumber || activeSplit?.driver?.vehicleNumber || order?.deliveryPartner?.vehicleNumber;
-    const vehicleType = activeShipment?.vehicleType || activeSplit?.driver?.vehicleType || order?.vehicleType;
+    const driverName = hasAssignedVehicle
+      ? activeShipment?.driverName ||
+        activeSplit?.driver?.name ||
+        (!activeSplit ? order?.driverName : undefined)
+      : undefined;
+    const driverPhone = hasAssignedVehicle
+      ? activeShipment?.driverPhone ||
+        activeShipment?.maskedDriverPhone ||
+        activeSplit?.driver?.maskedPhone ||
+        activeSplit?.driver?.phone ||
+        (!activeSplit ? order?.deliveryPartner?.maskedPhone || order?.deliveryPartner?.phone : undefined)
+      : undefined;
+    const partnerName = hasAssignedVehicle
+      ? activeShipment?.partnerName ||
+        (!activeSplit ? order?.deliveryPartner?.partnerName || order?.deliveryPartner?.name : undefined)
+      : undefined;
+    const vehicleNumber = hasAssignedVehicle
+      ? activeShipment?.vehicleNumber ||
+        activeSplit?.driver?.vehicleNumber ||
+        (!activeSplit ? order?.deliveryPartner?.vehicleNumber : undefined)
+      : undefined;
+    const vehicleType = hasAssignedVehicle
+      ? activeShipment?.vehicleType ||
+        activeSplit?.driver?.vehicleType ||
+        (!activeSplit ? order?.deliveryPartner?.vehicleType || order?.vehicleType : undefined)
+      : undefined;
 
-    if (driverName || partnerName) {
+    if (hasAssignedVehicle && (driverName || partnerName)) {
       deliverySubs.push({
-        label: 'Driver & partner assigned',
+        label: 'Delivery partner assigned',
         detail: [driverName || partnerName, driverPhone ? `(${driverPhone})` : ''].filter(Boolean).join(' '),
         timestamp: assignedEvt?.timestamp,
       });
     }
-    if (vehicleNumber || vehicleType) {
+    if (hasAssignedVehicle && (vehicleNumber || vehicleType)) {
       deliverySubs.push({
         label: 'Vehicle assigned',
         detail: [vehicleType, vehicleNumber].filter(Boolean).join(' • '),

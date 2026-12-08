@@ -1,6 +1,7 @@
 import 'package:customer_app/core/auth/auth_foundation_notifier.dart';
 import 'package:customer_app/core/auth/auth_state.dart';
 import 'package:customer_app/features/account/presentation/screens/customer_account_dashboard_screen.dart';
+import 'package:customer_app/features/account/presentation/screens/customer_account_overview_screen.dart';
 import 'package:customer_app/features/home/domain/entities/home_entities.dart';
 import 'package:customer_app/features/home/domain/repositories/home_repository.dart';
 import 'package:customer_app/features/home/presentation/widgets/home_banner_carousel.dart';
@@ -10,6 +11,7 @@ import 'package:customer_app/features/membership/domain/entities/membership_enti
 import 'package:customer_app/features/membership/presentation/providers/membership_providers.dart';
 import 'package:customer_app/features/orders/domain/entities/order_entities.dart';
 import 'package:customer_app/features/orders/presentation/providers/order_providers.dart';
+import 'package:customer_app/features/profile/data/profile_repository.dart';
 import 'package:customer_app/features/profile/domain/entities/customer_profile.dart';
 import 'package:customer_app/features/profile/presentation/providers/profile_providers.dart';
 import 'package:customer_app/features/support/domain/entities/support_entities.dart';
@@ -90,6 +92,10 @@ Widget _wrapWithRouter(Widget child, {List<Override> overrides = const []}) {
     routes: [
       GoRoute(path: '/', builder: (_, __) => child),
       GoRoute(
+        path: '/account/overview',
+        builder: (_, __) => const Scaffold(body: Text('Account Overview Route')),
+      ),
+      GoRoute(
         path: '/wallet',
         builder: (_, __) => const Scaffold(body: Text('Wallet Route')),
       ),
@@ -112,8 +118,34 @@ Widget _wrapWithRouter(Widget child, {List<Override> overrides = const []}) {
         builder: (_, __) => const Scaffold(body: Text('Wishlist Route')),
       ),
       GoRoute(
+        path: '/profile',
+        builder: (_, __) => const Scaffold(body: Text('Profile Route')),
+      ),
+      GoRoute(
         path: '/profile/edit',
         builder: (_, __) => const Scaffold(body: Text('Edit Profile Route')),
+      ),
+      GoRoute(
+        path: '/addresses',
+        builder: (_, __) => const Scaffold(body: Text('Addresses Route')),
+      ),
+      GoRoute(
+        path: '/tools/material-estimator',
+        builder: (_, __) =>
+            const Scaffold(body: Text('Material Estimator Route')),
+      ),
+      GoRoute(
+        path: '/tools/home-construction-calculator',
+        builder: (_, __) =>
+            const Scaffold(body: Text('Construction Calculator Route')),
+      ),
+      GoRoute(
+        path: '/projects',
+        builder: (_, __) => const Scaffold(body: Text('Projects Route')),
+      ),
+      GoRoute(
+        path: '/support',
+        builder: (_, __) => const Scaffold(body: Text('Support Route')),
       ),
       GoRoute(
         path: '/products',
@@ -200,7 +232,7 @@ void main() {
 
       await tester.pumpWidget(
         _wrapWithRouter(
-          const CustomerAccountDashboardScreen(),
+          const CustomerAccountOverviewScreen(),
           overrides: [
             authFoundationProvider.overrideWith(
               () => _SeededAuthNotifier(
@@ -260,32 +292,172 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('account_dashboard_screen_root')), findsOneWidget);
+      expect(find.byKey(const Key('account_overview_screen_root')), findsOneWidget);
       expect(find.text('Arjun Contractors'), findsOneWidget);
       expect(find.text('Verified Contractor'), findsOneWidget);
       expect(find.text('Pro Contractor'), findsWidgets);
       expect(find.textContaining('29AAACB1234F1Z5'), findsOneWidget);
 
-      // KPI cards
+      // KPI cards (Instant only when razorpayConfigured, Live when active dispatch confirmed)
       expect(find.byKey(const Key('account_kpi_wallet')), findsOneWidget);
       expect(find.textContaining('2,500'), findsOneWidget);
       expect(find.text('2 orders'), findsOneWidget);
       expect(find.text('1 on road'), findsOneWidget);
       expect(find.text('3 items'), findsOneWidget);
+      expect(find.text('Live'), findsOneWidget);
 
-      // Active Dispatch Banner
-      expect(find.text('ACTIVE SITE DISPATCH EN ROUTE'), findsOneWidget);
-      expect(find.textContaining('Order #BLD-501 • ETA: 35 mins'), findsOneWidget);
-      expect(find.textContaining('Vehicle: KA-01-TR-4421 • Driver: Ramesh'), findsOneWidget);
+      // Active Site Dispatch En Route banner must NEVER appear on Account tab
+      expect(find.text('ACTIVE SITE DISPATCH EN ROUTE'), findsNothing);
+      expect(find.byKey(const Key('account_live_tracking_btn')), findsNothing);
+      expect(find.textContaining('Vehicle: KA-01-TR-4421'), findsNothing);
 
-      // Recent orders list
+      // Recent orders list with Order Date & Details
       expect(find.text('Recent Material Orders'), findsOneWidget);
       expect(find.text('Order #BLD-501'), findsOneWidget);
       expect(find.text('Order #BLD-490'), findsOneWidget);
+      expect(find.textContaining('07 Dec 2026'), findsOneWidget);
+      expect(find.text('Details'), findsNWidgets(2));
+
+      // Verify KPI cards sit cleanly in 2x2 grid (2 columns, 2 rows) on 390px phone
+      final walletRect = tester.getRect(find.byKey(const Key('account_kpi_wallet')));
+      final ordersRect = tester.getRect(find.byKey(const Key('account_kpi_orders')));
+      final dispRect = tester.getRect(find.byKey(const Key('account_kpi_dispatches')));
+      expect(walletRect.top, equals(ordersRect.top));
+      expect(dispRect.top, greaterThan(walletRect.bottom - 1));
 
       // Shortcuts & Sign Out
       expect(find.byKey(const Key('account_sign_out_btn')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'CustomerAccountDashboardScreen renders My Account + registered mobile + exact 8-item menu list without dashboard/KPI/dispatch clutter & navigates cleanly',
+        (tester) async {
+      final menuOverrides = [
+        authFoundationProvider.overrideWith(
+          () => _SeededAuthNotifier(
+            const AuthFoundationState(
+              status: AuthStatus.authenticated,
+              customerId: 'cust-menu-1',
+              displayName: 'Kathir S',
+            ),
+          ),
+        ),
+        customerProfileProvider.overrideWith(
+          () => _SeededProfileNotifier(
+            const CustomerProfileState(
+              profile: CustomerProfileEntity(
+                id: 'cust-menu-1',
+                name: 'Kathir S',
+                phone: '9876543211',
+                isPhoneVerified: true,
+              ),
+            ),
+          ),
+        ),
+      ];
+
+      for (final size in const [Size(320, 640), Size(390, 844)]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          _wrapWithRouter(
+            const CustomerAccountDashboardScreen(),
+            overrides: menuOverrides,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('account_dashboard_screen_root')), findsOneWidget);
+        expect(find.text('My Account'), findsOneWidget);
+        expect(find.text('+91 9876543211'), findsOneWidget);
+
+        // Excluded dashboard clutter must NOT appear on Account landing page
+        expect(find.byKey(const Key('account_header_card')), findsNothing);
+        expect(find.byKey(const Key('account_kpi_wallet')), findsNothing);
+        expect(find.byKey(const Key('account_kpi_orders')), findsNothing);
+        expect(find.byKey(const Key('account_kpi_dispatches')), findsNothing);
+        expect(find.byKey(const Key('account_kpi_wishlist')), findsNothing);
+        expect(find.byKey(const Key('account_recent_orders_section')), findsNothing);
+        expect(find.text('Recent Material Orders'), findsNothing);
+        expect(find.text('ACTIVE SITE DISPATCH EN ROUTE'), findsNothing);
+
+        // Exact 10 menu items in vertical top-to-bottom order
+        final navCard = find.byKey(const Key('account_navigation_menu_card'));
+        expect(navCard, findsOneWidget);
+        expect(find.descendant(of: navCard, matching: find.text('Saved Materials')), findsNothing);
+
+        final keys = [
+          const Key('account_nav_overview'),
+          const Key('account_nav_profile'),
+          const Key('account_nav_orders'),
+          const Key('account_nav_addresses'),
+          const Key('account_nav_material_estimator'),
+          const Key('account_nav_construction_calculator'),
+          const Key('account_nav_wallet'),
+          const Key('account_nav_projects'),
+          const Key('account_nav_support'),
+          const Key('account_nav_sign_out'),
+        ];
+        final labels = [
+          'Overview',
+          'Profile',
+          'My Orders',
+          'Site Addresses',
+          'Material Estimator',
+          'Home Construction Calculator',
+          'Buildora Wallet',
+          'Shopping Lists',
+          'Support Desk',
+          'Sign Out',
+        ];
+        double prevTop = -1;
+        for (var i = 0; i < keys.length; i++) {
+          final itemFinder = find.byKey(keys[i]);
+          expect(itemFinder, findsOneWidget);
+          expect(
+            find.descendant(of: itemFinder, matching: find.text(labels[i])),
+            findsOneWidget,
+          );
+          final top = tester.getTopLeft(itemFinder).dy;
+          expect(top, greaterThan(prevTop));
+          prevTop = top;
+        }
+        expect(tester.takeException(), isNull);
+      }
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      // Verify navigation for each route
+      final routeExpectations = <(Key, String)>[
+        (const Key('account_nav_overview'), 'Account Overview Route'),
+        (const Key('account_nav_profile'), 'Profile Route'),
+        (const Key('account_nav_orders'), 'Orders Route'),
+        (const Key('account_nav_addresses'), 'Addresses Route'),
+        (
+          const Key('account_nav_material_estimator'),
+          'Material Estimator Route',
+        ),
+        (
+          const Key('account_nav_construction_calculator'),
+          'Construction Calculator Route',
+        ),
+        (const Key('account_nav_wallet'), 'Wallet Route'),
+        (const Key('account_nav_projects'), 'Projects Route'),
+        (const Key('account_nav_support'), 'Support Route'),
+      ];
+
+      for (final pair in routeExpectations) {
+        await tester.pumpWidget(
+          _wrapWithRouter(
+            const CustomerAccountDashboardScreen(),
+            overrides: menuOverrides,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(pair.$1));
+        await tester.tap(find.byKey(pair.$1));
+        await tester.pumpAndSettle();
+        expect(find.text(pair.$2), findsOneWidget);
+      }
     });
 
     testWidgets('renders Guest Account Hub safely at 320px width',
@@ -299,7 +471,7 @@ void main() {
           overrides: [
             authFoundationProvider.overrideWith(
               () => _SeededAuthNotifier(
-                const AuthFoundationState(status: AuthStatus.unauthenticated),
+                const AuthFoundationState(status: AuthStatus.guest),
               ),
             ),
           ],
@@ -308,10 +480,168 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('account_guest_screen_root')), findsOneWidget);
-      expect(find.text('Sign In to Your Account'), findsOneWidget);
-      expect(find.text('Login with Mobile OTP'), findsOneWidget);
+      expect(find.text('Sign in to Your Account'), findsOneWidget);
+      expect(find.text('Login / Sign Up with OTP'), findsOneWidget);
+      expect(find.text('Create Account'), findsNothing);
       expect(find.byKey(const Key('guest_knowledge_shortcut')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'hides unconfirmed Verified Contractor / Instant / Live pills, handles phone-only OTP profile, error & empty states, and navigation/logout flows across 360px & 412px',
+        (tester) async {
+      // 1. Unit verification of ProfileRepository.fromJson sanitization & backend verification flags
+      final otpOnlyProfile = ProfileRepository.fromJson({
+        'id': 'cust-otp-1',
+        'name': 'Buildora Customer',
+        'phone': '9876543211',
+        'email': 'customer.9876543211@buildora.com',
+        'isPhoneVerified': true,
+        'status': 'ACTIVE',
+      });
+      expect(otpOnlyProfile.name, isEmpty);
+      expect(otpOnlyProfile.email, isEmpty);
+      expect(otpOnlyProfile.hasVerifiedContractorStatus, isFalse);
+
+      final verifiedProfile = ProfileRepository.fromJson({
+        'id': 'cust-2',
+        'firstName': 'Kathir',
+        'lastName': 'S',
+        'phone': '9988776655',
+        'isPhoneVerified': true,
+        'isVerifiedContractor': true,
+        'status': 'ACTIVE',
+      });
+      expect(verifiedProfile.name, 'Kathir S');
+      expect(verifiedProfile.initials, 'KS');
+      expect(verifiedProfile.hasVerifiedContractorStatus, isTrue);
+
+      // 2. Phone-only OTP customer without backend contractor verification at 360x800
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        _wrapWithRouter(
+          const CustomerAccountOverviewScreen(),
+          overrides: [
+            authFoundationProvider.overrideWith(
+              () => _SeededAuthNotifier(
+                const AuthFoundationState(
+                  status: AuthStatus.authenticated,
+                  customerId: 'cust-otp-1',
+                  displayName: '',
+                ),
+              ),
+            ),
+            customerProfileProvider.overrideWith(
+              () => _SeededProfileNotifier(
+                CustomerProfileState(profile: otpOnlyProfile),
+              ),
+            ),
+            walletProvider.overrideWith(
+              () => _SeededWalletNotifier(
+                const WalletUiState(
+                  hasInitialized: true,
+                  summary: WalletSummaryEntity(
+                    currentBalance: 0,
+                    availableBalance: 0,
+                    razorpayConfigured: false,
+                  ),
+                ),
+              ),
+            ),
+            customerOrdersProvider.overrideWith(
+              () => _SeededOrdersNotifier(
+                const CustomerOrdersUiState(
+                  hasInitialized: true,
+                  total: 0,
+                  orders: [],
+                  errorMessage: 'Network error fetching orders',
+                ),
+              ),
+            ),
+            wishlistProvider.overrideWith(() => _SeededWishlistNotifier()),
+            wishlistCountProvider.overrideWithValue(0),
+            membershipStatusProvider.overrideWithValue(
+              const MembershipStatusSummary(hasMembership: false),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Header never duplicates phone number & hides Verified Contractor
+      expect(find.text('BUILDORA Customer'), findsOneWidget);
+      expect(find.text('+91 9876543211'), findsOneWidget);
+      expect(find.text('Verified Contractor'), findsNothing);
+      expect(find.text('Instant'), findsNothing);
+      expect(find.text('Live'), findsNothing);
+      expect(find.byKey(const Key('account_recent_orders_error')), findsOneWidget);
+      expect(find.text('Retry Orders'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // 3. Test navigation routes & empty orders state at 412x915
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      await tester.pumpWidget(
+        _wrapWithRouter(
+          const CustomerAccountOverviewScreen(),
+          overrides: [
+            authFoundationProvider.overrideWith(
+              () => _SeededAuthNotifier(
+                const AuthFoundationState(
+                  status: AuthStatus.authenticated,
+                  customerId: 'cust-2',
+                  displayName: 'Kathir S',
+                ),
+              ),
+            ),
+            customerProfileProvider.overrideWith(
+              () => _SeededProfileNotifier(
+                CustomerProfileState(profile: verifiedProfile),
+              ),
+            ),
+            walletProvider.overrideWith(
+              () => _SeededWalletNotifier(
+                const WalletUiState(
+                  hasInitialized: true,
+                  summary: WalletSummaryEntity(
+                    currentBalance: 500,
+                    availableBalance: 500,
+                    razorpayConfigured: true,
+                  ),
+                ),
+              ),
+            ),
+            customerOrdersProvider.overrideWith(
+              () => _SeededOrdersNotifier(
+                const CustomerOrdersUiState(
+                  hasInitialized: true,
+                  total: 0,
+                  orders: [],
+                ),
+              ),
+            ),
+            wishlistProvider.overrideWith(() => _SeededWishlistNotifier()),
+            wishlistCountProvider.overrideWithValue(1),
+            membershipStatusProvider.overrideWithValue(
+              const MembershipStatusSummary(hasMembership: false),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kathir S'), findsOneWidget);
+      expect(find.text('Verified Contractor'), findsOneWidget);
+      expect(find.text('Instant'), findsOneWidget);
+      expect(find.text('0 orders'), findsOneWidget);
+      expect(find.text('1 item'), findsOneWidget);
+      expect(find.byKey(const Key('account_recent_orders_empty')), findsOneWidget);
+
+      // Navigate to Edit Profile
+      await tester.tap(find.byKey(const Key('account_edit_profile_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit Profile Route'), findsOneWidget);
     });
   });
 

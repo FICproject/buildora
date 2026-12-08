@@ -512,12 +512,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(heartIcon);
       await tester.pumpAndSettle();
-      expect(find.text('Welcome Back!'), findsOneWidget);
+      expect(find.byKey(const Key('buildora_sign_in_prompt_dialog')),
+          findsOneWidget);
+      expect(find.text('Sign In Required'), findsOneWidget);
 
-      // Back to Guest Home -> Search navigates to Search route
-      await tester.ensureVisible(find.text('Continue as Guest'));
-      await tester.tap(find.text('Continue as Guest'));
+      // Selecting Continue Browsing closes prompt & stays on Home
+      await tester.tap(find.byKey(const Key('signin_prompt_continue_btn')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.byKey(const Key('home_search_field')),

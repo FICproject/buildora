@@ -57,7 +57,7 @@ class _TestAuthNotifier extends AuthFoundationNotifier {
                 customerId: 'cust-9876543210',
                 displayName: 'Arjun Verma',
               )
-            : const AuthFoundationState(status: AuthStatus.unauthenticated);
+            : const AuthFoundationState(status: AuthStatus.guest);
 
   @override
   AuthFoundationState build() => _state;
@@ -72,7 +72,7 @@ class _TestAuthNotifier extends AuthFoundationNotifier {
             customerId: 'cust-9876543210',
             displayName: 'Arjun Verma',
           )
-        : const AuthFoundationState(status: AuthStatus.unauthenticated);
+        : const AuthFoundationState(status: AuthStatus.guest);
     state = _state;
   }
 }
@@ -996,7 +996,7 @@ void main() {
     test(
         'route guards protect notifications, preferences, tickets, and ticket creation from guests',
         () {
-      const unauth = AuthFoundationState(status: AuthStatus.unauthenticated);
+      const unauth = AuthFoundationState(status: AuthStatus.guest);
       expect(AppRouteGuards.requiresAuth(RouteNames.notifications), isTrue);
       expect(
         AppRouteGuards.requiresAuth(RouteNames.notificationPreferences),

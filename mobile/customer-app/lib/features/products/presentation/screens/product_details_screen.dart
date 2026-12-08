@@ -35,6 +35,14 @@ class ProductDetailsScreen extends ConsumerWidget {
   ) async {
     final prod = state.product;
     if (prod == null) return;
+    if (!await ProductCardCoordinator.ensureAuthenticated(
+      context,
+      ref,
+      redirectFrom: '/products/${Uri.encodeComponent(prod.slug)}',
+    )) {
+      return;
+    }
+    if (!context.mounted) return;
     if (state.hasMissingRequiredAttributes) {
       BuildoraFeedback.showSnackbar(
         context,

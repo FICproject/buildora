@@ -97,7 +97,7 @@ class _TestAuthNotifier extends AuthFoundationNotifier {
       : _initial = AuthFoundationState(
           status: authenticated
               ? AuthStatus.authenticated
-              : AuthStatus.unauthenticated,
+              : AuthStatus.guest,
           customerId: authenticated ? 'cust-9876543210' : null,
           displayName: authenticated ? 'Arjun Verma' : null,
         );
@@ -853,9 +853,9 @@ void main() {
       expect(prefs.getString('buildora_theme_mode'), 'dark');
       expect(container.read(appShellProvider).cartCount, 0);
       expect(container.read(appShellProvider).unreadNotifications, 0);
-      expect(container.read(authFoundationProvider).isAuthenticated, isFalse);
+      expect(container.read(authFoundationProvider).status, AuthStatus.guest);
       expect(container.read(appRouterProvider).state.matchedLocation,
-          RouteNames.login);
+          RouteNames.home);
     });
 
     testWidgets(

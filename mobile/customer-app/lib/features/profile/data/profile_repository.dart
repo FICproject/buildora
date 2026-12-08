@@ -56,25 +56,59 @@ class ProfileRepository {
             Map<String, dynamic>.from(memRaw))
         : const MembershipStatusSummary();
 
-    final email = (json['email'] ?? '').toString().trim();
+    final id = (json['id'] ?? '').toString().trim();
+    final phone = (json['phone'] ?? '').toString().trim();
+    final digitsPhone = phone.replaceAll(RegExp(r'\D'), '');
+    final clean10 = digitsPhone.length >= 10
+        ? digitsPhone.substring(digitsPhone.length - 10)
+        : digitsPhone;
+    final isSeedDemo =
+        id == 'cust-9876543210' || id == 'cust-demo-1' || clean10 == '9876543210';
+
+    bool isSyntheticName(String candidate) {
+      if (isSeedDemo) return false;
+      final norm = candidate.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+      return norm == 'buildora customer' || norm == 'arjun verma';
+    }
+
+    final rawFirst = (json['firstName'] ?? '').toString().trim();
+    final rawLast = (json['lastName'] ?? '').toString().trim();
+    final combined = [rawFirst, rawLast].where((e) => e.isNotEmpty).join(' ').trim();
+    final rawName = (json['name'] ?? '').toString().trim();
+    final resolvedName = combined.isNotEmpty && !isSyntheticName(combined)
+        ? combined
+        : (rawName.isNotEmpty && !isSyntheticName(rawName) ? rawName : '');
+
+    final rawEmail = (json['email'] ?? '').toString().trim();
+    final lowerEmail = rawEmail.toLowerCase();
+    final isSyntheticEmail = !isSeedDemo &&
+        (RegExp(r'^customer(?:\.\d+)?@buildora\.com$').hasMatch(lowerEmail) ||
+            lowerEmail == 'arjun.verma@buildora.com');
+    final email = isSyntheticEmail ? '' : rawEmail;
+
+    final rawVerifiedContractor = json['isVerifiedContractor'] ??
+        json['verifiedContractor'] ??
+        json['contractorVerified'];
 
     return CustomerProfileEntity(
-      id: (json['id'] ?? '').toString(),
-      name: (json['name'] ?? 'Buildora Customer').toString(),
-      phone: (json['phone'] ?? '').toString(),
+      id: id,
+      name: resolvedName,
+      phone: phone,
       email: email,
       avatarUrl: (json['avatarUrl'] ?? '').toString().trim(),
       isPhoneVerified: json['isPhoneVerified'] is bool
           ? json['isPhoneVerified'] as bool
-          : true,
+          : false,
       isEmailVerified: json['isEmailVerified'] is bool
           ? json['isEmailVerified'] as bool
           : email.isNotEmpty,
-      gstin: (json['gstin'] ?? '').toString(),
-      businessName: (json['businessName'] ?? '').toString(),
+      isVerifiedContractor:
+          rawVerifiedContractor is bool ? rawVerifiedContractor : null,
+      gstin: (json['gstin'] ?? '').toString().trim(),
+      businessName: (json['businessName'] ?? '').toString().trim(),
       walletBalance: (json['walletBalance'] as num?)?.toDouble() ?? 0,
       rewardPoints: (json['rewardPoints'] as num?)?.toInt() ?? 0,
-      status: (json['status'] ?? 'ACTIVE').toString(),
+      status: (json['status'] ?? 'ACTIVE').toString().trim(),
       createdAt: json['createdAt']?.toString(),
       membership: mem,
     );

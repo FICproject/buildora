@@ -14,9 +14,11 @@ import '../common/widgets/shimmer_loading.dart';
 import '../common/widgets/status_badge.dart';
 import '../core/animations/app_animations.dart';
 import '../core/auth/auth_foundation_notifier.dart';
+import '../core/auth/auth_state.dart';
 import '../core/logging/app_logger.dart';
 import '../core/network/connectivity_provider.dart';
 import '../features/account/presentation/screens/customer_account_dashboard_screen.dart';
+import '../features/account/presentation/screens/customer_account_overview_screen.dart';
 import '../features/addresses/domain/entities/address_entities.dart';
 import '../features/addresses/presentation/screens/address_form_screen.dart';
 import '../features/addresses/presentation/screens/addresses_screen.dart';
@@ -562,6 +564,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(
+        path: RouteNames.accountOverview,
+        builder: (_, __) => const CustomerAccountOverviewScreen(),
+      ),
+      GoRoute(
         path: RouteNames.settings,
         builder: (_, __) => const SettingsScreen(),
       ),
@@ -594,10 +600,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ],
   );
 
-  ref.listen<bool>(
-    authFoundationProvider.select((s) => s.isAuthenticated),
+  ref.listen<AuthFoundationState>(
+    authFoundationProvider,
     (prev, next) {
-      if (prev != next) {
+      if (prev?.status != next.status ||
+          prev?.isAuthenticated != next.isAuthenticated) {
         router.refresh();
       }
     },

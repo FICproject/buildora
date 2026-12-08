@@ -212,21 +212,60 @@ export class OrdersController {
     return extractValidCoordinates(wh);
   }
 
-  private sanitizeDeliveryPartner(order: any, primaryShipment: any) {
-    const rawPartner = order?.deliveryPartner;
-    const rawName =
-      primaryShipment?.driverName ||
-      rawPartner?.name ||
-      primaryShipment?.partnerName ||
-      order?.driverName;
-    const firstName = rawName ? String(rawName).trim().split(/\s+/)[0] : undefined;
-    const vehicleType = primaryShipment?.vehicleType || order?.vehicleType;
-    const vehicleNumber =
-      primaryShipment?.vehicleNumber || rawPartner?.vehicleNumber;
-    const maskedPhone = maskPhoneNumber(
-      primaryShipment?.driverPhone || rawPartner?.phone
+  private static readonly POST_READY_STAGES = new Set([
+    'READY_FOR_PICKUP',
+    'READY_FOR_DISPATCH',
+    'ASSIGNED',
+    'PICKED_UP',
+    'DISPATCHED',
+    'IN_TRANSIT',
+    'OUT_FOR_DELIVERY',
+    'PARTIALLY_DISPATCHED',
+    'PARTIALLY_DELIVERED',
+    'DELIVERED',
+    'COMPLETED',
+    'FAILED_ATTEMPT',
+  ]);
+
+  private hasGenuineShipmentAssignment(shipment: any, stage?: string): boolean {
+    if (!shipment) return false;
+    const shipStatus = String(shipment?.status || '').trim().toUpperCase();
+    const orderStage = String(stage || '').trim().toUpperCase();
+    if (['CANCELLED', 'REJECTED'].includes(shipStatus)) return false;
+    const hasPartner = Boolean(
+      shipment?.partnerId ||
+        (shipStatus && !['CREATED', 'PENDING'].includes(shipStatus))
     );
-    const partnerName = primaryShipment?.partnerName || rawPartner?.name;
+    if (!hasPartner) return false;
+    if (!orderStage) return true;
+    return OrdersController.POST_READY_STAGES.has(orderStage) ||
+      ['ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'].includes(shipStatus);
+  }
+
+  private sanitizeDeliveryPartner(order: any, shipments: any[] = [], matchingSplits: any[] = []) {
+    const readyShipment = shipments.find((s) =>
+      this.hasGenuineShipmentAssignment(s, s?.status || order?.status)
+    );
+    if (!readyShipment) {
+      // Suppress legacy checkout-era pre-populated deliveryPartner records on pre-dispatch orders
+      return null;
+    }
+
+    const matchingSplit = matchingSplits.find((v) => v.id === readyShipment.vendorOrderId);
+    const splitPartner = matchingSplit?.deliveryPartner;
+    const rawName =
+      readyShipment?.driverName ||
+      splitPartner?.driverName ||
+      readyShipment?.partnerName ||
+      splitPartner?.name;
+    const firstName = rawName ? String(rawName).trim().split(/\s+/)[0] : undefined;
+    const vehicleType = readyShipment?.vehicleType || splitPartner?.vehicleType;
+    const vehicleNumber =
+      readyShipment?.vehicleNumber || splitPartner?.vehicleNumber;
+    const maskedPhone = maskPhoneNumber(
+      readyShipment?.driverPhone || splitPartner?.phone
+    );
+    const partnerName = readyShipment?.partnerName || splitPartner?.name;
 
     if (!firstName && !partnerName && !vehicleNumber) {
       return null;
@@ -238,11 +277,62 @@ export class OrdersController {
       partnerName: partnerName || undefined,
       vehicleType: vehicleType || undefined,
       vehicleNumber: vehicleNumber || undefined,
-      dispatchHub: primaryShipment?.dispatchHub || undefined,
+      dispatchHub: readyShipment?.dispatchHub || undefined,
       maskedPhone,
       contactAvailable: Boolean(maskedPhone),
-      status: primaryShipment?.status || order?.status,
+      status: readyShipment?.status || order?.status,
     };
+  }
+
+  private sanitizeOrderTimeline(order: any, rawShipments: any[] = []) {
+    const timeline = Array.isArray(order?.timeline) ? order.timeline : [];
+    const hasRealAssignment = rawShipments.some((s) =>
+      this.hasGenuineShipmentAssignment(s, order?.status)
+    );
+    return timeline.filter((t: any) => {
+      const st = String(t?.status || '').trim().toUpperCase();
+      const title = String(t?.title || '').trim();
+      if (st === 'CONFIRMED' && title === 'Vendor Dispatch Allocation') {
+        return false;
+      }
+      if (!hasRealAssignment && ['ASSIGNED', 'PARTNER_ASSIGNED'].includes(st)) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  /**
+   * Non-destructive read-only audit of historical orders that received premature
+   * checkout-era deliveryPartner snapshots prior to Ready for Pickup.
+   */
+  public auditPrematureAssignments() {
+    return dbStore.orders
+      .map((order: any) => {
+        const orderStatus = String(order?.status || '').trim().toUpperCase();
+        const shipments = fulfilmentLifecycleService.getOrderShipments(order.orderNumber);
+        const hasRealShipmentPartner = shipments.some((s: any) =>
+          this.hasGenuineShipmentAssignment(s, orderStatus)
+        );
+        const hasPrematurePartnerField =
+          Boolean(order?.deliveryPartner) &&
+          !OrdersController.POST_READY_STAGES.has(orderStatus) &&
+          !hasRealShipmentPartner;
+        const hasSyntheticAllocationStep =
+          Array.isArray(order?.timeline) &&
+          order.timeline.some(
+            (t: any) => t?.status === 'CONFIRMED' && t?.title === 'Vendor Dispatch Allocation'
+          );
+        if (!hasPrematurePartnerField && !hasSyntheticAllocationStep) return null;
+        return {
+          orderNumber: order.orderNumber,
+          status: order.status,
+          hasPrematurePartnerField,
+          hasSyntheticAllocationStep,
+          readTimeSuppressed: true,
+        };
+      })
+      .filter(Boolean);
   }
 
   private buildRefundSummary(order: any) {
@@ -424,15 +514,19 @@ export class OrdersController {
         deliveredAt: vo.deliveredAt,
         updatedAt: vo.updatedAt,
         shipment,
-        driver: shipment?.driverFirstName
-          ? {
-              name: shipment.driverFirstName,
-              firstName: shipment.driverFirstName,
-              maskedPhone: shipment.maskedDriverPhone,
-              vehicleNumber: shipment.vehicleNumber,
-              vehicleType: shipment.vehicleType,
-            }
-          : null,
+        driver:
+          this.hasGenuineShipmentAssignment(
+            rawShipments.find((s: any) => s.vendorOrderId === vo.id),
+            vo.status
+          ) && shipment?.driverFirstName
+            ? {
+                name: shipment.driverFirstName,
+                firstName: shipment.driverFirstName,
+                maskedPhone: shipment.maskedDriverPhone,
+                vehicleNumber: shipment.vehicleNumber,
+                vehicleType: shipment.vehicleType,
+              }
+            : null,
         invoice: inv,
       };
     });
@@ -458,7 +552,8 @@ export class OrdersController {
 
     return {
       ...order,
-      deliveryPartner: this.sanitizeDeliveryPartner(order, rawShipments[0]),
+      timeline: this.sanitizeOrderTimeline(order, rawShipments),
+      deliveryPartner: this.sanitizeDeliveryPartner(order, rawShipments, matchingSplits),
       destinationCoordinates: extractValidCoordinates(order.deliveryAddress),
       shipments: sanitizedShipments,
       invoices,
@@ -603,7 +698,7 @@ export class OrdersController {
         paymentStatus: order.paymentStatus || 'PAID',
         estimatedDeliveryTime: order.estimatedDeliveryTime,
         deliveredAt: order.deliveredAt,
-        timeline: order.timeline || [],
+        timeline: enriched.timeline,
         statusHistory: order.statusHistory || [],
         deliveryPartner: enriched.deliveryPartner,
         destination: order.deliveryAddress,

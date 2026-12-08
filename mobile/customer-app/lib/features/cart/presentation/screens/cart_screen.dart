@@ -210,11 +210,15 @@ class _CartScreenState extends ConsumerState<CartScreen>
     }
   }
 
-  void _handleCheckoutHook(CartUiState state) {
+  Future<void> _handleCheckoutHook(CartUiState state) async {
     final isAuth = ref.read(authFoundationProvider).isAuthenticated;
     if (!isAuth) {
-      final encoded = Uri.encodeComponent(RouteNames.checkout);
-      context.push('${RouteNames.login}?from=$encoded');
+      final wantsSignIn =
+          await BuildoraFeedback.showSignInRequiredDialog(context);
+      if (wantsSignIn && mounted) {
+        final encoded = Uri.encodeComponent(RouteNames.checkout);
+        context.push('${RouteNames.login}?from=$encoded');
+      }
       return;
     }
     context.push(RouteNames.checkout);

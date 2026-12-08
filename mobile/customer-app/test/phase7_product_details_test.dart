@@ -1,5 +1,7 @@
 import 'package:customer_app/app.dart';
 import 'package:customer_app/config/app_config.dart';
+import 'package:customer_app/core/auth/auth_foundation_notifier.dart';
+import 'package:customer_app/core/auth/auth_state.dart';
 import 'package:customer_app/core/network/dio_client.dart';
 import 'package:customer_app/core/storage/local_cache_service.dart';
 import 'package:customer_app/core/storage/secure_storage_service.dart';
@@ -45,8 +47,28 @@ class _StubCartRepo implements CartRepository {
     String? variantId,
     int? quantity,
     double? expectedUnitPrice,
-  }) async =>
-      const CartSnapshot();
+  }) async {
+    final qty = quantity ?? 1;
+    final unitPrice = expectedUnitPrice ?? 1240;
+    final item = CartItemEntity(
+      productId: productId,
+      variantId: variantId,
+      name: 'Birla White Cement',
+      slug: 'birla-white-cement',
+      unit: '50 Kg',
+      quantity: qty,
+      price: unitPrice,
+      effectiveUnitPrice: unitPrice,
+      totalPrice: unitPrice * qty,
+      mrp: 1350,
+      inStock: true,
+      isAvailable: true,
+    );
+    return CartSnapshot(
+      items: [item],
+      summary: CartSummaryModel.computeFallbackSummary([item]),
+    );
+  }
 
   @override
   Future<CartSnapshot> clearServerCart() async => const CartSnapshot();
@@ -96,6 +118,15 @@ class _StubCartRepo implements CartRepository {
       isGuest: true,
     );
   }
+}
+
+class _Phase7AuthedNotifier extends AuthFoundationNotifier {
+  @override
+  AuthFoundationState build() => const AuthFoundationState(
+        status: AuthStatus.authenticated,
+        customerId: 'cust-pdp-1',
+        displayName: 'Builder User',
+      );
 }
 
 class _MemStorage extends SecureStorageService {
@@ -554,6 +585,7 @@ void main() {
       ProviderScope(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
+          authFoundationProvider.overrideWith(_Phase7AuthedNotifier.new),
           productRepositoryProvider.overrideWithValue(repo),
           cartRepositoryProvider
               .overrideWithValue(_StubCartRepo(LocalCacheService(prefs))),

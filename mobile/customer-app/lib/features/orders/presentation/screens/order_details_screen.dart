@@ -363,13 +363,12 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                           currentStatus: activeSplit?.status ?? order.status,
                           paymentMethod: order.paymentMethod,
                           paymentStatus: order.paymentStatus,
-                          hasAssignedPartner: order.deliveryPartner != null ||
-                              (activeSplit
-                                      ?.shipment?.vehicleNumber?.isNotEmpty ??
-                                  false),
-                          events: activeSplit != null &&
-                                  activeSplit.timeline.isNotEmpty
-                              ? activeSplit.timeline
+                          hasAssignedPartner: _isSplitOrOrderReadyForPartner(
+                            activeSplit: activeSplit,
+                            order: order,
+                          ),
+                          events: activeSplit != null
+                              ? _mergeSplitTimeline(order, activeSplit)
                               : order.timeline,
                           cancellationReason: order.cancellationReason,
                         ),
@@ -935,6 +934,60 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
         ],
       ),
     );
+  }
+
+  static const _postReadyStatuses = {
+    'READY_FOR_PICKUP',
+    'READY_FOR_DISPATCH',
+    'ASSIGNED',
+    'PICKED_UP',
+    'DISPATCHED',
+    'IN_TRANSIT',
+    'OUT_FOR_DELIVERY',
+    'PARTIALLY_DISPATCHED',
+    'PARTIALLY_DELIVERED',
+    'DELIVERED',
+    'COMPLETED',
+    'FAILED_ATTEMPT',
+  };
+
+  bool _isSplitOrOrderReadyForPartner({
+    required VendorFulfilmentSplit? activeSplit,
+    required CustomerOrderEntity order,
+  }) {
+    final stage = (activeSplit?.status ?? order.status).trim().toUpperCase();
+    final shipStatus =
+        (activeSplit?.shipment?.status ?? '').trim().toUpperCase();
+    if (!_postReadyStatuses.contains(stage) &&
+        !_postReadyStatuses.contains(shipStatus)) {
+      return false;
+    }
+    if (activeSplit != null) {
+      return (activeSplit.shipment?.vehicleNumber?.trim().isNotEmpty ?? false) ||
+          (activeSplit.shipment?.driverFirstName?.trim().isNotEmpty ?? false) ||
+          shipStatus == 'ASSIGNED';
+    }
+    return order.deliveryPartner != null ||
+        order.shipments.any(
+          (s) =>
+              (s.vehicleNumber?.trim().isNotEmpty ?? false) ||
+              (s.driverFirstName?.trim().isNotEmpty ?? false) ||
+              _postReadyStatuses.contains(s.status.trim().toUpperCase()),
+        );
+  }
+
+  List<OrderTimelineEntry> _mergeSplitTimeline(
+    CustomerOrderEntity order,
+    VendorFulfilmentSplit split,
+  ) {
+    final parentHeaderEvents = order.timeline.where((e) {
+      final st = e.status.trim().toUpperCase();
+      return st == 'ORDER_PLACED' ||
+          st == 'NEW' ||
+          st == 'PAYMENT_VERIFIED' ||
+          st == 'PAYMENT_PENDING';
+    });
+    return [...parentHeaderEvents, ...split.timeline];
   }
 
   String _formatDate(String iso) {

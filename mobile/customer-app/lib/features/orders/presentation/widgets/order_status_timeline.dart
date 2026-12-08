@@ -61,7 +61,7 @@ class _OrderLifecycleTimelineState extends State<OrderLifecycleTimeline> {
       title: 'Payment Confirmed',
       subtitle: 'Online / wallet payment verified or COD confirmed.',
       minRank: 2,
-      matchStatuses: ['PAYMENT_VERIFIED', 'CONFIRMED'],
+      matchStatuses: ['PAYMENT_VERIFIED'],
     ),
     _MilestoneSpec(
       key: 'VENDOR_ACCEPTED',
@@ -102,7 +102,7 @@ class _OrderLifecycleTimelineState extends State<OrderLifecycleTimeline> {
       key: 'PICKED_UP',
       title: 'Picked Up',
       subtitle: 'Materials loaded and departed pickup hub.',
-      minRank: 6,
+      minRank: 7,
       matchStatuses: [
         'PICKED_UP',
         'DISPATCHED',
@@ -114,14 +114,14 @@ class _OrderLifecycleTimelineState extends State<OrderLifecycleTimeline> {
       key: 'OUT_FOR_DELIVERY',
       title: 'Out for Delivery',
       subtitle: 'On the way to your delivery site.',
-      minRank: 8,
+      minRank: 9,
       matchStatuses: ['OUT_FOR_DELIVERY'],
     ),
     _MilestoneSpec(
       key: 'DELIVERED',
       title: 'Delivered',
       subtitle: 'Handed over & confirmed at destination.',
-      minRank: 9,
+      minRank: 10,
       matchStatuses: ['DELIVERED', 'COMPLETED', 'PARTIALLY_DELIVERED'],
     ),
   ];
@@ -141,14 +141,23 @@ class _OrderLifecycleTimelineState extends State<OrderLifecycleTimeline> {
       'PACKED' =>
         4,
       'READY_FOR_PICKUP' || 'READY_FOR_DISPATCH' => 5,
-      'ASSIGNED' => 5,
-      'PARTIALLY_DISPATCHED' || 'PICKED_UP' || 'DISPATCHED' => 6,
-      'IN_TRANSIT' => 7,
-      'OUT_FOR_DELIVERY' => 8,
-      'PARTIALLY_DELIVERED' || 'DELIVERED' || 'COMPLETED' => 9,
+      'ASSIGNED' => 6,
+      'PARTIALLY_DISPATCHED' || 'PICKED_UP' || 'DISPATCHED' => 7,
+      'IN_TRANSIT' => 8,
+      'OUT_FOR_DELIVERY' => 9,
+      'PARTIALLY_DELIVERED' || 'DELIVERED' || 'COMPLETED' => 10,
       _ => -1,
     };
   }
+
+  bool _isSyntheticLegacyEvent(OrderTimelineEntry evt) {
+    final st = evt.status.trim().toUpperCase();
+    final title = evt.title.trim();
+    return st == 'CONFIRMED' && title == 'Vendor Dispatch Allocation';
+  }
+
+  List<OrderTimelineEntry> get _effectiveEvents =>
+      widget.events.where((e) => !_isSyntheticLegacyEvent(e)).toList();
 
   bool get _isExceptionTerminal {
     final s = widget.currentStatus.trim().toUpperCase();
@@ -165,9 +174,10 @@ class _OrderLifecycleTimelineState extends State<OrderLifecycleTimeline> {
   }
 
   OrderTimelineEntry? _findMatchingEvent(_MilestoneSpec spec) {
-    for (final evt in widget.events.reversed) {
+    for (final evt in _effectiveEvents.reversed) {
       final st = evt.status.trim().toUpperCase();
       if (spec.matchStatuses.contains(st)) return evt;
+      if (spec.key == 'PAYMENT_CONFIRMED' && st == 'CONFIRMED') return evt;
       if (spec.key == 'PARTNER_ASSIGNED' &&
           evt.title.toLowerCase().contains('partner')) {
         return evt;
@@ -181,9 +191,9 @@ class _OrderLifecycleTimelineState extends State<OrderLifecycleTimeline> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final rawUpper = widget.currentStatus.trim().toUpperCase();
 
-    // Compute highest actually reached rank from currentStatus & completed events only
+    // Compute highest actually reached rank from currentStatus & completed non-synthetic events only
     var highestRank = _statusRank(rawUpper);
-    for (final evt in widget.events) {
+    for (final evt in _effectiveEvents) {
       if (evt.completed) {
         final r = _statusRank(evt.status);
         if (r > highestRank) highestRank = r;
@@ -393,29 +403,25 @@ class _OrderLifecycleTimelineState extends State<OrderLifecycleTimeline> {
       isCurrent =
           !paymentConfirmed && widget.paymentStatus.toUpperCase() == 'PENDING';
     } else if (spec.key == 'PARTNER_ASSIGNED') {
-      isCompleted = (widget.hasAssignedPartner || highestRank >= 6) &&
+      // Strictly gate Delivery Partner Assigned behind Ready for Pickup (rank >= 5)
+      isCompleted = highestRank >= 5 &&
+          (widget.hasAssignedPartner || highestRank >= 6) &&
           !_isExceptionTerminal;
-      isCurrent = false;
+      isCurrent = highestRank == 5 && widget.hasAssignedPartner && !_isExceptionTerminal;
     } else if (_isExceptionTerminal) {
       // On cancelled/failed orders, only mark milestones genuinely present in history as reached
       isCompleted = matchedEvent != null && matchedEvent.completed;
       isCurrent = false;
+    } else if (spec.key == 'DELIVERED') {
+      isCompleted = highestRank >= 10;
+      isCurrent = false;
     } else {
-      isCompleted = highestRank > spec.minRank ||
-          (highestRank == spec.minRank && spec.key == 'DELIVERED') ||
-          (highestRank >= spec.minRank &&
-              matchedEvent != null &&
-              highestRank > spec.minRank);
-      isCurrent = highestRank == spec.minRank && spec.key != 'DELIVERED';
-      if (highestRank >= spec.minRank && spec.key != 'DELIVERED') {
-        isCompleted = true;
-        isCurrent = highestRank == spec.minRank ||
-            (spec.key == 'PICKED_UP' && highestRank == 7);
-      }
-      if (spec.key == 'DELIVERED' && highestRank >= 9) {
-        isCompleted = true;
-        isCurrent = false;
-      }
+      final reachedPartnerGate = highestRank >= 5 &&
+          (widget.hasAssignedPartner || highestRank >= 6);
+      isCompleted = highestRank >= spec.minRank;
+      isCurrent = (highestRank == spec.minRank &&
+              !(spec.key == 'READY_FOR_PICKUP' && reachedPartnerGate)) ||
+          (spec.key == 'PICKED_UP' && (highestRank == 7 || highestRank == 8));
     }
 
     final Color dotColor = isCurrent
@@ -492,7 +498,8 @@ class _OrderLifecycleTimelineState extends State<OrderLifecycleTimeline> {
                                   ),
                         ),
                       ),
-                      if (matchedEvent != null &&
+                      if ((isCompleted || isCurrent) &&
+                          matchedEvent != null &&
                           matchedEvent.timestamp.isNotEmpty)
                         Text(
                           _formatTime(matchedEvent.timestamp),
@@ -506,7 +513,9 @@ class _OrderLifecycleTimelineState extends State<OrderLifecycleTimeline> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    matchedEvent != null && matchedEvent.description.isNotEmpty
+                    (isCompleted || isCurrent) &&
+                            matchedEvent != null &&
+                            matchedEvent.description.isNotEmpty
                         ? matchedEvent.description
                         : spec.subtitle,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(

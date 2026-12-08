@@ -110,6 +110,153 @@ class BuildoraFeedback {
     );
   }
 
+  /// Displays the standard Guest Sign-In Required prompt explaining why authentication
+  /// is needed with `Continue Browsing` and `Sign In` actions.
+  static Future<bool> showSignInRequiredDialog(
+    BuildContext context, {
+    String title = 'Sign In Required',
+    String message =
+        'Please sign in to your BUILDORA 60 account to continue with this action.',
+    String signInLabel = 'Sign In',
+    String continueLabel = 'Continue Browsing',
+  }) async {
+    var closed = false;
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) {
+        void finish(bool value) {
+          if (closed) return;
+          closed = true;
+          Navigator.of(ctx).pop(value);
+        }
+
+        return Dialog(
+          key: const Key('buildora_sign_in_prompt_dialog'),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          backgroundColor: AppColors.surfaceWhite,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppColors.brandOrange50,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.lock_outline_rounded,
+                          color: AppColors.brandOrange500,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style:
+                              Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    message,
+                    style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textSecondary,
+                          height: 1.45,
+                        ),
+                  ),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 6,
+                        child: SizedBox(
+                          height: 44,
+                          child: OutlinedButton(
+                            key: const Key('signin_prompt_continue_btn'),
+                            onPressed: () => finish(false),
+                            style: OutlinedButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              foregroundColor: AppColors.textPrimary,
+                              side: const BorderSide(color: AppColors.border),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                continueLabel,
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 4,
+                        child: SizedBox(
+                          height: 44,
+                          child: ElevatedButton(
+                            key: const Key('signin_prompt_signin_btn'),
+                            onPressed: () => finish(true),
+                            style: ElevatedButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              backgroundColor: AppColors.brandOrange500,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                signInLabel,
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    return result ?? false;
+  }
+
   static Future<bool> showConfirmDialog({
     required BuildContext context,
     required String title,
@@ -118,28 +265,77 @@ class BuildoraFeedback {
     String cancelLabel = 'Cancel',
     bool destructive = false,
   }) async {
+    var closed = false;
     final result = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
-        title: Text(title, style: Theme.of(ctx).textTheme.titleLarge),
-        content: Text(message, style: Theme.of(ctx).textTheme.bodyMedium),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(cancelLabel),
+      barrierDismissible: true,
+      builder: (ctx) {
+        void finish(bool value) {
+          if (closed) return;
+          closed = true;
+          Navigator.of(ctx).pop(value);
+        }
+
+        return Dialog(
+          key: const Key('buildora_confirm_dialog'),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          backgroundColor: AppColors.surfaceWhite,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    message,
+                    style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textSecondary,
+                          height: 1.45,
+                        ),
+                  ),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: BuildoraButton(
+                          key: const Key('confirm_dialog_cancel_btn'),
+                          label: cancelLabel,
+                          height: 44,
+                          variant: BuildoraButtonVariant.outline,
+                          onPressed: () => finish(false),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: BuildoraButton(
+                          key: const Key('confirm_dialog_confirm_btn'),
+                          label: confirmLabel,
+                          height: 44,
+                          variant: destructive
+                              ? BuildoraButtonVariant.navy
+                              : BuildoraButtonVariant.brandOrange,
+                          onPressed: () => finish(true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
-          BuildoraButton(
-            label: confirmLabel,
-            fullWidth: false,
-            height: 40,
-            variant: destructive
-                ? BuildoraButtonVariant.navy
-                : BuildoraButtonVariant.brandOrange,
-            onPressed: () => Navigator.of(ctx).pop(true),
-          ),
-        ],
-      ),
+        );
+      },
     );
     return result ?? false;
   }

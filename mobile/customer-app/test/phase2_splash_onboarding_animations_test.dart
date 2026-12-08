@@ -127,11 +127,12 @@ void main() {
       );
     });
 
-    testWidgets('First-time logged-out user: Splash -> Onboarding',
+    testWidgets('First-time user: Splash -> Sign In Page (no Home before login)',
         (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       when(() => mockStorage.getAccessToken()).thenAnswer((_) async => null);
+      when(() => mockStorage.isGuestMode()).thenAnswer((_) async => false);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -155,26 +156,33 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
 
-      // Lands cleanly on Onboarding Screen 1
-      expect(find.text('Everything You Need to Build'), findsOneWidget);
+      // First-time user lands directly on Sign In Page without seeing Home Page
+      expect(find.byKey(const Key('login_screen_root')), findsOneWidget);
+      expect(find.text('Sign in to Your Account'), findsOneWidget);
+      expect(find.byKey(const Key('home_screen_root')), findsNothing);
     });
 
-    testWidgets('Returning logged-out user bypasses Onboarding -> Home',
+    testWidgets('Returning Guest user restores Guest Mode -> Home',
         (tester) async {
-      SharedPreferences.setMockInitialValues(
-          {'buildora_onboarding_completed': true});
+      SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       when(() => mockStorage.getAccessToken()).thenAnswer((_) async => null);
+      when(() => mockStorage.isGuestMode()).thenAnswer((_) async => true);
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          secureStorageProvider.overrideWithValue(mockStorage),
+          apiClientProvider.overrideWithValue(apiClient),
+          splashMinimumDurationProvider
+              .overrideWithValue(const Duration(milliseconds: 20)),
+        ],
+      );
+      addTearDown(container.dispose);
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            secureStorageProvider.overrideWithValue(mockStorage),
-            apiClientProvider.overrideWithValue(apiClient),
-            splashMinimumDurationProvider
-                .overrideWithValue(const Duration(milliseconds: 20)),
-          ],
+        UncontrolledProviderScope(
+          container: container,
           child: const BuildoraCustomerApp(),
         ),
       );
@@ -183,8 +191,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 120));
       await tester.pumpAndSettle();
 
+      expect(container.read(authFoundationProvider).status, AuthStatus.guest);
       expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
-      expect(find.text('Everything You Need to Build'), findsNothing);
     });
 
     testWidgets('Returning authenticated user restores session -> Home',
@@ -228,10 +236,9 @@ void main() {
       expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
     });
 
-    testWidgets('Expired session & offline network recover gracefully to Home',
+    testWidgets('Expired session without valid refresh transitions safely -> Sign In Page',
         (tester) async {
-      SharedPreferences.setMockInitialValues(
-          {'buildora_onboarding_completed': true});
+      SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       when(() => mockStorage.getAccessToken())
           .thenAnswer((_) async => 'jwt-expired');
@@ -264,17 +271,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(container.read(authFoundationProvider).status,
-          AuthStatus.unauthenticated);
-      expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
+          AuthStatus.sessionExpired);
+      expect(find.byKey(const Key('login_screen_root')), findsOneWidget);
     });
 
     testWidgets(
         'Initialization failure shows friendly Retry UI and recovers on Retry',
         (tester) async {
-      SharedPreferences.setMockInitialValues(
-          {'buildora_onboarding_completed': true});
+      SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       when(() => mockStorage.getAccessToken()).thenAnswer((_) async => null);
+      when(() => mockStorage.isGuestMode()).thenAnswer((_) async => false);
 
       var shouldFail = true;
       await tester.pumpWidget(
@@ -306,7 +313,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
+      expect(find.byKey(const Key('login_screen_root')), findsOneWidget);
     });
   });
 

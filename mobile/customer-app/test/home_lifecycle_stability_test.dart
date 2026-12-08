@@ -394,9 +394,10 @@ void main() {
     }
     await tester.tap(find.text('Orders').last);
     await settleFrames();
-    expect(find.text('Continue as Guest'), findsOneWidget);
-    await tester.ensureVisible(find.text('Continue as Guest'));
-    await tester.tap(find.text('Continue as Guest'));
+    expect(find.byKey(const Key('orders_guest_prompt')), findsOneWidget);
+    expect(find.byKey(const Key('orders_continue_browsing_cta')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('orders_continue_browsing_cta')));
+    await tester.tap(find.byKey(const Key('orders_continue_browsing_cta')));
     await settleFrames();
     expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
     expect(tester.takeException(), isNull);

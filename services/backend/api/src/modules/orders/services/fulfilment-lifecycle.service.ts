@@ -1194,8 +1194,6 @@ class FulfilmentLifecycleService {
     if (
       ![
         'PREPARING',
-        'VENDOR_ACCEPTED',
-        'ACCEPTED',
         'PICKING_IN_PROGRESS',
         'PACKING_IN_PROGRESS',
         'PROCESSING',
@@ -1203,7 +1201,7 @@ class FulfilmentLifecycleService {
       ].includes(cur)
     ) {
       throw new BadRequestException(
-        `Cannot mark Ready for Pickup from status "${vo.status}".`
+        `Cannot mark Ready for Pickup from status "${vo.status}". Vendor must accept and start preparing the order first.`
       );
     }
 
@@ -1671,8 +1669,7 @@ class FulfilmentLifecycleService {
     const cur = String(vo.status || '').toUpperCase();
     if (
       ![
-        'VENDOR_ACCEPTED',
-        'ACCEPTED',
+        'PREPARING',
         'PICKING_IN_PROGRESS',
         'PACKING_IN_PROGRESS',
         'PROCESSING',
@@ -1680,7 +1677,7 @@ class FulfilmentLifecycleService {
       ].includes(cur)
     ) {
       throw new BadRequestException(
-        `Cannot mark Ready for Dispatch from "${vo.status}".`
+        `Cannot mark Ready for Dispatch from "${vo.status}". Vendor must accept and prepare the order first.`
       );
     }
 
@@ -1785,9 +1782,9 @@ class FulfilmentLifecycleService {
   ) {
     const vo = this.getOwnedVendorOrder(vendorId, vendorOrderId);
     const cur = String(vo.status || '').toUpperCase();
-    if (!['READY_FOR_DISPATCH', 'PACKED', 'PACKING_IN_PROGRESS'].includes(cur)) {
+    if (!['READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'ASSIGNED'].includes(cur)) {
       throw new BadRequestException(
-        `Order must be READY_FOR_DISPATCH before driver handover (current: ${vo.status}).`
+        `Order must be READY_FOR_PICKUP or READY_FOR_DISPATCH before driver handover (current: ${vo.status}).`
       );
     }
 
@@ -1795,6 +1792,11 @@ class FulfilmentLifecycleService {
       (o) => o.orderNumber === vo.orderNumber
     ) as any;
     const shipment = await this.ensureShipmentForVendorOrder(vo, masterOrder);
+    if (!shipment.partnerId) {
+      throw new BadRequestException(
+        'Cannot complete driver handover before a Delivery Partner has been assigned.'
+      );
+    }
 
     const nowIso = new Date().toISOString();
     const prev = vo.status;
@@ -1940,6 +1942,22 @@ class FulfilmentLifecycleService {
     }
 
     const targetVOs = siblingVOs;
+    const payMethod = String(masterOrder?.paymentMethod || '').toUpperCase();
+    const payStatus = String(masterOrder?.paymentStatus || '').toUpperCase();
+    if (masterOrder && payMethod !== 'COD' && payStatus !== 'PAID') {
+      throw new BadRequestException(
+        `Delivery Partner cannot be assigned until payment is confirmed (paymentStatus: ${masterOrder.paymentStatus || 'PENDING'}).`
+      );
+    }
+    const assignableStates = new Set(['READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'ASSIGNED']);
+    const unreadyVOs = targetVOs.filter(
+      (vo) => !assignableStates.has(String(vo.status || '').toUpperCase())
+    );
+    if (unreadyVOs.length > 0) {
+      throw new BadRequestException(
+        `Delivery Partner assignment is only allowed after vendor marks the order Ready for Pickup (current status: ${unreadyVOs[0].status}).`
+      );
+    }
     const totalWeightKg = targetVOs.reduce((sum, vo) => {
       return (
         sum +
@@ -2073,10 +2091,28 @@ class FulfilmentLifecycleService {
         actor: payload.actorName || 'Dispatch Admin',
       });
       await platformPersistenceService.upsert(PlatformShipmentModel, shipment);
+      (vo as any).deliveryPartner = {
+        partnerId: partner.id,
+        name: partner.name,
+        driverName,
+        phone: driverPhone,
+        vehicleNumber: assignment.vehicleNumber,
+        vehicleType: spec.label,
+        assignedAt: nowIso,
+      };
       updatedShipments.push(shipment);
     }
 
-    if (masterOrder) {
+    const allOrderVOs = b.getVendorOrders().filter((vo) => vo.orderNumber === orderKey);
+    const shouldMirrorMasterPartner =
+      allOrderVOs.length <= 1 ||
+      !payload.vendorOrderId ||
+      allOrderVOs.every(
+        (v) =>
+          targetVOs.some((t) => t.id === v.id) ||
+          Boolean((v as any).deliveryPartner?.vehicleNumber)
+      );
+    if (masterOrder && shouldMirrorMasterPartner) {
       masterOrder.deliveryPartner = {
         name: partner.name,
         phone: driverPhone,
@@ -2206,6 +2242,39 @@ class FulfilmentLifecycleService {
     const updatedShipments: ShipmentRecord[] = [];
     for (const vo of targetVOs) {
       const sh = await this.ensureShipmentForVendorOrder(vo, masterOrder);
+      const curVo = String(vo.status || '').toUpperCase();
+      const curSh = String(sh.status || '').toUpperCase();
+      if (!sh.partnerId) {
+        throw new BadRequestException(
+          `Cannot mark ${mappedShipmentStatus} before a Delivery Partner is assigned to order #${vo.orderNumber}.`
+        );
+      }
+      if (
+        mappedShipmentStatus === 'PICKED_UP' &&
+        !['READY_FOR_PICKUP', 'READY_FOR_DISPATCH', 'ASSIGNED', 'PICKED_UP'].includes(curVo)
+      ) {
+        throw new BadRequestException(
+          `Cannot mark Picked Up from status "${vo.status}". Order must be Ready for Pickup with an assigned Delivery Partner.`
+        );
+      }
+      if (
+        mappedShipmentStatus === 'OUT_FOR_DELIVERY' &&
+        !['PICKED_UP', 'DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'FAILED_ATTEMPT'].includes(curVo) &&
+        !['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY'].includes(curSh)
+      ) {
+        throw new BadRequestException(
+          `Cannot mark Out for Delivery before Picked Up (current order status: ${vo.status}, shipment status: ${sh.status}).`
+        );
+      }
+      if (
+        mappedShipmentStatus === 'IN_TRANSIT' &&
+        !['PICKED_UP', 'DISPATCHED', 'IN_TRANSIT', 'FAILED_ATTEMPT'].includes(curVo) &&
+        !['PICKED_UP', 'IN_TRANSIT', 'FAILED_DELIVERY'].includes(curSh)
+      ) {
+        throw new BadRequestException(
+          `Cannot mark In Transit before Picked Up (current order status: ${vo.status}, shipment status: ${sh.status}).`
+        );
+      }
       sh.status = mappedShipmentStatus;
       sh.updatedAt = nowIso;
       if (mappedShipmentStatus === 'PICKED_UP' && !sh.dispatchedAt) sh.dispatchedAt = nowIso;
@@ -2374,6 +2443,21 @@ class FulfilmentLifecycleService {
 
     for (const vo of targetVOs) {
       const shipment = await this.ensureShipmentForVendorOrder(vo, masterOrder);
+      const curVo = String(vo.status || '').toUpperCase();
+      const curSh = String(shipment.status || '').toUpperCase();
+      if (!shipment.partnerId) {
+        throw new BadRequestException(
+          `Cannot mark Delivered for order #${vo.orderNumber}: no Delivery Partner is assigned.`
+        );
+      }
+      if (
+        !['OUT_FOR_DELIVERY', 'DELIVERED'].includes(curVo) &&
+        !['OUT_FOR_DELIVERY', 'DELIVERED'].includes(curSh)
+      ) {
+        throw new BadRequestException(
+          `Order #${vo.orderNumber} must be Out for Delivery before Delivery confirmation (current: ${vo.status}).`
+        );
+      }
       if (
         shipment.deliveryOtp &&
         String(payload.otp || '').trim() !== String(shipment.deliveryOtp)

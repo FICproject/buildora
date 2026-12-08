@@ -36,10 +36,10 @@ class SettingsScreen extends ConsumerWidget {
     if (!context.mounted) return;
     BuildoraFeedback.showSnackbar(
       context,
-      message: 'Signed out securely.',
+      message: 'Signed out. Continuing in Guest Mode.',
       tone: BuildoraFeedbackTone.info,
     );
-    context.go(RouteNames.login);
+    context.go(RouteNames.home);
   }
 
   void _showAccountDeletionPolicySheet(BuildContext context) {

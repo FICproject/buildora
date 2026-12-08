@@ -124,7 +124,7 @@ class _TestAuthNotifier extends AuthFoundationNotifier {
       : _initial = AuthFoundationState(
           status: authenticated
               ? AuthStatus.authenticated
-              : AuthStatus.unauthenticated,
+              : AuthStatus.guest,
           customerId: authenticated ? 'cust-9876543210' : null,
           displayName: authenticated ? 'Arjun Verma' : null,
         );

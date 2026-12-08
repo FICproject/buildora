@@ -12,7 +12,7 @@ class AppRouteGuards {
     RouteNames.payment,
     RouteNames.wallet,
     RouteNames.membershipHistory,
-    RouteNames.orders,
+    RouteNames.accountOverview,
     RouteNames.notifications,
     RouteNames.supportTickets,
     RouteNames.supportNewTicket,
@@ -27,6 +27,9 @@ class AppRouteGuards {
   };
 
   static bool requiresAuth(String location) {
+    if (location.startsWith('${RouteNames.orders}/')) {
+      return true;
+    }
     return _protectedPrefixes.any(
       (prefix) => location == prefix || location.startsWith('$prefix/'),
     );

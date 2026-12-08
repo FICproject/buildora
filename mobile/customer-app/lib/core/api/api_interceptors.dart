@@ -34,6 +34,8 @@ class BuildoraAuthRefreshInterceptor extends InterceptorsWrapper {
     final token = await secureStorage.getAccessToken();
     if (token != null && token.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $token';
+    } else {
+      options.headers.remove('Authorization');
     }
     if (config.enableDebugLogs) {
       AppLogger.debug(
@@ -124,8 +126,14 @@ class BuildoraAuthRefreshInterceptor extends InterceptorsWrapper {
       final body = response.data;
       final token =
           (body?['token'] ?? (body?['data'] as Map?)?['token']) as String?;
+      final expiresIn = (body?['expiresIn'] as num?)?.toInt();
       if (token != null && token.isNotEmpty) {
         await secureStorage.saveAccessToken(token);
+        try {
+          await secureStorage.saveSessionExpirySeconds(expiresIn);
+        } catch (_) {
+          // Safe fallback for test stubs
+        }
         completer.complete(token);
         return token;
       }

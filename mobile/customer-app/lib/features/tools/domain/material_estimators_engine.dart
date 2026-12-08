@@ -80,9 +80,40 @@ class PlywoodEstimate {
   });
 }
 
-/// Exact port of `MaterialEstimators` from `packages/utils/src/index.ts`.
+/// Exact port of `MaterialEstimators` from `packages/utils/src/index.ts`,
+/// extended with website bounds and cart pack conversions for parity.
 class MaterialEstimatorsEngine {
   MaterialEstimatorsEngine._();
+
+  // Website validation bounds (`apps/customer-web/src/pages/MaterialEstimatorPage.tsx`)
+  static const int minSlabLengthFt = 10;
+  static const int maxSlabLengthFt = 100;
+  static const int minSlabWidthFt = 10;
+  static const int maxSlabWidthFt = 80;
+  static const int minSlabThicknessIn = 4;
+  static const int maxSlabThicknessIn = 9;
+
+  static const int minPaintAreaSqFt = 400;
+  static const int maxPaintAreaSqFt = 4000;
+
+  static const int minTileLengthFt = 8;
+  static const int maxTileLengthFt = 50;
+  static const int minTileWidthFt = 8;
+  static const int maxTileWidthFt = 40;
+
+  static const int minWaterproofLengthFt = 15;
+  static const int maxWaterproofLengthFt = 100;
+  static const int minWaterproofWidthFt = 10;
+  static const int maxWaterproofWidthFt = 60;
+
+  static const int minWardrobeWidthFt = 4;
+  static const int maxWardrobeWidthFt = 20;
+  static const int minWardrobeHeightFt = 4;
+  static const int maxWardrobeHeightFt = 10;
+
+  static int paintBuckets20L(int paintLitres) => (paintLitres / 20).ceil();
+  static int waterproofCans5L(int compoundKg) => (compoundKg / 5).ceil();
+  static int fevicolPacks5Kg(int fevicolKg) => (fevicolKg / 5).ceil();
 
   static ConcreteEstimate calculateConcrete(
     int lengthFt,

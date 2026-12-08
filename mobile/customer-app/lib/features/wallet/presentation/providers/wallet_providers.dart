@@ -161,6 +161,7 @@ class WalletNotifier extends Notifier<WalletUiState> {
   static const int _pageSize = 20;
   bool _topupLock = false;
   bool _handlingTopupCallback = false;
+  int _filterRequestSeq = 0;
 
   @override
   WalletUiState build() {
@@ -249,6 +250,7 @@ class WalletNotifier extends Notifier<WalletUiState> {
     String? toDateIso,
     bool clearDateRange = false,
   }) async {
+    final reqId = ++_filterRequestSeq;
     state = state.copyWith(
       filterType: type ?? state.filterType,
       filterCategory: category ?? state.filterCategory,
@@ -264,6 +266,7 @@ class WalletNotifier extends Notifier<WalletUiState> {
       final page = await ref
           .read(walletRepositoryProvider)
           .fetchTransactions(_buildQuery(page: 1));
+      if (reqId != _filterRequestSeq) return;
       state = state.copyWith(
         transactions: page.items,
         totalTransactions: page.total,
@@ -272,6 +275,7 @@ class WalletNotifier extends Notifier<WalletUiState> {
         isRefreshing: false,
       );
     } catch (e) {
+      if (reqId != _filterRequestSeq) return;
       state = state.copyWith(
         isRefreshing: false,
         errorMessage:

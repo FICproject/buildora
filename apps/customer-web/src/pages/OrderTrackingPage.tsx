@@ -19,29 +19,31 @@ import { Button } from '../components/ui/Button';
 
 const TRACK_STAGES = [
   { key: 'ORDER_PLACED', label: 'Order Placed' },
-  { key: 'PAYMENT_VERIFIED', label: 'Payment Verified' },
+  { key: 'PAYMENT_VERIFIED', label: 'Payment Confirmed' },
   { key: 'VENDOR_ACCEPTED', label: 'Vendor Accepted' },
-  { key: 'PICKING_IN_PROGRESS', label: 'Depot Picking' },
-  { key: 'PACKING_IN_PROGRESS', label: 'Packed & Weighed' },
-  { key: 'READY_FOR_DISPATCH', label: 'Ready for Dispatch' },
-  { key: 'DISPATCHED', label: 'Dispatched' },
+  { key: 'PREPARING', label: 'Preparing Order' },
+  { key: 'READY_FOR_PICKUP', label: 'Ready for Pickup' },
+  { key: 'ASSIGNED', label: 'Partner Assigned' },
+  { key: 'PICKED_UP', label: 'Picked Up' },
   { key: 'IN_TRANSIT', label: 'In Transit' },
   { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
-  { key: 'DELIVERED', label: 'Delivered to Site' },
+  { key: 'DELIVERED', label: 'Delivered' },
   { key: 'COMPLETED', label: 'Completed' },
 ];
 
 const STAGE_INDEX: Record<string, number> = Object.fromEntries(
   TRACK_STAGES.map((s, idx) => [s.key, idx])
 );
+STAGE_INDEX['PAYMENT_PENDING'] = 0;
+STAGE_INDEX['CONFIRMED'] = 1;
 STAGE_INDEX['ACCEPTED'] = 2;
-STAGE_INDEX['CONFIRMED'] = 2;
 STAGE_INDEX['PARTIALLY_ACCEPTED'] = 2;
-STAGE_INDEX['PREPARING'] = 3;
+STAGE_INDEX['PICKING_IN_PROGRESS'] = 3;
 STAGE_INDEX['PROCESSING'] = 3;
-STAGE_INDEX['PACKED'] = 4;
-STAGE_INDEX['READY_FOR_PICKUP'] = 5;
-STAGE_INDEX['PICKED_UP'] = 6;
+STAGE_INDEX['PACKING_IN_PROGRESS'] = 3;
+STAGE_INDEX['PACKED'] = 3;
+STAGE_INDEX['READY_FOR_DISPATCH'] = 4;
+STAGE_INDEX['DISPATCHED'] = 6;
 STAGE_INDEX['PARTIALLY_DISPATCHED'] = 6;
 STAGE_INDEX['PARTIALLY_DELIVERED'] = 9;
 
@@ -89,7 +91,16 @@ export const OrderTrackingPage: React.FC = () => {
   const splits: any[] = order.vendorSplits || [];
   const primaryShipment = shipments[0];
   const invoices: any[] = order.invoices || [];
-  const activeIdx = STAGE_INDEX[String(order.status || 'ORDER_PLACED').toUpperCase()] ?? 0;
+  const activeStatusUpper = String(primaryShipment?.status || order.status || 'ORDER_PLACED').toUpperCase();
+  const baseIdx = STAGE_INDEX[String(order.status || 'ORDER_PLACED').toUpperCase()] ?? 0;
+  const activeIdx =
+    Boolean(primaryShipment?.partnerId || order.deliveryPartner) && baseIdx === 4
+      ? Math.max(baseIdx, STAGE_INDEX['ASSIGNED'])
+      : baseIdx;
+  const hasAssignedPartner = Boolean(
+    activeIdx >= STAGE_INDEX['ASSIGNED'] &&
+      (primaryShipment?.partnerId || primaryShipment?.driverName || primaryShipment?.vehicleNumber || order.deliveryPartner)
+  );
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8 space-y-6">
@@ -172,7 +183,7 @@ export const OrderTrackingPage: React.FC = () => {
             <Truck className="w-4 h-4 text-blue-600" />
             <span>Vehicle & Driver Assignment</span>
           </div>
-          {primaryShipment || order.deliveryPartner ? (
+          {hasAssignedPartner ? (
             <div className="text-xs text-slate-600 space-y-1.5">
               <p>
                 Partner:{' '}
@@ -181,14 +192,14 @@ export const OrderTrackingPage: React.FC = () => {
                 </span>
               </p>
               <p>
-                Vehicle: <span className="font-semibold">{primaryShipment?.vehicleType || 'Commercial'}</span> •{' '}
+                Vehicle: <span className="font-semibold">{primaryShipment?.vehicleType || order.deliveryPartner?.vehicleType || 'Commercial'}</span> •{' '}
                 <span className="font-mono font-bold text-slate-900">
                   {primaryShipment?.vehicleNumber || order.deliveryPartner?.vehicleNumber || 'Assigned at bay'}
                 </span>
               </p>
               <p className="flex items-center gap-1.5">
                 <Phone className="w-3.5 h-3.5 text-slate-400" />
-                Driver: {primaryShipment?.driverName || 'Fleet Driver'} ({primaryShipment?.driverPhone || order.deliveryPartner?.phone || '—'})
+                Driver: {primaryShipment?.driverName || 'Fleet Driver'} ({primaryShipment?.driverPhone || primaryShipment?.maskedDriverPhone || order.deliveryPartner?.maskedPhone || order.deliveryPartner?.phone || '—'})
               </p>
               {primaryShipment?.lastKnownLocation && (
                 <p className="text-blue-700 font-semibold">Latest Verified Location: {primaryShipment.lastKnownLocation}</p>
@@ -198,7 +209,11 @@ export const OrderTrackingPage: React.FC = () => {
               )}
             </div>
           ) : (
-            <p className="text-xs text-slate-500">Dispatch assignment queued after vendor packing confirmation.</p>
+            <p className="text-xs text-slate-500">
+              {['ORDER_PLACED', 'PAYMENT_VERIFIED', 'VENDOR_ACCEPTED', 'ACCEPTED', 'PREPARING', 'PICKING_IN_PROGRESS', 'PACKING_IN_PROGRESS', 'PACKED'].includes(activeStatusUpper)
+                ? 'Delivery Partner will be assigned once the vendor marks your order Ready for Pickup.'
+                : 'Awaiting Delivery Partner acceptance from ready pickup queue.'}
+            </p>
           )}
         </div>
 

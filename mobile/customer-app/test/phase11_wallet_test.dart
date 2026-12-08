@@ -55,7 +55,7 @@ class _TestAuthNotifier extends AuthFoundationNotifier {
   }
 
   void simulateLogout() {
-    state = const AuthFoundationState(status: AuthStatus.unauthenticated);
+    state = const AuthFoundationState(status: AuthStatus.guest);
   }
 }
 
@@ -1072,7 +1072,9 @@ void main() {
         rzpService: rzpService,
       );
 
-      expect(find.text('Filter Ledger (3 total)'), findsOneWidget);
+      expect(find.text('Wallet Ledger'), findsAtLeastNWidgets(1));
+      expect(find.text('3 total'), findsOneWidget);
+      expect(find.byKey(const Key('wallet_ledger_filter_btn')), findsOneWidget);
       expect(find.text('WLT-2026-0001', skipOffstage: false), findsNothing);
       expect(find.text('Ref: WLT-2026-0001'), findsOneWidget);
 

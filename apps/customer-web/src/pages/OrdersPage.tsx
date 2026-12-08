@@ -786,7 +786,20 @@ export const OrdersPage: React.FC = () => {
                   </p>
                 )}
 
-                {activeShipment || currentOrder.deliveryPartner ? (
+                {(activeShipment?.partnerId || activeShipment?.driverName || activeShipment?.vehicleNumber || (!activeSplit && currentOrder.deliveryPartner)) &&
+                [
+                  'READY_FOR_PICKUP',
+                  'READY_FOR_DISPATCH',
+                  'ASSIGNED',
+                  'PICKED_UP',
+                  'DISPATCHED',
+                  'IN_TRANSIT',
+                  'OUT_FOR_DELIVERY',
+                  'PARTIALLY_DISPATCHED',
+                  'PARTIALLY_DELIVERED',
+                  'DELIVERED',
+                  'COMPLETED',
+                ].includes(String(activeSplit?.status || activeShipment?.status || currentOrder.status || '').toUpperCase()) ? (
                   <div className="text-xs text-slate-600 space-y-1">
                     <p>
                       Fleet Partner:{' '}

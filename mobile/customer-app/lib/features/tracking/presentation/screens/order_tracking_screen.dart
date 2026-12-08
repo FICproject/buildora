@@ -191,7 +191,12 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                         ],
                         _buildEtaCard(context, snap, activeShipment),
                         const SizedBox(height: AppSpacing.md),
-                        if (snap.deliveryPartner != null) ...[
+                        if (_canShowAssignedPartner(
+                              snap: snap,
+                              activeSplit: activeSplit,
+                              activeShipment: activeShipment,
+                            ) &&
+                            snap.deliveryPartner != null) ...[
                           _buildPartnerCard(
                             context,
                             snap.deliveryPartner!,
@@ -202,9 +207,11 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                           currentStatus: activeSplit?.status ?? snap.status,
                           paymentMethod: '',
                           paymentStatus: snap.paymentStatus,
-                          hasAssignedPartner: snap.deliveryPartner != null ||
-                              (activeShipment?.vehicleNumber?.isNotEmpty ??
-                                  false),
+                          hasAssignedPartner: _canShowAssignedPartner(
+                            snap: snap,
+                            activeSplit: activeSplit,
+                            activeShipment: activeShipment,
+                          ),
                           events: timeline,
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -487,6 +494,42 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
         ],
       ),
     );
+  }
+
+  static const _postReadyStatuses = {
+    'READY_FOR_PICKUP',
+    'READY_FOR_DISPATCH',
+    'ASSIGNED',
+    'PICKED_UP',
+    'DISPATCHED',
+    'IN_TRANSIT',
+    'OUT_FOR_DELIVERY',
+    'PARTIALLY_DISPATCHED',
+    'PARTIALLY_DELIVERED',
+    'DELIVERED',
+    'COMPLETED',
+    'FAILED_ATTEMPT',
+  };
+
+  bool _canShowAssignedPartner({
+    required OrderTrackingSnapshot snap,
+    required VendorFulfilmentSplit? activeSplit,
+    required OrderShipmentSnapshot? activeShipment,
+  }) {
+    final stage = (activeSplit?.status ?? snap.status).trim().toUpperCase();
+    final shipStatus = (activeShipment?.status ?? '').trim().toUpperCase();
+    if (!_postReadyStatuses.contains(stage) &&
+        !_postReadyStatuses.contains(shipStatus)) {
+      return false;
+    }
+    if (activeSplit != null) {
+      return (activeShipment?.vehicleNumber?.trim().isNotEmpty ?? false) ||
+          (activeShipment?.driverFirstName?.trim().isNotEmpty ?? false) ||
+          shipStatus == 'ASSIGNED';
+    }
+    return snap.deliveryPartner != null ||
+        (activeShipment?.vehicleNumber?.trim().isNotEmpty ?? false) ||
+        (activeShipment?.driverFirstName?.trim().isNotEmpty ?? false);
   }
 
   String _formatDate(String iso) {

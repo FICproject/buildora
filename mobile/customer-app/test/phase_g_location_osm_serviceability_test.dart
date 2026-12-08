@@ -32,7 +32,7 @@ class _PhaseGAuthNotifier extends AuthFoundationNotifier {
           customerId: 'cust-g',
           displayName: 'Karthik Rao',
         )
-      : const AuthFoundationState(status: AuthStatus.unauthenticated);
+      : const AuthFoundationState(status: AuthStatus.guest);
 }
 
 class _PhaseGFakeAddressRepo implements AddressRepository {

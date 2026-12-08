@@ -10,6 +10,7 @@ class CustomerProfileEntity extends Equatable {
   final String avatarUrl;
   final bool isPhoneVerified;
   final bool isEmailVerified;
+  final bool? isVerifiedContractor;
   final String gstin;
   final String businessName;
   final double walletBalance;
@@ -26,6 +27,7 @@ class CustomerProfileEntity extends Equatable {
     this.avatarUrl = '',
     this.isPhoneVerified = true,
     this.isEmailVerified = false,
+    this.isVerifiedContractor,
     this.gstin = '',
     this.businessName = '',
     this.walletBalance = 0,
@@ -54,6 +56,16 @@ class CustomerProfileEntity extends Equatable {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
+  /// Only show Verified Contractor status when explicitly confirmed by backend
+  /// OR when active business GSTIN contractor credentials are verified on record.
+  bool get hasVerifiedContractorStatus {
+    if (isVerifiedContractor != null) return isVerifiedContractor!;
+    return status.toUpperCase() == 'ACTIVE' &&
+        isPhoneVerified &&
+        businessName.trim().isNotEmpty &&
+        gstin.trim().isNotEmpty;
+  }
+
   CustomerProfileEntity copyWith({
     String? id,
     String? name,
@@ -62,6 +74,7 @@ class CustomerProfileEntity extends Equatable {
     String? avatarUrl,
     bool? isPhoneVerified,
     bool? isEmailVerified,
+    bool? isVerifiedContractor,
     String? gstin,
     String? businessName,
     double? walletBalance,
@@ -78,6 +91,7 @@ class CustomerProfileEntity extends Equatable {
       avatarUrl: avatarUrl ?? this.avatarUrl,
       isPhoneVerified: isPhoneVerified ?? this.isPhoneVerified,
       isEmailVerified: isEmailVerified ?? this.isEmailVerified,
+      isVerifiedContractor: isVerifiedContractor ?? this.isVerifiedContractor,
       gstin: gstin ?? this.gstin,
       businessName: businessName ?? this.businessName,
       walletBalance: walletBalance ?? this.walletBalance,
@@ -97,6 +111,7 @@ class CustomerProfileEntity extends Equatable {
         avatarUrl,
         isPhoneVerified,
         isEmailVerified,
+        isVerifiedContractor,
         gstin,
         businessName,
         walletBalance,

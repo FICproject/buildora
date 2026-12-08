@@ -505,42 +505,31 @@ export async function createAuthoritativeOrder(params: {
       isBusinessOrder: Boolean(params.body.isBusinessOrder),
       gstin: params.body.isBusinessOrder && params.body.gstin ? String(params.body.gstin).trim().toUpperCase() : undefined,
       companyName: params.body.isBusinessOrder && params.body.companyName ? String(params.body.companyName).trim() : undefined,
-      status: 'ORDER_PLACED',
+      status: (isFullWalletOrder ? 'PAYMENT_VERIFIED' : 'ORDER_PLACED') as any,
       timeline: [
         {
-          status: 'ORDER_PLACED',
+          status: 'ORDER_PLACED' as const,
           title: 'Order Placed',
           description: isFullWalletOrder
-            ? `Paid ₹${walletUsed.toLocaleString('en-IN')} using Buildora Cash Wallet.`
+            ? `Order created and ₹${walletUsed.toLocaleString('en-IN')} debited from Buildora Cash Wallet.`
             : resolvedLedgerMethod === 'COD'
-              ? 'Pay on Delivery (COD) order confirmed.'
+              ? 'Pay on Delivery (COD) order created.'
               : 'Order created and stock reserved. Awaiting Razorpay online payment verification.',
           timestamp: createdAt,
           completed: true,
         },
-        {
-          status: 'CONFIRMED',
-          title: 'Vendor Dispatch Allocation',
-          description: 'Routed to supplying vendor depot(s).',
-          timestamp: createdAt,
-          completed: resolvedLedgerMethod === 'COD' || isFullWalletOrder,
-        },
+        ...(isFullWalletOrder
+          ? [
+              {
+                status: 'PAYMENT_VERIFIED' as const,
+                title: 'Payment Confirmed',
+                description: `Paid ₹${walletUsed.toLocaleString('en-IN')} using Buildora Cash Wallet.`,
+                timestamp: createdAt,
+                completed: true,
+              },
+            ]
+          : []),
       ],
-      deliveryPartner: (() => {
-        const pin = params.body.deliveryAddress?.pincode || '';
-        const partners = Array.from(companyAdminDataService.deliveryPartners.values()).filter(
-          (dp) => dp.tenantId === tenantId && dp.status === 'ACTIVE'
-        );
-        const matchedPartner =
-          partners.find((dp) => dp.servicePincodes?.includes(pin)) || partners[0];
-        return matchedPartner
-          ? {
-              name: matchedPartner.name,
-              phone: matchedPartner.phone,
-              vehicleNumber: matchedPartner.vehicleTypes?.[0] || 'Dispatch Fleet',
-            }
-          : undefined;
-      })(),
     };
 
     dbStore.orders.unshift(newOrder);
@@ -693,21 +682,26 @@ export async function finalizeSuccessfulOnlinePayment(params: {
   order.razorpayPaymentId = razorpayPaymentId;
   order.paidAt = order.paidAt || nowIso;
   order.updatedAt = nowIso;
-  if (order.status === 'CANCELLED') {
-    order.status = 'ORDER_PLACED';
+  if (['CANCELLED', 'ORDER_PLACED', 'PAYMENT_PENDING'].includes(String(order.status || '').toUpperCase())) {
+    order.status = 'PAYMENT_VERIFIED';
   }
   order.timeline = Array.isArray(order.timeline) ? order.timeline : [];
-  if (!order.timeline.some((t: any) => t.title === 'Payment Verified & Stock Committed')) {
+  if (
+    !order.timeline.some(
+      (t: any) =>
+        t.status === 'PAYMENT_VERIFIED' ||
+        t.title === 'Payment Confirmed' ||
+        t.title === 'Payment Verified & Stock Committed'
+    )
+  ) {
     order.timeline.push({
-      status: 'CONFIRMED',
-      title: 'Payment Verified & Stock Committed',
+      status: 'PAYMENT_VERIFIED',
+      title: 'Payment Confirmed',
       description: `Verified ${resolvedMethod} payment via Razorpay Ref: ${razorpayPaymentId} (${params.verifiedBy})`,
       timestamp: nowIso,
       completed: true,
     });
   }
-  const confStep = order.timeline.find((t: any) => t.status === 'CONFIRMED');
-  if (confStep) confStep.completed = true;
 
   await platformPersistenceService.upsert(PlatformOrderModel, order);
 

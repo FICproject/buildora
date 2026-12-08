@@ -191,7 +191,7 @@ void main() {
       await container.read(authFoundationProvider.notifier).logout();
 
       expect(container.read(authFoundationProvider).status,
-          AuthStatus.unauthenticated);
+          AuthStatus.guest);
       verify(() => mockStorage.clearSession()).called(1);
       expect(container.read(localCacheProvider).hasCompletedOnboarding, isTrue);
       expect(container.read(localCacheProvider).selectedPincode, '560072');
@@ -355,15 +355,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Unauthenticated user navigates to Orders -> redirected to /login?from=%2Forders
+      // Unauthenticated guest user taps Orders tab -> shows Sign In Required prompt -> taps Sign In -> /login?from=%2Forders
       await tester.tap(find.text('Orders').last);
       await tester.pumpAndSettle();
-      expect(find.text('Welcome Back!'), findsOneWidget);
+      expect(find.byKey(const Key('orders_guest_prompt')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('orders_login_cta')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to Your Account'), findsOneWidget);
 
       // Invalid phone inline validation check
       await tester.enterText(
           find.byKey(const Key('auth_phone_input')), '12345');
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.byKey(const Key('login_submit_otp_btn')));
       await tester.pump();
       expect(find.text('Enter a valid 10-digit Indian mobile number.'),
           findsOneWidget);
@@ -371,7 +374,7 @@ void main() {
       // Valid Indian mobile -> navigates to OTP Verification screen
       await tester.enterText(
           find.byKey(const Key('auth_phone_input')), '9876543210');
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.byKey(const Key('login_submit_otp_btn')));
       await tester.pumpAndSettle();
 
       expect(find.text('Verify Your Mobile Number'), findsOneWidget);
@@ -399,9 +402,12 @@ void main() {
       // Navigate to Account tab -> Sign Out -> Confirm dialog
       await tester.tap(find.text('Account').last);
       await tester.pumpAndSettle();
-      expect(find.text('Arjun Verma'), findsOneWidget);
+      expect(find.text('My Account'), findsOneWidget);
+      expect(find.byKey(const Key('account_navigation_menu_card')), findsOneWidget);
 
-      await tester.tap(find.text('Sign Out'));
+      await tester.ensureVisible(find.byKey(const Key('account_nav_sign_out')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('account_nav_sign_out')));
       await tester.pumpAndSettle();
       expect(find.text('Are you sure you want to sign out of BUILDORA 60?'),
           findsOneWidget);
@@ -524,7 +530,7 @@ void main() {
     });
 
     testWidgets(
-        'Country code selector blocks non-India international number with clear message',
+        'Login screen rejects non-Indian numbers and omits separate Create Account CTA',
         (tester) async {
       final container = ProviderContainer(
         overrides: [
@@ -544,23 +550,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('+91'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('United Arab Emirates'));
-      await tester.pumpAndSettle();
-
+      expect(find.text('Create Account'), findsNothing);
       await tester.enterText(
           find.byKey(const Key('auth_phone_input')), '501234567');
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.byKey(const Key('login_submit_otp_btn')));
       await tester.pump();
 
       expect(
-        find.textContaining('BUILDORA 60 currently serves India (+91)'),
+        find.text('Enter a valid 10-digit Indian mobile number.'),
         findsOneWidget,
       );
     });
 
-    testWidgets('Guest Continue as Guest option navigates to Home cleanly',
+    testWidgets('Guest returning from protected Login prompt can return to browsing',
         (tester) async {
       final container = ProviderContainer(
         overrides: [
@@ -571,6 +573,7 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
+      await container.read(authFoundationProvider.notifier).enterGuestMode();
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -580,12 +583,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Continue as Guest'));
-      await tester.tap(find.text('Continue as Guest'));
+      await tester.tap(find.byKey(const Key('login_back_btn')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
-      expect(container.read(authFoundationProvider).isAuthenticated, isFalse);
+      expect(container.read(authFoundationProvider).status, AuthStatus.guest);
     });
   });
 }

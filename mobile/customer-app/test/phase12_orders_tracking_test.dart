@@ -46,7 +46,7 @@ class _TestAuthNotifier extends AuthFoundationNotifier {
   Future<void> restoreSession() async {}
 
   void simulateLogout() {
-    state = const AuthFoundationState(status: AuthStatus.unauthenticated);
+    state = const AuthFoundationState(status: AuthStatus.guest);
   }
 }
 

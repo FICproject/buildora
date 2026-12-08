@@ -68,7 +68,7 @@ class _TestAuthNotifier extends AuthFoundationNotifier {
                 customerId: 'cust-9876543210',
                 displayName: 'Arjun Verma',
               )
-            : const AuthFoundationState(status: AuthStatus.unauthenticated);
+            : const AuthFoundationState(status: AuthStatus.guest);
 
   @override
   AuthFoundationState build() => _initial;
@@ -83,7 +83,7 @@ class _TestAuthNotifier extends AuthFoundationNotifier {
             customerId: 'cust-9876543210',
             displayName: 'Arjun Verma',
           )
-        : const AuthFoundationState(status: AuthStatus.unauthenticated);
+        : const AuthFoundationState(status: AuthStatus.guest);
     state = _initial;
   }
 }

@@ -52,7 +52,7 @@ class _TestAuthNotifier extends AuthFoundationNotifier {
   }
 
   void simulateLogout() {
-    state = const AuthFoundationState(status: AuthStatus.unauthenticated);
+    state = const AuthFoundationState(status: AuthStatus.guest);
   }
 }
 
@@ -864,7 +864,7 @@ void main() {
     final cartRepo = _StatefulCartRepo(store, cache);
     final wlRepo = _StatefulWishlistRepo(store, cartRepo);
     final authNotifier = _TestAuthNotifier(
-      const AuthFoundationState(status: AuthStatus.unauthenticated),
+      const AuthFoundationState(status: AuthStatus.guest),
     );
 
     final container = ProviderContainer(

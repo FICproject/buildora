@@ -239,7 +239,12 @@ class LoginNotifier extends Notifier<LoginState> {
   }
 
   void updatePhone(String value) {
-    final digits = value.replaceAll(RegExp(r'\D'), '');
+    var digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length == 12 && digits.startsWith('91')) {
+      digits = digits.substring(2);
+    } else if (digits.length == 11 && digits.startsWith('0')) {
+      digits = digits.substring(1);
+    }
     final clipped = digits.length > state.country.maxLength
         ? digits.substring(0, state.country.maxLength)
         : digits;
