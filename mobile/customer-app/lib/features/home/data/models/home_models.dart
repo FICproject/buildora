@@ -428,6 +428,7 @@ class HomeStorefrontCmsContentModel extends HomeStorefrontCmsContent {
     super.newLaunches,
     super.sections,
     super.freeDeliveryThreshold,
+    super.deliveryCharge,
     super.codEnabled,
     super.codMaxOrderValue,
   });
@@ -439,8 +440,12 @@ class HomeStorefrontCmsContentModel extends HomeStorefrontCmsContent {
         data['deliveryConfig'] is Map ? data['deliveryConfig'] as Map : null;
     final paymentCfg =
         data['paymentConfig'] is Map ? data['paymentConfig'] as Map : null;
-    final freeThreshold =
-        (deliveryCfg?['freeShippingThreshold'] as num?)?.toDouble() ?? 1000;
+    final rawThreshold = deliveryCfg?['freeShippingThreshold'];
+    final double? freeThreshold =
+        rawThreshold is num ? rawThreshold.toDouble() : null;
+    final rawCharge = deliveryCfg?['defaultShippingCharge'];
+    final double? deliveryCharge =
+        rawCharge is num ? rawCharge.toDouble() : null;
     final codEnabled = paymentCfg?['codEnabled'] != false;
     final codMax =
         (paymentCfg?['codMaxOrderValue'] as num?)?.toDouble() ?? 50000;
@@ -455,7 +460,8 @@ class HomeStorefrontCmsContentModel extends HomeStorefrontCmsContent {
       deals: const <HomeCmsBlock>[],
       newLaunches: const <HomeCmsBlock>[],
       sections: const <HomeCmsBlock>[],
-      freeDeliveryThreshold: freeThreshold > 0 ? freeThreshold : 1000,
+      freeDeliveryThreshold: freeThreshold,
+      deliveryCharge: deliveryCharge,
       codEnabled: codEnabled,
       codMaxOrderValue: codMax > 0 ? codMax : 50000,
     );

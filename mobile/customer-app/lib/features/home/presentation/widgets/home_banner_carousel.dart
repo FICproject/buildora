@@ -37,31 +37,47 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
   Timer? _autoPlayTimer;
   int _activeIndex = 0;
 
+  bool _tickerEnabled = true;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _configureAutoPlay();
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    if (_tickerEnabled != tickerEnabled || _autoPlayTimer == null) {
+      _tickerEnabled = tickerEnabled;
+      _configureAutoPlay();
+    }
   }
 
   @override
   void didUpdateWidget(covariant HomeBannerCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.slice.data.length != widget.slice.data.length) {
+    final banners = widget.slice.data;
+    if (banners.isEmpty) {
       _activeIndex = 0;
+    } else if (_activeIndex >= banners.length) {
+      _activeIndex = 0;
+    }
+    if (oldWidget.slice.data.length != banners.length) {
       _configureAutoPlay();
     }
   }
 
   void _configureAutoPlay() {
     _autoPlayTimer?.cancel();
+    _autoPlayTimer = null;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final banners = widget.slice.data;
-    if (reduceMotion || banners.length <= 1) return;
+    if (!_tickerEnabled || reduceMotion || banners.length <= 1) return;
 
     _autoPlayTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted || !_pageController.hasClients || banners.length <= 1)
+      if (!mounted ||
+          !_tickerEnabled ||
+          !_pageController.hasClients ||
+          widget.slice.data.length <= 1) {
         return;
-      final next = (_activeIndex + 1) % banners.length;
+      }
+      final next = (_activeIndex + 1) % widget.slice.data.length;
       _pageController.animateToPage(
         next,
         duration: BuildoraMotion.normal,

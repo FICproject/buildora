@@ -467,7 +467,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                     color: Theme.of(context).colorScheme.surface,
                     borderRadius: AppRadius.lgAll,
                     child: InkWell(
-                      onTap: () => context.push(RouteNames.orders),
+                      onTap: () => context.go(RouteNames.orders),
                       borderRadius: AppRadius.lgAll,
                       child: Container(
                         padding: const EdgeInsets.all(AppSpacing.md),

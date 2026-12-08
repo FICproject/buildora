@@ -506,7 +506,7 @@ class HomeNotifier extends Notifier<HomeState> {
         _refreshCustomerContext(cancelToken: token),
     ]);
 
-    if (token.isCancelled) return;
+    if (token.isCancelled || !ref.mounted) return;
 
     final allFailedEmpty = state.banners.errorMessage != null &&
         state.exploreCategories.errorMessage != null &&
@@ -553,12 +553,15 @@ class HomeNotifier extends Notifier<HomeState> {
         ref.read(appShellProvider.notifier).updateStoreThresholds(
               freeDeliveryThreshold:
                   remote.latestStorefrontCms.freeDeliveryThreshold,
+              clearFreeDeliveryThreshold:
+                  remote.latestStorefrontCms.freeDeliveryThreshold == null,
+              deliveryCharge: remote.latestStorefrontCms.deliveryCharge,
               codEnabled: remote.latestStorefrontCms.codEnabled,
               codMaxOrderValue: remote.latestStorefrontCms.codMaxOrderValue,
             );
       }
     } catch (e) {
-      if (e is RequestCancelledException) return;
+      if (e is RequestCancelledException || !ref.mounted) return;
       state = state.copyWith(
         banners: state.banners.copyWith(
           isLoading: false,
@@ -588,6 +591,7 @@ class HomeNotifier extends Notifier<HomeState> {
       final res = await ref
           .read(homeRepositoryProvider)
           .loadCategories(cancelToken: cancelToken);
+      if (!ref.mounted) return;
       state = state.copyWith(
         quickCategories: HomeSectionSlice(
           data: res.quickCategories,
@@ -600,7 +604,7 @@ class HomeNotifier extends Notifier<HomeState> {
         clearGlobalNetworkError: true,
       );
     } catch (e) {
-      if (e is RequestCancelledException) return;
+      if (e is RequestCancelledException || !ref.mounted) return;
       final msg = _friendlyMessage(e, 'Unable to load categories right now.');
       state = state.copyWith(
         quickCategories: state.quickCategories.copyWith(
@@ -629,13 +633,14 @@ class HomeNotifier extends Notifier<HomeState> {
       final res = await ref
           .read(homeRepositoryProvider)
           .loadNewLaunches(cancelToken: cancelToken);
+      if (!ref.mounted) return;
       state = state.copyWith(
         newLaunches: HomeSectionSlice(data: res.collections, isLoading: false),
         selectedCollectionIndex: 0,
         clearGlobalNetworkError: true,
       );
     } catch (e) {
-      if (e is RequestCancelledException) return;
+      if (e is RequestCancelledException || !ref.mounted) return;
       state = state.copyWith(
         newLaunches: state.newLaunches.copyWith(
           isLoading: false,
@@ -665,6 +670,7 @@ class HomeNotifier extends Notifier<HomeState> {
       final res = await ref
           .read(homeRepositoryProvider)
           .loadDeals(cancelToken: cancelToken);
+      if (!ref.mounted) return;
       state = state.copyWith(
         dealOffers: HomeSectionSlice(data: res.offers, isLoading: false),
         dealProducts:
@@ -672,7 +678,7 @@ class HomeNotifier extends Notifier<HomeState> {
       );
       _syncDealOfTheDay();
     } catch (e) {
-      if (e is RequestCancelledException) return;
+      if (e is RequestCancelledException || !ref.mounted) return;
       final msg = _friendlyMessage(e, 'Unable to load offers right now.');
       state = state.copyWith(
         dealOffers: state.dealOffers.copyWith(
@@ -791,6 +797,7 @@ class HomeNotifier extends Notifier<HomeState> {
             limit: 24,
             cancelToken: cancelToken,
           );
+      if (!ref.mounted) return;
 
       final split = _splitFeaturedAndPopular(products);
 
@@ -807,7 +814,7 @@ class HomeNotifier extends Notifier<HomeState> {
       );
       _syncDealOfTheDay();
     } catch (e) {
-      if (e is RequestCancelledException) return;
+      if (e is RequestCancelledException || !ref.mounted) return;
       final msg = _friendlyMessage(e, 'Unable to load products right now.');
       state = state.copyWith(
         featuredProducts: state.featuredProducts.copyWith(
@@ -831,12 +838,14 @@ class HomeNotifier extends Notifier<HomeState> {
     try {
       final count =
           await repo.loadUnreadNotificationCount(cancelToken: cancelToken);
+      if (!ref.mounted) return;
       ref.read(appShellProvider.notifier).setUnreadNotifications(count);
       state = state.copyWith(unreadNotificationCount: count);
     } catch (_) {
       // Non-blocking: notifications endpoint failure does not block Home rendering.
     }
 
+    if (!ref.mounted) return;
     // Respect customer's manually chosen local location; only hydrate from saved
     // default address when no location has been explicitly selected yet.
     if (!state.deliveryLocation.hasSelection &&
@@ -844,6 +853,7 @@ class HomeNotifier extends Notifier<HomeState> {
       try {
         final addr =
             await repo.loadDefaultAddressLocation(cancelToken: cancelToken);
+        if (!ref.mounted) return;
         if (addr != null && addr.hasSelection) {
           state = state.copyWith(deliveryLocation: addr);
         }
@@ -883,6 +893,11 @@ class HomeNotifier extends Notifier<HomeState> {
     int? etaMinutes,
     String? etaText,
     String? deliveryMessage,
+    double? freeDeliveryThreshold,
+    double? deliveryCharge,
+    String? assignedWarehouse,
+    bool? codEnabled,
+    double? codMaxOrderValue,
   }) async {
     final normalizedAddrId =
         addressId != null && addressId.isNotEmpty ? addressId : '';
@@ -896,7 +911,13 @@ class HomeNotifier extends Notifier<HomeState> {
           etaMinutes: etaMinutes,
           etaText: etaText,
           deliveryMessage: deliveryMessage,
+          freeDeliveryThreshold: freeDeliveryThreshold,
+          deliveryCharge: deliveryCharge,
+          assignedWarehouse: assignedWarehouse,
+          codEnabled: codEnabled,
+          codMaxOrderValue: codMaxOrderValue,
         );
+    if (!ref.mounted) return;
     final updatedShell = ref.read(appShellProvider);
     state = state.copyWith(
       deliveryLocation: HomeDeliveryLocation(

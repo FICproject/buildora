@@ -71,7 +71,9 @@ class AppShellState {
   final int etaMinutes;
   final String etaText;
   final String deliveryMessage;
-  final double freeDeliveryThreshold;
+  final double? freeDeliveryThreshold;
+  final double? deliveryCharge;
+  final String? assignedWarehouse;
   final bool codEnabled;
   final double codMaxOrderValue;
   final int cartCount;
@@ -90,7 +92,9 @@ class AppShellState {
     this.etaMinutes = 60,
     this.etaText = 'Delivery in 60 mins',
     this.deliveryMessage = '',
-    this.freeDeliveryThreshold = 1000,
+    this.freeDeliveryThreshold,
+    this.deliveryCharge,
+    this.assignedWarehouse,
     this.codEnabled = true,
     this.codMaxOrderValue = 50000,
     this.cartCount = 0,
@@ -112,6 +116,11 @@ class AppShellState {
     String? etaText,
     String? deliveryMessage,
     double? freeDeliveryThreshold,
+    bool clearFreeDeliveryThreshold = false,
+    double? deliveryCharge,
+    bool clearDeliveryCharge = false,
+    String? assignedWarehouse,
+    bool clearAssignedWarehouse = false,
     bool? codEnabled,
     double? codMaxOrderValue,
     int? cartCount,
@@ -132,8 +141,15 @@ class AppShellState {
       etaMinutes: etaMinutes ?? this.etaMinutes,
       etaText: etaText ?? this.etaText,
       deliveryMessage: deliveryMessage ?? this.deliveryMessage,
-      freeDeliveryThreshold:
-          freeDeliveryThreshold ?? this.freeDeliveryThreshold,
+      freeDeliveryThreshold: clearFreeDeliveryThreshold
+          ? null
+          : (freeDeliveryThreshold ?? this.freeDeliveryThreshold),
+      deliveryCharge: clearDeliveryCharge
+          ? null
+          : (deliveryCharge ?? this.deliveryCharge),
+      assignedWarehouse: clearAssignedWarehouse
+          ? null
+          : (assignedWarehouse ?? this.assignedWarehouse),
       codEnabled: codEnabled ?? this.codEnabled,
       codMaxOrderValue: codMaxOrderValue ?? this.codMaxOrderValue,
       cartCount: cartCount ?? this.cartCount,
@@ -157,6 +173,9 @@ class AppShellNotifier extends Notifier<AppShellState> {
       isServiceable: cache.selectedIsServiceable,
       etaMinutes: cache.selectedEtaMinutes,
       etaText: cache.selectedEtaText,
+      freeDeliveryThreshold: cache.selectedFreeDeliveryThreshold,
+      deliveryCharge: cache.selectedDeliveryCharge,
+      assignedWarehouse: cache.selectedAssignedWarehouse,
     );
   }
 
@@ -179,6 +198,12 @@ class AppShellNotifier extends Notifier<AppShellState> {
     int? etaMinutes,
     String? etaText,
     String? deliveryMessage,
+    double? freeDeliveryThreshold,
+    bool clearFreeDeliveryThreshold = false,
+    double? deliveryCharge,
+    String? assignedWarehouse,
+    bool? codEnabled,
+    double? codMaxOrderValue,
   }) async {
     await ref.read(localCacheProvider).saveLocation(
           pincode: pincode,
@@ -189,6 +214,9 @@ class AppShellNotifier extends Notifier<AppShellState> {
           etaMinutes: etaMinutes,
           etaText: etaText,
           isServiceable: isServiceable,
+          freeDeliveryThreshold: freeDeliveryThreshold,
+          deliveryCharge: deliveryCharge,
+          assignedWarehouse: assignedWarehouse,
         );
     final clearAddr = addressId != null && addressId.isEmpty;
     state = state.copyWith(
@@ -202,6 +230,12 @@ class AppShellNotifier extends Notifier<AppShellState> {
       etaMinutes: etaMinutes ?? state.etaMinutes,
       etaText: etaText ?? state.etaText,
       deliveryMessage: deliveryMessage ?? state.deliveryMessage,
+      freeDeliveryThreshold: freeDeliveryThreshold,
+      clearFreeDeliveryThreshold: clearFreeDeliveryThreshold,
+      deliveryCharge: deliveryCharge,
+      assignedWarehouse: assignedWarehouse,
+      codEnabled: codEnabled,
+      codMaxOrderValue: codMaxOrderValue,
     );
   }
 
@@ -215,11 +249,15 @@ class AppShellNotifier extends Notifier<AppShellState> {
 
   void updateStoreThresholds({
     double? freeDeliveryThreshold,
+    bool clearFreeDeliveryThreshold = false,
+    double? deliveryCharge,
     bool? codEnabled,
     double? codMaxOrderValue,
   }) {
     state = state.copyWith(
       freeDeliveryThreshold: freeDeliveryThreshold,
+      clearFreeDeliveryThreshold: clearFreeDeliveryThreshold,
+      deliveryCharge: deliveryCharge,
       codEnabled: codEnabled,
       codMaxOrderValue: codMaxOrderValue,
     );

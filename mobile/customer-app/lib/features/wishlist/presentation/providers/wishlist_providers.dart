@@ -131,6 +131,7 @@ class WishlistNotifier extends Notifier<WishlistUiState> {
 
     try {
       final items = await ref.read(wishlistRepositoryProvider).fetchWishlist();
+      if (!ref.mounted) return;
       state = state.copyWith(
         items: items,
         isLoading: false,

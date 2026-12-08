@@ -17,16 +17,21 @@ class ProductRemoteDataSource {
 
   Future<ProductDetail> fetchProductDetail(
     String idOrSlug, {
+    String? pincode,
     CancelToken? cancelToken,
   }) async {
     final normalized = idOrSlug.trim();
     if (normalized.isEmpty) {
       throw ProductUnavailableException(slugOrId: idOrSlug);
     }
+    final cleanPin = pincode?.trim();
 
     try {
       final data = await _apiClient.get<dynamic>(
         ApiEndpoints.productBySlug(normalized),
+        queryParameters: cleanPin != null && cleanPin.isNotEmpty
+            ? {'pincode': cleanPin}
+            : null,
         cancelToken: cancelToken,
       );
       if (data is! Map<String, dynamic>) {

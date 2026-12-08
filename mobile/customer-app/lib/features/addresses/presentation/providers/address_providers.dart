@@ -160,6 +160,11 @@ class AddressListNotifier extends Notifier<AddressListState> {
           etaMinutes: serviceability?.etaMinutes,
           etaText: serviceability?.etaText,
           deliveryMessage: serviceability?.message,
+          freeDeliveryThreshold: serviceability?.freeDeliveryThreshold,
+          deliveryCharge: serviceability?.deliveryCharge,
+          assignedWarehouse: serviceability?.assignedWarehouse,
+          codEnabled: serviceability?.codEnabled,
+          codMaxOrderValue: serviceability?.codMaxOrderValue,
         );
   }
 
@@ -188,6 +193,11 @@ class AddressListNotifier extends Notifier<AddressListState> {
             etaMinutes: info.etaMinutes,
             etaText: info.etaText,
             deliveryMessage: info.message,
+            freeDeliveryThreshold: info.freeDeliveryThreshold,
+            deliveryCharge: info.deliveryCharge,
+            assignedWarehouse: info.assignedWarehouse,
+            codEnabled: info.codEnabled,
+            codMaxOrderValue: info.codMaxOrderValue,
           );
     } catch (_) {
       state = state.copyWith(

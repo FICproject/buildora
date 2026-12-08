@@ -359,7 +359,8 @@ class HomeStorefrontCmsContent extends Equatable {
   final List<HomeCmsBlock> deals;
   final List<HomeCmsBlock> newLaunches;
   final List<HomeCmsBlock> sections;
-  final double freeDeliveryThreshold;
+  final double? freeDeliveryThreshold;
+  final double? deliveryCharge;
   final bool codEnabled;
   final double codMaxOrderValue;
 
@@ -368,7 +369,8 @@ class HomeStorefrontCmsContent extends Equatable {
     this.deals = const [],
     this.newLaunches = const [],
     this.sections = const [],
-    this.freeDeliveryThreshold = 1000,
+    this.freeDeliveryThreshold,
+    this.deliveryCharge,
     this.codEnabled = true,
     this.codMaxOrderValue = 50000,
   });
@@ -386,6 +388,7 @@ class HomeStorefrontCmsContent extends Equatable {
         newLaunches,
         sections,
         freeDeliveryThreshold,
+        deliveryCharge,
         codEnabled,
         codMaxOrderValue,
       ];

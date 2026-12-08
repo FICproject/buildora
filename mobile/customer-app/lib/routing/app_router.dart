@@ -14,6 +14,7 @@ import '../common/widgets/shimmer_loading.dart';
 import '../common/widgets/status_badge.dart';
 import '../core/animations/app_animations.dart';
 import '../core/auth/auth_foundation_notifier.dart';
+import '../core/logging/app_logger.dart';
 import '../core/network/connectivity_provider.dart';
 import '../features/account/presentation/screens/customer_account_dashboard_screen.dart';
 import '../features/addresses/domain/entities/address_entities.dart';
@@ -93,6 +94,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   final router = GoRouter(
     initialLocation: initialLocation,
+    observers: [_BuildoraRouteObserver()],
     redirect: (context, state) {
       final otpState = ref.read(otpVerificationProvider);
       return AppRouteGuards.handleRedirect(
@@ -119,6 +121,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: RouteNames.splash,
         pageBuilder: (context, state) => BuildoraPageTransitions.smoothFadePage(
           key: state.pageKey,
+          name: state.uri.toString(),
           child: const SplashScreen(),
         ),
       ),
@@ -126,6 +129,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: RouteNames.onboarding,
         pageBuilder: (context, state) => BuildoraPageTransitions.smoothFadePage(
           key: state.pageKey,
+          name: state.uri.toString(),
           child: const OnboardingScreen(),
         ),
       ),
@@ -133,6 +137,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: RouteNames.login,
         pageBuilder: (_, state) => BuildoraPageTransitions.fadeSlidePage(
           key: state.pageKey,
+          name: state.uri.toString(),
           child: LoginScreen(redirectFrom: state.uri.queryParameters['from']),
         ),
       ),
@@ -140,6 +145,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: RouteNames.otp,
         pageBuilder: (_, state) => BuildoraPageTransitions.fadeSlidePage(
           key: state.pageKey,
+          name: state.uri.toString(),
           child: const OtpVerificationScreen(),
         ),
       ),
@@ -155,6 +161,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: RouteNames.register,
         pageBuilder: (_, state) => BuildoraPageTransitions.fadeSlidePage(
           key: state.pageKey,
+          name: state.uri.toString(),
           child: const RegistrationScreen(),
         ),
       ),
@@ -177,24 +184,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: RouteNames.categories,
                 builder: (_, __) => const CategoriesScreen(),
-                routes: [
-                  GoRoute(
-                    path: ':slug',
-                    builder: (_, state) => CategoryDetailScreen(
-                      slugOrId: state.pathParameters['slug'] ?? '',
-                    ),
-                    routes: [
-                      GoRoute(
-                        path: ':childSlug',
-                        builder: (_, state) => CategoryDetailScreen(
-                          slugOrId: state.pathParameters['slug'] ?? '',
-                          initialChildSlugOrId:
-                              state.pathParameters['childSlug'],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
               ),
             ],
           ),
@@ -211,23 +200,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: RouteNames.orders,
                 builder: (_, __) => const OrdersScreen(),
-                routes: [
-                  GoRoute(
-                    path: ':orderId',
-                    builder: (_, state) => OrderDetailsScreen(
-                      orderIdOrNumber: state.pathParameters['orderId'] ?? '',
-                    ),
-                    routes: [
-                      GoRoute(
-                        path: 'track',
-                        builder: (_, state) => OrderTrackingScreen(
-                          orderIdOrNumber:
-                              state.pathParameters['orderId'] ?? '',
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
               ),
             ],
           ),
@@ -241,10 +213,59 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+      // Keep category split-pane and order detail subroutes top-level outside
+      // StatefulShellRoute so pushing them from Home/Search/Account/Orders
+      // never clones StatefulShellRoute with duplicate _ShellRoutePageKey.
+      GoRoute(
+        path: RouteNames.categoryProducts,
+        pageBuilder: (_, state) => BuildoraPageTransitions.fadeSlidePage(
+          key: state.pageKey,
+          name: state.uri.toString(),
+          child: CategoryDetailScreen(
+            slugOrId: state.pathParameters['slug'] ?? '',
+          ),
+        ),
+        routes: [
+          GoRoute(
+            path: ':childSlug',
+            pageBuilder: (_, state) => BuildoraPageTransitions.fadeSlidePage(
+              key: state.pageKey,
+              name: state.uri.toString(),
+              child: CategoryDetailScreen(
+                slugOrId: state.pathParameters['slug'] ?? '',
+                initialChildSlugOrId: state.pathParameters['childSlug'],
+              ),
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: RouteNames.orderDetails,
+        pageBuilder: (_, state) => BuildoraPageTransitions.fadeSlidePage(
+          key: state.pageKey,
+          name: state.uri.toString(),
+          child: OrderDetailsScreen(
+            orderIdOrNumber: state.pathParameters['orderId'] ?? '',
+          ),
+        ),
+        routes: [
+          GoRoute(
+            path: 'track',
+            pageBuilder: (_, state) => BuildoraPageTransitions.fadeSlidePage(
+              key: state.pageKey,
+              name: state.uri.toString(),
+              child: OrderTrackingScreen(
+                orderIdOrNumber: state.pathParameters['orderId'] ?? '',
+              ),
+            ),
+          ),
+        ],
+      ),
       GoRoute(
         path: RouteNames.search,
         pageBuilder: (_, state) => BuildoraPageTransitions.fadeSlidePage(
           key: state.pageKey,
+          name: state.uri.toString(),
           child: SearchScreen(initialQuery: state.uri.queryParameters['q']),
         ),
       ),
@@ -252,6 +273,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: RouteNames.cart,
         pageBuilder: (_, state) => BuildoraPageTransitions.fadeSlidePage(
           key: state.pageKey,
+          name: state.uri.toString(),
           child: const CartScreen(),
         ),
       ),
@@ -291,6 +313,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
           return BuildoraPageTransitions.fadeSlidePage(
             key: state.pageKey,
+            name: state.uri.toString(),
             child: SearchResultsScreen(scope: scope),
           );
         },
@@ -299,6 +322,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: ':slug',
             pageBuilder: (_, state) => BuildoraPageTransitions.fadeSlidePage(
               key: state.pageKey,
+              name: state.uri.toString(),
               child: ProductDetailsScreen(
                 idOrSlug: state.pathParameters['slug'] ?? '',
               ),
@@ -570,12 +594,43 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ],
   );
 
-  ref.listen(authFoundationProvider, (_, __) => router.refresh());
-  ref.listen(otpVerificationProvider.select((s) => s.isVerifying),
-      (_, __) => router.refresh());
+  ref.listen<bool>(
+    authFoundationProvider.select((s) => s.isAuthenticated),
+    (prev, next) {
+      if (prev != next) {
+        router.refresh();
+      }
+    },
+  );
+  ref.listen<bool>(
+    otpVerificationProvider.select((s) => s.isVerifying),
+    (prev, next) {
+      if (prev != next) {
+        router.refresh();
+      }
+    },
+  );
   ref.onDispose(router.dispose);
   return router;
 });
+
+class _BuildoraRouteObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    AppLogger.debug(
+      'Router',
+      'push ${previousRoute?.settings.name ?? '-'} -> ${route.settings.name ?? route.runtimeType}',
+    );
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    AppLogger.debug(
+      'Router',
+      'pop ${route.settings.name ?? route.runtimeType} -> ${previousRoute?.settings.name ?? '-'}',
+    );
+  }
+}
 
 /// Initial Phase 1 Foundation Verification Screen validating branding, theme,
 /// environment config, API config, responsive layout, and reusable UI components.

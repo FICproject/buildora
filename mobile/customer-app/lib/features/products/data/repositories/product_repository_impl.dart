@@ -19,8 +19,22 @@ class ProductRepositoryImpl implements ProductRepository {
     String idOrSlug, {
     bool forceRefresh = false,
     CancelToken? cancelToken,
+  }) {
+    return loadProductDetailForPincode(
+      idOrSlug,
+      forceRefresh: forceRefresh,
+      cancelToken: cancelToken,
+    );
+  }
+
+  Future<ProductDetail> loadProductDetailForPincode(
+    String idOrSlug, {
+    String? pincode,
+    bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async {
-    final key = idOrSlug.trim().toLowerCase();
+    final cleanPin = pincode?.trim() ?? '';
+    final key = '${idOrSlug.trim().toLowerCase()}::$cleanPin';
     final cached = _detailCache[key];
     if (!forceRefresh && cached != null && !cached.isStale) {
       return cached;
@@ -32,6 +46,7 @@ class ProductRepositoryImpl implements ProductRepository {
 
     final future = _remoteDataSource.fetchProductDetail(
       idOrSlug,
+      pincode: cleanPin.isNotEmpty ? cleanPin : null,
       cancelToken: cancelToken,
     );
     _inFlightDetails[key] = future;
@@ -39,9 +54,9 @@ class ProductRepositoryImpl implements ProductRepository {
       final detail = await future;
       _detailCache[key] = detail;
       if (detail.slug.isNotEmpty) {
-        _detailCache[detail.slug.toLowerCase()] = detail;
+        _detailCache['${detail.slug.toLowerCase()}::$cleanPin'] = detail;
       }
-      _detailCache[detail.id.toLowerCase()] = detail;
+      _detailCache['${detail.id.toLowerCase()}::$cleanPin'] = detail;
       return detail;
     } finally {
       if (identical(_inFlightDetails[key], future)) {

@@ -637,16 +637,87 @@ export class ProductsController {
   @Get('products/:slug')
   getProductBySlug(
     @Param('slug') slug: string,
-    @Headers('x-tenant-id') tenantId?: string
+    @Headers('x-tenant-id') tenantId?: string,
+    @Query('pincode') pincode?: string
   ) {
     const cleanTenant = tenantId || 'tenant-buildora-blr';
     const raw = dbStore.products.find((p) => p.slug === slug || p.id === slug);
     if (!raw || !isProductCustomerVisible(raw, cleanTenant)) {
       throw new NotFoundException('Product not found or currently unavailable.');
     }
+    const enriched = enrichStorefrontProduct(raw, cleanTenant);
+    const tenantCfg = companyAdminDataService.getTenantConfig(cleanTenant);
+    const cleanPin = (pincode || '').trim();
+    const svc =
+      /^[1-9][0-9]{5}$/.test(cleanPin)
+        ? (companyAdminDataService.checkTenantPincodeServiceability(cleanTenant, cleanPin) as any)
+        : undefined;
+
+    const rawThreshold =
+      svc?.freeDeliveryThreshold ?? tenantCfg?.deliveryConfig?.freeShippingThreshold;
+    const freeDeliveryThreshold =
+      rawThreshold !== undefined &&
+      rawThreshold !== null &&
+      Number.isFinite(Number(rawThreshold))
+        ? Number(rawThreshold)
+        : null;
+    const rawProductThreshold =
+      (raw as any).freeDeliveryThreshold ??
+      (raw as any).categoryAttributes?.freeDeliveryThreshold;
+    const productFreeDeliveryThreshold =
+      rawProductThreshold !== undefined &&
+      rawProductThreshold !== null &&
+      Number.isFinite(Number(rawProductThreshold))
+        ? Number(rawProductThreshold)
+        : null;
+    const rawCharge =
+      svc?.deliveryCharge ?? tenantCfg?.deliveryConfig?.defaultShippingCharge;
+    const deliveryCharge =
+      rawCharge !== undefined &&
+      rawCharge !== null &&
+      Number.isFinite(Number(rawCharge))
+        ? Number(rawCharge)
+        : null;
+
+    const rawRestrictions = (raw as any).deliveryRestrictions;
+    const deliveryRestrictions = Array.isArray(rawRestrictions)
+      ? rawRestrictions.map((r: any) => String(r || '').trim()).filter(Boolean)
+      : [];
+
+    const activeWarehouses = companyAdminDataService
+      .getTenantWarehouses(cleanTenant)
+      .filter((w: any) => w.isActive !== false);
+    const matchedWh = (raw as any).warehouseId
+      ? activeWarehouses.find((w: any) => w.id === (raw as any).warehouseId)
+      : undefined;
+
     return {
       success: true,
-      data: enrichStorefrontProduct(raw, cleanTenant)
+      data: {
+        ...enriched,
+        deliveryInfo: {
+          freeDeliveryThreshold,
+          productFreeDeliveryThreshold,
+          deliveryCharge,
+          isFreeDeliveryEligible:
+            (raw as any).isFreeDeliveryEligible !== false &&
+            (raw as any).categoryAttributes?.freeDeliveryEligible !== false,
+          deliveryRestrictions,
+          codEnabled: tenantCfg?.paymentConfig?.codEnabled ?? true,
+          codMaxOrderValue: tenantCfg?.paymentConfig?.codMaxOrderValue ?? null,
+          assignedWarehouse:
+            svc?.assignedWarehouse ||
+            svc?.warehouseName ||
+            matchedWh?.name ||
+            null,
+          warehouseId: svc?.warehouseId || matchedWh?.id || null,
+          warehouseCity: matchedWh?.city || enriched.vendorCity || null,
+          isServiceable: svc ? Boolean(svc.isServiceable) : null,
+          etaMinutes: svc?.etaMinutes ?? null,
+          etaText: svc?.etaText ?? tenantCfg?.deliveryConfig?.expressEtaText ?? null,
+          deliveryMessage: svc?.message ?? null,
+        },
+      },
     };
   }
 

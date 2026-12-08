@@ -52,22 +52,33 @@ class ProductCardSkeleton extends StatelessWidget {
         borderRadius: AppRadius.lgAll,
         border: Border.all(color: AppColors.border),
       ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 5,
-            child: ShimmerBox(height: double.infinity),
-          ),
-          SizedBox(height: AppSpacing.sm),
-          ShimmerBox(width: 72, height: 10),
-          SizedBox(height: AppSpacing.xs),
-          ShimmerBox(height: 14),
-          SizedBox(height: AppSpacing.xs),
-          ShimmerBox(width: 90, height: 12),
-          SizedBox(height: AppSpacing.sm),
-          ShimmerBox(height: 32),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Bounded cards (GridView / carousel with fixed extent) stretch the
+          // image skeleton vertically; unbounded sliver footers must size cleanly.
+          final hasBoundedHeight = constraints.hasBoundedHeight;
+          return Column(
+            mainAxisSize: hasBoundedHeight ? MainAxisSize.max : MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (hasBoundedHeight)
+                const Expanded(
+                  flex: 5,
+                  child: ShimmerBox(height: double.infinity),
+                )
+              else
+                const ShimmerBox(height: 120),
+              const SizedBox(height: AppSpacing.sm),
+              const ShimmerBox(width: 72, height: 10),
+              const SizedBox(height: AppSpacing.xs),
+              const ShimmerBox(height: 14),
+              const SizedBox(height: AppSpacing.xs),
+              const ShimmerBox(width: 90, height: 12),
+              const SizedBox(height: AppSpacing.sm),
+              const ShimmerBox(height: 32),
+            ],
+          );
+        },
       ),
     );
   }

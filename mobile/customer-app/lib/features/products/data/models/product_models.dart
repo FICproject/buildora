@@ -371,6 +371,7 @@ class ProductDetailModel {
           id: vId,
           sku: (rawVar['sku'] ?? '').toString().trim(),
           name: vName,
+          unit: (rawVar['unit'] ?? rawVar['packSize'] ?? '').toString().trim(),
           attributes: vAttrs,
           price: _toDouble(rawVar['price'], fallback: price),
           mrp: _toDouble(rawVar['mrp'], fallback: mrp),
@@ -387,6 +388,102 @@ class ProductDetailModel {
                   .clamp(0, 100000)
               : null,
         ));
+      }
+    }
+
+    // 3b. Dynamic attribute synthesis & option enrichment from multi-variant matrix
+    if (variants.isNotEmpty) {
+      String inferUiType(String key, int optionCount) {
+        final lower = key.toLowerCase();
+        if (lower.contains('color') ||
+            lower.contains('colour') ||
+            lower.contains('shade')) {
+          return 'color_swatches';
+        }
+        if (optionCount > 6) return 'dropdown';
+        if (lower.contains('pack') ||
+            lower.contains('size') ||
+            lower.contains('volume') ||
+            lower.contains('weight') ||
+            lower.contains('length') ||
+            lower.contains('diameter') ||
+            lower.contains('dimension')) {
+          return 'cards';
+        }
+        return 'pills';
+      }
+
+      // Collect attribute keys and ordered unique option values from variants
+      final variantAttrKeys = <String>[];
+      final variantAttrValues = <String, List<String>>{};
+      for (final v in variants) {
+        v.attributes.forEach((k, val) {
+          final cleanKey = k.trim();
+          final cleanVal = val.trim();
+          if (cleanKey.isEmpty || cleanVal.isEmpty) return;
+          if (!variantAttrValues.containsKey(cleanKey)) {
+            variantAttrKeys.add(cleanKey);
+            variantAttrValues[cleanKey] = <String>[];
+          }
+          final existingVals = variantAttrValues[cleanKey]!;
+          if (!existingVals
+              .any((e) => e.toLowerCase() == cleanVal.toLowerCase())) {
+            existingVals.add(cleanVal);
+          }
+        });
+      }
+
+      // Supplement any explicit attribute groups with options discovered in variants
+      for (var i = 0; i < attributes.length; i++) {
+        final grp = attributes[i];
+        final matchedKey = variantAttrKeys.firstWhere(
+          (k) => k.toLowerCase() == grp.name.toLowerCase(),
+          orElse: () => '',
+        );
+        if (matchedKey.isEmpty) continue;
+        final mergedOpts = List<ProductAttributeOption>.from(grp.options);
+        for (final val in variantAttrValues[matchedKey]!) {
+          if (!mergedOpts
+              .any((o) => o.value.toLowerCase() == val.toLowerCase())) {
+            mergedOpts.add(ProductAttributeOption(value: val, label: val));
+          }
+        }
+        if (mergedOpts.length != grp.options.length) {
+          attributes[i] = ProductAttributeGroup(
+            id: grp.id,
+            name: grp.name,
+            uiType: grp.uiType,
+            options: mergedOpts,
+            required: grp.required,
+          );
+        }
+      }
+
+      // Synthesize missing attribute groups when variants > 1 expose unrendered keys
+      if (variants.length > 1) {
+        for (final key in variantAttrKeys) {
+          final alreadyPresent = attributes
+              .any((a) => a.name.toLowerCase() == key.toLowerCase());
+          if (alreadyPresent) continue;
+          final vals = variantAttrValues[key] ?? const [];
+          if (vals.length <= 1 && attributes.isNotEmpty) continue;
+          if (vals.isEmpty) continue;
+          final safeId = key
+              .toLowerCase()
+              .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+              .replaceAll(RegExp(r'^-|-$'), '');
+          attributes.add(
+            ProductAttributeGroup(
+              id: 'attr-${safeId.isEmpty ? 'opt' : safeId}',
+              name: key,
+              uiType: inferUiType(key, vals.length),
+              options: vals
+                  .map((v) => ProductAttributeOption(value: v, label: v))
+                  .toList(growable: false),
+              required: true,
+            ),
+          );
+        }
       }
     }
 
@@ -526,6 +623,81 @@ class ProductDetailModel {
       }
     }
 
+    // 8. Delivery Info & Restrictions (strictly backend-provided, never invented)
+    ProductDeliveryMeta? deliveryInfo;
+    final rawDelivery = json['deliveryInfo'];
+    final deliveryMap = rawDelivery is Map
+        ? Map<String, dynamic>.from(rawDelivery)
+        : <String, dynamic>{};
+    final hasAnyDeliveryField = deliveryMap.isNotEmpty ||
+        json.containsKey('freeDeliveryThreshold') ||
+        json.containsKey('deliveryCharge') ||
+        json.containsKey('isFreeDeliveryEligible') ||
+        json.containsKey('deliveryRestrictions');
+    if (hasAnyDeliveryField) {
+      double? parseNullableNum(dynamic v) {
+        if (v is num) return v.toDouble();
+        if (v is String && v.trim().isNotEmpty) {
+          return double.tryParse(v.trim());
+        }
+        return null;
+      }
+
+      final rawWh =
+          (deliveryMap['assignedWarehouse'] ?? json['assignedWarehouse'] ?? '')
+              .toString()
+              .trim();
+      final rawWhId =
+          (deliveryMap['warehouseId'] ?? json['warehouseId'] ?? '')
+              .toString()
+              .trim();
+      final rawWhCity =
+          (deliveryMap['warehouseCity'] ?? json['warehouseCity'] ?? '')
+              .toString()
+              .trim();
+      final rawEtaText =
+          (deliveryMap['etaText'] ?? json['etaText'] ?? '').toString().trim();
+      final rawMsg =
+          (deliveryMap['deliveryMessage'] ?? json['deliveryMessage'] ?? '')
+              .toString()
+              .trim();
+      deliveryInfo = ProductDeliveryMeta(
+        freeDeliveryThreshold: parseNullableNum(
+          deliveryMap['freeDeliveryThreshold'] ?? json['freeDeliveryThreshold'],
+        ),
+        productFreeDeliveryThreshold: parseNullableNum(
+          deliveryMap['productFreeDeliveryThreshold'] ??
+              json['productFreeDeliveryThreshold'],
+        ),
+        deliveryCharge: parseNullableNum(
+          deliveryMap['deliveryCharge'] ?? json['deliveryCharge'],
+        ),
+        isFreeDeliveryEligible: (deliveryMap['isFreeDeliveryEligible'] ??
+                json['isFreeDeliveryEligible']) !=
+            false,
+        deliveryRestrictions: _toStringList(
+          deliveryMap['deliveryRestrictions'] ?? json['deliveryRestrictions'],
+        ),
+        codEnabled: deliveryMap['codEnabled'] is bool
+            ? deliveryMap['codEnabled'] as bool
+            : (json['codEnabled'] is bool ? json['codEnabled'] as bool : null),
+        codMaxOrderValue: parseNullableNum(
+          deliveryMap['codMaxOrderValue'] ?? json['codMaxOrderValue'],
+        ),
+        assignedWarehouse: rawWh.isNotEmpty ? rawWh : null,
+        warehouseId: rawWhId.isNotEmpty ? rawWhId : null,
+        warehouseCity: rawWhCity.isNotEmpty ? rawWhCity : null,
+        isServiceable: deliveryMap['isServiceable'] is bool
+            ? deliveryMap['isServiceable'] as bool
+            : null,
+        etaMinutes: deliveryMap['etaMinutes'] is num
+            ? (deliveryMap['etaMinutes'] as num).toInt()
+            : null,
+        etaText: rawEtaText.isNotEmpty ? rawEtaText : null,
+        deliveryMessage: rawMsg.isNotEmpty ? rawMsg : null,
+      );
+    }
+
     return ProductDetail(
       id: id,
       slug: slug,
@@ -582,6 +754,7 @@ class ProductDetailModel {
       attributes: attributes,
       variants: variants,
       bulkPricing: bulkTiers,
+      deliveryInfo: deliveryInfo,
       fetchedAt: fetchedAt ?? DateTime.now(),
     );
   }

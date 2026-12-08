@@ -23,6 +23,33 @@ final productRepositoryProvider = Provider<ProductRepository>((ref) {
 /// Reuses Phase 6 `catalogListingProvider` without duplicating product listing state.
 final productListingProvider = catalogListingProvider;
 
+/// Preserves customer-selected product attribute options across navigation and refreshes.
+class ProductSelectionMemoryNotifier
+    extends Notifier<Map<String, Map<String, String>>> {
+  @override
+  Map<String, Map<String, String>> build() => const {};
+
+  Map<String, String>? readFor(String key) => state[key.trim().toLowerCase()];
+
+  void saveFor(List<String> keys, Map<String, String> attrs) {
+    if (attrs.isEmpty) return;
+    final next = Map<String, Map<String, String>>.from(state);
+    final snapshot = Map<String, String>.unmodifiable(attrs);
+    for (final raw in keys) {
+      final clean = raw.trim().toLowerCase();
+      if (clean.isNotEmpty) {
+        next[clean] = snapshot;
+      }
+    }
+    state = next;
+  }
+}
+
+final productSelectionMemoryProvider = NotifierProvider<
+    ProductSelectionMemoryNotifier, Map<String, Map<String, String>>>(
+  ProductSelectionMemoryNotifier.new,
+);
+
 /// Complete state for a live Product Details screen.
 class ProductDetailsViewState {
   final ProductDetail? product;
@@ -62,9 +89,41 @@ class ProductDetailsViewState {
     return 0;
   }
 
+  String get effectiveSku {
+    final vSku = selectedVariant?.sku.trim() ?? '';
+    if (vSku.isNotEmpty) return vSku;
+    return product?.sku ?? '';
+  }
+
+  String get effectiveUnit {
+    final vUnit = selectedVariant?.unit.trim() ?? '';
+    if (vUnit.isNotEmpty) return vUnit;
+    final vName = selectedVariant?.name.trim() ?? '';
+    if (vName.isNotEmpty) return vName;
+    return product?.unit ?? '';
+  }
+
+  bool get hasMissingRequiredAttributes {
+    final prod = product;
+    if (prod == null) return false;
+    for (final attr in prod.attributes) {
+      if (!attr.required || attr.options.isEmpty) continue;
+      final selectedVal = selectedAttributes[attr.name]?.trim() ?? '';
+      if (selectedVal.isEmpty) return true;
+      final matchesOption = attr.options.any(
+        (o) => o.value.toLowerCase() == selectedVal.toLowerCase(),
+      );
+      if (!matchesOption) return true;
+    }
+    return false;
+  }
+
   ProductAvailabilityStatus get availabilityStatus {
     final prod = product;
     if (prod == null) return ProductAvailabilityStatus.unavailable;
+    if (hasMissingRequiredAttributes) {
+      return ProductAvailabilityStatus.unavailable;
+    }
     return prod.resolveAvailability(selectedVariant);
   }
 
@@ -164,28 +223,72 @@ class ProductDetailsController extends Notifier<ProductDetailsViewState> {
     );
 
     try {
-      final prod = await ref.read(productRepositoryProvider).loadProductDetail(
-            idOrSlug,
-            forceRefresh: forceRefresh,
-            cancelToken: detailToken,
-          );
+      final repo = ref.read(productRepositoryProvider);
+      final activePincode = ref.read(appShellProvider).pincode;
+      final prod = repo is ProductRepositoryImpl
+          ? await repo.loadProductDetailForPincode(
+              idOrSlug,
+              pincode: activePincode,
+              forceRefresh: forceRefresh,
+              cancelToken: detailToken,
+            )
+          : await repo.loadProductDetail(
+              idOrSlug,
+              forceRefresh: forceRefresh,
+              cancelToken: detailToken,
+            );
       if (detailToken.isCancelled) return;
 
+      final memory = ref.read(productSelectionMemoryProvider.notifier);
+      final savedAttrs = state.selectedAttributes.isNotEmpty
+          ? state.selectedAttributes
+          : (memory.readFor(idOrSlug) ??
+              memory.readFor(prod.id) ??
+              memory.readFor(prod.slug));
+
       final initAttrs = <String, String>{};
+      final preferredVariant = prod.findPreferredInitialVariant();
+
       if (prod.attributes.isNotEmpty) {
         for (final attr in prod.attributes) {
-          if (attr.options.isNotEmpty) {
+          if (attr.options.isEmpty) continue;
+          final savedVal = savedAttrs?[attr.name];
+          if (savedVal != null &&
+              attr.options.any(
+                  (o) => o.value.toLowerCase() == savedVal.toLowerCase())) {
+            final exactOpt = attr.options.firstWhere(
+              (o) => o.value.toLowerCase() == savedVal.toLowerCase(),
+            );
+            initAttrs[attr.name] = exactOpt.value;
+          } else if (preferredVariant != null &&
+              preferredVariant.attributes[attr.name] != null) {
+            initAttrs[attr.name] = preferredVariant.attributes[attr.name]!;
+          } else {
             initAttrs[attr.name] = attr.options.first.value;
           }
         }
-      } else if (prod.variants.isNotEmpty) {
-        initAttrs.addAll(prod.variants.first.attributes);
+      } else if (preferredVariant != null &&
+          preferredVariant.attributes.isNotEmpty) {
+        initAttrs.addAll(preferredVariant.attributes);
       }
 
-      final initialVariant = initAttrs.isNotEmpty
-          ? (prod.findBestVariantForAttributes(initAttrs) ??
-              (prod.variants.isNotEmpty ? prod.variants.first : null))
-          : (prod.variants.isNotEmpty ? prod.variants.first : null);
+      ProductVariantItem? initialVariant;
+      if (initAttrs.isNotEmpty) {
+        initialVariant = prod.findExactVariantForAttributes(initAttrs) ??
+            prod.findBestVariantForAttributes(initAttrs) ??
+            preferredVariant;
+        if (initialVariant != null && initialVariant.attributes.isNotEmpty) {
+          for (final entry in initialVariant.attributes.entries) {
+            initAttrs[entry.key] = entry.value;
+          }
+        }
+      } else {
+        initialVariant = preferredVariant;
+      }
+
+      if (initAttrs.isNotEmpty) {
+        memory.saveFor([idOrSlug, prod.id, prod.slug], initAttrs);
+      }
 
       var initialImgIdx = 0;
       if (initialVariant != null && initialVariant.imageUrl.isNotEmpty) {
@@ -258,11 +361,57 @@ class ProductDetailsController extends Notifier<ProductDetailsViewState> {
     final prod = state.product;
     if (prod == null) return;
 
-    final nextAttrs = Map<String, String>.from(state.selectedAttributes)
+    var nextAttrs = Map<String, String>.from(state.selectedAttributes)
       ..[attrName] = value;
 
-    final matched = prod.findExactVariantForAttributes(nextAttrs) ??
-        prod.findBestVariantForAttributes(nextAttrs);
+    ProductVariantItem? matched;
+    if (prod.variants.isNotEmpty) {
+      final exact = prod.findExactVariantForAttributes(nextAttrs);
+      if (exact != null && exact.isCombinable) {
+        matched = exact;
+      } else {
+        // Look for any combinable variant matching this newly selected attribute,
+        // preferring one that preserves as many other selected attributes as possible.
+        final combinableWithAttr = prod.variants.where(
+          (v) =>
+              v.isCombinable &&
+              v.attributes[attrName]?.toLowerCase() == value.toLowerCase(),
+        );
+        if (combinableWithAttr.isNotEmpty) {
+          ProductVariantItem? best;
+          var bestScore = -1;
+          var bestInStock = false;
+          for (final v in combinableWithAttr) {
+            var score = 0;
+            for (final entry in nextAttrs.entries) {
+              if (v.attributes[entry.key]?.toLowerCase() ==
+                  entry.value.toLowerCase()) {
+                score++;
+              }
+            }
+            if (score > bestScore ||
+                (score == bestScore && v.hasStock && !bestInStock)) {
+              bestScore = score;
+              best = v;
+              bestInStock = v.hasStock;
+            }
+          }
+          matched = best;
+          if (matched != null && matched.attributes.isNotEmpty) {
+            nextAttrs = {
+              ...nextAttrs,
+              ...matched.attributes,
+            };
+          }
+        } else {
+          matched = exact;
+        }
+      }
+    }
+
+    ref
+        .read(productSelectionMemoryProvider.notifier)
+        .saveFor([idOrSlug, prod.id, prod.slug], nextAttrs);
 
     var nextImgIndex = state.activeImageIndex;
     if (matched != null && matched.imageUrl.isNotEmpty) {
@@ -282,6 +431,13 @@ class ProductDetailsController extends Notifier<ProductDetailsViewState> {
     final prod = state.product;
     if (prod == null || !variant.isCombinable) return;
 
+    final nextAttrs = variant.attributes.isNotEmpty
+        ? variant.attributes
+        : state.selectedAttributes;
+    ref
+        .read(productSelectionMemoryProvider.notifier)
+        .saveFor([idOrSlug, prod.id, prod.slug], nextAttrs);
+
     var nextImgIndex = state.activeImageIndex;
     if (variant.imageUrl.isNotEmpty) {
       final idx = prod.imageUrls.indexOf(variant.imageUrl);
@@ -289,9 +445,7 @@ class ProductDetailsController extends Notifier<ProductDetailsViewState> {
     }
 
     state = state.copyWith(
-      selectedAttributes: variant.attributes.isNotEmpty
-          ? variant.attributes
-          : state.selectedAttributes,
+      selectedAttributes: nextAttrs,
       selectedVariant: variant,
       activeImageIndex: nextImgIndex,
     );

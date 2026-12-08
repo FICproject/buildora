@@ -42,7 +42,8 @@ export class ServiceabilityController {
 
     const cleanTenant = tenantId || DEFAULT_TENANT_ID;
     const postal = await postalLookupService.lookup(cleaned);
-    const svc = companyAdminDataService.checkTenantPincodeServiceability(cleanTenant, cleaned);
+    const svc = companyAdminDataService.checkTenantPincodeServiceability(cleanTenant, cleaned) as any;
+    const tenantCfg = companyAdminDataService.getTenantConfig(cleanTenant);
 
     const payload = {
       pincode: cleaned,
@@ -51,12 +52,18 @@ export class ServiceabilityController {
       city: svc.isServiceable && svc.city ? svc.city : postal.city,
       district: postal.district,
       localities: postal.localities || [],
+      locality: svc.locality || (postal.localities && postal.localities[0]) || '',
+      zone: svc.zone || svc.deliveryZone || '',
+      assignedWarehouse: svc.assignedWarehouse || svc.warehouseName || null,
+      warehouseId: svc.warehouseId || null,
       isServiceable: svc.isServiceable,
       etaMinutes: svc.etaMinutes,
       etaText: svc.etaText,
       expressAvailable: svc.expressAvailable,
-      deliveryCharge: svc.deliveryCharge,
-      freeDeliveryThreshold: svc.freeDeliveryThreshold,
+      deliveryCharge: svc.deliveryCharge ?? null,
+      freeDeliveryThreshold: svc.freeDeliveryThreshold ?? null,
+      codEnabled: tenantCfg?.paymentConfig?.codEnabled ?? true,
+      codMaxOrderValue: tenantCfg?.paymentConfig?.codMaxOrderValue ?? null,
       message: svc.message,
       source: postal.source,
     };

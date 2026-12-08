@@ -458,7 +458,10 @@ class _CartScreenState extends ConsumerState<CartScreen>
         final groups = state.vendorGroups;
         final shell = ref.watch(appShellProvider);
         final checkoutState = ref.watch(checkoutProvider);
-        final freeThreshold = shell.freeDeliveryThreshold;
+        final freeThreshold =
+            state.summary.freeDeliveryThreshold ??
+            shell.freeDeliveryThreshold ??
+            1000.0;
         final cartSub = state.summary.discountedSubtotal;
         final freeRemaining = (freeThreshold - cartSub).clamp(0.0, freeThreshold);
         final freeProgress = freeThreshold > 0

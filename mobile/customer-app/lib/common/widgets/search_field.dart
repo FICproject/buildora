@@ -32,6 +32,7 @@ class BuildoraSearchField extends StatelessWidget {
     return TextField(
       controller: controller,
       readOnly: readOnly,
+      canRequestFocus: !readOnly,
       autofocus: autofocus,
       onTap: onTap,
       onChanged: onChanged,

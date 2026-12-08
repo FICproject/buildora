@@ -34,11 +34,22 @@ class ProductDetailsScreen extends ConsumerWidget {
   ) async {
     final prod = state.product;
     if (prod == null) return;
-    final variant = state.selectedVariant;
-    if (prod.variants.length > 1 && variant == null) {
+    if (state.hasMissingRequiredAttributes) {
       BuildoraFeedback.showSnackbar(
         context,
-        message: 'Please select a purchasable variant first.',
+        message: 'Please select all required product options first.',
+        tone: BuildoraFeedbackTone.info,
+      );
+      return;
+    }
+    final variant = state.selectedVariant;
+    if (prod.variants.isNotEmpty &&
+        (variant == null || !variant.isCombinable || !variant.hasStock)) {
+      BuildoraFeedback.showSnackbar(
+        context,
+        message: variant == null || !variant.isCombinable
+            ? 'Please select a purchasable variant first.'
+            : 'Selected option (${variant.name}) is currently out of stock.',
         tone: BuildoraFeedbackTone.info,
       );
       return;
@@ -56,7 +67,7 @@ class ProductDetailsScreen extends ConsumerWidget {
             brand: prod.brand,
             imageUrl:
                 state.galleryImages.isNotEmpty ? state.galleryImages.first : '',
-            unit: variant?.name ?? prod.unit,
+            unit: state.effectiveUnit,
             price: state.effectivePrice,
             mrp: state.effectiveMrp,
             gstRate: prod.gstRate ?? 18,
@@ -219,6 +230,7 @@ class ProductDetailsScreen extends ConsumerWidget {
           AppSpacing.xxl,
         ),
         children: [
+          // SECTION 1 – PRODUCT IDENTIFICATION
           ProductImageGallery(
             imageUrls: state.galleryImages,
             activeIndex: state.activeImageIndex,
@@ -227,21 +239,32 @@ class ProductDetailsScreen extends ConsumerWidget {
             onIndexChanged: notifier.setImageIndex,
           ),
           const SizedBox(height: AppSpacing.md),
-          ProductHeaderAndPricingSection(
-            state: state,
-            deliveryPincode: pincode,
-            deliveryCity: city,
-          ),
+          ProductIdentificationSection(state: state),
+
+          // SECTION 2 – PRODUCT-SPECIFIC FILTERS / SELECTABLE ATTRIBUTES
           if (prod.attributes.isNotEmpty || prod.variants.length > 1) ...[
             const SizedBox(height: AppSpacing.md),
             ProductVariantSelector(
               product: prod,
               selectedAttributes: state.selectedAttributes,
               selectedVariant: state.selectedVariant,
+              hasMissingRequiredAttributes: state.hasMissingRequiredAttributes,
               onSelectAttribute: notifier.selectAttribute,
               onSelectVariantDirect: notifier.selectVariantDirect,
             ),
           ],
+
+          // SECTION 3 – DELIVERY AND AVAILABILITY INFORMATION
+          const SizedBox(height: AppSpacing.md),
+          ProductDeliveryAndAvailabilitySection(
+            state: state,
+            deliveryPincode: pincode,
+            deliveryCity: city,
+          ),
+
+          // SECTION 4 – SECONDARY INFORMATION (Compare, Specs, Address, Policy)
+          const SizedBox(height: AppSpacing.md),
+          ProductCompareSpecsCard(state: state),
           if (prod.highlights.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             ProductHighlightsSection(highlights: prod.highlights),
@@ -250,8 +273,18 @@ class ProductDetailsScreen extends ConsumerWidget {
           ProductDescriptionSection(product: prod),
           if (prod.specifications.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
-            ProductSpecificationsSection(specifications: prod.specifications),
+            ProductSpecificationsSection(
+              specifications: prod.specifications,
+              selectedVariant: state.selectedVariant,
+              selectedAttributes: state.selectedAttributes,
+            ),
           ],
+          const SizedBox(height: AppSpacing.md),
+          ProductDeliveryDispatchDetailsSection(
+            state: state,
+            deliveryPincode: pincode,
+            deliveryCity: city,
+          ),
           if (prod.faqs.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             ProductFaqsAccordionSection(faqs: prod.faqs),

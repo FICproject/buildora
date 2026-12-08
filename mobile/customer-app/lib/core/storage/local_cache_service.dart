@@ -14,6 +14,10 @@ class LocalCacheService {
   static const String _isServiceableKey = 'buildora_selected_is_serviceable';
   static const String _localityKey = 'buildora_selected_locality';
   static const String _locationLabelKey = 'buildora_selected_location_label';
+  static const String _freeDeliveryThresholdKey =
+      'buildora_free_delivery_threshold';
+  static const String _deliveryChargeKey = 'buildora_delivery_charge';
+  static const String _assignedWarehouseKey = 'buildora_assigned_warehouse';
   static const String _searchHistoryKey = 'buildora_search_history';
   static const String _guestCartKey = 'buildora_guest_cart_json';
   static const String _themeModeKey = 'buildora_theme_mode';
@@ -71,6 +75,14 @@ class LocalCacheService {
   String get selectedLocationLabel =>
       _prefs.getString(_locationLabelKey) ?? 'Delivery Site';
 
+  double? get selectedFreeDeliveryThreshold =>
+      _prefs.getDouble(_freeDeliveryThresholdKey);
+
+  double? get selectedDeliveryCharge => _prefs.getDouble(_deliveryChargeKey);
+
+  String? get selectedAssignedWarehouse =>
+      _prefs.getString(_assignedWarehouseKey);
+
   Future<void> saveLocation({
     required String pincode,
     required String city,
@@ -80,6 +92,9 @@ class LocalCacheService {
     int? etaMinutes,
     String? etaText,
     bool? isServiceable,
+    double? freeDeliveryThreshold,
+    double? deliveryCharge,
+    String? assignedWarehouse,
   }) async {
     await _prefs.setString(_pincodeKey, pincode);
     await _prefs.setString(_cityKey, city);
@@ -102,6 +117,21 @@ class LocalCacheService {
     }
     if (isServiceable != null) {
       await _prefs.setBool(_isServiceableKey, isServiceable);
+    }
+    if (freeDeliveryThreshold != null) {
+      await _prefs.setDouble(
+          _freeDeliveryThresholdKey, freeDeliveryThreshold);
+    }
+    if (deliveryCharge != null) {
+      await _prefs.setDouble(_deliveryChargeKey, deliveryCharge);
+    }
+    if (assignedWarehouse != null) {
+      if (assignedWarehouse.trim().isNotEmpty) {
+        await _prefs.setString(
+            _assignedWarehouseKey, assignedWarehouse.trim());
+      } else {
+        await _prefs.remove(_assignedWarehouseKey);
+      }
     }
   }
 

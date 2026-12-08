@@ -579,8 +579,14 @@ void main() {
     expect(find.text('Incl. of 28% GST • Per 50 Kg Bag'), findsOneWidget);
     expect(find.text('4.9'), findsNothing);
     expect(find.byIcon(Icons.star_rounded), findsNothing);
-    expect(find.text('Sold & dispatched by Supreme Materials BLR (Bengaluru)'),
-        findsOneWidget);
+    // Duplicate corner Pack Size label is removed (Part 3)
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('pdp_variant_attributes_section')),
+        matching: find.text('50 Kg'),
+      ),
+      findsOneWidget,
+    );
 
     // Swipe horizontally across main gallery image updates counter 1/3 -> 2/3 -> 1/3
     await tester.fling(
@@ -607,8 +613,8 @@ void main() {
 
     // Selecting 5 Kg variant updates price dynamically from 1,240 to 140
     await tester.scrollUntilVisible(
-      find.byKey(const Key('pdp_card_attr-pack_5 Kg')),
-      150,
+      find.byKey(const Key('pdp_card_attr-pack_5 Kg')).hitTestable(),
+      120,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.byKey(const Key('pdp_card_attr-pack_5 Kg')));
@@ -616,9 +622,27 @@ void main() {
     expect(find.text('₹140'), findsWidgets);
 
     // Unavailable 1 Kg option is disabled cleanly
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('pdp_card_attr-pack_1 Kg')).hitTestable(),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byKey(const Key('pdp_card_attr-pack_1 Kg')));
     await tester.pumpAndSettle();
     expect(find.text('₹140'), findsWidgets);
+
+    // Delivery & Availability section sits below selectable attributes (Part 4)
+    await tester.scrollUntilVisible(
+      find.text('Sold & dispatched by Supreme Materials BLR (Bengaluru)'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Sold & dispatched by Supreme Materials BLR (Bengaluru)'),
+        findsOneWidget);
+
+    // Go to My Orders shortcut is removed from Return & Exchange Policy (Part 1)
+    expect(find.byKey(const Key('pdp_policy_orders_link')), findsNothing);
+    expect(find.textContaining('Go to My Orders'), findsNothing);
 
     // Scroll through Highlights -> Description -> Specifications -> FAQs
     await tester.scrollUntilVisible(

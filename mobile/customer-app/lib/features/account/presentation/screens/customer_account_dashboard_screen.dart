@@ -238,7 +238,7 @@ class _CustomerAccountDashboardScreenState
                               iconBg: AppColors.errorBg,
                               iconColor: AppColors.error,
                               ctaLabel: 'View Wishlist',
-                              onTap: () => context.push(RouteNames.wishlist),
+                              onTap: () => context.go(RouteNames.wishlist),
                             ),
                           ),
                         ],

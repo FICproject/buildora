@@ -88,6 +88,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () {
+            FocusManager.instance.primaryFocus?.unfocus();
             if (context.canPop()) {
               context.pop();
             } else {
@@ -245,15 +246,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         if (exploreCats.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.lg),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Shop by Category',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+              Expanded(
+                child: Text(
+                  'Shop by Category',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
               ),
               TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: Size.zero,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 onPressed: () => context.push(RouteNames.productListing),
                 child: const Text('View All →'),
               ),

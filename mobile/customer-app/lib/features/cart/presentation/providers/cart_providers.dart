@@ -196,6 +196,7 @@ class CartNotifier extends Notifier<CartUiState> {
     try {
       if (_isAuthenticated) {
         final serverSnapshot = await repo.fetchServerCart();
+        if (!ref.mounted) return;
         final notice = serverSnapshot.adjustments.isNotEmpty
             ? serverSnapshot.adjustments.first
             : null;
@@ -222,7 +223,9 @@ class CartNotifier extends Notifier<CartUiState> {
           return;
         }
         final validated = await repo.validateGuestItems(guestItems: cached);
+        if (!ref.mounted) return;
         await repo.saveLocalGuestCart(validated.allDisplayItems);
+        if (!ref.mounted) return;
         final notice = validated.adjustments.isNotEmpty
             ? validated.adjustments.first
             : null;
@@ -237,6 +240,7 @@ class CartNotifier extends Notifier<CartUiState> {
         _syncBadgeCount(validated);
       }
     } catch (e) {
+      if (!ref.mounted) return;
       final msg = e is CartFailure
           ? e.message
           : 'Unable to validate cart right now. Please try again.';
@@ -697,6 +701,9 @@ class CartNotifier extends Notifier<CartUiState> {
       return const CartActionResult(success: true, message: 'Cart cleared');
     } catch (e) {
       final msg = e is CartFailure ? e.message : 'Unable to clear cart.';
+      if (!ref.mounted) {
+        return CartActionResult(success: false, message: msg);
+      }
       state = state.copyWith(isLoading: false, errorMessage: msg);
       return CartActionResult(success: false, message: msg);
     }

@@ -165,14 +165,23 @@ class ProductHorizontalList extends ConsumerWidget {
       textScale: textScale,
     );
 
+    final uniqueProducts = <HomeProduct>[];
+    final seenIds = <String>{};
+    for (final item in products) {
+      if (seenIds.add(item.id)) {
+        uniqueProducts.add(item);
+      }
+    }
+
     return SizedBox(
       height: carouselHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: products.length,
+        addAutomaticKeepAlives: false,
+        itemCount: uniqueProducts.length,
         separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
         itemBuilder: (ctx, idx) {
-          final product = products[idx];
+          final product = uniqueProducts[idx];
           final effectiveStock = product.isEffectivelyOutOfStock
               ? 0
               : product.availableStock.clamp(1, 99999);

@@ -117,12 +117,23 @@ class PincodeServiceabilityModel {
             .toList(growable: false)
         : const <String>[];
 
+    final rawWarehouse =
+        (json['assignedWarehouse'] ?? json['warehouseName'] ?? '')
+            .toString()
+            .trim();
+    final rawWarehouseId =
+        (json['warehouseId'] ?? json['warehouse'] ?? '').toString().trim();
+
     return PincodeServiceabilityInfo(
       pincode: (json['pincode'] ?? '').toString().trim(),
       country: (json['country'] ?? 'India').toString().trim(),
       state: (json['state'] ?? '').toString().trim(),
       city: (json['city'] ?? '').toString().trim(),
       district: (json['district'] ?? '').toString().trim(),
+      locality: (json['locality'] ?? json['area'] ?? '').toString().trim(),
+      zone: (json['zone'] ?? json['deliveryZone'] ?? '').toString().trim(),
+      assignedWarehouse: rawWarehouse.isNotEmpty ? rawWarehouse : null,
+      warehouseId: rawWarehouseId.isNotEmpty ? rawWarehouseId : null,
       localities: localities,
       isServiceable: json['isServiceable'] as bool? ?? false,
       etaMinutes: (json['etaMinutes'] as num?)?.toInt() ?? 0,
@@ -133,6 +144,10 @@ class PincodeServiceabilityModel {
           : null,
       freeDeliveryThreshold: json['freeDeliveryThreshold'] is num
           ? (json['freeDeliveryThreshold'] as num).toDouble()
+          : null,
+      codEnabled: json['codEnabled'] is bool ? json['codEnabled'] as bool : null,
+      codMaxOrderValue: json['codMaxOrderValue'] is num
+          ? (json['codMaxOrderValue'] as num).toDouble()
           : null,
       message: (json['message'] ?? '').toString().trim(),
     );

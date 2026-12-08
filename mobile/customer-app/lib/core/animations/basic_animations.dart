@@ -290,9 +290,11 @@ class BuildoraPageTransitions {
   static CustomTransitionPage<T> fadeSlidePage<T>({
     required LocalKey key,
     required Widget child,
+    String? name,
   }) {
     return CustomTransitionPage<T>(
       key: key,
+      name: name,
       child: child,
       transitionDuration: BuildoraMotion.normal,
       reverseTransitionDuration: BuildoraMotion.fast,
@@ -320,10 +322,12 @@ class BuildoraPageTransitions {
   static CustomTransitionPage<T> smoothFadePage<T>({
     required LocalKey key,
     required Widget child,
+    String? name,
     Duration duration = const Duration(milliseconds: 350),
   }) {
     return CustomTransitionPage<T>(
       key: key,
+      name: name,
       child: child,
       transitionDuration: duration,
       reverseTransitionDuration: BuildoraMotion.fast,

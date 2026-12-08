@@ -4008,8 +4008,20 @@ export class CompanyAdminDataService implements OnModuleInit {
   checkTenantPincodeServiceability(tenantId: string, rawPincode: string) {
     const clean = (rawPincode || '').trim();
     const tenant = this.getTenantConfig(tenantId);
-    const freeThreshold = Number(tenant?.deliveryConfig?.freeShippingThreshold ?? 1000);
-    const stdFee = Number(tenant?.deliveryConfig?.defaultShippingCharge ?? 199);
+    const rawTenantThreshold = tenant?.deliveryConfig?.freeShippingThreshold;
+    const tenantFreeThreshold =
+      rawTenantThreshold !== undefined &&
+      rawTenantThreshold !== null &&
+      Number.isFinite(Number(rawTenantThreshold))
+        ? Number(rawTenantThreshold)
+        : null;
+    const rawTenantFee = tenant?.deliveryConfig?.defaultShippingCharge;
+    const stdFee =
+      rawTenantFee !== undefined &&
+      rawTenantFee !== null &&
+      Number.isFinite(Number(rawTenantFee))
+        ? Number(rawTenantFee)
+        : null;
 
     // 1. Check DB/Admin-configured ServiceablePincode entries first
     const dbZone = (dbStore.pincodes as Record<string, any>)[clean];
@@ -4018,6 +4030,18 @@ export class CompanyAdminDataService implements OnModuleInit {
       const whMatch = this.getTenantWarehouses(tenantId).find(
         (w: any) => w.id === dbZone.warehouseId || w.name === dbZone.assignedWarehouse
       );
+      const zoneThreshold =
+        dbZone.freeDeliveryThreshold !== undefined &&
+        dbZone.freeDeliveryThreshold !== null &&
+        Number.isFinite(Number(dbZone.freeDeliveryThreshold))
+          ? Number(dbZone.freeDeliveryThreshold)
+          : tenantFreeThreshold;
+      const zoneDeliveryCharge =
+        dbZone.deliveryCharge !== undefined &&
+        dbZone.deliveryCharge !== null &&
+        Number.isFinite(Number(dbZone.deliveryCharge))
+          ? Number(dbZone.deliveryCharge)
+          : stdFee;
       return {
         pincode: clean,
         isServiceable: isActive,
@@ -4035,8 +4059,8 @@ export class CompanyAdminDataService implements OnModuleInit {
             ? tenant?.deliveryConfig?.expressEtaText || 'Delivery in 60 mins'
             : tenant?.deliveryConfig?.standardEtaText || `Delivery in ${dbZone.etaMinutes} mins`),
         expressAvailable: dbZone.expressAvailable !== false,
-        freeDeliveryThreshold: freeThreshold,
-        deliveryCharge: Number(dbZone.deliveryCharge ?? stdFee),
+        freeDeliveryThreshold: zoneThreshold,
+        deliveryCharge: zoneDeliveryCharge,
         message: isActive
           ? `Express construction supply delivery available in ${dbZone.city || tenant.city}`
           : `Pincode ${clean} is currently disabled for delivery.`,
@@ -4047,7 +4071,8 @@ export class CompanyAdminDataService implements OnModuleInit {
     const fallback = checkBengaluruServiceability(clean);
     return {
       ...fallback,
-      freeDeliveryThreshold: freeThreshold,
+      assignedWarehouse: fallback.warehouseName || fallback.warehouse || null,
+      freeDeliveryThreshold: tenantFreeThreshold,
       deliveryCharge: stdFee,
       etaText:
         fallback.isServiceable && fallback.etaMinutes <= 60

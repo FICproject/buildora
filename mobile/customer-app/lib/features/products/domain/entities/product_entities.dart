@@ -33,6 +33,7 @@ class ProductVariantItem {
   final String id;
   final String sku;
   final String name;
+  final String unit;
   final Map<String, String> attributes;
   final double price;
   final double mrp;
@@ -48,6 +49,7 @@ class ProductVariantItem {
     required this.id,
     this.sku = '',
     required this.name,
+    this.unit = '',
     this.attributes = const {},
     required this.price,
     this.mrp = 0,
@@ -152,6 +154,41 @@ enum ProductAvailabilityStatus {
   unavailable,
 }
 
+/// Backend-resolved delivery configuration & zone eligibility metadata for PDP.
+class ProductDeliveryMeta {
+  final double? freeDeliveryThreshold;
+  final double? productFreeDeliveryThreshold;
+  final double? deliveryCharge;
+  final bool isFreeDeliveryEligible;
+  final List<String> deliveryRestrictions;
+  final bool? codEnabled;
+  final double? codMaxOrderValue;
+  final String? assignedWarehouse;
+  final String? warehouseId;
+  final String? warehouseCity;
+  final bool? isServiceable;
+  final int? etaMinutes;
+  final String? etaText;
+  final String? deliveryMessage;
+
+  const ProductDeliveryMeta({
+    this.freeDeliveryThreshold,
+    this.productFreeDeliveryThreshold,
+    this.deliveryCharge,
+    this.isFreeDeliveryEligible = true,
+    this.deliveryRestrictions = const [],
+    this.codEnabled,
+    this.codMaxOrderValue,
+    this.assignedWarehouse,
+    this.warehouseId,
+    this.warehouseCity,
+    this.isServiceable,
+    this.etaMinutes,
+    this.etaText,
+    this.deliveryMessage,
+  });
+}
+
 /// Complete customer-facing Product Detail entity synchronized with `GET /api/v1/products/:slug`.
 class ProductDetail {
   final String id;
@@ -201,6 +238,7 @@ class ProductDetail {
   final List<ProductAttributeGroup> attributes;
   final List<ProductVariantItem> variants;
   final List<BulkPricingTier> bulkPricing;
+  final ProductDeliveryMeta? deliveryInfo;
   final DateTime fetchedAt;
 
   const ProductDetail({
@@ -251,6 +289,7 @@ class ProductDetail {
     this.attributes = const [],
     this.variants = const [],
     this.bulkPricing = const [],
+    this.deliveryInfo,
     required this.fetchedAt,
   });
 
@@ -274,16 +313,29 @@ class ProductDetail {
     return null;
   }
 
+  /// Picks the best initial variant (preferring active + in-stock, then combinable, then first).
+  ProductVariantItem? findPreferredInitialVariant() {
+    if (variants.isEmpty) return null;
+    for (final v in variants) {
+      if (v.hasStock) return v;
+    }
+    for (final v in variants) {
+      if (v.isCombinable) return v;
+    }
+    return variants.first;
+  }
+
   /// Resolves closest available variant matching selected attributes (mirrors Customer Website PDP).
   ProductVariantItem? findBestVariantForAttributes(
     Map<String, String> attrs,
   ) {
     final exact = findExactVariantForAttributes(attrs);
-    if (exact != null) return exact;
+    if (exact != null && exact.isCombinable) return exact;
     if (variants.isEmpty) return null;
 
     ProductVariantItem? best;
     var maxScore = 0;
+    var bestHasStock = false;
     for (final v in variants) {
       if (!v.isCombinable || v.attributes.isEmpty) continue;
       var score = 0;
@@ -293,12 +345,13 @@ class ProductDetail {
           score++;
         }
       }
-      if (score > maxScore) {
+      if (score > maxScore || (score == maxScore && score > 0 && v.hasStock && !bestHasStock)) {
         maxScore = score;
         best = v;
+        bestHasStock = v.hasStock;
       }
     }
-    return best;
+    return best ?? exact;
   }
 
   ProductAvailabilityStatus resolveAvailability(ProductVariantItem? variant) {

@@ -301,8 +301,12 @@ void main() {
       expect(find.text('MOQ: 2 Ton'), findsOneWidget);
       expect(find.byKey(const Key('bulk_price_trigger_chip')), findsOneWidget);
 
-      // Add to Compare & open CompareScreen
-      await tester.ensureVisible(find.byKey(const Key('pdp_compare_specs_btn')));
+      // Add to Compare & open CompareScreen (Compare Specs is in secondary section below delivery info)
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('pdp_compare_specs_btn')).hitTestable(),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.byKey(const Key('pdp_compare_specs_btn')));
       await tester.pumpAndSettle();
 

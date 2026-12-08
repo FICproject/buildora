@@ -296,7 +296,11 @@ class _HomeSearchHeaderState extends State<HomeSearchHeader> {
           key: const Key('home_search_field'),
           controller: _controller,
           hintText: _rotatingPrompts[_hintIndex],
-          onTap: widget.onSearchTap,
+          readOnly: true,
+          onTap: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            widget.onSearchTap();
+          },
           onChanged: (_) => setState(() {}),
           onSubmitted: _handleSubmit,
           onClear: () => setState(() {}),
@@ -636,6 +640,11 @@ class _LocationSelectorSheetState
             etaMinutes: info.etaMinutes,
             etaText: info.etaText,
             deliveryMessage: info.message,
+            freeDeliveryThreshold: info.freeDeliveryThreshold,
+            deliveryCharge: info.deliveryCharge,
+            assignedWarehouse: info.assignedWarehouse,
+            codEnabled: info.codEnabled,
+            codMaxOrderValue: info.codMaxOrderValue,
           );
     } else {
       await ref
@@ -652,6 +661,11 @@ class _LocationSelectorSheetState
             etaMinutes: info.etaMinutes,
             etaText: info.etaText,
             deliveryMessage: info.message,
+            freeDeliveryThreshold: info.freeDeliveryThreshold,
+            deliveryCharge: info.deliveryCharge,
+            assignedWarehouse: info.assignedWarehouse,
+            codEnabled: info.codEnabled,
+            codMaxOrderValue: info.codMaxOrderValue,
           );
     }
 

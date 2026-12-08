@@ -162,6 +162,10 @@ class PincodeServiceabilityInfo {
   final String state;
   final String city;
   final String district;
+  final String locality;
+  final String zone;
+  final String? assignedWarehouse;
+  final String? warehouseId;
   final List<String> localities;
   final bool isServiceable;
   final int etaMinutes;
@@ -169,6 +173,8 @@ class PincodeServiceabilityInfo {
   final bool expressAvailable;
   final double? deliveryCharge;
   final double? freeDeliveryThreshold;
+  final bool? codEnabled;
+  final double? codMaxOrderValue;
   final String message;
 
   const PincodeServiceabilityInfo({
@@ -177,6 +183,10 @@ class PincodeServiceabilityInfo {
     this.state = '',
     this.city = '',
     this.district = '',
+    this.locality = '',
+    this.zone = '',
+    this.assignedWarehouse,
+    this.warehouseId,
     this.localities = const [],
     required this.isServiceable,
     this.etaMinutes = 0,
@@ -184,6 +194,8 @@ class PincodeServiceabilityInfo {
     this.expressAvailable = false,
     this.deliveryCharge,
     this.freeDeliveryThreshold,
+    this.codEnabled,
+    this.codMaxOrderValue,
     this.message = '',
   });
 }

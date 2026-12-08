@@ -22,6 +22,9 @@ import '../widgets/home_top_bar.dart';
 
 /// Production mobile-first BUILDORA 60 Home Screen integrating live Customer Website
 /// banners, categories, New Launches collections, deals, and product showcases.
+///
+/// Each Home section sits in its own permanently keyed, independently watched Sliver
+/// so asynchronous updates never shift sliver indices or rebuild sibling sections.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -80,9 +83,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    final homeState = ref.watch(homeProvider);
     final notifier = ref.read(homeProvider.notifier);
-    final isOffline = ref.watch(isOfflineProvider);
 
     return Scaffold(
       key: const Key('home_screen_root'),
@@ -95,280 +96,624 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              // Sticky App Bar + Delivery Location
-              SliverToBoxAdapter(
-                child: HomeTopAppBar(
-                  location: homeState.deliveryLocation,
-                  unreadNotificationCount: homeState.unreadNotificationCount,
-                ),
+              const _HomeTopBarSliver(key: ValueKey('home_sliver_top_bar')),
+              _HomeSearchSliver(
+                key: const ValueKey('home_sliver_search_bar'),
+                onOpenSearch: _openSearch,
               ),
-
-              // Search Input + Recent Searches
-              SliverToBoxAdapter(
-                child: HomeSearchHeader(
-                  recentSearches: homeState.recentSearches,
-                  onSearchSubmit: (q) => _openSearch(q),
-                  onSearchTap: () => _openSearch(),
-                ),
+              const _HomeOfflineBannerSliver(
+                key: ValueKey('home_sliver_offline_banner'),
               ),
-
-              if (isOffline)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                      AppSpacing.lg,
-                      0,
-                    ),
-                    child: BuildoraNetworkBanner(
-                      onRetry: () {
-                        ref.invalidate(connectivityStreamProvider);
-                        notifier.refreshAll();
-                      },
-                    ),
-                  ),
-                ),
-
-              if (homeState.globalNetworkError != null && !isOffline)
-                SliverToBoxAdapter(
-                  child: ResponsiveContainer(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                      AppSpacing.lg,
-                      0,
-                    ),
-                    child: Container(
-                      key: const Key('home_global_error_banner'),
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      decoration: BoxDecoration(
-                        color: AppColors.errorBg,
-                        borderRadius: AppRadius.lgAll,
-                        border: Border.all(
-                          color: AppColors.error.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.cloud_off_rounded,
-                              color: AppColors.error),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Text(
-                              homeState.globalNetworkError!,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: AppColors.error,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: homeState.isRefreshing
-                                ? null
-                                : notifier.refreshAll,
-                            child: const Text('Retry All'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-              // Main Home Sections inside ResponsiveContainer
-              SliverPadding(
-                padding: const EdgeInsets.only(
-                  top: AppSpacing.md,
-                  bottom: AppSpacing.lg,
-                ),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    // Avoid repeating identical timeout cards when a unified top banner is shown.
-                    if (homeState.globalNetworkError == null) ...[
-                      // 0. Admin Top Announcement Bar (`ANNOUNCEMENT`)
-                      if (homeState.cmsContent.announcements.any(
-                        (a) =>
-                            !homeState.dismissedAnnouncementIds.contains(a.id),
-                      )) ...[
-                        ResponsiveContainer(
-                          child: HomeAnnouncementBar(
-                            announcements: homeState.cmsContent.announcements,
-                            dismissedIds: homeState.dismissedAnnouncementIds,
-                            onDismiss: notifier.dismissAnnouncement,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-
-                      // 1. Promotional Banner Carousel
-                      ResponsiveContainer(
-                        child: Consumer(
-                          builder: (_, cRef, __) {
-                            final shell = cRef.watch(appShellProvider);
-                            return HomeBannerCarousel(
-                              slice: homeState.banners,
-                              onRetry: notifier.retryBanners,
-                              etaMinutes: shell.etaMinutes,
-                              isServiceable: shell.isServiceable,
-                              storeCity: homeState.deliveryLocation.city.isNotEmpty
-                                  ? homeState.deliveryLocation.city
-                                  : shell.city,
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-
-                      // 2. Quick Category Navigation Strip
-                      ResponsiveContainer(
-                        child: QuickCategoryStrip(
-                            slice: homeState.quickCategories),
-                      ),
-                      if (homeState.quickCategories.data.isNotEmpty ||
-                          homeState.quickCategories.isLoading)
-                        const SizedBox(height: AppSpacing.xl),
-
-                      // 3. Deal of the Day (above Explore Categories; hidden with zero blank space if inactive/empty)
-                      if (homeState.dealOfTheDayProducts.any(
-                        (p) => p.isActiveDealAt(DateTime.now()),
-                      )) ...[
-                        ResponsiveContainer(
-                          child: HomeDealOfTheDaySection(
-                            products: homeState.dealOfTheDayProducts,
-                            dealEndsAt: homeState.dealOfTheDayEndsAt,
-                            onProductTap: context.openProductDetail,
-                            onDealExpired: notifier.refreshExpiredDeals,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xl),
-                      ],
-
-                      // 4. Explore Categories Grid
-                      ResponsiveContainer(
-                        child: ExploreCategoriesSection(
-                          slice: homeState.exploreCategories,
-                          onRetry: notifier.retryCategories,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxl),
-
-                      // 5. New Launches Collections (orphaned NEW_LAUNCH CMS highlights omitted)
-                      ResponsiveContainer(
-                        child: NewLaunchesSection(
-                          slice: homeState.newLaunches,
-                          selectedIndex: homeState.selectedCollectionIndex,
-                          onSelectCollection:
-                              notifier.selectNewLaunchCollection,
-                          onRetry: notifier.retryNewLaunches,
-                          onProductTap: context.openProductDetail,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxl),
-
-                      // 6. Active Promotional Offers
-                      ResponsiveContainer(
-                        child: PromotionalOffersSection(
-                          offersSlice: homeState.dealOffers,
-                        ),
-                      ),
-                      if (homeState.dealOffers.data.isNotEmpty)
-                        const SizedBox(height: AppSpacing.xl),
-
-                      // 7. Featured Products & Best Sellers
-                      ResponsiveContainer(
-                        child: HomeProductSection(
-                          title: 'Featured Products',
-                          subtitle:
-                              'Certified building materials for active jobsites',
-                          onViewAll: () =>
-                              context.push(RouteNames.productListing),
-                          slice: homeState.featuredProducts,
-                          onRetry: notifier.retryProducts,
-                          onProductTap: context.openProductDetail,
-                          hideWhenEmpty: false,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxl),
-
-                      ResponsiveContainer(
-                        child: HomeProductSection(
-                          title: 'Best Sellers',
-                          subtitle: null,
-                          onViewAll: () =>
-                              context.push(RouteNames.productListing),
-                          slice: homeState.popularProducts,
-                          onRetry: notifier.retryProducts,
-                          onProductTap: context.openProductDetail,
-                          hideWhenEmpty: true,
-                        ),
-                      ),
-                      if (homeState.popularProducts.data.isNotEmpty)
-                        const SizedBox(height: AppSpacing.xxl),
-
-                      // 7.5 Knowledge Hub & Construction Tips
-                      const ResponsiveContainer(
-                        child: HomeKnowledgeSection(),
-                      ),
-
-                      // 8. Deals & Site Savings
-                      if (homeState.dealProducts.data.isNotEmpty) ...[
-                        ResponsiveContainer(
-                          child: HomeProductSection(
-                            title: 'Deals & Site Savings',
-                            subtitle: 'Verified discounted catalogue items',
-                            actionLabel: 'See All Deals',
-                            onViewAll: () => context.push(RouteNames.deals),
-                            slice: homeState.dealProducts,
-                            onRetry: notifier.retryDeals,
-                            onProductTap: context.openProductDetail,
-                            hideWhenEmpty: true,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xl),
-                      ],
-                    ],
-                  ]),
-                ),
+              const _HomeGlobalErrorSliver(
+                key: ValueKey('home_sliver_global_error'),
               ),
-
-              // 8. Continuous Randomized Product Discovery Feed (replaces old footer card)
-              if (homeState.globalNetworkError == null &&
-                  (homeState.discoveryProducts.isNotEmpty ||
-                      homeState.isDiscoveryLoading ||
-                      homeState.discoveryError != null)) ...[
-                SliverToBoxAdapter(
-                  child: ResponsiveContainer(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                      child: HomeDiscoveryFeedHeader(
-                        totalCount: homeState.discoveryProducts.length,
-                      ),
-                    ),
-                  ),
-                ),
-                if (homeState.discoveryProducts.isNotEmpty)
-                  HomeDiscoveryFeedSliverGrid(
-                    products: homeState.discoveryProducts,
-                  ),
-                SliverToBoxAdapter(
-                  child: ResponsiveContainer(
-                    child: HomeDiscoveryFeedFooter(
-                      isInitialLoading: homeState.isDiscoveryLoading,
-                      isLoadingMore: homeState.isDiscoveryLoadingMore,
-                      hasMore: homeState.discoveryHasMore,
-                      hasProducts: homeState.discoveryProducts.isNotEmpty,
-                      errorMessage: homeState.discoveryError,
-                      onRetry: () =>
-                          notifier.loadMoreDiscoveryProducts(retry: true),
-                    ),
-                  ),
-                ),
-              ],
+              const SliverToBoxAdapter(
+                key: ValueKey('home_sliver_top_gap'),
+                child: SizedBox(height: AppSpacing.md),
+              ),
+              const _HomeAnnouncementSliver(
+                key: ValueKey('home_sliver_announcements'),
+              ),
+              const _HomeHeroBannerSliver(
+                key: ValueKey('home_sliver_hero_banner'),
+              ),
+              const _HomeQuickCategoriesSliver(
+                key: ValueKey('home_sliver_quick_categories'),
+              ),
+              const _HomeDealOfDaySliver(
+                key: ValueKey('home_sliver_deal_of_day'),
+              ),
+              const _HomeExploreCategoriesSliver(
+                key: ValueKey('home_sliver_explore_categories'),
+              ),
+              const _HomeNewLaunchesSliver(
+                key: ValueKey('home_sliver_new_launches'),
+              ),
+              const _HomeDealOffersSliver(
+                key: ValueKey('home_sliver_deal_offers'),
+              ),
+              const _HomeFeaturedProductsSliver(
+                key: ValueKey('home_sliver_featured_products'),
+              ),
+              const _HomeBestSellersSliver(
+                key: ValueKey('home_sliver_best_sellers'),
+              ),
+              const _HomeKnowledgeSliver(
+                key: ValueKey('home_sliver_knowledge_hub'),
+              ),
+              const _HomeDealsProductsSliver(
+                key: ValueKey('home_sliver_deals_products'),
+              ),
+              const _HomeDiscoveryHeaderSliver(
+                key: ValueKey('home_sliver_discovery_header'),
+              ),
+              const _HomeDiscoveryGridSliver(
+                key: ValueKey('home_sliver_discovery_grid'),
+              ),
+              const _HomeDiscoveryFooterSliver(
+                key: ValueKey('home_sliver_discovery_footer'),
+              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeTopBarSliver extends ConsumerWidget {
+  const _HomeTopBarSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final location = ref.watch(homeProvider.select((s) => s.deliveryLocation));
+    final unread =
+        ref.watch(homeProvider.select((s) => s.unreadNotificationCount));
+    return SliverToBoxAdapter(
+      child: HomeTopAppBar(
+        location: location,
+        unreadNotificationCount: unread,
+      ),
+    );
+  }
+}
+
+class _HomeSearchSliver extends ConsumerWidget {
+  final void Function([String? query]) onOpenSearch;
+
+  const _HomeSearchSliver({
+    super.key,
+    required this.onOpenSearch,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final recentSearches =
+        ref.watch(homeProvider.select((s) => s.recentSearches));
+    return SliverToBoxAdapter(
+      child: HomeSearchHeader(
+        recentSearches: recentSearches,
+        onSearchSubmit: (q) => onOpenSearch(q),
+        onSearchTap: () => onOpenSearch(),
+      ),
+    );
+  }
+}
+
+class _HomeOfflineBannerSliver extends ConsumerWidget {
+  const _HomeOfflineBannerSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isOffline = ref.watch(isOfflineProvider);
+    if (!isOffline) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          0,
+        ),
+        child: BuildoraNetworkBanner(
+          onRetry: () {
+            ref.invalidate(connectivityStreamProvider);
+            ref.read(homeProvider.notifier).refreshAll();
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeGlobalErrorSliver extends ConsumerWidget {
+  const _HomeGlobalErrorSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final globalError =
+        ref.watch(homeProvider.select((s) => s.globalNetworkError));
+    final isRefreshing = ref.watch(homeProvider.select((s) => s.isRefreshing));
+    final isOffline = ref.watch(isOfflineProvider);
+    if (globalError == null || isOffline) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        child: Container(
+          key: const Key('home_global_error_banner'),
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          decoration: BoxDecoration(
+            color: AppColors.errorBg,
+            borderRadius: AppRadius.lgAll,
+            border: Border.all(
+              color: AppColors.error.withValues(alpha: 0.35),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.cloud_off_rounded, color: AppColors.error),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  globalError,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ),
+              TextButton(
+                onPressed: isRefreshing
+                    ? null
+                    : ref.read(homeProvider.notifier).refreshAll,
+                child: const Text('Retry All'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeAnnouncementSliver extends ConsumerWidget {
+  const _HomeAnnouncementSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final announcements = ref.watch(
+      homeProvider.select((s) => s.cmsContent.announcements),
+    );
+    final dismissedIds = ref.watch(
+      homeProvider.select((s) => s.dismissedAnnouncementIds),
+    );
+    final hasVisible = announcements.any((a) => !dismissedIds.contains(a.id));
+    if (!hasVisible) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(bottom: AppSpacing.md),
+        child: HomeAnnouncementBar(
+          announcements: announcements,
+          dismissedIds: dismissedIds,
+          onDismiss: ref.read(homeProvider.notifier).dismissAnnouncement,
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeHeroBannerSliver extends ConsumerWidget {
+  const _HomeHeroBannerSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final banners = ref.watch(homeProvider.select((s) => s.banners));
+    final deliveryCity =
+        ref.watch(homeProvider.select((s) => s.deliveryLocation.city));
+    final shell = ref.watch(appShellProvider);
+
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(bottom: AppSpacing.lg),
+        child: HomeBannerCarousel(
+          slice: banners,
+          onRetry: ref.read(homeProvider.notifier).retryBanners,
+          etaMinutes: shell.etaMinutes,
+          isServiceable: shell.isServiceable,
+          storeCity: deliveryCity.isNotEmpty ? deliveryCity : shell.city,
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeQuickCategoriesSliver extends ConsumerWidget {
+  const _HomeQuickCategoriesSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final slice = ref.watch(homeProvider.select((s) => s.quickCategories));
+    final showSpacing = slice.data.isNotEmpty || slice.isLoading;
+
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(bottom: showSpacing ? AppSpacing.xl : 0),
+        child: QuickCategoryStrip(slice: slice),
+      ),
+    );
+  }
+}
+
+class _HomeDealOfDaySliver extends ConsumerWidget {
+  const _HomeDealOfDaySliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final products =
+        ref.watch(homeProvider.select((s) => s.dealOfTheDayProducts));
+    final dealEndsAt =
+        ref.watch(homeProvider.select((s) => s.dealOfTheDayEndsAt));
+    final now = DateTime.now();
+    if (!products.any((p) => p.isActiveDealAt(now))) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(bottom: AppSpacing.xl),
+        child: HomeDealOfTheDaySection(
+          products: products,
+          dealEndsAt: dealEndsAt,
+          onProductTap: context.openProductDetail,
+          onDealExpired: ref.read(homeProvider.notifier).refreshExpiredDeals,
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeExploreCategoriesSliver extends ConsumerWidget {
+  const _HomeExploreCategoriesSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final slice = ref.watch(homeProvider.select((s) => s.exploreCategories));
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(bottom: AppSpacing.xxl),
+        child: ExploreCategoriesSection(
+          slice: slice,
+          onRetry: ref.read(homeProvider.notifier).retryCategories,
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeNewLaunchesSliver extends ConsumerWidget {
+  const _HomeNewLaunchesSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final slice = ref.watch(homeProvider.select((s) => s.newLaunches));
+    final selectedIdx =
+        ref.watch(homeProvider.select((s) => s.selectedCollectionIndex));
+    final notifier = ref.read(homeProvider.notifier);
+
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(bottom: AppSpacing.xxl),
+        child: NewLaunchesSection(
+          slice: slice,
+          selectedIndex: selectedIdx,
+          onSelectCollection: notifier.selectNewLaunchCollection,
+          onRetry: notifier.retryNewLaunches,
+          onProductTap: context.openProductDetail,
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeDealOffersSliver extends ConsumerWidget {
+  const _HomeDealOffersSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final offersSlice = ref.watch(homeProvider.select((s) => s.dealOffers));
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(
+          bottom: offersSlice.data.isNotEmpty ? AppSpacing.xl : 0,
+        ),
+        child: PromotionalOffersSection(offersSlice: offersSlice),
+      ),
+    );
+  }
+}
+
+class _HomeFeaturedProductsSliver extends ConsumerWidget {
+  const _HomeFeaturedProductsSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final slice = ref.watch(homeProvider.select((s) => s.featuredProducts));
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(bottom: AppSpacing.xxl),
+        child: HomeProductSection(
+          key: const Key('home_section_featured'),
+          title: 'Featured Products',
+          subtitle: 'Certified building materials for active jobsites',
+          onViewAll: () => context.push(RouteNames.productListing),
+          slice: slice,
+          onRetry: ref.read(homeProvider.notifier).retryProducts,
+          onProductTap: context.openProductDetail,
+          hideWhenEmpty: false,
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeBestSellersSliver extends ConsumerWidget {
+  const _HomeBestSellersSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final slice = ref.watch(homeProvider.select((s) => s.popularProducts));
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(
+          bottom: slice.data.isNotEmpty ? AppSpacing.xxl : 0,
+        ),
+        child: HomeProductSection(
+          key: const Key('home_section_popular'),
+          title: 'Best Sellers',
+          subtitle: null,
+          onViewAll: () => context.push(RouteNames.productListing),
+          slice: slice,
+          onRetry: ref.read(homeProvider.notifier).retryProducts,
+          onProductTap: context.openProductDetail,
+          hideWhenEmpty: true,
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeKnowledgeSliver extends ConsumerWidget {
+  const _HomeKnowledgeSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    return const SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        child: HomeKnowledgeSection(),
+      ),
+    );
+  }
+}
+
+class _HomeDealsProductsSliver extends ConsumerWidget {
+  const _HomeDealsProductsSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final slice = ref.watch(homeProvider.select((s) => s.dealProducts));
+    if (slice.data.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(bottom: AppSpacing.xl),
+        child: HomeProductSection(
+          key: const Key('home_section_deals'),
+          title: 'Deals & Site Savings',
+          subtitle: 'Verified discounted catalogue items',
+          actionLabel: 'See All Deals',
+          onViewAll: () => context.push(RouteNames.deals),
+          slice: slice,
+          onRetry: ref.read(homeProvider.notifier).retryDeals,
+          onProductTap: context.openProductDetail,
+          hideWhenEmpty: true,
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeDiscoveryHeaderSliver extends ConsumerWidget {
+  const _HomeDiscoveryHeaderSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final show = ref.watch(
+      homeProvider.select(
+        (s) =>
+            s.globalNetworkError == null &&
+            (s.discoveryProducts.isNotEmpty ||
+                s.isDiscoveryLoading ||
+                s.discoveryError != null),
+      ),
+    );
+    if (!show) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final totalCount =
+        ref.watch(homeProvider.select((s) => s.discoveryProducts.length));
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: HomeDiscoveryFeedHeader(totalCount: totalCount),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeDiscoveryGridSliver extends ConsumerWidget {
+  const _HomeDiscoveryGridSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasGlobalError = ref.watch(
+      homeProvider.select((s) => s.globalNetworkError != null),
+    );
+    if (hasGlobalError) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final products =
+        ref.watch(homeProvider.select((s) => s.discoveryProducts));
+    if (products.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    return HomeDiscoveryFeedSliverGrid(products: products);
+  }
+}
+
+class _HomeDiscoveryFooterSliver extends ConsumerWidget {
+  const _HomeDiscoveryFooterSliver({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final show = ref.watch(
+      homeProvider.select(
+        (s) =>
+            s.globalNetworkError == null &&
+            (s.discoveryProducts.isNotEmpty ||
+                s.isDiscoveryLoading ||
+                s.discoveryError != null),
+      ),
+    );
+    if (!show) {
+      return const SliverToBoxAdapter(
+        child: SizedBox(height: AppSpacing.lg),
+      );
+    }
+    final isInitialLoading =
+        ref.watch(homeProvider.select((s) => s.isDiscoveryLoading));
+    final isLoadingMore =
+        ref.watch(homeProvider.select((s) => s.isDiscoveryLoadingMore));
+    final hasMore =
+        ref.watch(homeProvider.select((s) => s.discoveryHasMore));
+    final hasProducts =
+        ref.watch(homeProvider.select((s) => s.discoveryProducts.isNotEmpty));
+    final errorMessage =
+        ref.watch(homeProvider.select((s) => s.discoveryError));
+
+    return SliverToBoxAdapter(
+      child: ResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimensions.horizontalPadding(context),
+        ).copyWith(bottom: AppSpacing.lg),
+        child: HomeDiscoveryFeedFooter(
+          isInitialLoading: isInitialLoading,
+          isLoadingMore: isLoadingMore,
+          hasMore: hasMore,
+          hasProducts: hasProducts,
+          errorMessage: errorMessage,
+          onRetry: () => ref
+              .read(homeProvider.notifier)
+              .loadMoreDiscoveryProducts(retry: true),
         ),
       ),
     );

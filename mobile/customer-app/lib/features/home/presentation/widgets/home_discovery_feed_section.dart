@@ -63,10 +63,19 @@ class HomeDiscoveryFeedSliverGrid extends ConsumerWidget {
     final freeThreshold =
         ref.watch(appShellProvider.select((s) => s.freeDeliveryThreshold));
 
+    final uniqueProducts = <HomeProduct>[];
+    final seenIds = <String>{};
+    for (final item in products) {
+      if (seenIds.add(item.id)) {
+        uniqueProducts.add(item);
+      }
+    }
+
     return SliverLayoutBuilder(
       builder: (ctx, constraints) {
         final totalWidth = constraints.crossAxisExtent;
-        final constrainedWidth = math.min(totalWidth, AppDimensions.maxContentWidth);
+        final constrainedWidth =
+            math.min(totalWidth, AppDimensions.maxContentWidth);
         final outerInset = math.max(0.0, (totalWidth - constrainedWidth) / 2);
         final innerPad = AppDimensions.horizontalPadding(ctx);
         final horizontalPad = outerInset + innerPad;
@@ -92,7 +101,7 @@ class HomeDiscoveryFeedSliverGrid extends ConsumerWidget {
             ),
             delegate: SliverChildBuilderDelegate(
               (itemCtx, idx) {
-                final product = products[idx];
+                final product = uniqueProducts[idx];
                 final effectiveStock = product.isEffectivelyOutOfStock
                     ? 0
                     : product.availableStock.clamp(1, 99999);
@@ -193,7 +202,8 @@ class HomeDiscoveryFeedSliverGrid extends ConsumerWidget {
                   ),
                 );
               },
-              childCount: products.length,
+              childCount: uniqueProducts.length,
+              addAutomaticKeepAlives: false,
             ),
           ),
         );
