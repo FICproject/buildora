@@ -21,7 +21,6 @@ import '../../../compare/presentation/providers/compare_provider.dart';
 import '../../../home/presentation/widgets/home_top_bar.dart';
 import '../../../search/domain/entities/search_entities.dart';
 import '../../../wishlist/presentation/providers/wishlist_providers.dart';
-import '../../../wishlist/presentation/widgets/animated_wishlist_button.dart';
 import '../../domain/entities/product_entities.dart';
 import '../providers/product_providers.dart';
 import 'sanitized_rich_text_view.dart';
@@ -292,8 +291,8 @@ class ProductIdentificationSection extends ConsumerWidget {
           const SizedBox(height: AppSpacing.xs),
           BulkPriceTriggerChip(
             productName: prod.name,
-            basePrice: price,
-            unit: displayUnit.isNotEmpty ? displayUnit : prod.unit,
+            basePrice: prod.price > 0 ? prod.price : price,
+            unit: prod.unit.trim().isNotEmpty ? prod.unit.trim() : displayUnit,
             tiers: prod.bulkPricing,
           ),
         ],
@@ -373,7 +372,6 @@ class ProductDeliveryAndAvailabilitySection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prod = state.product!;
-    final price = state.effectivePrice;
     final status = state.availabilityStatus;
     final perUnitPts = state.effectiveRewardPointsPerUnit;
     final cartState = ref.watch(cartProvider);
@@ -387,41 +385,6 @@ class ProductDeliveryAndAvailabilitySection extends ConsumerWidget {
         shell.pincode.isNotEmpty ? shell.pincode : deliveryPincode;
     final deliveryInfo = prod.deliveryInfo;
     final isServiceable = deliveryInfo?.isServiceable ?? shell.isServiceable;
-
-    final freeStatus = resolvePdpFreeDeliveryStatus(
-      product: prod,
-      effectiveUnitPrice: price,
-      minOrderQty: state.effectiveMinOrderQty,
-      cartSubtotal: cartState.summary.discountedSubtotal,
-      shell: shell,
-      cartFreeThreshold: cartState.summary.freeDeliveryThreshold,
-      activePincode: activePin,
-    );
-
-    String formatDeliverySpeedEta() {
-      if (!isServiceable) return 'Delivery time calculated at checkout';
-      final speeds =
-          prod.deliverySpeedAvailable.map((e) => e.toUpperCase()).toList();
-      final mins = (deliveryInfo?.etaMinutes ?? 0) > 0
-          ? deliveryInfo!.etaMinutes!
-          : (shell.etaMinutes > 0 ? shell.etaMinutes : 60);
-      if (speeds.contains('ASAP_60')) return '$mins Mins';
-      if (speeds.contains('EXPRESS_90')) return '90 Mins';
-      if (speeds.contains('SCHEDULED')) return 'Scheduled Delivery';
-      if (speeds.contains('NEXT_DAY')) return 'Tomorrow';
-      if (speeds.contains('STANDARD')) return '2-3 Days';
-      return '$mins Mins';
-    }
-
-    final deliverySpeedEta = formatDeliverySpeedEta();
-    final codEnabled = deliveryInfo?.codEnabled ?? shell.codEnabled;
-    final codMax = deliveryInfo?.codMaxOrderValue ?? shell.codMaxOrderValue;
-    final orderValue = price * state.effectiveMinOrderQty;
-    final paymentEligibilityText = !isServiceable
-        ? 'Payment options at checkout'
-        : (codEnabled && (codMax <= 0 || orderValue <= codMax))
-            ? 'Pay on Delivery'
-            : 'Online Payment (UPI / Card)';
 
     final resolvedEtaText =
         deliveryInfo?.etaText?.trim().isNotEmpty == true
@@ -465,135 +428,6 @@ class ProductDeliveryAndAvailabilitySection extends ConsumerWidget {
       key: const Key('pdp_delivery_availability_section'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          key: const Key('pdp_delivery_info_bar'),
-          width: double.infinity,
-          padding: const EdgeInsets.all(AppSpacing.sm + 2),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceSubtle,
-            borderRadius: AppRadius.mdAll,
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (freeStatus.showFreeBadge) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: freeStatus.isQualified
-                            ? AppColors.actionGreen
-                            : const Color(0xFF00897B),
-                        borderRadius: AppRadius.smAll,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.local_shipping_outlined,
-                            size: 12,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            freeStatus.badgeLabel,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                  ] else ...[
-                    const Icon(
-                      Icons.local_shipping_outlined,
-                      size: 14,
-                      color: AppColors.textBody,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  Flexible(
-                    child: Text(
-                      freeStatus.detailText,
-                      key: const Key('pdp_free_delivery_text'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: freeStatus.isQualified
-                            ? FontWeight.w800
-                            : FontWeight.w600,
-                        color: freeStatus.isQualified
-                            ? AppColors.actionGreenDark
-                            : AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.schedule_rounded,
-                    size: 14,
-                    color: AppColors.textBody,
-                  ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      deliverySpeedEta,
-                      key: const Key('pdp_speed_eta_text'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.payments_outlined,
-                    size: 14,
-                    color: AppColors.brandBlue800,
-                  ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      paymentEligibilityText,
-                      key: const Key('pdp_payment_mode_text'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.brandBlue900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
         Container(
           key: const Key('pdp_availability_location_card'),
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -1664,13 +1498,11 @@ class RelatedProductsHorizontalSection extends ConsumerWidget {
 class ProductStickyBottomBar extends ConsumerWidget {
   final ProductDetailsViewState state;
   final VoidCallback onAddToCartHook;
-  final VoidCallback onWishlistHook;
 
   const ProductStickyBottomBar({
     super.key,
     required this.state,
     required this.onAddToCartHook,
-    required this.onWishlistHook,
   });
 
   @override
@@ -1684,16 +1516,12 @@ class ProductStickyBottomBar extends ConsumerWidget {
     final variantLabel = variant?.name ?? '';
 
     final cartState = ref.watch(cartProvider);
-    final wishlistState = ref.watch(wishlistProvider);
 
     final activeVariantId = variant?.id;
     final cartQty =
         prod == null ? 0 : cartState.quantityFor(prod.id, activeVariantId);
     final isCartBusy =
         prod != null && cartState.isLineBusy(prod.id, activeVariantId);
-    final isWishlisted = prod != null && wishlistState.contains(prod.id);
-    final isWishBusy = prod != null && wishlistState.isPending(prod.id);
-    final hasWishError = prod != null && wishlistState.hasError(prod.id);
     final minQty = math.min(
       state.effectiveMinOrderQty,
       math.max(1, state.effectiveAvailableStock),
@@ -1722,7 +1550,7 @@ class ProductStickyBottomBar extends ConsumerWidget {
           child: Row(
             children: [
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 112),
+                constraints: const BoxConstraints(maxWidth: 132),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1751,16 +1579,6 @@ class ProductStickyBottomBar extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
-              AnimatedWishlistButton(
-                key: const Key('pdp_wishlist_hook_button'),
-                isWishlisted: isWishlisted,
-                isLoading: isWishBusy,
-                hasError: hasWishError,
-                outlinedBorder: true,
-                size: 44,
-                onPressed: onWishlistHook,
-              ),
-              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: canOrder && cartQty > 0 && prod != null
                     ? Row(

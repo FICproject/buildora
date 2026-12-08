@@ -7,6 +7,7 @@ import 'package:customer_app/features/products/domain/entities/product_entities.
 import 'package:customer_app/features/products/domain/repositories/product_repository.dart';
 import 'package:customer_app/features/products/presentation/providers/product_providers.dart';
 import 'package:customer_app/features/products/presentation/screens/product_details_screen.dart';
+import 'package:customer_app/features/products/presentation/widgets/product_sections_widgets.dart';
 import 'package:customer_app/features/search/domain/entities/search_entities.dart';
 import 'package:customer_app/providers/core_providers.dart';
 import 'package:customer_app/routing/route_names.dart';
@@ -396,18 +397,48 @@ void main() {
           findsOneWidget,
         );
 
-        // 50 Kg (₹1,240 >= ₹1,000) qualifies for Free Delivery
+        // Delivery info block directly below Pack Size is REMOVED while availability location card remains
+        expect(find.byKey(const Key('pdp_delivery_info_bar')), findsNothing);
+        expect(find.byKey(const Key('pdp_availability_location_card')), findsOneWidget);
+
+        // Wishlist icon sits at top-right of product image gallery and sticky bar expands Add to Cart
         expect(
-          find.textContaining('Eligible (₹1,000+ order threshold met)'),
+          find.descendant(
+            of: find.byKey(const Key('pdp_image_gallery')),
+            matching: find.byKey(const Key('pdp_wishlist_hook_button')),
+          ),
           findsOneWidget,
         );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('pdp_sticky_bottom_bar')),
+            matching: find.byKey(const Key('pdp_wishlist_hook_button')),
+          ),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('pdp_add_to_cart_button')), findsOneWidget);
 
-        // Tap 5 Kg (₹140 < ₹1,000): updates price, sticky price & delivery message dynamically
+        // Bulk Price pill matches Customer Web BulkPricingModal behavior when tapped
+        await tester.tap(find.byKey(const Key('bulk_price_trigger_chip')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('bulk_pricing_sheet_root')), findsOneWidget);
+        expect(find.text('Bulk Prices'), findsOneWidget);
+        expect(find.text('Buy 10+ at'), findsOneWidget);
+        expect(find.text('Buy 50+ at'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('bulk_pricing_sheet_root')),
+            matching: find.text('8% OFF'),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('bulk_pricing_close_btn')));
+        await tester.pumpAndSettle();
+
+        // Tap 5 Kg (₹140): updates price and sticky price dynamically
         await tester.tap(find.byKey(const Key('pdp_card_attr-pack-size_5 Kg')));
         await tester.pumpAndSettle();
         expect(find.text('₹140'), findsWidgets);
-        expect(find.textContaining('on ₹1,000+'), findsOneWidget);
-        expect(find.textContaining('₹199 below'), findsOneWidget);
 
         // Disabled unavailable 1 Kg does nothing
         await tester.tap(find.byKey(const Key('pdp_card_attr-pack-size_1 Kg')));
@@ -468,15 +499,24 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('pdp_free_delivery_text')).hitTestable(),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
+        expect(find.byKey(const Key('pdp_delivery_info_bar')), findsNothing);
         expect(find.textContaining('1,000'), findsNothing);
-        expect(find.text('Delivery charge ₹250'), findsOneWidget);
+        final caseAStatus = resolvePdpFreeDeliveryStatus(
+          product: noThresholdProd,
+          effectiveUnitPrice: 1240,
+          minOrderQty: 1,
+          cartSubtotal: 0,
+          shell: const AppShellState(
+            initialized: true,
+            freeDeliveryThreshold: null,
+            deliveryCharge: 250,
+          ),
+          cartFreeThreshold: null,
+          activePincode: '560072',
+        );
+        expect(caseAStatus.detailText, 'Delivery charge ₹250');
 
-        // Case B: Custom tenant threshold ₹10,000 -> shows ₹10,000+, NOT ₹1,000
+        // Case B: Custom tenant threshold ₹10,000 -> shows ₹10,000+ in dispatch details & dynamic resolver, NOT ₹1,000
         final customThreshProd = ProductDetailModel.tryFromJson(
           _birlaWhiteJson(freeThreshold: 10000, deliveryCharge: 249),
         )!;
@@ -496,13 +536,32 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('pdp_delivery_info_bar')), findsNothing);
         await tester.scrollUntilVisible(
-          find.byKey(const Key('pdp_free_delivery_text')).hitTestable(),
+          find.byKey(const Key('pdp_delivery_dispatch_details_section')).hitTestable(),
           120,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.tap(find.text('Delivery Location and Dispatch Details'));
+        await tester.pumpAndSettle();
         expect(find.textContaining('₹10,000+'), findsOneWidget);
-        expect(find.textContaining('₹249 below'), findsOneWidget);
+        final caseBStatus = resolvePdpFreeDeliveryStatus(
+          product: customThreshProd,
+          effectiveUnitPrice: 140,
+          minOrderQty: 1,
+          cartSubtotal: 0,
+          shell: const AppShellState(
+            initialized: true,
+            pincode: '500081',
+            city: 'Hyderabad',
+            freeDeliveryThreshold: 10000,
+            deliveryCharge: 249,
+          ),
+          cartFreeThreshold: null,
+          activePincode: '500081',
+        );
+        expect(caseBStatus.detailText, contains('₹10,000+'));
+        expect(caseBStatus.detailText, contains('₹249 below'));
 
         // Case C: Product NOT eligible for free delivery
         final nonEligibleProd = ProductDetailModel.tryFromJson(
@@ -512,72 +571,39 @@ void main() {
             isFreeEligible: false,
           ),
         )!;
-        await tester.pumpWidget(
-          await _pumpPdpHost(
-            prefs: prefs,
-            repo: _MapProductRepo({'non-elig': nonEligibleProd}),
-            slug: 'non-elig',
-            cartRepo: _MemCartRepo(),
+        final caseCStatus = resolvePdpFreeDeliveryStatus(
+          product: nonEligibleProd,
+          effectiveUnitPrice: 1240,
+          minOrderQty: 1,
+          cartSubtotal: 0,
+          shell: const AppShellState(
+            initialized: true,
+            freeDeliveryThreshold: 1000,
+            deliveryCharge: 350,
           ),
-        );
-        await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('pdp_free_delivery_text')).hitTestable(),
-          120,
-          scrollable: find.byType(Scrollable).first,
+          cartFreeThreshold: 1000,
+          activePincode: '560072',
         );
         expect(
-          find.text('Delivery charge ₹350 (Free delivery not applicable)'),
-          findsOneWidget,
+          caseCStatus.detailText,
+          'Delivery charge ₹350 (Free delivery not applicable)',
         );
 
         // Case D: Cart subtotal already qualifies for Free Delivery
-        const cartWithThreshold = CartSnapshot(
-          items: [
-            CartItemEntity(
-              productId: 'other',
-              name: 'Other Material',
-              slug: 'other',
-              price: 1500,
-              effectiveUnitPrice: 1500,
-              quantity: 1,
-              totalPrice: 1500,
-            ),
-          ],
-          summary: CartPriceSummary(
-            subtotal: 1500,
-            discountedSubtotal: 1500,
+        final caseDStatus = resolvePdpFreeDeliveryStatus(
+          product: ProductDetailModel.tryFromJson(_birlaWhiteJson())!,
+          effectiveUnitPrice: 140,
+          minOrderQty: 1,
+          cartSubtotal: 1500,
+          shell: const AppShellState(
+            initialized: true,
             freeDeliveryThreshold: 1000,
-            itemCount: 1,
+            deliveryCharge: 199,
           ),
+          cartFreeThreshold: 1000,
+          activePincode: '560072',
         );
-        await tester.pumpWidget(
-          await _pumpPdpHost(
-            prefs: prefs,
-            repo: _MapProductRepo({'birla': ProductDetailModel.tryFromJson(_birlaWhiteJson())!}),
-            slug: 'birla',
-            cartRepo: _MemCartRepo(cartWithThreshold),
-            shellOverride: const AppShellState(
-              initialized: true,
-              freeDeliveryThreshold: 1000,
-              deliveryCharge: 199,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('pdp_card_attr-pack-size_5 Kg')).hitTestable(),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(find.byKey(const Key('pdp_card_attr-pack-size_5 Kg')));
-        await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('pdp_free_delivery_text')).hitTestable(),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('Unlocked with your cart (₹1,000+)'), findsOneWidget);
+        expect(caseDStatus.detailText, 'Unlocked with your cart (₹1,000+)');
       },
     );
   });

@@ -28,13 +28,13 @@ function renderTickerItem(
     >
       <div className="inline-flex items-center gap-2 whitespace-nowrap">
         {badge && (
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-brand-orange-500 text-white text-[9.5px] font-extrabold uppercase tracking-wider shrink-0 leading-none">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-brand-orange-500 text-white text-[9.5px] font-extrabold uppercase tracking-wider shrink-0 leading-none">
             {badge}
           </span>
         )}
-        <span className="font-semibold text-white tracking-tight">{item.title}</span>
+        <span className="font-bold text-slate-900 tracking-tight">{item.title}</span>
         {subtitle && (
-          <span className="text-slate-300 font-normal">— {subtitle}</span>
+          <span className="text-slate-600 font-medium">— {subtitle}</span>
         )}
         {ctaHref && ctaLabel && (
           ctaHref.isExternal ? (
@@ -43,7 +43,7 @@ function renderTickerItem(
               target="_blank"
               rel="noopener noreferrer"
               tabIndex={extraCopy ? -1 : undefined}
-              className="inline-flex items-center gap-0.5 font-bold text-amber-300 hover:text-white underline underline-offset-2 transition-colors shrink-0"
+              className="inline-flex items-center gap-0.5 font-bold text-brand-orange-600 hover:text-brand-orange-700 underline underline-offset-2 transition-colors shrink-0"
             >
               <span>{ctaLabel}</span>
               <ArrowRight className="w-3 h-3" />
@@ -52,7 +52,7 @@ function renderTickerItem(
             <Link
               to={ctaHref.href}
               tabIndex={extraCopy ? -1 : undefined}
-              className="inline-flex items-center gap-0.5 font-bold text-amber-300 hover:text-white underline underline-offset-2 transition-colors shrink-0"
+              className="inline-flex items-center gap-0.5 font-bold text-brand-orange-600 hover:text-brand-orange-700 underline underline-offset-2 transition-colors shrink-0"
             >
               <span>{ctaLabel}</span>
               <ArrowRight className="w-3 h-3" />
@@ -62,7 +62,7 @@ function renderTickerItem(
       </div>
       <span
         aria-hidden="true"
-        className="mx-4 inline-block w-1 h-1 rounded-full bg-brand-orange-400/90 shrink-0"
+        className="mx-4 inline-block w-1.5 h-1.5 rounded-full bg-brand-orange-400 shrink-0"
       />
     </div>
   );
@@ -119,18 +119,18 @@ export const AnnouncementTicker: React.FC = () => {
   );
 
   return (
-    <section
-      data-testid="homepage-announcement-ticker"
-      role="region"
-      aria-label="Store Announcements"
-      className="w-full bg-brand-blue-950 text-white border-y border-brand-blue-800/70 overflow-hidden"
-    >
-      <div className="announcement-ticker-group w-full max-w-[1280px] mx-auto px-3 sm:px-6 py-1.5 flex items-center gap-2.5 overflow-hidden">
+    <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
+      <section
+        data-testid="homepage-announcement-ticker"
+        role="region"
+        aria-label="Store Announcements"
+        className="announcement-ticker-group w-full bg-white text-slate-900 border border-slate-200/90 rounded-2xl shadow-2xs px-3 sm:px-5 py-2 flex items-center gap-2.5 sm:gap-3 overflow-hidden"
+      >
         <span
           aria-hidden="true"
-          className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-orange-500/20 border border-brand-orange-400/40 text-brand-orange-400 shrink-0"
+          className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-orange-50 border border-brand-orange-200 text-brand-orange-600 shrink-0"
         >
-          <Megaphone className="w-3 h-3" />
+          <Megaphone className="w-3.5 h-3.5" />
         </span>
 
         <div className="relative flex-1 min-w-0 overflow-hidden">
@@ -142,7 +142,7 @@ export const AnnouncementTicker: React.FC = () => {
             {renderTrackHalf('b', true)}
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 };

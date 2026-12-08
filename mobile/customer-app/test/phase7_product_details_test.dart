@@ -572,7 +572,9 @@ void main() {
     expect(find.byKey(const Key('pdp_gallery_guarantee_badges')), findsNothing);
     expect(find.text('Brand Certified Fresh Stock'), findsNothing);
     expect(find.text('Instant B2B GST ITC Invoicing'), findsNothing);
-    expect(find.text('1/3'), findsOneWidget);
+    expect(find.text('1/3'), findsNothing);
+    expect(find.byKey(const Key('pdp_image_counter')), findsNothing);
+    expect(find.byKey(const Key('pdp_zoom_preview_button')), findsNothing);
     expect(find.byKey(const Key('pdp_gallery_dots')), findsOneWidget);
     expect(find.text('₹1,240'), findsWidgets);
     expect(find.text('₹1,350'), findsWidgets);
@@ -588,28 +590,45 @@ void main() {
       findsOneWidget,
     );
 
-    // Swipe horizontally across main gallery image updates counter 1/3 -> 2/3 -> 1/3
+    // Swipe horizontally across main gallery image updates dots (1->2->1); NO counter overlay, NO fullscreen zoom viewer
+    expect(find.byKey(const Key('pdp_zoom_preview_button')), findsNothing);
+    expect(find.byKey(const Key('pdp_image_counter')), findsNothing);
+    expect(find.byKey(const Key('pdp_gallery_dots')), findsOneWidget);
+
+    // Wishlist button sits at top-right of product image gallery, NOT inside sticky bottom bar
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('pdp_image_gallery')),
+        matching: find.byKey(const Key('pdp_wishlist_hook_button')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('pdp_sticky_bottom_bar')),
+        matching: find.byKey(const Key('pdp_wishlist_hook_button')),
+      ),
+      findsNothing,
+    );
+
     await tester.fling(
       find.byKey(const Key('pdp_gallery_pageview')),
       const Offset(-350, 0),
       800,
     );
     await tester.pumpAndSettle();
-    expect(find.text('2/3'), findsOneWidget);
+    expect(find.byKey(const Key('pdp_gallery_dots')), findsOneWidget);
     await tester.fling(
       find.byKey(const Key('pdp_gallery_pageview')),
       const Offset(350, 0),
       800,
     );
     await tester.pumpAndSettle();
-    expect(find.text('1/3'), findsOneWidget);
 
-    // Gallery zoom opens fullscreen lightbox & closes
-    await tester.tap(find.byKey(const Key('pdp_zoom_preview_button')));
+    // Tapping gallery image must NOT open a separate fullscreen viewer
+    await tester.tap(find.byKey(const Key('pdp_gallery_pageview')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('pdp_lightbox_close')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('pdp_lightbox_close')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pdp_lightbox_close')), findsNothing);
 
     // Selecting 5 Kg variant updates price dynamically from 1,240 to 140
     await tester.scrollUntilVisible(
@@ -855,11 +874,11 @@ void main() {
   });
 
   testWidgets(
-      'ProductImageGallery hides counter & dots for 1 image, supports multi-image swipe & graceful empty fallback',
+      'ProductImageGallery hides dots for 1 image, supports multi-image swipe without fullscreen icon/counter & graceful empty fallback',
       (tester) async {
     var active = 0;
 
-    // 1. Single-image product: no thumbnail strip, no counter, no dots
+    // 1. Single-image product: no thumbnail strip, no counter, no fullscreen button, no dots
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -868,6 +887,7 @@ void main() {
             activeIndex: 0,
             discountPercent: 0,
             productName: 'Single Image SKU',
+            showWishlistButton: true,
             onIndexChanged: (i) => active = i,
           ),
         ),
@@ -877,9 +897,10 @@ void main() {
     expect(find.byKey(const Key('pdp_gallery_dots')), findsNothing);
     expect(find.byKey(const Key('pdp_image_counter')), findsNothing);
     expect(find.byKey(const Key('pdp_thumbnails_list')), findsNothing);
-    expect(find.byKey(const Key('pdp_zoom_preview_button')), findsOneWidget);
+    expect(find.byKey(const Key('pdp_zoom_preview_button')), findsNothing);
+    expect(find.byKey(const Key('pdp_wishlist_hook_button')), findsOneWidget);
 
-    // 2. Multi-image product: counter 1/2, dots present, swipe changes index cleanly
+    // 2. Multi-image product: dots below image, NO 1/2 counter, NO fullscreen icon, swipe changes index cleanly
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -900,7 +921,8 @@ void main() {
     );
     await tester.pump();
     expect(find.byKey(const Key('pdp_gallery_dots')), findsOneWidget);
-    expect(find.text('1/2'), findsOneWidget);
+    expect(find.byKey(const Key('pdp_image_counter')), findsNothing);
+    expect(find.text('1/2'), findsNothing);
     expect(find.text('15% OFF'), findsOneWidget);
 
     await tester.fling(
@@ -911,7 +933,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(active, 1);
-    expect(find.text('2/2'), findsOneWidget);
+    expect(find.text('2/2'), findsNothing);
     expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
 
     // 3. Empty image list: graceful empty fallback

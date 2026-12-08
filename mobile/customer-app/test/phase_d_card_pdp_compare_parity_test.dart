@@ -1,9 +1,5 @@
-import 'package:customer_app/common/widgets/bulk_pricing_sheet.dart';
 import 'package:customer_app/common/widgets/product_card.dart';
-import 'package:customer_app/features/cart/domain/repositories/cart_repository.dart';
-import 'package:customer_app/features/cart/presentation/providers/cart_providers.dart';
 import 'package:customer_app/features/cart/presentation/widgets/quick_variant_picker_sheet.dart';
-import 'package:customer_app/features/compare/presentation/providers/compare_provider.dart';
 import 'package:customer_app/features/compare/presentation/screens/compare_screen.dart';
 import 'package:customer_app/features/home/data/models/home_models.dart';
 import 'package:customer_app/features/products/domain/entities/product_entities.dart';
@@ -158,8 +154,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.byKey(const Key('bulk_pricing_sheet_root')), findsOneWidget);
-      expect(find.text('BEST VALUE'), findsOneWidget);
-      expect(find.text('Buy 25+ 50kg Bag'), findsOneWidget);
+      expect(find.text('Bulk Prices'), findsOneWidget);
+      expect(find.text('Buy 25+ at'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('bulk_pricing_sheet_root')),
+          matching: find.text('10% OFF'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('₹355/50kg Bag'), findsOneWidget);
+      expect(find.byKey(const Key('bulk_pricing_close_btn')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -289,17 +294,46 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Cleaned PDP gallery (no guarantee badges/thumbnails/ratings) & DeliveryInfoBar (90 Mins & Online Payment)
+      // Cleaned PDP gallery (no guarantee badges/thumbnails/ratings/fullscreen/counter) & no DeliveryInfoBar below attributes
       expect(find.byKey(const Key('pdp_gallery_guarantee_badges')), findsNothing);
       expect(find.byKey(const Key('pdp_thumbnails_list')), findsNothing);
+      expect(find.byKey(const Key('pdp_zoom_preview_button')), findsNothing);
+      expect(find.byKey(const Key('pdp_image_counter')), findsNothing);
       expect(find.text('Brand Certified Fresh Stock'), findsNothing);
       expect(find.text('Instant B2B GST ITC Invoicing'), findsNothing);
       expect(find.byIcon(Icons.star_rounded), findsNothing);
-      expect(find.byKey(const Key('pdp_delivery_info_bar')), findsOneWidget);
-      expect(find.text('90 Mins'), findsOneWidget);
-      expect(find.text('Online Payment (UPI / Card)'), findsOneWidget);
+      expect(find.byKey(const Key('pdp_delivery_info_bar')), findsNothing);
+      expect(find.byKey(const Key('pdp_availability_location_card')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('pdp_image_gallery')),
+          matching: find.byKey(const Key('pdp_wishlist_hook_button')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('pdp_sticky_bottom_bar')),
+          matching: find.byKey(const Key('pdp_wishlist_hook_button')),
+        ),
+        findsNothing,
+      );
       expect(find.text('MOQ: 2 Ton'), findsOneWidget);
       expect(find.byKey(const Key('bulk_price_trigger_chip')), findsOneWidget);
+
+      // Sticky Add to Cart button expands across remaining width without wishlist icon next to it
+      final addBtnBox =
+          tester.getRect(find.byKey(const Key('pdp_add_to_cart_button')));
+      expect(addBtnBox.width, greaterThan(180));
+
+      // Tapping Bulk Price trigger opens Customer Web parity Bulk Prices modal & closes cleanly
+      await tester.tap(find.byKey(const Key('bulk_price_trigger_chip')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('bulk_pricing_sheet_root')), findsOneWidget);
+      expect(find.text('Bulk Prices'), findsOneWidget);
+      expect(find.text('Buy 5+ at'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('bulk_pricing_close_btn')));
+      await tester.pumpAndSettle();
 
       // Add to Compare & open CompareScreen (Compare Specs is in secondary section below delivery info)
       await tester.scrollUntilVisible(

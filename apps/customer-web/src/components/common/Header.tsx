@@ -415,6 +415,133 @@ export const Header: React.FC = () => {
   const isDeptActive = (dept: { slug: string }) => highlightedNavKey === dept.slug;
   const isRouteDeptActive = (dept: { slug: string }) => routeActiveNavKey === dept.slug;
 
+  const getDesktopNavPillClass = (selected: boolean) =>
+    `flex items-center gap-1.5 py-1.5 px-2.5 xl:px-3 rounded-xl font-bold text-xs transition-all duration-150 cursor-pointer select-none whitespace-nowrap ${
+      selected
+        ? 'bg-brand-orange-500 hover:bg-brand-orange-600 text-white shadow-sm'
+        : 'text-slate-700 hover:text-slate-900 hover:bg-slate-200/70'
+    }`;
+
+  const getDesktopNavIconClass = (selected: boolean) =>
+    `w-3.5 h-3.5 flex-shrink-0 transition-colors duration-150 ${
+      selected ? 'text-white' : 'text-slate-600'
+    }`;
+
+  const renderWishlistAction = (compact = false) => (
+    <button
+      type="button"
+      onClick={handleWishlistClick}
+      className={`${
+        compact ? 'min-w-[34px] min-h-[34px] p-1.5' : 'h-9 w-9'
+      } relative rounded-xl text-slate-700 hover:text-brand-orange-600 hover:bg-slate-100 transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer`}
+      title="My Wishlist"
+      aria-label="Open Wishlist Drawer"
+    >
+      <Heart className="w-[18px] h-[18px]" />
+      {wishlistItems.length > 0 && (
+        <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-xs">
+          {wishlistItems.length}
+        </span>
+      )}
+    </button>
+  );
+
+  const renderWalletAction = (mode: 'desktop' | 'tablet' | 'mobile') => {
+    if (mode === 'mobile') {
+      return (
+        <button
+          type="button"
+          onClick={handleWalletClick}
+          className="hidden xs:flex p-1.5 rounded-xl border border-slate-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/40 text-slate-800 min-w-[34px] min-h-[34px] items-center justify-center gap-1 flex-shrink-0 cursor-pointer"
+          title={isAuthenticated ? 'Buildora Wallet Balance' : 'Sign in for Buildora Wallet'}
+          aria-label="Buildora Wallet"
+        >
+          <Wallet className="w-[17px] h-[17px] text-emerald-600 flex-shrink-0" />
+          {isAuthenticated && user && (
+            <span className="text-[11px] font-extrabold text-emerald-700 max-w-[58px] truncate">
+              {formatCurrency(user.walletBalance)}
+            </span>
+          )}
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={handleWalletClick}
+        className="h-9 flex items-center gap-1.5 px-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 bg-white hover:bg-emerald-50/40 text-xs font-bold text-slate-800 transition-all shadow-2xs hover:shadow-xs flex-shrink-0 cursor-pointer"
+        title={isAuthenticated ? 'Buildora Wallet Balance' : 'Sign in to access Buildora Cash'}
+        aria-label="Buildora Wallet"
+      >
+        <Wallet className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+        {isAuthenticated && user ? (
+          <span className="text-emerald-700 font-extrabold truncate max-w-[85px]">
+            {formatCurrency(user.walletBalance)}
+          </span>
+        ) : (
+          <span className="text-slate-700">Wallet</span>
+        )}
+      </button>
+    );
+  };
+
+  const renderCartAction = (compact = false) => (
+    <Link
+      to="/cart"
+      data-testid="header-cart-link"
+      className={`${
+        compact ? 'min-w-[34px] min-h-[34px] p-1.5' : 'h-9 w-9'
+      } relative rounded-xl text-slate-700 hover:text-brand-orange-600 hover:bg-slate-100 transition-colors flex items-center justify-center flex-shrink-0`}
+      title={`Shopping Cart (${summary.itemCount})`}
+      aria-label={`Shopping Cart with ${summary.itemCount} items`}
+    >
+      <ShoppingCart className="w-[18px] h-[18px]" />
+      <span
+        data-testid="header-cart-count"
+        className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 bg-brand-orange-500 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-xs leading-none"
+      >
+        {summary.itemCount}
+      </span>
+    </Link>
+  );
+
+  const renderProfileAction = (mode: 'desktop' | 'tablet' | 'mobile') => {
+    const labelHiddenOnUltraNarrow = mode === 'mobile' ? 'hidden xs:inline' : 'inline';
+    const compactPadding = mode === 'mobile' ? 'min-h-[34px] px-2 xs:px-2.5 py-1' : 'h-9 px-2.5 xl:px-3';
+
+    if (isAuthenticated && user) {
+      return (
+        <Link
+          to="/account"
+          data-testid="header-profile-link"
+          className={`${compactPadding} flex items-center gap-1.5 rounded-xl border border-slate-200 hover:border-brand-orange-300 hover:bg-orange-50/40 text-xs font-bold text-slate-800 bg-white shadow-2xs transition-all flex-shrink-0 whitespace-nowrap`}
+          title="My Profile & Account"
+          aria-label="Profile"
+        >
+          <User className="w-[17px] h-[17px] text-brand-orange-500 flex-shrink-0" />
+          <span className={`${labelHiddenOnUltraNarrow} text-xs font-bold text-slate-800`}>
+            Profile
+          </span>
+        </Link>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        data-testid="header-signin-btn"
+        onClick={() => openAuthModal(undefined, 'Sign in to access your Buildora account and saved details.')}
+        className={`${compactPadding} flex items-center gap-1.5 rounded-xl border border-slate-200 hover:border-brand-orange-300 bg-white hover:bg-orange-50/40 text-xs font-bold text-slate-800 transition-colors shadow-2xs flex-shrink-0 cursor-pointer whitespace-nowrap`}
+        title="Sign In to Account"
+        aria-label="Profile"
+      >
+        <User className="w-[17px] h-[17px] text-slate-600 flex-shrink-0" />
+        <span className={`${labelHiddenOnUltraNarrow} font-bold text-slate-800`}>Sign In</span>
+      </button>
+    );
+  };
+
   return (
     <>
       <header ref={headerContainerRef} className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-sm transition-all duration-200">
@@ -452,83 +579,18 @@ export const Header: React.FC = () => {
               <SmartSearchBar />
             </div>
 
-            {/* 3. RIGHT SECTION — User Actions (Order: Profile → Wishlist → Notifications → Wallet → Cart) */}
-            <div className="flex-shrink-0 flex items-center gap-1.5 xl:gap-2">
-              {/* 1. Profile / Account */}
-              {isAuthenticated && user ? (
-                <Link
-                  to="/account"
-                  className="h-9 flex items-center gap-1.5 px-2.5 rounded-xl border border-slate-200 hover:border-brand-blue-400 hover:bg-slate-50 text-xs font-bold text-slate-800 bg-white shadow-2xs hover:shadow-xs transition-all flex-shrink-0"
-                  title="My Account Dashboard"
-                >
-                  <div className="w-6 h-6 rounded-md bg-brand-blue-900 text-white flex items-center justify-center font-black text-[11px] shadow-xs flex-shrink-0">
-                    {(user.name || user.phone || 'C').charAt(0).toUpperCase()}
-                  </div>
-                  <span className="hidden xl:inline truncate max-w-[90px] xl:max-w-[110px] text-xs font-bold text-slate-800">
-                    {user.name ? user.name.split(' ')[0] : (user.phone || 'Account')}
-                  </span>
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => openAuthModal(undefined, 'Sign in to access your Buildora account and saved details.')}
-                  className="h-9 flex items-center gap-1.5 px-2.5 xl:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 transition-colors shadow-2xs flex-shrink-0 cursor-pointer"
-                  title="Sign In to Account"
-                >
-                  <User className="w-3.5 h-3.5 text-slate-600 flex-shrink-0" />
-                  <span className="font-bold">Sign In</span>
-                </button>
-              )}
-
-              {/* 2. Wishlist */}
-              <button
-                type="button"
-                onClick={handleWishlistClick}
-                className="h-9 w-9 relative rounded-xl text-slate-700 hover:text-brand-blue-900 hover:bg-slate-100 transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer"
-                title="My Wishlist"
-                aria-label="Open Wishlist Drawer"
-              >
-                <Heart className="w-[18px] h-[18px]" />
-                {wishlistItems.length > 0 && (
-                  <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-xs">
-                    {wishlistItems.length}
-                  </span>
-                )}
-              </button>
-
-              {/* 3. Notifications */}
+            {/* 3. RIGHT SECTION — User Actions (Exact Order: Wishlist → Notifications → Wallet → Cart → Profile) */}
+            <div
+              data-testid="desktop-header-actions"
+              className="flex-shrink-0 flex items-center gap-1.5 xl:gap-2"
+            >
+              {renderWishlistAction(false)}
               <div className="flex-shrink-0">
                 <NotificationPopover />
               </div>
-
-              {/* 4. Wallet */}
-              <button
-                type="button"
-                onClick={handleWalletClick}
-                className="h-9 flex items-center gap-1.5 px-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 bg-white hover:bg-emerald-50/40 text-xs font-bold text-slate-800 transition-all shadow-2xs hover:shadow-xs flex-shrink-0 cursor-pointer"
-                title={isAuthenticated ? 'Buildora Wallet Balance' : 'Sign in to access Buildora Cash'}
-              >
-                <Wallet className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                {isAuthenticated && user ? (
-                  <span className="text-emerald-700 font-extrabold truncate max-w-[85px]">
-                    {formatCurrency(user.walletBalance)}
-                  </span>
-                ) : (
-                  <span className="text-slate-700">Wallet</span>
-                )}
-              </button>
-
-              {/* 5. Cart */}
-              <Link
-                to="/cart"
-                className="h-9 flex items-center gap-1.5 bg-brand-orange-500 hover:bg-brand-orange-600 text-white font-black px-3 xl:px-3.5 rounded-xl shadow-xs hover:shadow-md transition-all flex-shrink-0"
-                title="View Shopping Cart"
-              >
-                <ShoppingCart className="w-3.5 h-3.5 flex-shrink-0" />
-                <span className="text-xs font-black tracking-tight whitespace-nowrap">
-                  Cart ({summary.itemCount})
-                </span>
-              </Link>
+              {renderWalletAction('desktop')}
+              {renderCartAction(false)}
+              {renderProfileAction('desktop')}
             </div>
           </div>
 
@@ -558,68 +620,16 @@ export const Header: React.FC = () => {
                 </div>
               </div>
 
-              {/* Tablet Actions Group */}
-              <div className="flex items-center gap-1.5">
-                {/* Account */}
-                {isAuthenticated && user ? (
-                  <Link
-                    to="/account"
-                    className="p-2 rounded-xl text-slate-700 hover:bg-slate-100 text-xs font-bold flex items-center gap-1"
-                    title="Account"
-                  >
-                    <User className="w-4 h-4 text-brand-blue-900" />
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openAuthModal(undefined, 'Sign in to access your Buildora account and saved details.')}
-                    className="p-2 rounded-xl text-slate-700 hover:bg-slate-100 text-xs font-bold cursor-pointer"
-                    title="Sign In"
-                  >
-                    <User className="w-4 h-4" />
-                  </button>
-                )}
-
-                {/* Wishlist */}
-                <button
-                  type="button"
-                  onClick={handleWishlistClick}
-                  className="relative p-2 rounded-xl text-slate-700 hover:bg-slate-100 cursor-pointer"
-                  title="My Wishlist"
-                  aria-label="Open Wishlist Drawer"
-                >
-                  <Heart className="w-4 h-4" />
-                  {wishlistItems.length > 0 && (
-                    <span className="absolute top-1 right-1 w-3.5 h-3.5 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center">
-                      {wishlistItems.length}
-                    </span>
-                  )}
-                </button>
-
-                {/* Notifications */}
+              {/* Tablet Actions Group (Order: Wishlist → Notifications → Wallet → Cart → Profile → Menu) */}
+              <div
+                data-testid="tablet-header-actions"
+                className="flex items-center gap-1.5"
+              >
+                {renderWishlistAction(false)}
                 <NotificationPopover />
-
-                {/* Wallet */}
-                <button
-                  type="button"
-                  onClick={handleWalletClick}
-                  className="p-2 rounded-xl text-emerald-700 hover:bg-emerald-50"
-                  title="Wallet"
-                >
-                  <Wallet className="w-4 h-4" />
-                </button>
-
-                {/* Cart - Product Count Only & Direct Navigation */}
-                <Link
-                  to="/cart"
-                  className="flex items-center gap-1.5 bg-brand-orange-500 hover:bg-brand-orange-600 text-white font-bold py-1.5 px-3 rounded-xl text-xs shadow-sm"
-                  title="Shopping Cart"
-                >
-                  <ShoppingCart className="w-3.5 h-3.5" />
-                  <span>Cart ({summary.itemCount})</span>
-                </Link>
-
-                {/* Hamburger */}
+                {renderWalletAction('tablet')}
+                {renderCartAction(false)}
+                {renderProfileAction('tablet')}
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -638,7 +648,7 @@ export const Header: React.FC = () => {
           </div>
 
           {/* C. MOBILE LAYOUT (< 768px: 320px - 767px)
-              Row 1: Menu + Brand & Location Stack + Right Actions (Wallet, Wishlist, Notifications, Cart)
+              Row 1: Menu + Brand & Location Stack + Right Actions (Wishlist → Notifications → Wallet → Cart → Profile)
               Row 2: Clean, Full-Width Smart Search Bar
           */}
           <div className="flex md:hidden flex-col gap-2">
@@ -648,7 +658,7 @@ export const Header: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                  className="p-1.5 -ml-1 rounded-xl text-slate-700 hover:bg-slate-100 min-w-[36px] min-h-[36px] flex items-center justify-center flex-shrink-0"
+                  className="p-1.5 -ml-1 rounded-xl text-slate-700 hover:bg-slate-100 min-w-[34px] min-h-[34px] flex items-center justify-center flex-shrink-0"
                   aria-label="Open Navigation Menu"
                 >
                   {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -656,68 +666,36 @@ export const Header: React.FC = () => {
 
                 <div
                   onClick={openLocationModal}
-                  className="flex items-center gap-2 p-1 rounded-xl hover:bg-slate-50 cursor-pointer min-w-0 flex-1 group select-none"
+                  className="flex items-center gap-1.5 p-1 rounded-xl hover:bg-slate-50 cursor-pointer min-w-0 flex-1 group select-none"
                   title="Click to check pincode or select delivery address"
                 >
                   <div className="w-8 h-8 rounded-lg bg-brand-blue-900 flex items-center justify-center text-white font-black text-sm shadow-xs flex-shrink-0">
                     B
                   </div>
                   <div className="flex flex-col text-left leading-none min-w-0">
-                    <span className="font-black text-sm tracking-tight text-slate-900 leading-none truncate">
+                    <span className="font-black text-xs xs:text-sm tracking-tight text-slate-900 leading-none truncate">
                       BUILDORA <span className="text-brand-orange-500">60</span>
                     </span>
-                    <div className="flex items-center gap-0.5 text-[10.5px] font-black text-slate-900 mt-1">
-                      <span>{getLocationDisplayETA()}</span>
+                    <div className="flex items-center gap-0.5 text-[10px] font-black text-slate-900 mt-1">
+                      <span className="truncate">{getLocationDisplayETA()}</span>
                       <ChevronDown className="w-2.5 h-2.5 text-slate-400 group-hover:text-brand-blue-600 transition-transform flex-shrink-0" />
                     </div>
-                    <span className="text-[9.5px] text-slate-500 font-medium truncate max-w-[125px] leading-tight mt-0.5">
+                    <span className="text-[9.5px] text-slate-500 font-medium truncate max-w-[105px] xs:max-w-[125px] leading-tight mt-0.5">
                       {getLocationDisplaySubtitle()}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1 flex-shrink-0">
-                {/* Wallet Button (visible >= 375px; also inside mobile drawer for <=374px) */}
-                <button
-                  type="button"
-                  onClick={handleWalletClick}
-                  className="hidden xs:flex p-1.5 rounded-xl border border-slate-200 bg-white hover:bg-emerald-50/50 text-slate-800 min-w-[36px] min-h-[36px] items-center justify-center"
-                  title={isAuthenticated ? 'Buildora Wallet' : 'Sign in for Wallet'}
-                >
-                  <Wallet className="w-4 h-4 text-emerald-600" />
-                </button>
-
-                {/* Wishlist */}
-                <button
-                  type="button"
-                  onClick={handleWishlistClick}
-                  className="relative p-1.5 rounded-xl text-slate-700 hover:bg-slate-100 min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
-                  title="My Wishlist"
-                  aria-label="Open Wishlist Drawer"
-                >
-                  <Heart className="w-4 h-4" />
-                  {wishlistItems.length > 0 && (
-                    <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center">
-                      {wishlistItems.length}
-                    </span>
-                  )}
-                </button>
-
-                {/* Notifications */}
+              <div
+                data-testid="mobile-header-actions"
+                className="flex items-center gap-1 flex-shrink-0"
+              >
+                {renderWishlistAction(true)}
                 <NotificationPopover />
-
-                {/* Cart Button - Product Count Only & Direct Navigation */}
-                <Link
-                  to="/cart"
-                  className="flex items-center gap-1 bg-brand-orange-500 hover:bg-brand-orange-600 text-white font-black py-1.5 px-2 xs:px-2.5 rounded-xl shadow-sm text-xs min-h-[36px] flex-shrink-0"
-                  title="Shopping Cart"
-                >
-                  <ShoppingCart className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span className="text-[11px] font-bold whitespace-nowrap">
-                    <span className="hidden xs:inline">Cart </span>({summary.itemCount})
-                  </span>
-                </Link>
+                {renderWalletAction('mobile')}
+                {renderCartAction(true)}
+                {renderProfileAction('mobile')}
               </div>
             </div>
 
@@ -748,14 +726,10 @@ export const Header: React.FC = () => {
                         clearMenuTimers();
                         setActiveDepartment(null);
                       }}
-                      className={`flex items-center gap-1.5 py-1.5 px-3 rounded-xl font-black text-xs transition-all mr-0.5 shadow-2xs ${
-                        isHomeActive
-                          ? 'bg-brand-blue-900 text-white'
-                          : 'text-slate-700 hover:text-brand-blue-900 hover:bg-slate-200/70 bg-white border border-slate-200/80'
-                      }`}
+                      className={getDesktopNavPillClass(isHomeActive)}
                       title="BUILDORA 60 Homepage"
                     >
-                      <Home className={`w-3.5 h-3.5 ${isHomeActive ? 'text-white' : 'text-brand-orange-500'}`} />
+                      <Home className={getDesktopNavIconClass(isHomeActive)} />
                       <span>{nav.label}</span>
                     </Link>
                   );
@@ -764,13 +738,8 @@ export const Header: React.FC = () => {
                 if (nav.itemType === 'NEW_LAUNCHES') {
                   const nlKey = 'new-launches';
                   const isOpen = nav.hasDropdown && activeDepartment === nlKey;
-                  const btnClass = `flex items-center gap-1.5 py-1.5 px-2.5 xl:px-3 rounded-xl transition-all font-bold text-xs cursor-pointer select-none ${
-                    isOpen
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : isNewLaunchesActive
-                      ? 'bg-brand-blue-900 text-white shadow-sm'
-                      : 'text-slate-700 hover:text-brand-blue-900 hover:bg-slate-200/70'
-                  }`;
+                  const isSelected = isNewLaunchesActive || isOpen;
+                  const btnClass = getDesktopNavPillClass(isSelected);
 
                   if (nav.hasDropdown) {
                     return (
@@ -787,15 +756,11 @@ export const Header: React.FC = () => {
                         }}
                         className={btnClass}
                       >
-                        <Rocket
-                          className={`w-3.5 h-3.5 ${
-                            isNewLaunchesActive || isOpen ? 'text-white' : 'text-brand-orange-500'
-                          }`}
-                        />
+                        <Rocket className={getDesktopNavIconClass(isSelected)} />
                         <span>{nav.label}</span>
                         <ChevronDown
                           className={`w-3 h-3 transition-transform duration-150 ${
-                            isNewLaunchesActive || isOpen ? 'text-white/80' : 'text-slate-400'
+                            isSelected ? 'text-white/90' : 'text-slate-500'
                           } ${isOpen ? 'rotate-180' : ''}`}
                         />
                       </button>
@@ -813,9 +778,7 @@ export const Header: React.FC = () => {
                       }}
                       className={btnClass}
                     >
-                      <Rocket
-                        className={`w-3.5 h-3.5 ${isNewLaunchesActive ? 'text-white' : 'text-brand-orange-500'}`}
-                      />
+                      <Rocket className={getDesktopNavIconClass(isSelected)} />
                       <span>{nav.label}</span>
                     </Link>
                   );
@@ -837,17 +800,9 @@ export const Header: React.FC = () => {
                         clearMenuTimers();
                         setActiveDepartment(null);
                       }}
-                      className={`py-1.5 px-2.5 xl:px-3 rounded-xl font-black text-xs flex items-center gap-1 transition-all ${
-                        dealsHighlight
-                          ? 'bg-brand-blue-900 text-white shadow-sm'
-                          : 'text-brand-orange-600 hover:bg-orange-50'
-                      }`}
+                      className={getDesktopNavPillClass(dealsHighlight)}
                     >
-                      <Sparkles
-                        className={`w-3.5 h-3.5 fill-current ${
-                          dealsHighlight ? 'text-white' : 'text-brand-orange-600'
-                        }`}
-                      />
+                      <Sparkles className={getDesktopNavIconClass(dealsHighlight)} />
                       <span>{nav.label}</span>
                     </Link>
                   );
@@ -864,15 +819,10 @@ export const Header: React.FC = () => {
                 const hasDrop = Boolean(nav.hasDropdown && linkedMain);
                 const isOpen = hasDrop && activeDepartment === dropdownKey;
                 const isActive = isDeptActive({ slug: dropdownKey });
+                const isSelected = isActive || isOpen;
                 const isExternalRoute = /^https?:\/\//i.test(String(nav.route || ''));
                 const resolvedHref = nav.route || `/categories/${dropdownKey}`;
-                const navLinkClass = `flex items-center gap-1.5 py-1.5 px-2.5 xl:px-3 rounded-xl transition-all font-bold text-xs cursor-pointer select-none ${
-                  isOpen
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : isActive
-                    ? 'bg-brand-blue-900 text-white shadow-sm'
-                    : 'text-slate-700 hover:text-brand-blue-900 hover:bg-slate-200/70'
-                }`;
+                const navLinkClass = getDesktopNavPillClass(isSelected);
 
                 if (hasDrop || nav.itemType === 'MAIN_CATEGORY') {
                   return (
@@ -893,12 +843,12 @@ export const Header: React.FC = () => {
                       }}
                       className={navLinkClass}
                     >
-                      <Icon className={`w-3.5 h-3.5 ${isActive || isOpen ? 'text-white' : 'text-brand-orange-500'}`} />
+                      <Icon className={getDesktopNavIconClass(isSelected)} />
                       <span>{nav.label}</span>
                       {hasDrop && (
                         <ChevronDown
                           className={`w-3 h-3 transition-transform duration-150 ${
-                            isActive || isOpen ? 'text-white/80' : 'text-slate-400'
+                            isSelected ? 'text-white/90' : 'text-slate-500'
                           } ${isOpen ? 'rotate-180' : ''}`}
                         />
                       )}
@@ -919,7 +869,7 @@ export const Header: React.FC = () => {
                     }}
                     className={navLinkClass}
                   >
-                    <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-brand-orange-500'}`} />
+                    <Icon className={getDesktopNavIconClass(isSelected)} />
                     <span>{nav.label}</span>
                   </a>
                 ) : (
@@ -933,7 +883,7 @@ export const Header: React.FC = () => {
                     }}
                     className={navLinkClass}
                   >
-                    <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-brand-orange-500'}`} />
+                    <Icon className={getDesktopNavIconClass(isSelected)} />
                     <span>{nav.label}</span>
                   </Link>
                 );
@@ -1254,20 +1204,23 @@ export const Header: React.FC = () => {
               {visibleDesktopNavigation
                 .filter((nav) => nav.itemType === 'HOME' || nav.itemType === 'CUSTOM_LINK' || nav.itemType === 'DEALS')
                 .map((nav) => {
-                  const isLinkActive = nav.route === '/' ? isHomeActive : location.pathname === nav.route;
-                  const isExternal = /^https?:\/\//i.test(String(nav.route || ''));
-                  const linkClasses = `flex items-center gap-2.5 p-3 rounded-xl text-xs font-black transition-colors ${
-                    isLinkActive
-                      ? 'bg-brand-blue-900 text-white shadow-sm'
+                  const isLinkActive =
+                    nav.route === '/'
+                      ? isHomeActive
                       : nav.itemType === 'DEALS'
-                        ? 'bg-orange-50 hover:bg-orange-100 text-brand-orange-600 border border-orange-200/70'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200'
+                        ? isDealsActive
+                        : location.pathname === nav.route;
+                  const isExternal = /^https?:\/\//i.test(String(nav.route || ''));
+                  const linkClasses = `flex items-center gap-2.5 p-3 rounded-xl text-xs font-bold transition-colors ${
+                    isLinkActive
+                      ? 'bg-brand-orange-500 text-white shadow-sm'
+                      : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200'
                   }`;
                   const iconEl =
                     nav.itemType === 'DEALS' ? (
-                      <Sparkles className={`w-4 h-4 ${isLinkActive ? 'text-white' : 'text-brand-orange-500'}`} />
+                      <Sparkles className={`w-4 h-4 ${isLinkActive ? 'text-white' : 'text-slate-600'}`} />
                     ) : (
-                      <Home className={`w-4 h-4 ${isLinkActive ? 'text-white' : 'text-brand-orange-500'}`} />
+                      <Home className={`w-4 h-4 ${isLinkActive ? 'text-white' : 'text-slate-600'}`} />
                     );
                   return isExternal ? (
                     <a
@@ -1328,19 +1281,19 @@ export const Header: React.FC = () => {
                         }}
                         className={`w-full flex items-center justify-between p-2.5 text-xs font-bold transition-colors ${
                           isActive
-                            ? 'bg-brand-blue-900 text-white'
+                            ? 'bg-brand-orange-500 text-white'
                             : isDeptExpanded
-                            ? 'bg-slate-100 text-brand-blue-900'
+                            ? 'bg-slate-100 text-slate-900'
                             : 'hover:bg-slate-50 text-slate-800'
                         }`}
                       >
                         <div className="flex items-center gap-2">
-                          <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-brand-orange-500'}`} />
+                          <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-600'}`} />
                           <span>{dept.name}</span>
                         </div>
                         <ChevronDown
                           className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                            isActive ? 'text-white' : 'text-slate-400'
+                            isActive ? 'text-white' : 'text-slate-500'
                           } ${isDeptExpanded ? 'rotate-180' : ''}`}
                         />
                       </button>
@@ -1406,7 +1359,7 @@ export const Header: React.FC = () => {
                 })}
 
                 {/* Mobile New Launches Accordion */}
-                <div className="rounded-xl border border-brand-orange-200/70 overflow-hidden bg-white shadow-2xs">
+                <div className="rounded-xl border border-slate-100 overflow-hidden bg-white shadow-2xs">
                   <button
                     type="button"
                     onClick={() => {
@@ -1417,22 +1370,19 @@ export const Header: React.FC = () => {
                     }}
                     className={`w-full flex items-center justify-between p-2.5 text-xs font-bold transition-colors cursor-pointer ${
                       isNewLaunchesActive
-                        ? 'bg-brand-blue-900 text-white'
+                        ? 'bg-brand-orange-500 text-white'
                         : mobileExpandedDept === 'new-launches'
-                        ? 'bg-brand-orange-50/80 text-brand-blue-900'
+                        ? 'bg-slate-100 text-slate-900'
                         : 'hover:bg-slate-50 text-slate-800'
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <Rocket className={`w-4 h-4 ${isNewLaunchesActive ? 'text-white' : 'text-brand-orange-500'}`} />
+                      <Rocket className={`w-4 h-4 ${isNewLaunchesActive ? 'text-white' : 'text-slate-600'}`} />
                       <span>New Launches</span>
-                      <span className="text-[9px] font-black bg-brand-orange-500 text-white px-1.5 py-0.5 rounded-full">
-                        HOT
-                      </span>
                     </div>
                     <ChevronDown
                       className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                        isNewLaunchesActive ? 'text-white' : 'text-slate-400'
+                        isNewLaunchesActive ? 'text-white' : 'text-slate-500'
                       } ${mobileExpandedDept === 'new-launches' ? 'rotate-180' : ''}`}
                     />
                   </button>
@@ -1513,13 +1463,13 @@ export const Header: React.FC = () => {
               <Link
                 to="/deals"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className={`flex items-center gap-1.5 py-2 px-2.5 rounded-lg ${
+                className={`flex items-center gap-1.5 py-2 px-2.5 rounded-lg transition-colors ${
                   isDealsActive
-                    ? 'bg-brand-blue-900 text-white shadow-sm font-black'
-                    : 'text-brand-orange-600 hover:bg-slate-50'
+                    ? 'bg-brand-orange-500 text-white shadow-sm font-black'
+                    : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <Sparkles className={`w-3.5 h-3.5 ${isDealsActive ? 'text-white' : 'text-brand-orange-600'}`} />
+                <Sparkles className={`w-3.5 h-3.5 ${isDealsActive ? 'text-white' : 'text-slate-600'}`} />
                 <span>Deals &amp; Offers</span>
               </Link>
               <Link
@@ -1527,13 +1477,13 @@ export const Header: React.FC = () => {
                 onClick={() => setIsMobileMenuOpen(false)}
                 className={`flex items-center gap-2 py-2 px-2.5 rounded-lg transition-colors ${
                   isNewLaunchesActive
-                    ? 'bg-brand-blue-900 text-white shadow-sm font-black'
+                    ? 'bg-brand-orange-500 text-white shadow-sm font-black'
                     : 'hover:bg-slate-50 text-slate-700'
                 }`}
               >
                 <Rocket
                   className={`w-3.5 h-3.5 ${
-                    isNewLaunchesActive ? 'text-white' : 'text-brand-orange-500'
+                    isNewLaunchesActive ? 'text-white' : 'text-slate-600'
                   }`}
                 />
                 <span>New Launches</span>

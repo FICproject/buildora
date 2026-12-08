@@ -13,6 +13,7 @@ import '../../../cart/domain/repositories/cart_repository.dart';
 import '../../../cart/presentation/providers/cart_providers.dart';
 import '../../../cart/presentation/providers/product_card_actions.dart';
 import '../../../cart/presentation/widgets/cart_badge_button.dart';
+import '../../../wishlist/presentation/providers/wishlist_providers.dart';
 import '../providers/product_providers.dart';
 import '../widgets/product_image_gallery.dart';
 import '../widgets/product_sections_widgets.dart';
@@ -117,6 +118,7 @@ class ProductDetailsScreen extends ConsumerWidget {
     final state = ref.watch(productDetailsProvider(idOrSlug));
     final notifier = ref.read(productDetailsProvider(idOrSlug).notifier);
     final shell = ref.watch(appShellProvider);
+    final wishlistState = ref.watch(wishlistProvider);
 
     return Scaffold(
       key: Key('product_details_screen_$idOrSlug'),
@@ -161,18 +163,26 @@ class ProductDetailsScreen extends ConsumerWidget {
               state: state,
               onAddToCartHook: () =>
                   _handlePhase8CartIntegration(context, ref, state),
-              onWishlistHook: () =>
-                  _handlePhase8WishlistIntegration(context, ref, state),
             )
           : null,
-      body: _buildBody(context, state, notifier, shell.pincode, shell.city),
+      body: _buildBody(
+        context,
+        ref,
+        state,
+        notifier,
+        wishlistState,
+        shell.pincode,
+        shell.city,
+      ),
     );
   }
 
   Widget _buildBody(
     BuildContext context,
+    WidgetRef ref,
     ProductDetailsViewState state,
     ProductDetailsController notifier,
+    WishlistUiState wishlistState,
     String pincode,
     String city,
   ) {
@@ -237,6 +247,12 @@ class ProductDetailsScreen extends ConsumerWidget {
             discountPercent: state.effectiveDiscount,
             productName: prod.name,
             onIndexChanged: notifier.setImageIndex,
+            showWishlistButton: true,
+            isWishlisted: wishlistState.contains(prod.id),
+            isWishlistLoading: wishlistState.isPending(prod.id),
+            hasWishlistError: wishlistState.hasError(prod.id),
+            onToggleWishlist: () =>
+                _handlePhase8WishlistIntegration(context, ref, state),
           ),
           const SizedBox(height: AppSpacing.md),
           ProductIdentificationSection(state: state),
