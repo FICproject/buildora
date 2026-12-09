@@ -519,7 +519,7 @@ export const SupportPage: React.FC = () => {
     <div className="space-y-6">
       {/* Header Banner */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1">
+        <div className="space-y-1 flex-1 min-w-0">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-blue-700">
             <LifeBuoy className="w-4 h-4" />
             BUILDORA 60 Help Desk
@@ -532,17 +532,22 @@ export const SupportPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 lg:justify-end lg:shrink-0">
           {contactInfo.phone && (
-            <div className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-              <PhoneCall className="w-3.5 h-3.5 text-brand-blue-700" />
-              <span className="font-semibold">{contactInfo.phone}</span>
-              {contactInfo.hours && <span className="text-slate-400">({contactInfo.hours})</span>}
+            <div className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 max-w-[230px] shrink-0">
+              <PhoneCall className="w-3.5 h-3.5 text-brand-blue-700 shrink-0" />
+              <span className="font-semibold truncate" title={contactInfo.phone}>
+                {contactInfo.phone}
+              </span>
+              {contactInfo.hours && (
+                <span className="text-slate-400 shrink-0">({contactInfo.hours})</span>
+              )}
             </div>
           )}
           <Button
             variant="outline"
             size="md"
+            className="whitespace-nowrap shrink-0"
             onClick={() => void syncTickets()}
             leftIcon={<RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />}
           >
@@ -551,6 +556,7 @@ export const SupportPage: React.FC = () => {
           <Button
             variant="primary"
             size="md"
+            className="whitespace-nowrap shrink-0"
             leftIcon={<Plus className="w-4 h-4" />}
             onClick={() => {
               setFormError(null);

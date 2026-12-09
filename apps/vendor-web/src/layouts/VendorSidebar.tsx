@@ -167,7 +167,7 @@ export const VendorSidebar: React.FC<VendorSidebarProps> = ({
 
       {/* Grouped Navigation Links */}
       <nav
-        className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4"
+        className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         aria-label="Vendor Portal Navigation"
       >
         {navGroups.map((group) => (

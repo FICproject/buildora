@@ -494,7 +494,7 @@ export const ProductDetailPage: React.FC = () => {
           {/* Left Column: Product Image Gallery */}
           <div
             data-testid="pdp-left-gallery-column"
-            className="md:col-span-5 md:sticky space-y-4 min-w-0"
+            className="md:col-span-5 md:sticky lg:sticky self-start space-y-4 min-w-0"
             style={isTabletOrDesktop ? { top: `${stickyTopPx}px` } : undefined}
           >
             <div

@@ -11715,8 +11715,11 @@ export class VendorController implements OnModuleInit {
         lastOrderAt: o.createdAt,
         lastOrderNumber: o.orderNumber,
       };
+      const orderStatus = String(o.status || '').toUpperCase();
       existing.totalOrders += 1;
-      existing.totalSpend += Number(o.subtotal || 0);
+      if (orderStatus === 'DELIVERED') {
+        existing.totalSpend += Number(o.subtotal || 0);
+      }
       if (String(o.createdAt || '') > String(existing.lastOrderAt || '')) {
         existing.lastOrderAt = o.createdAt;
         existing.lastOrderNumber = o.orderNumber;

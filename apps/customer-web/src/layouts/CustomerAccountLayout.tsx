@@ -6,7 +6,6 @@ import {
   MapPin,
   Wallet,
   Bell,
-  FolderKanban,
   LifeBuoy,
   LogOut,
   ChevronRight,
@@ -38,7 +37,6 @@ export const CustomerAccountLayout: React.FC = () => {
     { label: 'My Orders', path: '/account/orders', icon: Package },
     { label: 'Site Addresses', path: '/account/addresses', icon: MapPin },
     { label: 'Buildora Wallet', path: '/account/wallet', icon: Wallet },
-    { label: 'Shopping Lists', path: '/account/projects', icon: FolderKanban },
     { label: 'Support Desk', path: '/account/support', icon: LifeBuoy }
   ];
 
