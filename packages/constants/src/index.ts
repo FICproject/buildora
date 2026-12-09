@@ -551,35 +551,31 @@ export const CONSTRUCTION_DEPARTMENTS = [
       'sanitary-bath-fittings',
       'overhead-tanks'
     ]
-  },
-  {
-    id: 'dept-5',
-    name: 'Hardware & Appliances',
-    slug: 'hardware-appliances',
-    icon: 'Wrench',
-    description: 'Power tools, general hardware, ceiling fans, CCTV & networking, glass door hardware, ceiling & flooring, PPE and power backup.',
-    categorySlugs: [
-      'power-tools-accessories',
-      'general-hardware-tools',
-      'home-appliances-power-backup',
-      'safety-workwear',
-      'welding-consumables',
-      'glass-door-hardware',
-      'ceiling-flooring',
-      'ceiling-fans-exhaust',
-      'cctv-networking',
-      'kitchen-sinks-faucets',
-      'bathroom-renovation-materials'
-    ]
   }
 ];
 
-export const REMOVED_MAIN_CATEGORY_IDS = new Set<string>([]);
-export const REMOVED_MAIN_CATEGORY_SLUGS = new Set<string>([]);
-export const REMOVED_CHILD_CATEGORY_SLUGS = new Set<string>([]);
-export const REMOVED_CHILD_CATEGORY_IDS = new Set<string>([]);
+export const REMOVED_MAIN_CATEGORY_IDS = new Set<string>(['mc-5']);
+export const REMOVED_MAIN_CATEGORY_SLUGS = new Set<string>(['hardware-appliances']);
+export const REMOVED_CHILD_CATEGORY_SLUGS = new Set<string>([
+  'power-tools-accessories',
+  'general-hardware-tools',
+  'home-appliances-power-backup',
+  'safety-workwear',
+  'welding-consumables',
+  'glass-door-hardware',
+  'ceiling-flooring',
+  'ceiling-fans-exhaust',
+  'cctv-networking',
+  'kitchen-sinks-faucets',
+  'bathroom-renovation-materials',
+]);
+export const REMOVED_CHILD_CATEGORY_IDS = new Set<string>(
+  MASTER_CATEGORIES.filter((c) => REMOVED_CHILD_CATEGORY_SLUGS.has(c.slug)).map((c) => c.id)
+);
 
-export const ACTIVE_MASTER_CATEGORIES = MASTER_CATEGORIES;
+export const ACTIVE_MASTER_CATEGORIES = MASTER_CATEGORIES.filter(
+  (c) => !REMOVED_CHILD_CATEGORY_SLUGS.has(c.slug)
+);
 
 // Curated New Launches Category Hierarchy mapped directly to Master Categories
 export const NEW_LAUNCHES_CATEGORIES: NewLaunchCategory[] = [
@@ -993,7 +989,6 @@ const DEPT_TO_MAIN_ID: Record<string, string> = {
   'dept-2': 'mc-2',
   'dept-3': 'mc-3',
   'dept-4': 'mc-4',
-  'dept-5': 'mc-5',
 };
 
 export const MAIN_CATEGORIES_SEED = CONSTRUCTION_DEPARTMENTS.map((dept, idx) => ({

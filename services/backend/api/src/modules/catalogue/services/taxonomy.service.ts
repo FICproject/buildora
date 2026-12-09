@@ -1650,70 +1650,88 @@ export class TaxonomyService implements OnModuleInit {
 
   public reconcileRemovedHardwareAppliancesTaxonomy() {
     const now = new Date().toISOString();
-    const mc5 = this.mainCategories.find((m) => m.id === 'mc-5' || m.slug === 'hardware-appliances');
-    if (mc5) {
-      mc5.isActive = true;
-      mc5.showInNavigation = true;
-      mc5.updatedAt = now;
-    }
-    const seedMc5 = MAIN_CATEGORIES_SEED.find((m) => m.id === 'mc-5' || m.slug === 'hardware-appliances');
-    if (!mc5 && seedMc5) {
-      this.mainCategories.push({
-        ...seedMc5,
-        tenantId: GLOBAL_TENANT,
-        createdAt: now,
-        updatedAt: now,
-      });
+    // Archive mc-5 (Hardware & Appliances) & its 11 child categories / 26 product types
+    // without deleting underlying records so historical orders and product references remain intact.
+    for (const m of this.mainCategories) {
+      if (m.id === 'mc-5' || REMOVED_MAIN_CATEGORY_SLUGS.has(String(m.slug || '').toLowerCase())) {
+        m.isActive = false;
+        m.showInNavigation = false;
+        m.updatedAt = now;
+        void platformPersistenceService.upsert(MainCategoryModel, m);
+      }
     }
     for (const c of this.childCategories) {
-      if (c.mainCategoryId === 'mc-5' || c.mainCategorySlug === 'hardware-appliances') {
-        c.isActive = true;
+      if (
+        c.mainCategoryId === 'mc-5' ||
+        c.mainCategorySlug === 'hardware-appliances' ||
+        REMOVED_CHILD_CATEGORY_IDS.has(c.id) ||
+        REMOVED_CHILD_CATEGORY_SLUGS.has(String(c.slug || '').toLowerCase())
+      ) {
+        c.isActive = false;
         c.updatedAt = now;
+        void platformPersistenceService.upsert(ChildCategoryModel, c);
       }
     }
     for (const pt of this.productTypes) {
-      if (pt.mainCategoryId === 'mc-5') {
-        pt.isActive = true;
+      if (pt.mainCategoryId === 'mc-5' || REMOVED_CHILD_CATEGORY_IDS.has(pt.childCategoryId)) {
+        pt.isActive = false;
         pt.updatedAt = now;
+        void platformPersistenceService.upsert(ProductTypeModel, pt);
       }
     }
-    const hasNavMc5 = this.desktopNavigation.some(
-      (n) => n.mainCategoryId === 'mc-5' || n.slug === 'hardware-appliances'
-    );
-    if (!hasNavMc5 && (mc5 || seedMc5)) {
-      const target = mc5 || seedMc5!;
-      const newLaunchesIdx = this.desktopNavigation.findIndex((n) => n.itemType === 'NEW_LAUNCHES');
-      const navEntry: DesktopNavItem = {
-        id: 'nav-mc-5',
-        tenantId: GLOBAL_TENANT,
-        label: target.name,
-        slug: target.slug,
-        itemType: 'MAIN_CATEGORY',
-        mainCategoryId: target.id,
-        mainCategorySlug: target.slug,
-        route: `/categories/${target.slug}`,
-        icon: 'Wrench',
-        hasDropdown: true,
-        displayOrder: newLaunchesIdx >= 0 ? newLaunchesIdx + 1 : 6,
-        isVisible: true,
-        isActive: true,
-        createdAt: now,
-        updatedAt: now,
-      };
-      if (newLaunchesIdx >= 0) {
-        this.desktopNavigation.splice(newLaunchesIdx, 0, navEntry);
-      } else {
-        this.desktopNavigation.push(navEntry);
-      }
+
+    // Permanently remove Hardware & Appliances from published Desktop Navigation & DB
+    const toRemoveIds = this.desktopNavigation
+      .filter((n) => n.mainCategoryId === 'mc-5' || REMOVED_MAIN_CATEGORY_SLUGS.has(String(n.slug || '').toLowerCase()))
+      .map((n) => n.id);
+    if (toRemoveIds.length > 0) {
+      this.desktopNavigation = this.desktopNavigation.filter((n) => !toRemoveIds.includes(n.id));
       this.desktopNavigation.forEach((n, idx) => {
         n.displayOrder = idx + 1;
+        void platformPersistenceService.upsert(DesktopNavItemModel, n);
       });
-    } else {
-      for (const n of this.desktopNavigation) {
-        if (n.mainCategoryId === 'mc-5' || n.slug === 'hardware-appliances') {
-          n.isActive = true;
-          n.isVisible = true;
-          n.updatedAt = now;
+      for (const remId of toRemoveIds) {
+        void platformPersistenceService.remove(DesktopNavItemModel, remId);
+      }
+    }
+
+    // Also remove from any existing tenant drafts & record in deletedNavIds so it never reappears
+    for (const draft of this.drafts.values()) {
+      const hadDraftNav = draft.desktopNavigation.some(
+        (n) => n.mainCategoryId === 'mc-5' || REMOVED_MAIN_CATEGORY_SLUGS.has(String(n.slug || '').toLowerCase())
+      );
+      if (hadDraftNav) {
+        for (const n of draft.desktopNavigation) {
+          if (n.mainCategoryId === 'mc-5' || REMOVED_MAIN_CATEGORY_SLUGS.has(String(n.slug || '').toLowerCase())) {
+            if (!draft.deletedNavIds.includes(n.id)) draft.deletedNavIds.push(n.id);
+          }
+        }
+        draft.desktopNavigation = draft.desktopNavigation.filter(
+          (n) => n.mainCategoryId !== 'mc-5' && !REMOVED_MAIN_CATEGORY_SLUGS.has(String(n.slug || '').toLowerCase())
+        );
+        draft.desktopNavigation.forEach((n, idx) => {
+          n.displayOrder = idx + 1;
+        });
+      }
+      for (const m of draft.mainCategories) {
+        if (m.id === 'mc-5' || REMOVED_MAIN_CATEGORY_SLUGS.has(String(m.slug || '').toLowerCase())) {
+          m.isActive = false;
+          m.showInNavigation = false;
+        }
+      }
+      for (const c of draft.childCategories) {
+        if (
+          c.mainCategoryId === 'mc-5' ||
+          c.mainCategorySlug === 'hardware-appliances' ||
+          REMOVED_CHILD_CATEGORY_IDS.has(c.id) ||
+          REMOVED_CHILD_CATEGORY_SLUGS.has(String(c.slug || '').toLowerCase())
+        ) {
+          c.isActive = false;
+        }
+      }
+      for (const pt of draft.productTypes) {
+        if (pt.mainCategoryId === 'mc-5' || REMOVED_CHILD_CATEGORY_IDS.has(pt.childCategoryId)) {
+          pt.isActive = false;
         }
       }
     }
