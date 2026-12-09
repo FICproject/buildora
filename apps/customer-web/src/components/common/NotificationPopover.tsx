@@ -235,7 +235,7 @@ export const NotificationPopover: React.FC = () => {
           </div>
 
           {/* DESKTOP & TABLET ANCHORED DROPDOWN PANEL (sm and above) */}
-          <div className="hidden sm:block absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 py-3 z-50 animate-in fade-in zoom-in-95 duration-150">
+          <div className="hidden sm:block absolute right-0 top-full mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-slate-200 py-3 z-50 animate-in fade-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="px-4 pb-2.5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2">

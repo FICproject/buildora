@@ -82,7 +82,9 @@ class AppScaffold extends StatelessWidget {
     return Scaffold(
       appBar: appBar,
       body: SafeArea(child: body),
-      bottomNavigationBar: bottomNavigationBar,
+      bottomNavigationBar: bottomNavigationBar != null
+          ? SafeArea(top: false, child: bottomNavigationBar!)
+          : null,
       floatingActionButton: floatingActionButton,
     );
   }

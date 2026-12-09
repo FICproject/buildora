@@ -217,8 +217,8 @@ export const VendorReviewsPage: React.FC = () => {
 
       {/* REPLY MODAL */}
       {replyingReview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-[#E7E5E4] shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 border border-[#E7E5E4] shadow-xl space-y-4 my-auto">
             <div>
               <h3 className="text-lg font-black text-[#292524]">Reply to Contractor Review</h3>
               <p className="text-xs text-[#78716C]">Customer: {replyingReview.customerName} • {replyingReview.productName}</p>

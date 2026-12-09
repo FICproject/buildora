@@ -1234,9 +1234,9 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                             : 'bg-white border-slate-200/90 hover:border-slate-300'
                         }`}
                       >
-                        <div className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[208px_minmax(0,1fr)] md:grid-cols-[208px_84px_minmax(0,1fr)_136px] lg:grid-cols-[minmax(0,1fr)_208px_84px_108px_136px] items-center gap-x-2.5 sm:gap-x-3 xl:gap-x-4 gap-y-3">
+                        <div className="grid grid-cols-1 xs:grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[208px_minmax(0,1fr)] md:grid-cols-[208px_84px_minmax(0,1fr)_136px] lg:grid-cols-[minmax(0,1fr)_208px_84px_108px_136px] items-center gap-x-2.5 sm:gap-x-3 xl:gap-x-4 gap-y-3">
                           {/* Col 1: Icon, Category Name, Badges & Specs */}
-                          <div className="col-span-2 md:col-span-4 lg:col-span-1 lg:col-start-1 flex items-start gap-3.5 min-w-0">
+                          <div className="xs:col-span-2 md:col-span-4 lg:col-span-1 lg:col-start-1 flex items-start gap-3.5 min-w-0">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold flex-shrink-0 mt-0.5"
                               style={{ backgroundColor: CATEGORY_BASE_CONFIG[cat.key].color }}
@@ -1306,7 +1306,7 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                           </div>
 
                           {/* Col 3: Include/Exclude Status Badge */}
-                          <div className="col-start-2 lg:col-start-3 justify-self-end sm:justify-self-start">
+                          <div className="xs:col-start-2 lg:col-start-3 justify-self-start xs:justify-self-end sm:justify-self-start">
                             <button
                               type="button"
                               onClick={() => handleToggleExclude(cat.key)}
@@ -1499,8 +1499,8 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
           MODAL: BUY MATERIALS DRAWER (Phase 16)
          ======================================================== */}
       {isBuyModalOpen && selectedBuyCategory && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 sm:p-8 space-y-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[85dvh] overflow-y-auto p-6 sm:p-8 space-y-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 my-auto">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div>
                 <span className="text-[10px] font-black uppercase text-brand-orange-600 tracking-wider">

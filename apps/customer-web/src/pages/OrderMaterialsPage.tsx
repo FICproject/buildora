@@ -1017,7 +1017,7 @@ export const OrderMaterialsPage: React.FC = () => {
           {recentProducts.length > 0 && (
             <section className="space-y-3">
               <h2 className="text-sm font-black text-slate-900">Recently Viewed Materials</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
                 {recentProducts.map((rp) => (
                   <Link
                     key={rp.id}

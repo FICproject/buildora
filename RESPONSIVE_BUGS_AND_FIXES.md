@@ -1,0 +1,20 @@
+# BUILDORA 60 – Responsive Bugs & Fixes Log
+
+| # | Application | File | Issue | Fix Applied |
+|---|---|---|---|---|
+| 1 | `customer-web` | `PublicStoreLayout.tsx`, `Footer.tsx` | Sticky cart bar overlapped Footer bottom row; asymmetric tablet grid | Moved `pb-20 sm:pb-24` below `<Footer />`; added `md:col-span-2` on Brand column |
+| 2 | `customer-web` | `HomeConstructionCalculatorPage.tsx` | Category tier grid overflowed 320px; modal lacked `dvh`/scroll | Added `grid-cols-1 xs:grid-cols-[...]` + `overflow-y-auto` & `85dvh` |
+| 3 | `customer-web` | `CartPage.tsx` | Unloading row used 12-col grid on `<640px` | Converted to `flex-col sm:grid sm:grid-cols-12` |
+| 4 | `customer-web` | `OrdersPage.tsx` | Action buttons overflowed 320px–380px | Added `flex-wrap justify-end` |
+| 5 | `customer-web` | `ProductDetailPage.tsx` | Sticky bar crowded at 320px; lightbox used `vh` | Added `compact` spacing (`w-8 xs:w-10`, `px-3.5 xs:px-5`) + `dvh` lightbox |
+| 6 | `customer-web` | `ComparePage.tsx`, `LocationModal.tsx`, `AuthModal.tsx`, `HeroCarousel.tsx`, `OrderMaterialsPage.tsx`, `NotificationPopover.tsx` | Missing sticky col, map gap, invalid `h-13`, 320px pill overlap, dense `md:grid-cols-6`, popover width | Applied sticky spec col, `min-h-[300px]`, `h-12 sm:h-14`, `hidden xs:flex`, `md:grid-cols-4 lg:grid-cols-6`, `max-w-[calc(100vw-2rem)]` |
+| 7 | `vendor-web` | `VendorTeamPage.tsx` | Table `overflow-hidden` clipped cols; modal lacked scroll; `grid-cols-2` | Switched to `overflow-x-auto min-w-[680px]`, `max-h-[90dvh]`, `grid-cols-1 sm:grid-cols-2` |
+| 8 | `vendor-web` | `AnalyticsDrilldownDrawer.tsx` | `min-w-[560px]` exceeded `max-w-lg` drawer | Adjusted to `min-w-[440px]` |
+| 9 | `vendor-web` | `VendorWebsiteContentPage.tsx` | `w-[340px]` mobile preview overflowed `<375px` | Changed to `w-full max-w-[340px]` |
+| 10 | `vendor-web` | `VendorBulkPricingPage.tsx`, `VendorPromotionsPage.tsx`, `VendorReviewsPage.tsx`, `OrdersOverviewCard.tsx`, `SalesOverviewCard.tsx`, `Card.tsx`, `ConfirmDialog.tsx`, `VendorSupportPage.tsx` | Unprefixed grids, modal height clipping, non-wrapping flex headers/footers | Added responsive `sm:grid-cols-*`, `max-h-[90dvh]`, `flex-wrap`, `min-w-0` |
+| 11 | `company-admin-web` | `WarehouseFormModal.tsx` | `maxWidth="lg"` bug; `sm:grid-cols-5` squeezed | Fixed to `maxWidth="max-w-lg"` and `sm:grid-cols-2 md:grid-cols-3` |
+| 12 | `company-admin-web` | `TeamSupportSettingsPage.tsx` | `col-span-2` inside `grid-cols-1 sm:grid-cols-2` | Fixed to `sm:col-span-2` |
+| 13 | `company-admin-web` | `WebsiteContentPage.tsx`, `AdminSupportTicketsPage.tsx`, `ProductInventoryDetailDrawer.tsx`, `ui/index.tsx` | `w-[340px]` overflow, non-wrapping toggle, unprefixed drawer grids, drawer backdrop | `w-full max-w-[340px]`, `flex-wrap`, `grid-cols-1 sm:grid-cols-2` / `xs:grid-cols-3`, backdrop `onClick` |
+| 14 | `customer-app` | `product_sections_widgets.dart`, `home_banner_carousel.dart`, `brands_screen.dart`, `order_materials_screen.dart`, `construction_calculator_modals.dart`, `cart_screen.dart` | 320px sticky bar squeeze, fixed carousel/grid heights, 340px 3-col brands, non-scrollable dialogs | Compact stepper `<375`, `textScaler` height scaling, `540dp` 2-col threshold, `SingleChildScrollView` + `viewInsets` |
+| 15 | `vendor-app` | `vendor_app_bar.dart`, `dashboard_kpi_grid.dart`, `dashboard_activity_and_actions.dart`, `vendor_earnings_screen.dart`, `vendor_customers_screen.dart` | AppBar overflow, fixed KPI/action heights, hardcoded 2-col earnings, non-scrollable reply sheet | `ellipsis`, `textScale` extents, `mainAxisExtent: 50`, tablet 3-col grid, `SingleChildScrollView` |
+| 16 | `delivery-app` | `app_scaffold.dart`, `pod_capture_card.dart`, `reject_request_dialog.dart`, `auth_scaffold.dart`, `delivery_summary_section.dart` | Bottom nav `SafeArea`, fixed `320x180` signature dialog, non-scrollable reject dialog, negative `minHeight`, fixed 2-col summary | `SafeArea(top: false)`, `ConstrainedBox` + `SingleChildScrollView`, `.clamp(0.0, double.infinity)`, tablet 4-col + `textScale` |

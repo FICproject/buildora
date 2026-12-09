@@ -29,7 +29,7 @@ export const CardHeader: React.FC<{
     <div
       className={`px-5 py-4 border-b border-[#E7E5E4] flex flex-wrap items-center justify-between gap-3 ${className}`}
     >
-      <div>
+      <div className="min-w-0 flex-1">
         {title && <h3 className="font-semibold text-[#943D24] text-base">{title}</h3>}
         {subtitle && <p className="text-xs text-[#78716C] mt-0.5">{subtitle}</p>}
       </div>
@@ -51,7 +51,7 @@ export const CardFooter: React.FC<{ children: React.ReactNode; className?: strin
 }) => {
   return (
     <div
-      className={`px-5 py-4 bg-[#F8F7F5] border-t border-[#E7E5E4] rounded-b-xl flex items-center justify-between gap-3 ${className}`}
+      className={`px-5 py-4 bg-[#F8F7F5] border-t border-[#E7E5E4] rounded-b-xl flex flex-wrap items-center justify-between gap-3 ${className}`}
     >
       {children}
     </div>

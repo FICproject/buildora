@@ -18,6 +18,17 @@ class AppDimensions {
   static bool isTablet(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= tabletMinWidth;
 
+  static bool isLargeTablet(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= largeTabletMinWidth;
+
+  /// Returns a clamped text scale multiplier so fixed-height cards/carousels
+  /// expand cleanly when accessibility font scaling is enabled.
+  static double textScale(BuildContext context, {double maxScale = 1.5}) =>
+      MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, maxScale);
+
+  static double scaledHeight(BuildContext context, double baseHeight, {double maxScale = 1.5}) =>
+      baseHeight * textScale(context, maxScale: maxScale);
+
   static double horizontalPadding(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     if (width >= largeTabletMinWidth) return AppSpacing.xxxl;

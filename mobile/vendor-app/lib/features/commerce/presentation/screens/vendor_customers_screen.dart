@@ -110,44 +110,46 @@ class _VendorCustomersScreenState extends ConsumerState<VendorCustomersScreen>
             top: AppSpacing.md,
             bottom: MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.md,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                'Reply to ${rev.customerName}',
-                style: Theme.of(ctx).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: replyCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Vendor Reply *',
-                  hintText: 'Thank the customer or address their feedback...',
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'Reply to ${rev.customerName}',
+                  style: Theme.of(ctx).textTheme.titleLarge,
                 ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: sending
-                    ? null
-                    : () async {
-                        final msg = replyCtrl.text.trim();
-                        if (msg.isEmpty) return;
-                        setModalState(() => sending = true);
-                        try {
-                          await ref
-                              .read(commerceRepositoryProvider)
-                              .replyToReview(reviewId: rev.id, message: msg);
-                          if (ctx.mounted) Navigator.of(ctx).pop();
-                          _load();
-                        } finally {
-                          if (ctx.mounted) setModalState(() => sending = false);
-                        }
-                      },
-                child: Text(sending ? 'Posting...' : 'Post Reply'),
-              ),
-            ],
+                const SizedBox(height: 10),
+                TextField(
+                  controller: replyCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Vendor Reply *',
+                    hintText: 'Thank the customer or address their feedback...',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: sending
+                      ? null
+                      : () async {
+                          final msg = replyCtrl.text.trim();
+                          if (msg.isEmpty) return;
+                          setModalState(() => sending = true);
+                          try {
+                            await ref
+                                .read(commerceRepositoryProvider)
+                                .replyToReview(reviewId: rev.id, message: msg);
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            _load();
+                          } finally {
+                            if (ctx.mounted) setModalState(() => sending = false);
+                          }
+                        },
+                  child: Text(sending ? 'Posting...' : 'Post Reply'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

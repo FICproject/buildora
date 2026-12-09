@@ -507,8 +507,8 @@ export const CartPage: React.FC = () => {
 
               {/* UNLOADING SERVICE ROW (Screenshot 4: Appears in Left Section when added!) */}
               {unloadingOptions.required && (
-                <div className="grid grid-cols-12 px-4 sm:px-5 py-4 sm:py-5 items-center gap-2 sm:gap-4 bg-emerald-50/30 border-t-2 border-emerald-500/20 animate-in fade-in duration-150">
-                  <div className="col-span-6 sm:col-span-7 flex items-center gap-3 sm:gap-4">
+                <div className="flex flex-col sm:grid sm:grid-cols-12 px-4 sm:px-5 py-4 sm:py-5 sm:items-center gap-3 sm:gap-4 bg-emerald-50/30 border-t-2 border-emerald-500/20 animate-in fade-in duration-150">
+                  <div className="sm:col-span-7 flex items-center gap-3 sm:gap-4 min-w-0">
                     <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-white border border-emerald-200/80 flex items-center justify-center text-emerald-700 flex-shrink-0 shadow-2xs">
                       <Truck className="w-8 h-8 text-emerald-600" />
                     </div>
@@ -522,18 +522,20 @@ export const CartPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="col-span-3 sm:col-span-2 text-right font-bold text-xs sm:text-sm text-slate-900">
-                    {formatCurrency(summary.unloadingFee || 199)}
-                  </div>
+                  <div className="flex items-center justify-between sm:contents gap-3">
+                    <div className="sm:col-span-2 sm:text-right font-bold text-xs sm:text-sm text-slate-900">
+                      {formatCurrency(summary.unloadingFee || 199)}
+                    </div>
 
-                  <div className="col-span-3 text-right">
-                    <button
-                      type="button"
-                      onClick={handleToggleUnloading}
-                      className="px-3 py-1 rounded-lg border border-slate-300 hover:border-red-400 hover:text-red-600 bg-white text-xs font-semibold text-slate-700 transition-all cursor-pointer shadow-2xs"
-                    >
-                      Remove
-                    </button>
+                    <div className="sm:col-span-3 sm:text-right">
+                      <button
+                        type="button"
+                        onClick={handleToggleUnloading}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 hover:border-red-400 hover:text-red-600 bg-white text-xs font-semibold text-slate-700 transition-all cursor-pointer shadow-2xs"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

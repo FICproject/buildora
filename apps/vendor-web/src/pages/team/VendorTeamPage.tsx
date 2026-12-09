@@ -163,8 +163,8 @@ export const VendorTeamPage: React.FC = () => {
       </div>
 
       {activeTab === 'MEMBERS' ? (
-        <div className="bg-white rounded-2xl border border-[#E7E5E4] shadow-xs overflow-hidden">
-          <table className="w-full text-left text-xs">
+        <div className="bg-white rounded-2xl border border-[#E7E5E4] shadow-xs overflow-x-auto">
+          <table className="w-full min-w-[680px] text-left text-xs">
             <thead className="bg-[#FBF3F0] border-b border-[#E7E5E4] text-[#78716C] font-bold uppercase tracking-wider text-[10px]">
               <tr>
                 <th className="py-3 px-4">Employee</th>
@@ -256,8 +256,8 @@ export const VendorTeamPage: React.FC = () => {
 
       {/* INVITE MODAL */}
       {isInviteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-[#E7E5E4] shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 border border-[#E7E5E4] shadow-xl space-y-4 my-auto">
             <div>
               <h3 className="text-lg font-black text-[#292524]">Invite Employee & Assign Role</h3>
               <p className="text-xs text-[#78716C]">
@@ -266,7 +266,7 @@ export const VendorTeamPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleInvite} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-[#292524] mb-1">Full Name</label>
                   <input

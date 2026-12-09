@@ -865,7 +865,8 @@ class _OrderMaterialsScreenState extends ConsumerState<OrderMaterialsScreen> {
             final w = constraints.maxWidth;
             final cols = w < 350 ? 1 : (w < 680 ? 2 : 3);
             final cardWidth = (w - (cols - 1) * AppSpacing.sm) / cols;
-            final cardHeight = (cardWidth / 1.45) + 216.0;
+            final tScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.5);
+            final cardHeight = (cardWidth / 1.45) + (216.0 * tScale);
             return GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),

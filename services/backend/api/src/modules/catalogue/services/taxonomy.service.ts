@@ -2247,17 +2247,45 @@ export class TaxonomyService implements OnModuleInit {
       throw new BadRequestException(`Navigation item "${label}" (${slug}) already exists.`);
     }
 
+    const now = new Date().toISOString();
     const itemType: DesktopNavItemType = payload.itemType || (payload.mainCategoryId ? 'MAIN_CATEGORY' : 'CUSTOM_LINK');
     let mainCategoryId = payload.mainCategoryId?.trim() || undefined;
     let mainCategorySlug = payload.mainCategorySlug?.trim() || undefined;
     let childCategoryId = payload.childCategoryId?.trim() || undefined;
     let productTypeId = payload.productTypeId?.trim() || undefined;
     let route = String(payload.route || '').trim();
+    let autoCreatedMain: MainCategory | null = null;
 
     if (itemType === 'MAIN_CATEGORY') {
-      if (!mainCategoryId) throw new BadRequestException('Assign a Main Category for this navigation item.');
-      const linkedMain = draft.mainCategories.find((m) => m.id === mainCategoryId || m.slug === mainCategoryId);
-      if (!linkedMain) throw new BadRequestException(`Main Category "${mainCategoryId}" not found.`);
+      let linkedMain = mainCategoryId
+        ? draft.mainCategories.find((m) => m.id === mainCategoryId || m.slug === mainCategoryId)
+        : draft.mainCategories.find(
+            (m) =>
+              (m.slug.toLowerCase() === slug || m.name.trim().toLowerCase() === label.toLowerCase()) &&
+              (m.tenantId === cleanTenant || m.tenantId === GLOBAL_TENANT || !m.tenantId)
+          );
+      if (mainCategoryId && !linkedMain) {
+        throw new BadRequestException(`Main Category "${mainCategoryId}" not found.`);
+      }
+      if (!linkedMain) {
+        const activeFlag = payload.isActive !== false;
+        linkedMain = {
+          id: `mc-${Date.now()}`,
+          tenantId: cleanTenant,
+          name: label,
+          slug,
+          icon: payload.icon?.trim() || MAIN_CATEGORY_NAV_ICONS[slug] || 'Layers',
+          description: '',
+          image: '',
+          sortOrder: Math.max(1, Number(payload.displayOrder ?? draft.mainCategories.length + 1)),
+          isActive: activeFlag,
+          showInNavigation: payload.isVisible !== undefined ? Boolean(payload.isVisible) : activeFlag,
+          createdAt: now,
+          updatedAt: now,
+        };
+        draft.mainCategories.push(linkedMain);
+        autoCreatedMain = linkedMain;
+      }
       mainCategoryId = linkedMain.id;
       mainCategorySlug = linkedMain.slug;
       const linkedGroup = childCategoryId
@@ -2314,7 +2342,6 @@ export class TaxonomyService implements OnModuleInit {
       productTypeId = undefined;
     }
 
-    const now = new Date().toISOString();
     const record: DesktopNavItem = {
       id: `nav-${cleanTenant === DEFAULT_TENANT ? '' : `${cleanTenant}-`}${Date.now()}`,
       tenantId: cleanTenant,
@@ -2347,6 +2374,10 @@ export class TaxonomyService implements OnModuleInit {
       return this.cloneRecord(record);
     }
 
+    if (autoCreatedMain) {
+      this.upsertPublishedMain(cleanTenant, autoCreatedMain);
+      await platformPersistenceService.upsert(MainCategoryModel, autoCreatedMain);
+    }
     this.ensureTenantScopedNavItemsPublished(cleanTenant);
     const pubRecord: DesktopNavItem = {
       ...record,
@@ -2493,6 +2524,64 @@ export class TaxonomyService implements OnModuleInit {
 
     const now = new Date().toISOString();
     existing.updatedAt = now;
+
+    // Synchronize MAIN_CATEGORY navigation edits (rename, activate/deactivate, order) with its backing MainCategory
+    let syncedMain: MainCategory | null = null;
+    if (existing.itemType === 'MAIN_CATEGORY') {
+      let linkedMain = existing.mainCategoryId
+        ? draft.mainCategories.find((m) => m.id === existing.mainCategoryId)
+        : undefined;
+      if (!linkedMain) {
+        linkedMain = {
+          id: `mc-${Date.now()}`,
+          tenantId: cleanTenant,
+          name: existing.label,
+          slug: existing.slug,
+          icon: existing.icon || MAIN_CATEGORY_NAV_ICONS[existing.slug] || 'Layers',
+          description: '',
+          image: '',
+          sortOrder: existing.displayOrder,
+          isActive: existing.isActive !== false,
+          showInNavigation: existing.isActive !== false && existing.isVisible !== false,
+          createdAt: now,
+          updatedAt: now,
+        };
+        draft.mainCategories.push(linkedMain);
+        existing.mainCategoryId = linkedMain.id;
+        existing.mainCategorySlug = linkedMain.slug;
+        existing.route = `/categories/${linkedMain.slug}`;
+      } else {
+        if (updates.label !== undefined) {
+          linkedMain.name = existing.label;
+          const nextMainSlug = this.toSlug(existing.label);
+          const slugConflict = draft.mainCategories.some(
+            (m) =>
+              m.id !== linkedMain!.id &&
+              m.slug.toLowerCase() === nextMainSlug.toLowerCase() &&
+              (m.tenantId === cleanTenant || m.tenantId === GLOBAL_TENANT || !m.tenantId)
+          );
+          if (nextMainSlug && !slugConflict) {
+            linkedMain.slug = nextMainSlug;
+            existing.mainCategorySlug = nextMainSlug;
+            if (!existing.childCategoryId && !existing.productTypeId) {
+              existing.route = `/categories/${nextMainSlug}`;
+            }
+          }
+        }
+        if (updates.isActive !== undefined) {
+          linkedMain.isActive = existing.isActive !== false;
+          linkedMain.showInNavigation = existing.isActive !== false && existing.isVisible !== false;
+        } else if (updates.isVisible !== undefined) {
+          linkedMain.showInNavigation = existing.isActive !== false && existing.isVisible !== false;
+        }
+        if (updates.displayOrder !== undefined) {
+          linkedMain.sortOrder = existing.displayOrder;
+        }
+        linkedMain.updatedAt = now;
+      }
+      syncedMain = linkedMain;
+    }
+
     draft.desktopNavigation.sort((a, b) => a.displayOrder - b.displayOrder);
     draft.draftVersion += 1;
     draft.lastDraftSavedAt = now;
@@ -2503,10 +2592,18 @@ export class TaxonomyService implements OnModuleInit {
       return this.cloneRecord(existing);
     }
 
+    if (syncedMain) {
+      this.upsertPublishedMain(cleanTenant, syncedMain);
+      await platformPersistenceService.upsert(MainCategoryModel, syncedMain);
+    }
     this.ensureTenantScopedNavItemsPublished(cleanTenant);
-    const pubId = cleanTenant !== DEFAULT_TENANT && existing.id.startsWith('nav-') && !existing.id.includes('::')
-      ? `${cleanTenant}::${existing.id}`
-      : existing.id;
+    const pubId =
+      cleanTenant !== DEFAULT_TENANT &&
+      existing.id.startsWith('nav-') &&
+      !existing.id.includes('::') &&
+      !existing.id.startsWith(`nav-${cleanTenant}-`)
+        ? `${cleanTenant}::${existing.id}`
+        : existing.id;
     const pubRecord: DesktopNavItem = {
       ...this.cloneRecord(existing),
       id: pubId,
@@ -2529,8 +2626,37 @@ export class TaxonomyService implements OnModuleInit {
     const draft = this.getDraftState(cleanTenant);
     const idx = draft.desktopNavigation.findIndex((n) => n.id === id || n.id === `${cleanTenant}::${id}`);
     if (idx < 0) throw new BadRequestException(`Navigation item ${id} not found.`);
+    const targetNav = draft.desktopNavigation[idx];
+
+    if (targetNav.itemType === 'MAIN_CATEGORY' && targetNav.mainCategoryId) {
+      const linkedMainCount = draft.childCategories.filter(
+        (c) => c.mainCategoryId === targetNav.mainCategoryId
+      ).length;
+      const linkedChildCount = draft.productTypes.filter(
+        (pt) => pt.mainCategoryId === targetNav.mainCategoryId
+      ).length;
+      if (linkedMainCount > 0 || linkedChildCount > 0) {
+        throw new BadRequestException(
+          `Cannot delete "${targetNav.label}" because it has ${linkedMainCount} Main Categories and ${linkedChildCount} Child Categories. Deactivate it instead to hide it safely while preserving existing categories and products.`
+        );
+      }
+    }
+
     const [removed] = draft.desktopNavigation.splice(idx, 1);
     if (!draft.deletedNavIds.includes(removed.id)) draft.deletedNavIds.push(removed.id);
+
+    // Clean up empty backing MainCategory when no categories/products depend on it
+    let removedEmptyMainId: string | null = null;
+    if (removed.itemType === 'MAIN_CATEGORY' && removed.mainCategoryId) {
+      const mIdx = draft.mainCategories.findIndex((m) => m.id === removed.mainCategoryId);
+      if (mIdx >= 0) {
+        const [removedMain] = draft.mainCategories.splice(mIdx, 1);
+        if (!draft.deletedMainIds.includes(removedMain.id)) {
+          draft.deletedMainIds.push(removedMain.id);
+        }
+        removedEmptyMainId = removedMain.id;
+      }
+    }
 
     // Renumber displayOrder cleanly
     draft.desktopNavigation
@@ -2549,6 +2675,15 @@ export class TaxonomyService implements OnModuleInit {
       return { id: removed.id, deleted: true };
     }
 
+    if (removedEmptyMainId) {
+      const pubMainIdx = this.mainCategories.findIndex(
+        (m) => m.id === removedEmptyMainId || m.id === `${cleanTenant}::${removedEmptyMainId}`
+      );
+      if (pubMainIdx >= 0) {
+        const [pubRemovedMain] = this.mainCategories.splice(pubMainIdx, 1);
+        await platformPersistenceService.remove(MainCategoryModel, pubRemovedMain.id);
+      }
+    }
     this.ensureTenantScopedNavItemsPublished(cleanTenant);
     const pubIdx = this.desktopNavigation.findIndex(
       (n) => n.id === removed.id || n.id === `${cleanTenant}::${removed.id}`

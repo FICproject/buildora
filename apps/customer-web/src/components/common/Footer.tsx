@@ -81,7 +81,7 @@ export const Footer: React.FC = () => {
         {/* Main Footer Links Columns */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-8 py-12">
           {/* Brand & Newsletter Column (2 Cols) */}
-          <div className="lg:col-span-2 space-y-4">
+          <div className="md:col-span-2 lg:col-span-2 space-y-4">
             <Link to="/" className="flex items-center gap-2">
               <div className="w-9 h-9 rounded-xl bg-brand-blue-600 flex items-center justify-center text-white font-black text-xl">
                 B

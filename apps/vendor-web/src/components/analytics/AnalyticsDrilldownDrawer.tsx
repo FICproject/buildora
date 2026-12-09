@@ -80,7 +80,7 @@ export const AnalyticsDrilldownDrawer: React.FC<AnalyticsDrilldownDrawerProps> =
       ) : (
         <div className="space-y-4">
           <div className="overflow-x-auto rounded-xl border border-[#E7E5E4]">
-            <table className="w-full min-w-[560px] text-left text-xs">
+            <table className="w-full min-w-[440px] text-left text-xs">
               <thead className="bg-[#FAF7F5] text-[#78716C] border-b border-[#E7E5E4]">
                 <tr>
                   <th className="py-2.5 px-3">Order</th>

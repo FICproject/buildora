@@ -36,6 +36,8 @@ class VendorAppBar extends StatelessWidget implements PreferredSizeWidget {
         children: <Widget>[
           Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppTextStyles.titleLarge.copyWith(
               color: Theme.of(context).colorScheme.onSurface,
             ),
@@ -43,6 +45,8 @@ class VendorAppBar extends StatelessWidget implements PreferredSizeWidget {
           if (subtitle != null && subtitle!.isNotEmpty)
             Text(
               subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: AppTextStyles.caption,
             ),
         ],

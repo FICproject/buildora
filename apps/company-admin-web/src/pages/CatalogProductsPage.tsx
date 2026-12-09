@@ -143,8 +143,19 @@ export const CatalogProductsPage: React.FC<{
 
   // Desktop Navigation, Category Management & Product Type modals
   const [navModal, setNavModal] = useState<any>(null);
-  const [addMainCatModal, setAddMainCatModal] = useState<{ mainCategoryId: string; name: string } | null>(null);
-  const [addChildCatModal, setAddChildCatModal] = useState<{ mainCategoryId: string; childCategoryId: string; name: string } | null>(null);
+  const [addMainCatModal, setAddMainCatModal] = useState<{
+    mainCategoryId: string;
+    name: string;
+    sortOrder?: number;
+    isActive?: boolean;
+  } | null>(null);
+  const [addChildCatModal, setAddChildCatModal] = useState<{
+    mainCategoryId: string;
+    childCategoryId: string;
+    name: string;
+    sortOrder?: number;
+    isActive?: boolean;
+  } | null>(null);
   const [productTypeModal, setProductTypeModal] = useState<any>(null);
   const [deleteTargetModal, setDeleteTargetModal] = useState<{
     kind: 'MAIN' | 'CHILD' | 'TYPE';
@@ -1107,15 +1118,13 @@ export const CatalogProductsPage: React.FC<{
               <Button
                 size="sm"
                 onClick={() => {
-                  const firstActiveMain =
-                    taxonomy.mainCategories.find((m) => m.isActive !== false) || taxonomy.mainCategories[0];
                   setNavModal({
                     isNew: true,
-                    label: firstActiveMain?.name || '',
+                    label: '',
                     slug: '',
                     itemType: 'MAIN_CATEGORY',
-                    mainCategoryId: firstActiveMain?.id || '',
-                    route: firstActiveMain ? `/categories/${firstActiveMain.slug}` : '',
+                    mainCategoryId: '',
+                    route: '',
                     displayOrder: taxonomy.desktopNavigation.length + 1,
                     isActive: true,
                   });
@@ -1143,15 +1152,13 @@ export const CatalogProductsPage: React.FC<{
                     <Button
                       size="sm"
                       onClick={() => {
-                        const firstActiveMain =
-                          taxonomy.mainCategories.find((m) => m.isActive !== false) || taxonomy.mainCategories[0];
                         setNavModal({
                           isNew: true,
-                          label: firstActiveMain?.name || '',
+                          label: '',
                           slug: '',
                           itemType: 'MAIN_CATEGORY',
-                          mainCategoryId: firstActiveMain?.id || '',
-                          route: firstActiveMain ? `/categories/${firstActiveMain.slug}` : '',
+                          mainCategoryId: '',
+                          route: '',
                           displayOrder: taxonomy.desktopNavigation.length + 1,
                           isActive: true,
                         });
@@ -1243,10 +1250,34 @@ export const CatalogProductsPage: React.FC<{
                           size="sm"
                           variant="danger"
                           onClick={async () => {
+                            const depMainCats = nav.mainCategoryId
+                              ? taxonomy.childCategories.filter((c) => c.mainCategoryId === nav.mainCategoryId).length
+                              : 0;
+                            const depChildCats = nav.mainCategoryId
+                              ? taxonomy.productTypes.filter((pt) => pt.mainCategoryId === nav.mainCategoryId).length
+                              : 0;
+                            if (depMainCats > 0 || depChildCats > 0) {
+                              const shouldDeactivate = window.confirm(
+                                `"${nav.label}" has ${depMainCats} Main Categories and ${depChildCats} Child Categories linked to it.\n\nTo prevent orphaned categories and broken products, it cannot be permanently deleted.\n\nClick OK to safely deactivate it instead (preserving all categories & products).`
+                              );
+                              if (!shouldDeactivate) return;
+                              await adminApi.updateDesktopNavItem(nav.id, {
+                                isActive: false,
+                                isVisible: false,
+                                saveAsDraft: false,
+                              });
+                              pushToast({
+                                title: 'Navigation Deactivated',
+                                message: `"${nav.label}" was deactivated safely while preserving all linked categories and products.`,
+                              });
+                              await loadTaxonomy();
+                              return;
+                            }
+                            if (!window.confirm(`Remove navigation item "${nav.label}"?`)) return;
                             try {
                               await adminApi.deleteDesktopNavItem(nav.id, false);
-                              pushToast({ title: 'Saved & Synchronized', message: 'Changes saved and synchronized successfully.' });
-                              loadTaxonomy();
+                              pushToast({ title: 'Saved & Synchronized', message: 'Navigation item removed and synchronized successfully.' });
+                              await loadTaxonomy();
                             } catch (err: any) {
                               pushToast({ title: 'Delete Failed', message: err.message, variant: 'error' });
                             }
@@ -2702,12 +2733,14 @@ export const CatalogProductsPage: React.FC<{
                   });
                   return;
                 }
-                const nextOrder =
+                const defaultOrder =
                   taxonomy.childCategories.filter((c) => c.mainCategoryId === addMainCatModal.mainCategoryId).length + 1;
+                const nextOrder = Math.max(1, Number(addMainCatModal.sortOrder ?? defaultOrder) || defaultOrder);
                 await adminApi.createChildCategory({
                   mainCategoryId: addMainCatModal.mainCategoryId,
                   name: trimmed,
                   sortOrder: nextOrder,
+                  isActive: addMainCatModal.isActive !== false,
                   saveAsDraft: false,
                 });
                 setSelectedDesktopNavMainId(addMainCatModal.mainCategoryId);
@@ -2745,9 +2778,39 @@ export const CatalogProductsPage: React.FC<{
                 autoFocus
                 value={addMainCatModal.name}
                 onChange={(e) => setAddMainCatModal({ ...addMainCatModal, name: e.target.value })}
-                placeholder="e.g. Cement"
+                placeholder="e.g. Power Tools & Accessories"
                 className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-[#25251F] mb-1">Display Order</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={
+                    addMainCatModal.sortOrder ??
+                    taxonomy.childCategories.filter((c) => c.mainCategoryId === addMainCatModal.mainCategoryId).length + 1
+                  }
+                  onChange={(e) =>
+                    setAddMainCatModal({ ...addMainCatModal, sortOrder: Math.max(1, Number(e.target.value) || 1) })
+                  }
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#25251F] mb-1">Status</label>
+                <select
+                  value={addMainCatModal.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
+                  onChange={(e) =>
+                    setAddMainCatModal({ ...addMainCatModal, isActive: e.target.value === 'ACTIVE' })
+                  }
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                >
+                  <option value="ACTIVE">Active</option>
+                  <option value="INACTIVE">Inactive</option>
+                </select>
+              </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setAddMainCatModal(null)}>
@@ -2783,13 +2846,15 @@ export const CatalogProductsPage: React.FC<{
                     });
                     return;
                   }
-                  const nextOrder =
+                  const defaultOrder =
                     taxonomy.productTypes.filter((pt) => pt.childCategoryId === addChildCatModal.childCategoryId).length + 1;
+                  const nextOrder = Math.max(1, Number(addChildCatModal.sortOrder ?? defaultOrder) || defaultOrder);
                   await adminApi.createProductType({
                     mainCategoryId: addChildCatModal.mainCategoryId,
                     childCategoryId: addChildCatModal.childCategoryId,
                     name: trimmed,
                     sortOrder: nextOrder,
+                    isActive: addChildCatModal.isActive !== false,
                     saveAsDraft: false,
                   });
                   setSelectedDesktopNavMainId(addChildCatModal.mainCategoryId);
@@ -2857,9 +2922,39 @@ export const CatalogProductsPage: React.FC<{
                   autoFocus
                   value={addChildCatModal.name}
                   onChange={(e) => setAddChildCatModal({ ...addChildCatModal, name: e.target.value })}
-                  placeholder="e.g. Cement & Civil Works"
+                  placeholder="e.g. Drilling Machines"
                   className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#25251F] mb-1">Display Order</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={
+                      addChildCatModal.sortOrder ??
+                      taxonomy.productTypes.filter((pt) => pt.childCategoryId === addChildCatModal.childCategoryId).length + 1
+                    }
+                    onChange={(e) =>
+                      setAddChildCatModal({ ...addChildCatModal, sortOrder: Math.max(1, Number(e.target.value) || 1) })
+                    }
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#25251F] mb-1">Status</label>
+                  <select
+                    value={addChildCatModal.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
+                    onChange={(e) =>
+                      setAddChildCatModal({ ...addChildCatModal, isActive: e.target.value === 'ACTIVE' })
+                    }
+                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                  >
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                  </select>
+                </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={() => setAddChildCatModal(null)}>
@@ -2991,15 +3086,24 @@ export const CatalogProductsPage: React.FC<{
                   }
                 }
                 const activeFlag = navModal.isActive !== false;
+                const autoSlug = label
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, '-')
+                  .replace(/^-+|-+$/g, '');
                 const payload = {
                   label,
                   itemType: navModal.itemType,
-                  mainCategoryId: navModal.itemType === 'MAIN_CATEGORY' ? navModal.mainCategoryId : undefined,
+                  mainCategoryId:
+                    navModal.itemType === 'MAIN_CATEGORY' && navModal.mainCategoryId
+                      ? navModal.mainCategoryId
+                      : undefined,
                   childCategoryId: undefined,
                   productTypeId: undefined,
                   route:
-                    navModal.itemType === 'MAIN_CATEGORY' && selectedMain
-                      ? `/categories/${selectedMain.slug}`
+                    navModal.itemType === 'MAIN_CATEGORY'
+                      ? selectedMain
+                        ? `/categories/${selectedMain.slug}`
+                        : `/categories/${autoSlug}`
                       : routeVal,
                   hasDropdown: navModal.itemType === 'MAIN_CATEGORY' || navModal.itemType === 'NEW_LAUNCHES',
                   isVisible: activeFlag,
@@ -3008,13 +3112,16 @@ export const CatalogProductsPage: React.FC<{
                   saveAsDraft: false,
                 };
                 if (navModal.isNew) {
-                  await adminApi.createDesktopNavItem(payload);
+                  const createdNav: any = await adminApi.createDesktopNavItem(payload);
+                  if (createdNav?.mainCategoryId) {
+                    setSelectedDesktopNavMainId(createdNav.mainCategoryId);
+                  }
                 } else {
                   await adminApi.updateDesktopNavItem(navModal.id, payload);
                 }
                 pushToast({ title: 'Saved & Synchronized', message: 'Changes saved and synchronized successfully.' });
                 setNavModal(null);
-                loadTaxonomy();
+                await loadTaxonomy();
               } catch (err: any) {
                 pushToast({ title: 'Save Failed', message: err.message, variant: 'error' });
               }
@@ -3052,16 +3159,16 @@ export const CatalogProductsPage: React.FC<{
                     onChange={(e) => {
                       const nextType = e.target.value;
                       if (nextType === 'MAIN_CATEGORY') {
-                        const firstMc =
-                          taxonomy.mainCategories.find((m) => m.id === navModal.mainCategoryId) ||
-                          taxonomy.mainCategories.find((m) => m.isActive !== false) ||
-                          taxonomy.mainCategories[0];
+                        const autoSlug = String(navModal.label || '')
+                          .trim()
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, '-')
+                          .replace(/^-+|-+$/g, '');
                         setNavModal({
                           ...navModal,
                           itemType: nextType,
-                          mainCategoryId: firstMc?.id || '',
-                          label: firstMc?.name || navModal.label || '',
-                          route: firstMc ? `/categories/${firstMc.slug}` : '',
+                          mainCategoryId: navModal.mainCategoryId || '',
+                          route: autoSlug ? `/categories/${autoSlug}` : '',
                         });
                       } else {
                         setNavModal({
@@ -3074,7 +3181,7 @@ export const CatalogProductsPage: React.FC<{
                     }}
                     className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                   >
-                    <option value="MAIN_CATEGORY">Main Category</option>
+                    <option value="MAIN_CATEGORY">Main Category Navigation</option>
                     <option value="CUSTOM_LINK">Custom Navigation Link</option>
                   </select>
                 )}
@@ -3082,51 +3189,30 @@ export const CatalogProductsPage: React.FC<{
             </div>
 
             {navModal.itemType === 'MAIN_CATEGORY' && (
-              <div className="space-y-2">
-                <div>
-                  <label className="block font-semibold text-[#25251F] mb-1">Linked Main Category *</label>
-                  <select
-                    required
-                    value={navModal.mainCategoryId || ''}
-                    onChange={(e) => {
-                      const prevMc = taxonomy.mainCategories.find((m) => m.id === navModal.mainCategoryId);
-                      const mc = taxonomy.mainCategories.find((m) => m.id === e.target.value);
-                      const shouldAutofillLabel =
-                        !navModal.label?.trim() || (prevMc && navModal.label?.trim() === prevMc.name);
-                      setNavModal({
-                        ...navModal,
-                        mainCategoryId: e.target.value,
-                        label: shouldAutofillLabel ? mc?.name || '' : navModal.label,
-                        route: mc ? `/categories/${mc.slug}` : '',
-                      });
-                    }}
-                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-                  >
-                    <option value="">Select Main Category</option>
-                    {taxonomy.mainCategories.map((mc) => (
-                      <option key={mc.id} value={mc.id}>
-                        {mc.name} ({mc.isActive !== false ? 'Active' : 'Inactive'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {selectedMain && selectedMain.isActive === false && (
-                  <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-                    Selected Main Category "{selectedMain.name}" is currently Inactive. This navigation link will remain hidden on the Customer Website until it is activated in Main Categories.
-                  </p>
-                )}
-              </div>
+              <p className="text-[11px] text-[#6F6E65] bg-[#F9F8F4] border border-[#E8E5D9] rounded-lg px-3 py-2">
+                {navModal.isNew
+                  ? 'Saving will automatically create and link this Desktop Navigation item in Category Management so you can add Main Categories and Child Categories under it.'
+                  : 'Editing this navigation item automatically updates its linked Category Management section and customer navigation.'}
+              </p>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <label className="block font-semibold text-[#25251F] mb-1">
-                  {navModal.itemType === 'CUSTOM_LINK' ? 'Destination Route / URL *' : 'Route (Auto-populated)'}
+                  {navModal.itemType === 'CUSTOM_LINK' ? 'Destination Route / URL *' : 'Route (Auto-generated)'}
                 </label>
                 <input
-                  required
+                  required={navModal.itemType === 'CUSTOM_LINK'}
                   readOnly={navModal.itemType !== 'CUSTOM_LINK'}
-                  value={navModal.route || ''}
+                  value={
+                    navModal.itemType === 'MAIN_CATEGORY'
+                      ? `/categories/${String(navModal.label || '')
+                          .trim()
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, '-')
+                          .replace(/^-+|-+$/g, '') || '...'}`
+                      : navModal.route || ''
+                  }
                   onChange={(e) => setNavModal({ ...navModal, route: e.target.value })}
                   placeholder={navModal.itemType === 'CUSTOM_LINK' ? '/brands or https://...' : '/categories/...'}
                   className={`w-full px-3 py-2 border border-[#E8E5D9] rounded-lg font-mono ${

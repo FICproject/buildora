@@ -42,26 +42,28 @@ class _RejectRequestDialogState extends State<RejectRequestDialog> {
     final textTheme = Theme.of(context).textTheme;
     return AlertDialog(
       title: Text('Decline #${widget.orderNumber}?'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Declining removes this request from your active queue and notifies dispatch so it can be offered to another eligible partner.',
-            style:
-                textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _noteCtrl,
-            maxLines: 2,
-            maxLength: 160,
-            decoration: const InputDecoration(
-              labelText: 'Optional note (not required)',
-              hintText: 'Add a short note if helpful',
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Declining removes this request from your active queue and notifies dispatch so it can be offered to another eligible partner.',
+              style:
+                  textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
             ),
-          ),
-        ],
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _noteCtrl,
+              maxLines: 2,
+              maxLength: 160,
+              decoration: const InputDecoration(
+                labelText: 'Optional note (not required)',
+                hintText: 'Add a short note if helpful',
+              ),
+            ),
+          ],
+        ),
       ),
       actionsPadding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,

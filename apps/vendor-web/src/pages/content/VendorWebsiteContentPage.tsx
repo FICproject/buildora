@@ -679,7 +679,9 @@ export const VendorWebsiteContentPage: React.FC = () => {
 
             <div
               className={`relative rounded-2xl overflow-hidden bg-slate-900 text-white ${
-                previewMode === 'DESKTOP' ? 'aspect-[16/10] w-full' : 'w-[340px] mx-auto h-[196px]'
+                previewMode === 'DESKTOP'
+                  ? 'aspect-[16/10] w-full'
+                  : 'w-full max-w-[340px] mx-auto h-[196px]'
               }`}
             >
               <img

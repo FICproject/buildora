@@ -201,8 +201,8 @@ export const HeroCarousel: React.FC = () => {
                   {slide.description}
                 </p>
 
-                {/* Highlights Pills */}
-                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap pt-0.5 sm:pt-1">
+              {/* Highlights Pills */}
+                <div className="hidden xs:flex items-center gap-1.5 sm:gap-2 flex-wrap pt-0.5 sm:pt-1">
                   {slide.highlights.map((item, hIdx) => (
                     <span
                       key={hIdx}

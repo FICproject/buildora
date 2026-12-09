@@ -604,7 +604,7 @@ export const LocationModal: React.FC = () => {
             {/* Responsive 2-Panel Split Layout (Desktop: Side-by-side | Mobile: Stacked) */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
               {/* LEFT PANEL: Interactive Map with Pin, Speech Bubble & Search Overlay */}
-              <div className="md:col-span-6 lg:col-span-6 flex flex-col min-h-[360px] md:min-h-[460px]">
+              <div className="md:col-span-6 lg:col-span-6 flex flex-col min-h-[300px] sm:min-h-[360px] md:min-h-[460px]">
                 <DeliveryLocationMap
                   lat={selectedLat}
                   lng={selectedLng}

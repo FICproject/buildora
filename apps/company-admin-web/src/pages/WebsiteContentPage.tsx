@@ -769,7 +769,7 @@ export const WebsiteContentPage: React.FC = () => {
                 previewItem.contentType === 'BANNER'
                   ? previewMode === 'DESKTOP'
                     ? 'aspect-[16/10] w-full'
-                    : 'w-[340px] mx-auto h-[196px]'
+                    : 'w-full max-w-[340px] mx-auto h-[196px]'
                   : 'p-5'
               }`}
             >

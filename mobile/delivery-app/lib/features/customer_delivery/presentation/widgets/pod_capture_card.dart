@@ -374,22 +374,23 @@ class _SignaturePadDialogState extends State<_SignaturePadDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Customer Signature'),
-      content: SizedBox(
-        width: 320,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Ask the customer or site engineer to sign inside the box below.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.textMuted,
-                  ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Container(
-              height: 180,
-              decoration: BoxDecoration(
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Ask the customer or site engineer to sign inside the box below.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textMuted,
+                    ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                height: (MediaQuery.sizeOf(context).height * 0.25).clamp(130.0, 180.0),
+                decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: AppColors.brandBlue600, width: 1.5),
@@ -422,6 +423,7 @@ class _SignaturePadDialogState extends State<_SignaturePadDialog> {
               ),
             ),
           ],
+          ),
         ),
       ),
       actions: [

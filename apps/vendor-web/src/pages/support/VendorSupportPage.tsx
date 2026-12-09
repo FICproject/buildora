@@ -775,7 +775,7 @@ export const VendorSupportPage: React.FC = () => {
 
               {/* Reply Input */}
               {activeTicket.status === 'CLOSED' ? (
-                <div className="p-4 border-t border-slate-100 bg-slate-50 text-xs text-slate-600 flex items-center justify-between">
+                <div className="p-4 border-t border-slate-100 bg-slate-50 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
                   <span>
                     Ticket {activeTicket.ticketNumber} is closed. Raise a follow-up ticket if this issue recurs.
                   </span>
@@ -854,7 +854,7 @@ export const VendorSupportPage: React.FC = () => {
                           ? 'Uploading attachment...'
                           : 'Write a message to BUILDORA 60 Admin Team...'
                       }
-                      className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                      className="flex-1 min-w-0 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20"
                     />
                     <Button
                       type="submit"

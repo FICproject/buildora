@@ -203,12 +203,12 @@ class _VendorEarningsScreenState extends ConsumerState<VendorEarningsScreen> {
           ],
           const SizedBox(height: AppSpacing.sm),
           GridView.count(
-            crossAxisCount: 2,
+            crossAxisCount: MediaQuery.sizeOf(context).width >= 600 ? 3 : 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: AppSpacing.sm,
             crossAxisSpacing: AppSpacing.sm,
-            childAspectRatio: 1.55,
+            childAspectRatio: (1.55 / MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.45)).clamp(1.0, 1.55),
             children: <Widget>[
               _metricTile(
                 'Total Sales (Taxable)',

@@ -190,7 +190,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
           alignment: Alignment.center,
           children: [
             SizedBox(
-              height: 196,
+              height: 196 * MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.45),
               child: PageView.builder(
                 controller: _pageController,
                 itemCount: banners.length,
@@ -385,12 +385,16 @@ class _BannerSlideCard extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        banner.ctaLabel,
-                        style: const TextStyle(
-                          color: AppColors.brandOrange100,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
+                      Flexible(
+                        child: Text(
+                          banner.ctaLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.brandOrange100,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 4),

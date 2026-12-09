@@ -916,7 +916,7 @@ export const CompanySettingsPage: React.FC = () => {
                   className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 />
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <label className="block font-semibold text-[#25251F] mb-1">Allowed GST Slabs (comma-separated %)</label>
                 <input
                   value={(settings.taxConfig?.gstSlabs || [0, 5, 12, 18, 28]).join(', ')}

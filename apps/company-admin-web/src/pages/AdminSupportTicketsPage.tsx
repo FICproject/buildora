@@ -1048,7 +1048,7 @@ export const AdminSupportTicketsPage: React.FC = () => {
                 {canManage && (
                   <form onSubmit={handleSendReply} className="space-y-3 pt-2 border-t border-[#E8E5D9]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="inline-flex rounded-lg border border-[#E8E5D9] p-0.5 bg-[#F9F8F4] text-xs">
+                      <div className="inline-flex flex-wrap rounded-lg border border-[#E8E5D9] p-0.5 bg-[#F9F8F4] text-xs max-w-full">
                         <button
                           type="button"
                           onClick={() => setReplyVisibility('EXTERNAL')}

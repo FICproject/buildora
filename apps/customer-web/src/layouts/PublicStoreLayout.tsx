@@ -19,10 +19,12 @@ export const PublicStoreLayout: React.FC = () => {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
       <ScrollToTop />
       <Header />
-      <main className={`flex-grow ${hasStickyBar ? 'pb-20 sm:pb-24' : ''}`}>
+      <main className="flex-grow">
         <Outlet />
       </main>
-      <Footer />
+      <div className={hasStickyBar ? 'pb-20 sm:pb-24' : ''}>
+        <Footer />
+      </div>
       <BottomStickyCartBar />
     </div>
   );

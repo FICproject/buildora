@@ -80,6 +80,19 @@
     padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
   }
 
+  .responsive-container {
+    @apply w-full max-w-[1680px] mx-auto px-3 sm:px-4 lg:px-6;
+  }
+
+  .table-responsive-wrap {
+    @apply w-full overflow-x-auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .touch-target {
+    @apply min-w-[44px] min-h-[44px] inline-flex items-center justify-center;
+  }
+
   input:not([type='checkbox']):not([type='radio']):focus,
   select:focus,
   textarea:focus {

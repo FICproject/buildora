@@ -178,8 +178,8 @@ export const VendorPromotionsPage: React.FC = () => {
 
       {/* CREATE PROMOTION MODAL */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-[#E7E5E4] shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 border border-[#E7E5E4] shadow-xl my-auto">
             <h3 className="text-lg font-black text-[#292524] mb-1">Create Customer Promotion Deal</h3>
             <p className="text-xs text-[#78716C] mb-4">
               Discounts are immediately synced to customer checkout calculation.
@@ -209,7 +209,7 @@ export const VendorPromotionsPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-[#292524] mb-1">Discount Type</label>
                   <select
@@ -234,7 +234,7 @@ export const VendorPromotionsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-[#292524] mb-1">Start Date</label>
                   <input

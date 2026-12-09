@@ -41,7 +41,7 @@ class AuthScaffold extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: 440,
-                    minHeight: constraints.maxHeight - AppSpacing.xl,
+                    minHeight: (constraints.maxHeight - AppSpacing.xl).clamp(0.0, double.infinity),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

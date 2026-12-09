@@ -71,7 +71,7 @@ class DashboardQuickActionsGrid extends StatelessWidget {
               crossAxisCount: columns,
               crossAxisSpacing: AppSpacing.xs,
               mainAxisSpacing: AppSpacing.xs,
-              childAspectRatio: 2.75,
+              mainAxisExtent: 50 * MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.4),
             ),
             itemBuilder: (_, index) {
               final act = actions[index];

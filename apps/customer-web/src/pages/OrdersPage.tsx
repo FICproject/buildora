@@ -1188,7 +1188,7 @@ export const OrdersPage: React.FC = () => {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     <Link
                       to={`/account/support?orderId=${encodeURIComponent(order.id || order.orderNumber)}&new=1`}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-xs font-semibold text-blue-800 hover:bg-blue-100"

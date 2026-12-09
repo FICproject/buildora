@@ -217,7 +217,8 @@ class _BrandsDirectoryGrid extends StatelessWidget {
             LayoutBuilder(
               builder: (_, constraints) {
                 final w = constraints.maxWidth;
-                final cols = w < 340 ? 2 : (w < 680 ? 3 : 4);
+                final cols = w < 540 ? 2 : (w < 840 ? 3 : 4);
+                final tScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.4);
                 return GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -226,7 +227,7 @@ class _BrandsDirectoryGrid extends StatelessWidget {
                     crossAxisCount: cols,
                     crossAxisSpacing: AppSpacing.sm,
                     mainAxisSpacing: AppSpacing.sm,
-                    childAspectRatio: 0.92,
+                    childAspectRatio: (0.92 / tScale).clamp(0.68, 0.92),
                   ),
                   itemBuilder: (ctx, idx) {
                     final b = brands[idx];

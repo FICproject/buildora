@@ -91,13 +91,15 @@ class DeliverySummarySection extends StatelessWidget {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final isCompact = constraints.maxWidth < 300;
+                  final cols = isCompact ? 1 : (constraints.maxWidth >= 560 ? 4 : 2);
+                  final tScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.45);
                   return GridView.count(
-                    crossAxisCount: isCompact ? 1 : 2,
+                    crossAxisCount: cols,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     mainAxisSpacing: AppSpacing.sm,
                     crossAxisSpacing: AppSpacing.sm,
-                    childAspectRatio: isCompact ? 3.2 : 2.1,
+                    childAspectRatio: ((isCompact ? 3.2 : 2.1) / tScale).clamp(1.2, 3.2),
                     children: [
                       _KpiTile(
                         label: 'Today Assigned',

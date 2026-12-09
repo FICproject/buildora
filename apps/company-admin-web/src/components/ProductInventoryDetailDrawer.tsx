@@ -372,7 +372,7 @@ export const ProductInventoryDetailDrawer: React.FC<ProductInventoryDetailDrawer
             <h4 className="font-bold text-sm text-[#25251F] flex items-center gap-2">
               <Package className="w-4 h-4 text-[#1A1A19]" /> A. Product Information
             </h4>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <p className="text-[#6F6E65]">Operational Status</p>
                 <div className="mt-0.5">
@@ -483,7 +483,7 @@ export const ProductInventoryDetailDrawer: React.FC<ProductInventoryDetailDrawer
             <h4 className="font-bold text-sm text-[#25251F] flex items-center gap-2">
               <Store className="w-4 h-4 text-[#1A1A19]" /> B. Vendor Information
             </h4>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <p className="text-[#6F6E65]">Vendor Business Name</p>
                 <p className="font-semibold text-[#25251F]">
@@ -543,7 +543,7 @@ export const ProductInventoryDetailDrawer: React.FC<ProductInventoryDetailDrawer
             <h4 className="font-bold text-sm text-[#25251F] flex items-center gap-2">
               <Boxes className="w-4 h-4 text-[#1A1A19]" /> D. Stock Overview
             </h4>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 xs:grid-cols-3 gap-2.5">
               <div className="p-2.5 rounded-lg bg-[#F2F0E8] border border-[#E8E5D9]">
                 <p className="text-[#6F6E65]">Total Stock</p>
                 <p className="text-base font-bold text-[#25251F]">

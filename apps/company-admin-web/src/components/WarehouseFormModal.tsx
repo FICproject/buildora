@@ -119,7 +119,7 @@ export const WarehouseFormModal: React.FC<WarehouseFormModalProps> = ({
       open={open}
       onClose={onClose}
       title={editingWarehouse ? `Edit Warehouse — ${editingWarehouse.name}` : 'Add Fulfillment Warehouse'}
-      maxWidth="lg"
+      maxWidth="max-w-lg"
     >
       <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -156,7 +156,7 @@ export const WarehouseFormModal: React.FC<WarehouseFormModalProps> = ({
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
           <div>
             <label className="block font-semibold text-[#25251F] mb-1">Country *</label>
             <input

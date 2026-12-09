@@ -691,20 +691,22 @@ Future<String?> showSaveConstructionProjectDialog(
     builder: (ctx) => AlertDialog(
       key: const Key('save_construction_project_dialog'),
       title: const Text('Save Construction Project'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-            'Save your current estimate, quality overrides, and specs so you can reopen them later.',
-            style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          BuildoraTextField(
-            key: const Key('save_project_name_input'),
-            label: 'Project Name',
-            controller: ctrl,
-          ),
-        ],
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Save your current estimate, quality overrides, and specs so you can reopen them later.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            BuildoraTextField(
+              key: const Key('save_project_name_input'),
+              label: 'Project Name',
+              controller: ctrl,
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(

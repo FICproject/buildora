@@ -402,7 +402,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
                   onChange={(e) => handleOtpDigitChange(index, e.target.value)}
                   onKeyDown={(e) => handleOtpKeyDown(index, e)}
                   onPaste={handleOtpPaste}
-                  className="w-12 h-13 text-center text-2xl font-black border-2 border-slate-300 focus:border-brand-blue-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-200 shadow-sm text-slate-900 transition-colors"
+                  className="w-11 xs:w-12 h-12 sm:h-14 text-center text-2xl font-black border-2 border-slate-300 focus:border-brand-blue-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-200 shadow-sm text-slate-900 transition-colors"
                 />
               ))}
             </div>

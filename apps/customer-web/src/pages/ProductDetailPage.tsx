@@ -1156,11 +1156,11 @@ export const ProductDetailPage: React.FC = () => {
       {/* Enlarged Lightbox Preview Modal (outside sticky container for clean z-index layering) */}
       {isLightboxOpen && activeImageUrl && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex flex-col items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex flex-col items-center justify-center p-4 overflow-y-auto"
           onClick={() => setIsLightboxOpen(false)}
         >
           <div
-            className="relative max-w-4xl w-full bg-white rounded-2xl p-4 sm:p-6 space-y-3"
+            className="relative max-w-4xl w-full bg-white rounded-2xl p-4 sm:p-6 space-y-3 my-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
@@ -1170,16 +1170,16 @@ export const ProductDetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsLightboxOpen(false)}
-                className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 cursor-pointer"
+                className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 cursor-pointer shrink-0"
               >
                 Close
               </button>
             </div>
-            <div className="flex items-center justify-center bg-slate-50 rounded-xl max-h-[70vh] overflow-hidden p-3">
+            <div className="flex items-center justify-center bg-slate-50 rounded-xl max-h-[70dvh] overflow-hidden p-3">
               <img
                 src={activeImageUrl}
                 alt={`${product.name} enlarged`}
-                className="max-h-[65vh] w-auto object-contain"
+                className="max-h-[65dvh] w-auto object-contain"
               />
             </div>
           </div>
@@ -1198,7 +1198,7 @@ export const ProductDetailPage: React.FC = () => {
           data-testid="pdp-sticky-action-bar"
           className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] print:hidden safe-pb"
         >
-          <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 sm:py-3 flex items-center justify-between gap-3 sm:gap-4">
+          <div className="w-full max-w-[1680px] mx-auto px-3 xs:px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
             {/* Left: Price display */}
             <div className="flex flex-col leading-tight min-w-0 select-none">
               <span className="text-[10px] sm:text-xs text-slate-500 font-medium">Price</span>
@@ -1209,7 +1209,7 @@ export const ProductDetailPage: React.FC = () => {
 
             {/* Right: Quantity selector (when in cart) or Add to Cart button */}
             {cartQuantity > 0 ? (
-              <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+              <div className="flex items-center gap-1.5 xs:gap-2 sm:gap-3 flex-shrink-0">
                 {/* Quantity Selector */}
                 <div
                   data-testid="pdp-sticky-qty-selector"
@@ -1223,7 +1223,7 @@ export const ProductDetailPage: React.FC = () => {
                     onClick={handleDecreaseQuantity}
                     disabled={isSyncing}
                     aria-label="Decrease quantity"
-                    className="w-10 sm:w-12 h-full flex items-center justify-center text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40"
+                    className="w-8 xs:w-10 sm:w-12 h-full flex items-center justify-center text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
@@ -1242,7 +1242,7 @@ export const ProductDetailPage: React.FC = () => {
                     onClick={handleIncreaseQuantity}
                     disabled={isSyncing || cartQuantity >= effectiveStock}
                     aria-label="Increase quantity"
-                    className="w-10 sm:w-12 h-full flex items-center justify-center text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                    className="w-8 xs:w-10 sm:w-12 h-full flex items-center justify-center text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -1253,7 +1253,7 @@ export const ProductDetailPage: React.FC = () => {
                   type="button"
                   data-testid="pdp-sticky-go-to-cart"
                   onClick={() => navigate('/cart')}
-                  className="bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-bold text-xs sm:text-sm px-5 sm:px-7 h-10 sm:h-11 rounded-full shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap flex-shrink-0"
+                  className="bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-bold text-xs sm:text-sm px-3.5 xs:px-5 sm:px-7 h-10 sm:h-11 rounded-full shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap flex-shrink-0"
                 >
                   <ShoppingCart className="w-4 h-4" />
                   <span>Go to Cart</span>

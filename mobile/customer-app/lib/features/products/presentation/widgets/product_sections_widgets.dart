@@ -1578,7 +1578,7 @@ class ProductStickyBottomBar extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.md),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: canOrder && cartQty > 0 && prod != null
                     ? Row(
@@ -1589,6 +1589,7 @@ class ProductStickyBottomBar extends ConsumerWidget {
                             minQuantity: minQty,
                             maxQuantity: state.effectiveAvailableStock,
                             isLoading: isCartBusy,
+                            compact: MediaQuery.sizeOf(context).width < 375,
                             onDecrement: () =>
                                 ProductCardCoordinator.handleStepQuantity(
                               context: context,
@@ -1606,7 +1607,7 @@ class ProductStickyBottomBar extends ConsumerWidget {
                               nextQuantity: cartQty + 1,
                             ),
                           ),
-                          const SizedBox(width: AppSpacing.sm),
+                          const SizedBox(width: AppSpacing.xs),
                           Expanded(
                             child: BuildoraButton(
                               key: const Key('pdp_view_cart_button'),

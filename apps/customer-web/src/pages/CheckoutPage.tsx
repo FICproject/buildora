@@ -609,14 +609,14 @@ export const CheckoutPage: React.FC = () => {
           <div className="space-y-3 divide-y divide-slate-100">
             {confirmedOrder.items.map((item, idx) => (
               <div key={idx} className="pt-3 first:pt-0 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <img
                     src={item.image}
                     alt={item.name}
                     className="w-12 h-12 rounded-lg object-cover bg-slate-50 border border-slate-100 flex-shrink-0"
                   />
-                  <div>
-                    <h3 className="font-bold text-slate-900">{item.name}</h3>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-slate-900 truncate">{item.name}</h3>
                     <p className="text-[11px] text-slate-500">
                       Unit: {item.unit} &bull; Qty: {item.quantity} &bull; {formatCurrency(item.unitPrice)} each
                     </p>

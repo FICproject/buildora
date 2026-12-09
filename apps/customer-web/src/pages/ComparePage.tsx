@@ -56,7 +56,7 @@ export const ComparePage: React.FC = () => {
         <table className="w-full text-xs text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/50">
-              <th className="p-4 w-44 font-bold text-slate-400 uppercase tracking-wider">
+              <th className="p-3 sm:p-4 w-32 sm:w-44 font-bold text-slate-400 uppercase tracking-wider sticky left-0 z-10 bg-slate-50/95 backdrop-blur-xs">
                 Product Details
               </th>
               {items.map((prod) => (

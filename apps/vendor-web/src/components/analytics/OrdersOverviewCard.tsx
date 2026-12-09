@@ -61,7 +61,7 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
 
   return (
     <Card className="flex flex-col h-full">
-      <div className="px-5 py-4 border-b border-[#E7E5E4] flex items-start justify-between gap-3 min-h-[82px]">
+      <div className="px-4 sm:px-5 py-4 border-b border-[#E7E5E4] flex flex-wrap items-start justify-between gap-3 min-h-[82px]">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-bold text-[#943D24]">Orders Overview</h3>

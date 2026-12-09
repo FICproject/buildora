@@ -380,8 +380,14 @@ export const Drawer: React.FC<{
 }> = ({ open, onClose, title, subtitle, children }) => {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[#1A1A19]/50 backdrop-blur-[1px]">
-      <div className="bg-white w-full max-w-2xl h-full h-dvh border-l border-[#E8E5D9] flex flex-col shadow-xl">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-[#1A1A19]/50 backdrop-blur-[1px]"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white w-full max-w-2xl h-full h-dvh border-l border-[#E8E5D9] flex flex-col shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#F9F8F4] border-b border-[#E8E5D9] flex items-start sm:items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h3 className="text-base font-semibold text-[#25251F] break-words">{title}</h3>

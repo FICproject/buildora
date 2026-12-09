@@ -1,0 +1,11 @@
+# Customer Mobile App (`mobile/customer-app`) – Responsive Report
+
+## 1. Shared Foundation
+- [app_dimensions.dart](file:///e:/Moorthy%20Project/Buildora/mobile/customer-app/lib/theme/app_dimensions.dart): Added `isLargeTablet`, `textScale(context, maxScale: 1.5)`, and `scaledHeight(context, baseHeight)` for text-scale-aware layouts.
+
+## 2. Issues Fixed
+1. **Product Sticky Bottom Bar** ([product_sections_widgets.dart](file:///e:/Moorthy%20Project/Buildora/mobile/customer-app/lib/features/products/presentation/widgets/product_sections_widgets.dart)): Enabled `compact: MediaQuery.sizeOf(context).width < 375` on `CartQuantitySelector` and reduced horizontal gaps (`AppSpacing.sm` / `AppSpacing.xs`) so Price + Stepper + `View Cart` fit cleanly on `320px` screens.
+2. **Home Banner Carousel** ([home_banner_carousel.dart](file:///e:/Moorthy%20Project/Buildora/mobile/customer-app/lib/features/home/presentation/widgets/home_banner_carousel.dart)): Scaled carousel height by `MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.45)` and wrapped `banner.ctaLabel` in `Flexible` with `TextOverflow.ellipsis`.
+3. **Brands Grid** ([brands_screen.dart](file:///e:/Moorthy%20Project/Buildora/mobile/customer-app/lib/features/brands/presentation/screens/brands_screen.dart)): Kept 2 columns up to `540dp` (instead of switching to 3 columns at `340dp`) and scaled `childAspectRatio` inversely with `textScaler`.
+4. **Order Materials Grid** ([order_materials_screen.dart](file:///e:/Moorthy%20Project/Buildora/mobile/customer-app/lib/features/order_materials/presentation/screens/order_materials_screen.dart)): Multiplied fixed card text height by `textScale` (`1.0–1.5x`).
+5. **Save Construction Project Dialog & Quick Checkout Sheet** ([construction_calculator_modals.dart](file:///e:/Moorthy%20Project/Buildora/mobile/customer-app/lib/features/tools/presentation/widgets/construction_calculator_modals.dart), [cart_screen.dart](file:///e:/Moorthy%20Project/Buildora/mobile/customer-app/lib/features/cart/presentation/screens/cart_screen.dart)): Wrapped `AlertDialog` and quick checkout sheet contents in `SingleChildScrollView`, added `isScrollControlled: true` and `MediaQuery.viewInsetsOf(ctx).bottom` keyboard padding.

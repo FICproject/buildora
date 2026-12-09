@@ -150,7 +150,7 @@ class DashboardKpiGrid extends StatelessWidget {
             crossAxisCount: columns,
             crossAxisSpacing: AppSpacing.sm,
             mainAxisSpacing: AppSpacing.sm,
-            mainAxisExtent: 126,
+            mainAxisExtent: 126 * MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.45),
           ),
           itemBuilder: (context, index) => _KpiCardWidget(
             item: heroCards[index],
