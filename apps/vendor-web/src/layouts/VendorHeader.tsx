@@ -116,7 +116,7 @@ export const VendorHeader: React.FC<VendorHeaderProps> = ({ onOpenMobileMenu, ti
       )}
 
       {/* Right: Notifications, Help/Support, Vendor Profile Menu */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-2 shrink-0 ml-auto">
         {/* Notifications */}
         <div className="relative" ref={notifRef}>
           <button
