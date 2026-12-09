@@ -325,7 +325,15 @@ export const VendorProductsPage: React.FC = () => {
   const [price, setPrice] = useState('380');
   const [stock, setStock] = useState('250');
   const [lowStockThreshold, setLowStockThreshold] = useState('40');
-  const [warehouseId, setWarehouseId] = useState('WH-BLR-04');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [showAddWarehouse, setShowAddWarehouse] = useState(false);
+  const [newWarehouseName, setNewWarehouseName] = useState('');
+  const [newWarehouseAddress, setNewWarehouseAddress] = useState('');
+  const [newWarehouseCity, setNewWarehouseCity] = useState('Bengaluru');
+  const [newWarehouseDistrict, setNewWarehouseDistrict] = useState('Bengaluru Urban');
+  const [newWarehouseState, setNewWarehouseState] = useState('Karnataka');
+  const [newWarehousePincode, setNewWarehousePincode] = useState('');
+  const [savingWarehouse, setSavingWarehouse] = useState(false);
   const [deliveryModes, setDeliveryModes] = useState<string[]>(['ASAP_60', 'STANDARD']);
   const [enableBulkPricing, setEnableBulkPricing] = useState(true);
   const [bulkTier10Discount, setBulkTier10Discount] = useState('5');
@@ -393,6 +401,11 @@ export const VendorProductsPage: React.FC = () => {
           gstSlabs: res.config?.gstSlabs?.length ? res.config.gstSlabs : [0, 5, 12, 18, 28],
           commissionRate: res.config?.commissionRate,
         }));
+        if (Array.isArray(res.warehouses) && res.warehouses.length > 0) {
+          setWarehouseId((cur) =>
+            res.warehouses.some((w: any) => w.id === cur) ? cur : res.warehouses[0].id
+          );
+        }
       }
     }).catch(() => {});
   };
@@ -1780,11 +1793,11 @@ export const VendorProductsPage: React.FC = () => {
             </div>
           )}
 
-          {/* STEP 1: 2. CATEGORY & PRODUCT TYPE */}
+          {/* STEP 1: 1. CATEGORY & PRODUCT TYPE */}
           {wizardStep === 1 && (
             <div className="space-y-4">
               <div className="text-xs font-bold uppercase tracking-wider text-[#943D24]">
-                2. Category &amp; Product Type
+                1. Category &amp; Product Type
               </div>
               {isAssignedCategoryInactive && (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-1">
@@ -1812,7 +1825,7 @@ export const VendorProductsPage: React.FC = () => {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="portal-label">Desktop Navigation *</label>
+                  <label className="portal-label">1. Desktop Navigation *</label>
                   <select
                     value={selectedMainCatNode?.id || ''}
                     onChange={(e) => {
@@ -1857,7 +1870,7 @@ export const VendorProductsPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="portal-label">Main Category *</label>
+                  <label className="portal-label">2. Main Category *</label>
                   <select
                     value={selectedChildCatNode?.id || ''}
                     onChange={(e) => {
@@ -1945,12 +1958,12 @@ export const VendorProductsPage: React.FC = () => {
             </div>
           )}
 
-          {/* STEP 2: 1. BASIC PRODUCT INFORMATION + 3. BRAND & SPECIFICATIONS */}
+          {/* STEP 2: 2. BASIC PRODUCT INFORMATION & BRAND SELECTION */}
           {wizardStep === 2 && (
             <div className="space-y-5">
               <div className="p-3.5 rounded-xl border border-[#E7E5E4] bg-[#F8F7F5]/60 space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-[#943D24]">
-                  1. Basic Product Information &amp; 3. Brand Selection
+                  2. Basic Product Information &amp; Brand Selection
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
@@ -2391,11 +2404,11 @@ export const VendorProductsPage: React.FC = () => {
             </div>
           )}
 
-          {/* STEP 3: 4. PRICING & TAX INFORMATION + 5. LIVE STOCK INFORMATION */}
+          {/* STEP 3: 3. PRICING, TAX & LIVE STOCK INFORMATION */}
           {wizardStep === 3 && (
             <div className="space-y-4">
               <div className="text-xs font-bold uppercase tracking-wider text-[#943D24]">
-                4. Pricing &amp; Tax Information &amp; 5. Live Stock Information
+                3. Pricing, Tax &amp; Live Stock Information
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -2522,14 +2535,30 @@ export const VendorProductsPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="portal-label">Dispatch Warehouse</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="portal-label mb-0">Dispatch Warehouse</label>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddWarehouse((prev) => !prev)}
+                      className="text-[11px] font-semibold text-[#943D24] hover:underline"
+                    >
+                      {showAddWarehouse ? 'Close' : '+ Add New Address'}
+                    </button>
+                  </div>
                   <select
                     value={warehouseId}
-                    onChange={(e) => setWarehouseId(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__ADD_NEW__') {
+                        setShowAddWarehouse(true);
+                      } else {
+                        setWarehouseId(val);
+                      }
+                    }}
                     className="portal-input"
                   >
                     {taxonomyState.warehouses.length === 0 ? (
-                      <option value="WH-BLR-04">WH-BLR-04 Peenya Hub</option>
+                      <option value="">No warehouse added yet</option>
                     ) : (
                       taxonomyState.warehouses.map((w) => (
                         <option key={w.id} value={w.id}>
@@ -2537,7 +2566,144 @@ export const VendorProductsPage: React.FC = () => {
                         </option>
                       ))
                     )}
+                    <option value="__ADD_NEW__">+ Add New Address...</option>
                   </select>
+
+                  {showAddWarehouse && (
+                    <div className="mt-2.5 p-3 rounded-xl border border-[#E7E5E4] bg-[#F8F7F5] space-y-2.5">
+                      <div className="text-xs font-bold text-[#1C1917]">
+                        Add New Dispatch Warehouse Address
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="portal-label text-[11px]">Warehouse Name *</label>
+                          <input
+                            type="text"
+                            value={newWarehouseName}
+                            onChange={(e) => setNewWarehouseName(e.target.value)}
+                            placeholder="e.g., Peenya Industrial Hub"
+                            className="portal-input py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="portal-label text-[11px]">Pincode *</label>
+                          <input
+                            type="text"
+                            maxLength={6}
+                            value={newWarehousePincode}
+                            onChange={(e) => setNewWarehousePincode(e.target.value.replace(/\D/g, ''))}
+                            placeholder="e.g., 560058"
+                            className="portal-input py-1.5 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="portal-label text-[11px]">Street / Full Address *</label>
+                        <input
+                          type="text"
+                          value={newWarehouseAddress}
+                          onChange={(e) => setNewWarehouseAddress(e.target.value)}
+                          placeholder="Plot / Building, Street, Locality"
+                          className="portal-input py-1.5 text-xs"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                          <label className="portal-label text-[11px]">City</label>
+                          <input
+                            type="text"
+                            value={newWarehouseCity}
+                            onChange={(e) => setNewWarehouseCity(e.target.value)}
+                            className="portal-input py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="portal-label text-[11px]">District</label>
+                          <input
+                            type="text"
+                            value={newWarehouseDistrict}
+                            onChange={(e) => setNewWarehouseDistrict(e.target.value)}
+                            className="portal-input py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="portal-label text-[11px]">State</label>
+                          <input
+                            type="text"
+                            value={newWarehouseState}
+                            onChange={(e) => setNewWarehouseState(e.target.value)}
+                            className="portal-input py-1.5 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setShowAddWarehouse(false)}
+                          className="portal-btn-secondary py-1 px-2.5 text-xs"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingWarehouse}
+                          onClick={async () => {
+                            const nameTrim = newWarehouseName.trim();
+                            const addrTrim = newWarehouseAddress.trim();
+                            const pinTrim = newWarehousePincode.trim();
+                            if (nameTrim.length < 2) {
+                              toast.error('Please enter a valid warehouse name (min 2 characters).');
+                              return;
+                            }
+                            if (addrTrim.length < 4) {
+                              toast.error('Please enter the full warehouse address.');
+                              return;
+                            }
+                            if (!/^\d{6}$/.test(pinTrim)) {
+                              toast.error('Please enter a valid 6-digit pincode.');
+                              return;
+                            }
+                            setSavingWarehouse(true);
+                            try {
+                              const res = await vendorApi.createWarehouse({
+                                name: nameTrim,
+                                warehouseName: nameTrim,
+                                address: addrTrim,
+                                city: newWarehouseCity.trim() || 'Bengaluru',
+                                district: newWarehouseDistrict.trim() || 'Bengaluru Urban',
+                                state: newWarehouseState.trim() || 'Karnataka',
+                                pincode: pinTrim,
+                                country: 'India',
+                                isActive: true,
+                              });
+                              const created = res?.data;
+                              if (created?.id) {
+                                setTaxonomyState((prev) => ({
+                                  ...prev,
+                                  warehouses: [...prev.warehouses, created],
+                                }));
+                                setWarehouseId(created.id);
+                                setShowAddWarehouse(false);
+                                setNewWarehouseName('');
+                                setNewWarehouseAddress('');
+                                setNewWarehousePincode('');
+                                toast.success(`Warehouse "${created.name}" added and selected.`);
+                              } else {
+                                toast.error('Failed to add warehouse address.');
+                              }
+                            } catch (err: any) {
+                              toast.error(err?.response?.data?.message || err?.message || 'Failed to add warehouse address.');
+                            } finally {
+                              setSavingWarehouse(false);
+                            }
+                          }}
+                          className="portal-btn-primary py-1 px-3 text-xs"
+                        >
+                          {savingWarehouse ? 'Saving...' : 'Save Warehouse Address'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="portal-label">Delivery Availability</label>
@@ -2665,11 +2831,11 @@ export const VendorProductsPage: React.FC = () => {
             </div>
           )}
 
-          {/* STEP 5: 11. PREVIEW & SUBMIT */}
+          {/* STEP 5: 5. PREVIEW & SUBMIT */}
           {wizardStep === 5 && (
             <div className="space-y-4 text-xs">
               <div className="text-xs font-bold uppercase tracking-wider text-[#943D24]">
-                11. Preview &amp; Submit
+                5. Preview &amp; Submit
               </div>
               {editingProduct && (
                 <div className="p-3 rounded-xl bg-[#F8F7F5] border border-[#E7E5E4] flex items-center justify-between">
@@ -2690,7 +2856,7 @@ export const VendorProductsPage: React.FC = () => {
 
               <div className="p-4 rounded-xl border border-[#E7E5E4] bg-white space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">1–2. Category &amp; Product Type</h4>
+                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">1. Category &amp; Product Type</h4>
                   <button type="button" onClick={() => setWizardStep(1)} className="text-[#943D24] font-semibold hover:underline">
                     Edit
                   </button>
@@ -2703,7 +2869,7 @@ export const VendorProductsPage: React.FC = () => {
 
               <div className="p-4 rounded-xl border border-[#E7E5E4] bg-white space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">3. Product Information &amp; Specifications</h4>
+                  <h4 className="font-bold text-[#943D24] uppercase tracking-wider">2. Product Information &amp; Specifications</h4>
                   <button type="button" onClick={() => setWizardStep(2)} className="text-[#943D24] font-semibold hover:underline">
                     Edit
                   </button>

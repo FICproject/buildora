@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Sparkles, Plus, Trash2, Package } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Sparkles, Plus, Trash2, Package, Search, Check } from 'lucide-react';
 import { vendorApi } from '../../services/vendorApi';
 import { VendorProduct } from '@buildora/types';
 import {
@@ -19,6 +19,7 @@ export const VendorNewLaunchesPage: React.FC = () => {
   const [allProducts, setAllProducts] = useState<VendorProduct[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedProdId, setSelectedProdId] = useState('');
+  const [productSearch, setProductSearch] = useState('');
   const [removeTarget, setRemoveTarget] = useState<VendorProduct | null>(null);
 
   const loadData = async () => {
@@ -139,33 +140,87 @@ export const VendorNewLaunchesPage: React.FC = () => {
 
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          setProductSearch('');
+        }}
         title="Add to New Launches"
         subtitle="Choose a product from your catalog."
-        maxWidth="md"
+        maxWidth="lg"
       >
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div>
             <label className="portal-label">Select Product *</label>
-            <select
-              value={selectedProdId}
-              onChange={(e) => setSelectedProdId(e.target.value)}
-              className="portal-input"
-            >
-              <option value="">-- Choose a Product --</option>
-              {eligibleProducts.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.sku}) - ₹{p.price}
-                </option>
-              ))}
-            </select>
+            <div className="relative mb-2">
+              <input
+                type="text"
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+                placeholder="Filter by product name or SKU..."
+                className="w-full pl-3.5 pr-9 py-2 text-xs rounded-lg border border-[#E7E5E4] bg-[#F8F7F5] text-[#292524] placeholder:text-[#78716C] focus:bg-white focus:outline-none focus:border-[#943D24]"
+              />
+              <Search className="w-4 h-4 text-[#78716C] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+            <div className="max-h-60 overflow-y-auto overflow-x-hidden rounded-lg border border-[#E7E5E4] divide-y divide-[#E7E5E4]/60 bg-white">
+              {eligibleProducts
+                .filter((p) => {
+                  const q = productSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    p.name.toLowerCase().includes(q) ||
+                    p.sku.toLowerCase().includes(q)
+                  );
+                })
+                .map((p) => {
+                  const isSelected = selectedProdId === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setSelectedProdId(p.id)}
+                      className={`w-full text-left px-3 py-2.5 flex items-start justify-between gap-2 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#943D24]/10 text-[#943D24]'
+                          : 'hover:bg-[#F8F7F5] text-[#292524]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold break-words leading-snug">
+                          {p.name}
+                        </p>
+                        <p className="text-[11px] text-[#78716C] mt-0.5 truncate">
+                          SKU: {p.sku} • ₹{Number(p.price).toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                      {isSelected && (
+                        <Check className="w-4 h-4 text-[#943D24] shrink-0 mt-0.5" />
+                      )}
+                    </button>
+                  );
+                })}
+              {eligibleProducts.filter((p) => {
+                const q = productSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  p.name.toLowerCase().includes(q) ||
+                  p.sku.toLowerCase().includes(q)
+                );
+              }).length === 0 && (
+                <div className="p-4 text-center text-xs text-[#78716C]">
+                  No matching catalog products found.
+                </div>
+              )}
+            </div>
           </div>
           <div className="flex justify-end gap-2.5 pt-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setIsModalOpen(false)}
+              onClick={() => {
+                setIsModalOpen(false);
+                setProductSearch('');
+              }}
             >
               Cancel
             </Button>

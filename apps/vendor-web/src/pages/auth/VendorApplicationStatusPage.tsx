@@ -179,6 +179,46 @@ export const VendorApplicationStatusPage: React.FC = () => {
 
   const meta = getStatusMeta(currentStatus);
 
+  if (currentStatus === 'SUBMITTED' || currentStatus === 'UNDER_REVIEW') {
+    return (
+      <div className="w-full bg-white rounded-3xl p-8 sm:p-10 shadow-xl border border-[#E7E5E4] text-center space-y-6 animate-in fade-in-0 duration-200">
+        <div className="w-14 h-14 rounded-2xl bg-[#FBF3F0] border border-[#943D24]/20 flex items-center justify-center mx-auto">
+          <Clock className="w-7 h-7 text-[#943D24]" />
+        </div>
+        <div className="space-y-2 max-w-md mx-auto">
+          <h2 className="text-xl sm:text-2xl font-black text-[#292524] tracking-tight">
+            Your Application is Under Review
+          </h2>
+          <p className="text-xs sm:text-sm text-[#78716C] leading-relaxed">
+            Thank you for completing your vendor registration. Our compliance team is reviewing your application and will notify you once approved.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => loadStatus(true)}
+            disabled={refreshing}
+            className="px-4 py-2 rounded-xl text-xs font-bold text-[#943D24] bg-[#FBF3F0] border border-[#E7E5E4] hover:bg-[#F5E6E0] flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh Status
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              navigate('/login');
+            }}
+            className="px-4 py-2 rounded-xl text-xs font-bold text-[#78716C] bg-white border border-[#E7E5E4] hover:bg-[#F8F7F5] flex items-center gap-1.5 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full bg-white rounded-3xl p-6 sm:p-8 shadow-xl border border-[#E7E5E4] space-y-6 animate-in fade-in-0 duration-200">
       {/* Header */}

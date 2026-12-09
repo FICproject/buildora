@@ -5420,7 +5420,9 @@ export class VendorController implements OnModuleInit {
     const activeTypes = pool.productTypes.filter(
       (pt) => pt.isActive !== false && activeChildIds.has(pt.childCategoryId)
     );
-    const myWarehouses = vendorWarehouses.filter((w: any) => !w.vendorId || w.vendorId === vendor.id);
+    const myWarehouses = vendorWarehouses.filter(
+      (w: any) => w.vendorId === vendor.id && w.ownershipType !== 'LEGACY_PLATFORM'
+    );
     const tenantCfg = companyAdminDataService.getTenantConfig(tenantId);
     const brands = (dbStore.brands as any[]).filter(
       (b: any) => (!b.tenantId || b.tenantId === tenantId) && b.isActive !== false
@@ -7481,7 +7483,9 @@ export class VendorController implements OnModuleInit {
     const vendor = await resolveStrictAuthenticatedVendor(authHeader);
     assertOperationalVendor(vendor);
     const tenantId = vendor.tenantId || DEFAULT_TENANT_ID;
-    const mine = vendorWarehouses.filter((w: any) => w.vendorId === vendor.id);
+    const mine = vendorWarehouses.filter(
+      (w: any) => w.vendorId === vendor.id && w.ownershipType !== 'LEGACY_PLATFORM'
+    );
     const myProds = vendorProducts.filter((p) => p.vendorId === vendor.id) as any[];
     const primaryWh =
       mine.find((w: any) => w.isPrimary && w.isActive !== false) ||

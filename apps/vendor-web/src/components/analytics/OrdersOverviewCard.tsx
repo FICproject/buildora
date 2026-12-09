@@ -60,10 +60,10 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
   const isPositive = (growthPct ?? 0) >= 0;
 
   return (
-    <Card className="flex flex-col">
-      <div className="px-5 py-4 border-b border-[#E7E5E4] flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
+    <Card className="flex flex-col h-full">
+      <div className="px-5 py-4 border-b border-[#E7E5E4] flex items-start justify-between gap-3 min-h-[82px]">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-bold text-[#943D24]">Orders Overview</h3>
             {hasData && !loading && (
               <span
@@ -85,7 +85,7 @@ export const OrdersOverviewCard: React.FC<OrdersOverviewCardProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           <select
             aria-label="Orders period filter"
             value={showCustomDates ? 'custom' : granularity}

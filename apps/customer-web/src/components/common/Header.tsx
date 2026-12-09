@@ -17,6 +17,7 @@ import {
   ArrowRight,
   Building2,
   Compass,
+  Wrench,
   Layers,
   Wallet,
   ShieldCheck,
@@ -55,6 +56,7 @@ const DEPARTMENT_ICONS: Record<string, React.ElementType> = {
   'furniture-hardware': Layers,
   'electrical': Zap,
   'plumbing-sanitary': Compass,
+  'hardware-appliances': Wrench,
 };
 
 export const Header: React.FC = () => {

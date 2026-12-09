@@ -110,11 +110,17 @@ export const VendorSidebar: React.FC<VendorSidebarProps> = ({
   return (
     <aside
       className={`${
-        collapsed ? 'w-[72px]' : 'w-64 max-w-[85vw]'
+        collapsed ? 'w-[76px]' : 'w-64 max-w-[85vw]'
       } bg-[#943D24] text-white flex flex-col h-full border-r border-[#7D331E] shrink-0 select-none transition-all duration-200 ease-in-out`}
     >
       {/* Brand Header */}
-      <div className="h-16 flex items-center justify-between px-4 border-b border-white/15 shrink-0">
+      <div
+        className={`border-b border-white/15 shrink-0 flex ${
+          collapsed
+            ? 'flex-col items-center justify-center gap-1.5 py-2.5 px-2'
+            : 'h-16 flex-row items-center justify-between px-4'
+        }`}
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-[#F6C453] flex items-center justify-center text-[#943D24] font-extrabold text-sm shrink-0 shadow-sm">
             B
@@ -137,7 +143,7 @@ export const VendorSidebar: React.FC<VendorSidebarProps> = ({
             onClick={onToggleCollapse}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="hidden lg:flex p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-[#A6482D] transition-colors cursor-pointer"
+            className="hidden lg:flex p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-[#A6482D] transition-colors cursor-pointer shrink-0"
           >
             {collapsed ? (
               <PanelLeftOpen className="w-4 h-4" />

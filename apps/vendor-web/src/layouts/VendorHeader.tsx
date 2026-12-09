@@ -71,8 +71,8 @@ export const VendorHeader: React.FC<VendorHeaderProps> = ({ onOpenMobileMenu, ti
 
   return (
     <header className="h-16 bg-white border-b border-[#E7E5E4] px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
-      {/* Left: Mobile trigger, Mobile Logo & Page Title */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      {/* Left: Mobile trigger & Mobile Logo */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 lg:hidden">
         <button
           type="button"
           onClick={onOpenMobileMenu}
@@ -91,24 +91,26 @@ export const VendorHeader: React.FC<VendorHeaderProps> = ({ onOpenMobileMenu, ti
             60
           </span>
         </Link>
-
-        <h2 className="text-base sm:text-lg font-semibold text-[#292524] truncate hidden sm:block">
-          {title}
-        </h2>
       </div>
 
       {/* Middle: Relevant Search */}
       {showSearchInput && (
-        <form onSubmit={handleSearchSubmit} className="hidden lg:block flex-1 max-w-sm">
+        <form onSubmit={handleSearchSubmit} className="hidden lg:block flex-1 max-w-sm mx-2 min-w-0">
           <div className="relative">
-            <Search className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={quickSearch}
               onChange={(e) => setQuickSearch(e.target.value)}
               placeholder="Search products, SKUs, or order ID..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-[#E7E5E4] bg-[#F8F7F5] text-[#292524] placeholder:text-[#78716C] focus:bg-white focus:outline-none focus:border-[#943D24]"
+              className="w-full pl-3.5 pr-9 py-1.5 text-xs rounded-lg border border-[#E7E5E4] bg-[#F8F7F5] text-[#292524] placeholder:text-[#78716C] focus:bg-white focus:outline-none focus:border-[#943D24]"
             />
+            <button
+              type="submit"
+              aria-label="Search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-[#78716C] hover:text-[#943D24] transition-colors cursor-pointer"
+            >
+              <Search className="w-4 h-4" />
+            </button>
           </div>
         </form>
       )}

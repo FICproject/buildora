@@ -1417,9 +1417,9 @@ export const VendorRegisterPage: React.FC = () => {
             type="button"
             onClick={handleSaveProgress}
             disabled={isLoading}
-            className="text-xs font-bold text-[#943D24] hover:underline self-start sm:self-center cursor-pointer"
+            className="text-xs font-bold text-[#943D24] hover:underline self-start sm:self-center shrink-0 whitespace-nowrap cursor-pointer"
           >
-            💾 Save Progress &amp; Continue Later
+            💾 Save as Draft
           </button>
         </div>
 

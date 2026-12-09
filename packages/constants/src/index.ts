@@ -551,41 +551,35 @@ export const CONSTRUCTION_DEPARTMENTS = [
       'sanitary-bath-fittings',
       'overhead-tanks'
     ]
+  },
+  {
+    id: 'dept-5',
+    name: 'Hardware & Appliances',
+    slug: 'hardware-appliances',
+    icon: 'Wrench',
+    description: 'Power tools, general hardware, ceiling fans, CCTV & networking, glass door hardware, ceiling & flooring, PPE and power backup.',
+    categorySlugs: [
+      'power-tools-accessories',
+      'general-hardware-tools',
+      'home-appliances-power-backup',
+      'safety-workwear',
+      'welding-consumables',
+      'glass-door-hardware',
+      'ceiling-flooring',
+      'ceiling-fans-exhaust',
+      'cctv-networking',
+      'kitchen-sinks-faucets',
+      'bathroom-renovation-materials'
+    ]
   }
 ];
 
-export const REMOVED_MAIN_CATEGORY_IDS = new Set<string>(['mc-5']);
-export const REMOVED_MAIN_CATEGORY_SLUGS = new Set<string>(['hardware-appliances']);
-export const REMOVED_CHILD_CATEGORY_SLUGS = new Set<string>([
-  'power-tools-accessories',
-  'general-hardware-tools',
-  'home-appliances-power-backup',
-  'safety-workwear',
-  'welding-consumables',
-  'glass-door-hardware',
-  'ceiling-flooring',
-  'ceiling-fans-exhaust',
-  'cctv-networking',
-  'kitchen-sinks-faucets',
-  'bathroom-renovation-materials',
-]);
-export const REMOVED_CHILD_CATEGORY_IDS = new Set<string>([
-  'cat-15',
-  'cat-18',
-  'cat-20',
-  'cat-21',
-  'cat-22',
-  'cat-23',
-  'cat-24',
-  'cat-25',
-  'cat-26',
-  'cat-27',
-  'cat-28',
-]);
+export const REMOVED_MAIN_CATEGORY_IDS = new Set<string>([]);
+export const REMOVED_MAIN_CATEGORY_SLUGS = new Set<string>([]);
+export const REMOVED_CHILD_CATEGORY_SLUGS = new Set<string>([]);
+export const REMOVED_CHILD_CATEGORY_IDS = new Set<string>([]);
 
-export const ACTIVE_MASTER_CATEGORIES = MASTER_CATEGORIES.filter(
-  (c) => !REMOVED_CHILD_CATEGORY_IDS.has(c.id) && !REMOVED_CHILD_CATEGORY_SLUGS.has(c.slug)
-);
+export const ACTIVE_MASTER_CATEGORIES = MASTER_CATEGORIES;
 
 // Curated New Launches Category Hierarchy mapped directly to Master Categories
 export const NEW_LAUNCHES_CATEGORIES: NewLaunchCategory[] = [

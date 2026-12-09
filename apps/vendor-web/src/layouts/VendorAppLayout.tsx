@@ -57,14 +57,12 @@ export const VendorAppLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen min-h-dvh flex bg-[#F8F7F5] text-[#292524] antialiased overflow-x-clip">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block shrink-0">
-        <div className="sticky top-0 h-screen h-dvh">
-          <VendorSidebar
-            collapsed={sidebarCollapsed}
-            onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-          />
-        </div>
+      {/* Desktop Fixed Full-Height Sidebar */}
+      <aside className="hidden lg:block fixed inset-y-0 left-0 z-30">
+        <VendorSidebar
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        />
       </aside>
 
       {/* Tablet & Mobile Drawer Sidebar */}
@@ -81,7 +79,11 @@ export const VendorAppLayout: React.FC = () => {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div
+        className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ease-in-out ${
+          sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-64'
+        }`}
+      >
         <VendorHeader
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           title={getPageTitle(location.pathname)}

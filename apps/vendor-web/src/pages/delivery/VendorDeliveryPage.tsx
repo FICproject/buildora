@@ -39,11 +39,15 @@ export const VendorDeliveryPage: React.FC = () => {
         vendorApi.getWarehouses(),
       ]);
       setDispatches(list || []);
-      const hubs = whRes?.darkStores || settings?.tenantDarkStores || [];
+      const hubs = Array.isArray(whRes?.data) ? whRes.data : [];
       setDarkStores(hubs);
       if (settings) {
-        if (settings.assignedDarkStoreId) setSelectedHub(settings.assignedDarkStoreId);
+        const hasAssigned =
+          settings.assignedDarkStoreId &&
+          hubs.some((h: any) => h.id === settings.assignedDarkStoreId);
+        if (hasAssigned) setSelectedHub(settings.assignedDarkStoreId);
         else if (hubs[0]?.id) setSelectedHub(hubs[0].id);
+        else setSelectedHub('');
         if (settings.preparationTimeMins) setLeadTime(String(settings.preparationTimeMins));
         if (settings.dispatchCutoff) setCutoffTime(settings.dispatchCutoff);
       }
@@ -288,12 +292,12 @@ export const VendorDeliveryPage: React.FC = () => {
           <Card>
             <CardHeader
               title="Primary Fulfillment Hub"
-              subtitle="Select the tenant fulfillment hub linked to your dispatch facility."
+              subtitle="Select your warehouse address linked to your dispatch facility."
             />
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {darkStores.length === 0 ? (
                 <p className="text-xs text-[#78716C] md:col-span-2 py-4">
-                  No tenant dark stores configured by Company Admin yet.
+                  No warehouse addresses added yet. Add a warehouse in the Warehouses section to select it here.
                 </p>
               ) : (
                 darkStores.map((hub: any) => {
@@ -314,7 +318,9 @@ export const VendorDeliveryPage: React.FC = () => {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Warehouse className="w-4 h-4 text-[#943D24]" />
-                          <span className="font-semibold text-sm text-[#292524]">{hub.name}</span>
+                          <span className="font-semibold text-sm text-[#292524]">
+                            {hub.warehouseName || hub.name}
+                          </span>
                         </div>
                         <Badge variant={isSelected ? 'brand' : 'neutral'} size="sm">
                           {isSelected ? 'Selected' : hub.id}
