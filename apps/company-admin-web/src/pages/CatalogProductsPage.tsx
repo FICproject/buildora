@@ -143,6 +143,7 @@ export const CatalogProductsPage: React.FC<{
 
   // Desktop Navigation, Category Management & Product Type modals
   const [navModal, setNavModal] = useState<any>(null);
+  const [savingNav, setSavingNav] = useState(false);
   const [addMainCatModal, setAddMainCatModal] = useState<{
     mainCategoryId: string;
     name: string;
@@ -3066,10 +3067,11 @@ export const CatalogProductsPage: React.FC<{
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              if (savingNav) return;
               try {
                 const label = String(navModal.label || '').trim();
                 if (!label) {
-                  pushToast({ title: 'Validation Error', message: 'Navigation Display Name is required.', variant: 'error' });
+                  pushToast({ title: 'Validation Error', message: 'Navigation Name is required.', variant: 'error' });
                   return;
                 }
                 const routeVal = String(navModal.route || '').trim();
@@ -3078,18 +3080,22 @@ export const CatalogProductsPage: React.FC<{
                   const isExternal = /^https?:\/\/.+/i.test(routeVal);
                   if (!routeVal || (!isInternal && !isExternal)) {
                     pushToast({
-                      title: 'Invalid Destination Route',
+                      title: 'Invalid Custom URL',
                       message: 'Enter a valid route starting with "/" (e.g. /brands) or an https:// URL.',
                       variant: 'error',
                     });
                     return;
                   }
                 }
+                setSavingNav(true);
                 const activeFlag = navModal.isActive !== false;
                 const autoSlug = label
                   .toLowerCase()
                   .replace(/[^a-z0-9]+/g, '-')
                   .replace(/^-+|-+$/g, '');
+                const autoDisplayOrder = navModal.isNew
+                  ? taxonomy.desktopNavigation.length + 1
+                  : Math.max(1, Number(navModal.displayOrder) || 1);
                 const payload = {
                   label,
                   itemType: navModal.itemType,
@@ -3108,7 +3114,7 @@ export const CatalogProductsPage: React.FC<{
                   hasDropdown: navModal.itemType === 'MAIN_CATEGORY' || navModal.itemType === 'NEW_LAUNCHES',
                   isVisible: activeFlag,
                   isActive: activeFlag,
-                  displayOrder: Math.max(1, Number(navModal.displayOrder) || 1),
+                  displayOrder: autoDisplayOrder,
                   saveAsDraft: false,
                 };
                 if (navModal.isNew) {
@@ -3119,137 +3125,105 @@ export const CatalogProductsPage: React.FC<{
                 } else {
                   await adminApi.updateDesktopNavItem(navModal.id, payload);
                 }
-                pushToast({ title: 'Saved & Synchronized', message: 'Changes saved and synchronized successfully.' });
+                pushToast({ title: 'Saved & Synchronized', message: 'Navigation item saved and synchronized.' });
                 setNavModal(null);
                 await loadTaxonomy();
               } catch (err: any) {
                 pushToast({ title: 'Save Failed', message: err.message, variant: 'error' });
+              } finally {
+                setSavingNav(false);
               }
             }}
-            className="space-y-3 text-xs"
+            className="space-y-3.5 text-xs"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-semibold text-[#25251F] mb-1">Navigation Display Name *</label>
-                <input
-                  required
-                  value={navModal.label || ''}
-                  onChange={(e) => setNavModal({ ...navModal, label: e.target.value })}
-                  placeholder="e.g. Civil & Interiors or Deals"
-                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-[#25251F] mb-1">Navigation Type *</label>
-                {isBuiltInSystem ? (
-                  <input
-                    disabled
-                    value={
-                      navModal.itemType === 'HOME'
-                        ? 'Home'
-                        : navModal.itemType === 'NEW_LAUNCHES'
-                          ? 'New Launches'
-                          : 'Deals'
-                    }
-                    className="w-full px-3 py-2 bg-slate-100 border border-[#E8E5D9] rounded-lg text-slate-600"
-                  />
-                ) : (
-                  <select
-                    value={navModal.itemType || 'MAIN_CATEGORY'}
-                    onChange={(e) => {
-                      const nextType = e.target.value;
-                      if (nextType === 'MAIN_CATEGORY') {
-                        const autoSlug = String(navModal.label || '')
-                          .trim()
-                          .toLowerCase()
-                          .replace(/[^a-z0-9]+/g, '-')
-                          .replace(/^-+|-+$/g, '');
-                        setNavModal({
-                          ...navModal,
-                          itemType: nextType,
-                          mainCategoryId: navModal.mainCategoryId || '',
-                          route: autoSlug ? `/categories/${autoSlug}` : '',
-                        });
-                      } else {
-                        setNavModal({
-                          ...navModal,
-                          itemType: nextType,
-                          mainCategoryId: '',
-                          route: navModal.route && !navModal.route.startsWith('/categories/') ? navModal.route : '/brands',
-                        });
-                      }
-                    }}
-                    className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-                  >
-                    <option value="MAIN_CATEGORY">Main Category Navigation</option>
-                    <option value="CUSTOM_LINK">Custom Navigation Link</option>
-                  </select>
-                )}
-              </div>
-            </div>
-
-            {navModal.itemType === 'MAIN_CATEGORY' && (
-              <p className="text-[11px] text-[#6F6E65] bg-[#F9F8F4] border border-[#E8E5D9] rounded-lg px-3 py-2">
-                {navModal.isNew
-                  ? 'Saving will automatically create and link this Desktop Navigation item in Category Management so you can add Main Categories and Child Categories under it.'
-                  : 'Editing this navigation item automatically updates its linked Category Management section and customer navigation.'}
-              </p>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2">
-                <label className="block font-semibold text-[#25251F] mb-1">
-                  {navModal.itemType === 'CUSTOM_LINK' ? 'Destination Route / URL *' : 'Route (Auto-generated)'}
-                </label>
-                <input
-                  required={navModal.itemType === 'CUSTOM_LINK'}
-                  readOnly={navModal.itemType !== 'CUSTOM_LINK'}
-                  value={
-                    navModal.itemType === 'MAIN_CATEGORY'
-                      ? `/categories/${String(navModal.label || '')
-                          .trim()
-                          .toLowerCase()
-                          .replace(/[^a-z0-9]+/g, '-')
-                          .replace(/^-+|-+$/g, '') || '...'}`
-                      : navModal.route || ''
-                  }
-                  onChange={(e) => setNavModal({ ...navModal, route: e.target.value })}
-                  placeholder={navModal.itemType === 'CUSTOM_LINK' ? '/brands or https://...' : '/categories/...'}
-                  className={`w-full px-3 py-2 border border-[#E8E5D9] rounded-lg font-mono ${
-                    navModal.itemType !== 'CUSTOM_LINK' ? 'bg-slate-50 text-slate-600' : 'bg-white'
-                  }`}
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-[#25251F] mb-1">Display Order *</label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={navModal.displayOrder ?? 1}
-                  onChange={(e) => setNavModal({ ...navModal, displayOrder: Number(e.target.value) })}
-                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-                />
-              </div>
+            <div>
+              <label className="block font-semibold text-[#25251F] mb-1">Navigation Name *</label>
+              <input
+                required
+                autoFocus
+                value={navModal.label || ''}
+                onChange={(e) => setNavModal({ ...navModal, label: e.target.value })}
+                placeholder="Enter navigation name"
+                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+              />
             </div>
 
             <div>
-              <label className="block font-semibold text-[#25251F] mb-1">Status *</label>
+              <label className="block font-semibold text-[#25251F] mb-1">Navigation Type *</label>
+              {isBuiltInSystem ? (
+                <input
+                  disabled
+                  value={
+                    navModal.itemType === 'HOME'
+                      ? 'Home'
+                      : navModal.itemType === 'NEW_LAUNCHES'
+                        ? 'New Launches'
+                        : 'Deals'
+                  }
+                  className="w-full px-3 py-2 bg-slate-100 border border-[#E8E5D9] rounded-lg text-slate-600"
+                />
+              ) : (
+                <select
+                  required
+                  value={navModal.itemType || 'MAIN_CATEGORY'}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    if (nextType === 'MAIN_CATEGORY') {
+                      setNavModal({
+                        ...navModal,
+                        itemType: nextType,
+                        mainCategoryId: navModal.mainCategoryId || '',
+                        route: '',
+                      });
+                    } else {
+                      setNavModal({
+                        ...navModal,
+                        itemType: nextType,
+                        mainCategoryId: '',
+                        route: navModal.route && !navModal.route.startsWith('/categories/') ? navModal.route : '',
+                      });
+                    }
+                  }}
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
+                >
+                  <option value="MAIN_CATEGORY">Main Category</option>
+                  <option value="CUSTOM_LINK">Custom Navigation Link</option>
+                </select>
+              )}
+            </div>
+
+            {navModal.itemType === 'CUSTOM_LINK' && (
+              <div>
+                <label className="block font-semibold text-[#25251F] mb-1">Custom URL *</label>
+                <input
+                  required
+                  value={navModal.route || ''}
+                  onChange={(e) => setNavModal({ ...navModal, route: e.target.value })}
+                  placeholder="/brands or https://..."
+                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block font-semibold text-[#25251F] mb-1">Status</label>
               <select
                 value={navModal.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
                 onChange={(e) => setNavModal({ ...navModal, isActive: e.target.value === 'ACTIVE' })}
                 className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               >
-                <option value="ACTIVE">Active (Visible in Customer Header)</option>
-                <option value="INACTIVE">Inactive (Hidden)</option>
+                <option value="ACTIVE">Active</option>
+                <option value="INACTIVE">Inactive</option>
               </select>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setNavModal(null)}>
+              <Button type="button" variant="outline" onClick={() => setNavModal(null)} disabled={savingNav}>
                 Cancel
               </Button>
-              <Button type="submit">Save</Button>
+              <Button type="submit" disabled={savingNav}>
+                {savingNav ? 'Saving...' : 'Save Navigation'}
+              </Button>
             </div>
           </form>
           );
