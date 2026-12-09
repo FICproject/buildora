@@ -20,6 +20,11 @@ export class ConstructionCalculatorController {
     return this.calculatorService.getConfig();
   }
 
+  @Get('locations')
+  getLocations(@Query('state') state?: string) {
+    return this.calculatorService.getLocations(state);
+  }
+
   @Post('calculate')
   calculate(@Body() body: ConstructionCalculatorInput) {
     return this.calculatorService.calculate(body);

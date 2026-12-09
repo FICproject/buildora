@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Calculator,
@@ -14,6 +14,134 @@ import { MaterialEstimators, formatCurrency } from '@buildora/utils';
 import { SEED_PRODUCTS } from '@buildora/constants';
 import { useCartStore } from '../store/useCartStore';
 import { Button } from '../components/ui/Button';
+
+interface DecimalDimensionInputProps {
+  id: string;
+  label: string;
+  unit: string;
+  value: number;
+  min: number;
+  max: number;
+  sliderStep?: number;
+  inputStep?: number;
+  hint?: string;
+  onChange: (nextValue: number) => void;
+}
+
+const DecimalDimensionInput: React.FC<DecimalDimensionInputProps> = ({
+  id,
+  label,
+  unit,
+  value,
+  min,
+  max,
+  sliderStep = 0.1,
+  inputStep = 0.01,
+  hint,
+  onChange
+}) => {
+  const [draft, setDraft] = useState<string>(String(value));
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const parsed = Number(draft);
+    if (draft.trim() === '' || Number.isNaN(parsed) || parsed !== value) {
+      setDraft(String(value));
+      setError(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  const handleNumberChange = (raw: string) => {
+    setDraft(raw);
+    const trimmed = raw.trim();
+    if (trimmed === '') {
+      setError(`Enter a value between ${min} and ${max} ${unit}.`);
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setError(`Enter a valid positive number between ${min} and ${max} ${unit}.`);
+      return;
+    }
+    if (parsed < min || parsed > max) {
+      setError(`Value must be between ${min} and ${max} ${unit}.`);
+      return;
+    }
+    setError(null);
+    onChange(parsed);
+  };
+
+  const handleBlur = () => {
+    const trimmed = draft.trim();
+    const parsed = Number(trimmed);
+    if (trimmed === '' || !Number.isFinite(parsed) || parsed < min || parsed > max) {
+      setDraft(String(value));
+      setError(null);
+    }
+  };
+
+  const handleSliderChange = (raw: string) => {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) {
+      const clamped = Math.min(max, Math.max(min, parsed));
+      setDraft(String(clamped));
+      setError(null);
+      onChange(clamped);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor={id} className="text-xs font-bold text-slate-700">
+          {label}: <span className="text-brand-blue-900">{value} {unit}</span>
+          {hint ? <span className="text-slate-400 font-medium ml-1">{hint}</span> : null}
+        </label>
+        <div className="flex items-center gap-1.5">
+          <input
+            id={id}
+            type="number"
+            inputMode="decimal"
+            min={min}
+            max={max}
+            step={inputStep}
+            value={draft}
+            onChange={(e) => handleNumberChange(e.target.value)}
+            onBlur={handleBlur}
+            aria-invalid={Boolean(error)}
+            className={`w-24 px-2.5 py-1.5 rounded-lg border text-xs font-bold text-right bg-white focus:outline-none focus:ring-2 ${
+              error
+                ? 'border-rose-400 text-rose-700 focus:ring-rose-500'
+                : 'border-slate-200 text-slate-900 focus:ring-brand-blue-600'
+            }`}
+          />
+          <span className="text-xs font-semibold text-slate-500 min-w-[2.25rem]">{unit}</span>
+        </div>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={sliderStep}
+        value={Math.min(max, Math.max(min, value))}
+        onChange={(e) => handleSliderChange(e.target.value)}
+        aria-label={`${label} slider`}
+        className="w-full accent-brand-blue-900 cursor-pointer"
+      />
+      <div className="flex justify-between text-[10px] font-medium text-slate-400">
+        <span>Min: {min} {unit}</span>
+        <span>Max: {max} {unit}</span>
+      </div>
+      {error && (
+        <p className="text-[11px] font-semibold text-rose-600 flex items-center gap-1">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          {error}
+        </p>
+      )}
+    </div>
+  );
+};
 
 export const MaterialEstimatorPage: React.FC = () => {
   const navigate = useNavigate();
@@ -153,45 +281,40 @@ export const MaterialEstimatorPage: React.FC = () => {
             <h3 className="font-bold text-base text-slate-900 border-b border-slate-100 pb-2">
               Slab &amp; RCC Casting Dimensions
             </h3>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Slab Length (Feet): {slabLength} ft
-              </label>
-              <input
-                type="range"
-                min={10}
-                max={100}
-                value={slabLength}
-                onChange={(e) => setSlabLength(Number(e.target.value))}
-                className="w-full accent-brand-blue-900"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Slab Width (Feet): {slabWidth} ft
-              </label>
-              <input
-                type="range"
-                min={10}
-                max={80}
-                value={slabWidth}
-                onChange={(e) => setSlabWidth(Number(e.target.value))}
-                className="w-full accent-brand-blue-900"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Slab Thickness (Inches): {slabThickness} inches (Standard 5")
-              </label>
-              <input
-                type="range"
-                min={4}
-                max={9}
-                value={slabThickness}
-                onChange={(e) => setSlabThickness(Number(e.target.value))}
-                className="w-full accent-brand-blue-900"
-              />
-            </div>
+            <DecimalDimensionInput
+              id="slab-length-input"
+              label="Slab Length (Feet)"
+              unit="ft"
+              value={slabLength}
+              min={10}
+              max={100}
+              sliderStep={0.1}
+              inputStep={0.01}
+              onChange={setSlabLength}
+            />
+            <DecimalDimensionInput
+              id="slab-width-input"
+              label="Slab Width (Feet)"
+              unit="ft"
+              value={slabWidth}
+              min={10}
+              max={80}
+              sliderStep={0.1}
+              inputStep={0.01}
+              onChange={setSlabWidth}
+            />
+            <DecimalDimensionInput
+              id="slab-thickness-input"
+              label="Slab Thickness (Inches)"
+              unit="inches"
+              hint='(Standard 5")'
+              value={slabThickness}
+              min={4}
+              max={9}
+              sliderStep={0.1}
+              inputStep={0.01}
+              onChange={setSlabThickness}
+            />
 
             <div className="p-3 rounded-xl bg-slate-50 text-[11px] text-slate-500 space-y-1">
               <div className="font-bold text-slate-700 flex items-center gap-1">
@@ -251,20 +374,17 @@ export const MaterialEstimatorPage: React.FC = () => {
             <h3 className="font-bold text-base text-slate-900 border-b border-slate-100 pb-2">
               Apartment / House Carpet Area
             </h3>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Carpet Area (Sq.ft): {carpetArea} sq.ft
-              </label>
-              <input
-                type="range"
-                min={400}
-                max={4000}
-                step={50}
-                value={carpetArea}
-                onChange={(e) => setCarpetArea(Number(e.target.value))}
-                className="w-full accent-brand-blue-900"
-              />
-            </div>
+            <DecimalDimensionInput
+              id="paint-carpet-area-input"
+              label="Carpet Area (Sq.ft)"
+              unit="sq.ft"
+              value={carpetArea}
+              min={400}
+              max={4000}
+              sliderStep={10}
+              inputStep={0.5}
+              onChange={setCarpetArea}
+            />
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 Number of Emulsion Coats: {paintCoats} Coats
@@ -329,32 +449,28 @@ export const MaterialEstimatorPage: React.FC = () => {
             <h3 className="font-bold text-base text-slate-900 border-b border-slate-100 pb-2">
               Floor Room Dimensions
             </h3>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Room Length: {tileRoomLength} ft
-              </label>
-              <input
-                type="range"
-                min={8}
-                max={50}
-                value={tileRoomLength}
-                onChange={(e) => setTileRoomLength(Number(e.target.value))}
-                className="w-full accent-brand-blue-900"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Room Width: {tileRoomWidth} ft
-              </label>
-              <input
-                type="range"
-                min={8}
-                max={40}
-                value={tileRoomWidth}
-                onChange={(e) => setTileRoomWidth(Number(e.target.value))}
-                className="w-full accent-brand-blue-900"
-              />
-            </div>
+            <DecimalDimensionInput
+              id="tile-length-input"
+              label="Room Length"
+              unit="ft"
+              value={tileRoomLength}
+              min={8}
+              max={50}
+              sliderStep={0.1}
+              inputStep={0.01}
+              onChange={setTileRoomLength}
+            />
+            <DecimalDimensionInput
+              id="tile-width-input"
+              label="Room Width"
+              unit="ft"
+              value={tileRoomWidth}
+              min={8}
+              max={40}
+              sliderStep={0.1}
+              inputStep={0.01}
+              onChange={setTileRoomWidth}
+            />
           </div>
 
           <div className="bg-slate-50 rounded-2xl p-6 border border-slate-200 flex flex-col justify-between space-y-6">
@@ -402,32 +518,28 @@ export const MaterialEstimatorPage: React.FC = () => {
             <h3 className="font-bold text-base text-slate-900 border-b border-slate-100 pb-2">
               Terrace Roof Dimensions
             </h3>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Terrace Length: {terraceLength} ft
-              </label>
-              <input
-                type="range"
-                min={15}
-                max={100}
-                value={terraceLength}
-                onChange={(e) => setTerraceLength(Number(e.target.value))}
-                className="w-full accent-brand-blue-900"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Terrace Width: {terraceWidth} ft
-              </label>
-              <input
-                type="range"
-                min={10}
-                max={60}
-                value={terraceWidth}
-                onChange={(e) => setTerraceWidth(Number(e.target.value))}
-                className="w-full accent-brand-blue-900"
-              />
-            </div>
+            <DecimalDimensionInput
+              id="terrace-length-input"
+              label="Terrace Length"
+              unit="ft"
+              value={terraceLength}
+              min={15}
+              max={100}
+              sliderStep={0.1}
+              inputStep={0.01}
+              onChange={setTerraceLength}
+            />
+            <DecimalDimensionInput
+              id="terrace-width-input"
+              label="Terrace Width"
+              unit="ft"
+              value={terraceWidth}
+              min={10}
+              max={60}
+              sliderStep={0.1}
+              inputStep={0.01}
+              onChange={setTerraceWidth}
+            />
           </div>
 
           <div className="bg-slate-50 rounded-2xl p-6 border border-slate-200 flex flex-col justify-between space-y-6">
@@ -472,32 +584,28 @@ export const MaterialEstimatorPage: React.FC = () => {
             <h3 className="font-bold text-base text-slate-900 border-b border-slate-100 pb-2">
               Wardrobe / Cabinet Dimensions
             </h3>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Wardrobe Width: {wardrobeWidth} ft
-              </label>
-              <input
-                type="range"
-                min={4}
-                max={20}
-                value={wardrobeWidth}
-                onChange={(e) => setWardrobeWidth(Number(e.target.value))}
-                className="w-full accent-brand-blue-900"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Wardrobe Height: {wardrobeHeight} ft
-              </label>
-              <input
-                type="range"
-                min={4}
-                max={10}
-                value={wardrobeHeight}
-                onChange={(e) => setWardrobeHeight(Number(e.target.value))}
-                className="w-full accent-brand-blue-900"
-              />
-            </div>
+            <DecimalDimensionInput
+              id="wardrobe-width-input"
+              label="Wardrobe Width"
+              unit="ft"
+              value={wardrobeWidth}
+              min={4}
+              max={20}
+              sliderStep={0.1}
+              inputStep={0.01}
+              onChange={setWardrobeWidth}
+            />
+            <DecimalDimensionInput
+              id="wardrobe-height-input"
+              label="Wardrobe Height"
+              unit="ft"
+              value={wardrobeHeight}
+              min={4}
+              max={10}
+              sliderStep={0.1}
+              inputStep={0.01}
+              onChange={setWardrobeHeight}
+            />
           </div>
 
           <div className="bg-slate-50 rounded-2xl p-6 border border-slate-200 flex flex-col justify-between space-y-6">

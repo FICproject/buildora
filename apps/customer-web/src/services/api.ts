@@ -1497,6 +1497,25 @@ export const api = {
     );
   },
 
+  async getConstructionLocations(state?: string): Promise<any> {
+    const query = state ? `?state=${encodeURIComponent(state)}` : '';
+    const fallbackLocations = state
+      ? SUPPORTED_INDIAN_LOCATIONS.filter(
+          (item) => item.state.toLowerCase() === state.trim().toLowerCase()
+        )
+      : SUPPORTED_INDIAN_LOCATIONS;
+
+    return request<any>(
+      `/construction-calculator/locations${query}`,
+      {},
+      {
+        success: true,
+        count: fallbackLocations.length,
+        locations: fallbackLocations
+      }
+    );
+  },
+
   async calculateConstructionCost(
     input: ConstructionCalculatorInput
   ): Promise<ConstructionCalculatorResult> {

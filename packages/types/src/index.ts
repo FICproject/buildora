@@ -1899,8 +1899,13 @@ export interface ConstructionCostChartSegment {
 export interface ConstructionCalculatorResult {
   summary: {
     builtUpAreaSqFt: number;
+    perFloorAreaSqFt?: number;
+    totalConstructedSqFt?: number;
+    structuralFloorFactor?: number;
     state: string;
     city: string;
+    isFallbackLocationRate?: boolean;
+    locationMultiplier?: number;
     propertyType: ConstructionPropertyType;
     floors: number;
     stage: ConstructionStageType;

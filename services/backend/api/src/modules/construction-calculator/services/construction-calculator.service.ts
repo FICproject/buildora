@@ -3,10 +3,12 @@ import { dbStore } from '../../../database/store';
 import {
   calculateFullConstructionEstimate,
   SUPPORTED_INDIAN_LOCATIONS,
+  DEFAULT_REGIONAL_MULTIPLIER,
   PROPERTY_TYPE_MULTIPLIERS,
   STAGE_MULTIPLIERS,
   GLOBAL_BASE_RATES,
-  CATEGORY_BASE_CONFIG
+  CATEGORY_BASE_CONFIG,
+  getMinBuiltUpAreaForPropertyType
 } from '@buildora/utils';
 import {
   ConstructionCalculatorInput,
@@ -24,10 +26,12 @@ export class ConstructionCalculatorService {
     return {
       success: true,
       locations: SUPPORTED_INDIAN_LOCATIONS,
+      defaultFallbackMultiplier: DEFAULT_REGIONAL_MULTIPLIER,
       propertyTypes: Object.entries(PROPERTY_TYPE_MULTIPLIERS).map(([key, val]) => ({
         id: key,
         name: val.name,
-        multiplier: val.multiplier
+        multiplier: val.multiplier,
+        minAreaSqFt: val.minAreaSqFt
       })),
       stages: Object.entries(STAGE_MULTIPLIERS).map(([key, val]) => ({
         id: key,
@@ -52,17 +56,50 @@ export class ConstructionCalculatorService {
   }
 
   /**
+   * Return Indian States/UTs and their cities with regional rate metadata
+   */
+  getLocations(state?: string) {
+    const locations = state
+      ? SUPPORTED_INDIAN_LOCATIONS.filter(
+          (item) => item.state.toLowerCase() === state.trim().toLowerCase()
+        )
+      : SUPPORTED_INDIAN_LOCATIONS;
+
+    return {
+      success: true,
+      count: locations.length,
+      defaultFallbackMultiplier: DEFAULT_REGIONAL_MULTIPLIER,
+      locations
+    };
+  }
+
+  /**
    * Perform calculation with validation
    */
   calculate(input: ConstructionCalculatorInput): { success: boolean; data: ConstructionCalculatorResult } {
     if (!input) {
       throw new BadRequestException('Calculation input payload is required.');
     }
-    if (!input.builtUpArea || input.builtUpArea <= 0) {
+    const numericArea = Number(input.builtUpArea);
+    if (!Number.isFinite(numericArea) || numericArea <= 0) {
       throw new BadRequestException('Built-up area must be a positive number greater than 0.');
     }
     if (!input.state || !input.city) {
       throw new BadRequestException('State and City are required.');
+    }
+
+    const propType = input.propertyType || 'INDEPENDENT_HOUSE';
+    const areaUnit = input.areaUnit || 'SQ_FT';
+    const areaInSqFt = areaUnit === 'SQ_M' ? numericArea * 10.7639 : numericArea;
+    const minAreaSqFt = getMinBuiltUpAreaForPropertyType(propType, 'SQ_FT');
+    const propConfig = PROPERTY_TYPE_MULTIPLIERS[propType] || PROPERTY_TYPE_MULTIPLIERS.INDEPENDENT_HOUSE;
+
+    if (areaInSqFt + 0.5 < minAreaSqFt) {
+      const minInUnit = getMinBuiltUpAreaForPropertyType(propType, areaUnit);
+      const unitLabel = areaUnit === 'SQ_M' ? 'Sq.M' : 'Sq.Ft';
+      throw new BadRequestException(
+        `Minimum built-up area for ${propConfig.name} is ${minAreaSqFt} Sq.Ft (${minInUnit} ${unitLabel}).`
+      );
     }
 
     const result = calculateFullConstructionEstimate({

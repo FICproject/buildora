@@ -565,7 +565,7 @@ export const Header: React.FC = () => {
 
   return (
     <>
-      <header ref={headerContainerRef} className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-sm transition-all duration-200">
+      <header ref={headerContainerRef} className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-sm transition-all duration-200 print:hidden">
         {/* MAIN HEADER ROW (Compact Vertical Height, Full Screen Width) */}
         <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-1.5 lg:py-2">
           {/* A. DESKTOP LAYOUT (lg & above)

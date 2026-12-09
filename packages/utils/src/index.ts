@@ -284,18 +284,22 @@ export function calculateCartSummary(input: CartCalculationInput) {
 export const MaterialEstimators = {
   // 1. Cement & Concrete
   // Formula: Concrete slab volume = Length * Width * Thickness (in feet converted to cu.m)
-  // 1 cu.m M20 concrete requires approx 8 bags of cement, 0.45 cu.m sand, 0.9 cu.m aggregate
+  // 1 cu.m M20 concrete requires approx 8.2 bags of cement (with 5% wastage), 0.8 tons sand, 1.5 tons aggregate
   calculateConcrete(lengthFt: number, widthFt: number, thicknessInches: number) {
-    const areaSqFt = lengthFt * widthFt;
-    const volumeCuFt = areaSqFt * (thicknessInches / 12);
+    const safeLength = Number.isFinite(lengthFt) && lengthFt > 0 ? lengthFt : 0;
+    const safeWidth = Number.isFinite(widthFt) && widthFt > 0 ? widthFt : 0;
+    const safeThickness = Number.isFinite(thicknessInches) && thicknessInches > 0 ? thicknessInches : 0;
+
+    const rawAreaSqFt = safeLength * safeWidth;
+    const volumeCuFt = rawAreaSqFt * (safeThickness / 12);
     const volumeCuM = volumeCuFt * 0.0283168;
-    const cementBags = Math.ceil(volumeCuM * 8.2 * 1.05); // 5% wastage
-    const sandTons = +(volumeCuM * 0.8 * 1.05).toFixed(1);
-    const aggregateTons = +(volumeCuM * 1.5 * 1.05).toFixed(1);
+    const cementBags = volumeCuM > 0 ? Math.ceil(volumeCuM * 8.2 * 1.05) : 0; // 5% wastage
+    const sandTons = +(volumeCuM * 0.8 * 1.05).toFixed(2);
+    const aggregateTons = +(volumeCuM * 1.5 * 1.05).toFixed(2);
     const estCost = cementBags * 395 + sandTons * 1600 + aggregateTons * 1200;
 
     return {
-      areaSqFt,
+      areaSqFt: +rawAreaSqFt.toFixed(2),
       volumeCuM: +volumeCuM.toFixed(2),
       cementBags,
       sandTons,
@@ -307,16 +311,18 @@ export const MaterialEstimators = {
   // 2. Paint Estimation
   // 1 Litre of emulsion paint covers approx 130 sq.ft for 2 coats
   calculatePaint(carpetAreaSqFt: number, coats: number = 2) {
+    const safeArea = Number.isFinite(carpetAreaSqFt) && carpetAreaSqFt > 0 ? carpetAreaSqFt : 0;
+    const safeCoats = Number.isFinite(coats) && coats > 0 ? coats : 2;
     // Wall surface is approx 3.2 times the carpet area
-    const wallAreaSqFt = carpetAreaSqFt * 3.2;
-    const primerLitres = Math.ceil((wallAreaSqFt / 140) * 1.05);
-    const puttyKg = Math.ceil((wallAreaSqFt / 16) * 1.05);
-    const paintLitres = Math.ceil(((wallAreaSqFt * coats) / (130 * 2)) * 1.05);
+    const wallAreaSqFt = safeArea * 3.2;
+    const primerLitres = safeArea > 0 ? Math.ceil((wallAreaSqFt / 140) * 1.05) : 0;
+    const puttyKg = safeArea > 0 ? Math.ceil((wallAreaSqFt / 16) * 1.05) : 0;
+    const paintLitres = safeArea > 0 ? Math.ceil(((wallAreaSqFt * safeCoats) / (130 * 2)) * 1.05) : 0;
     const estCost = primerLitres * 180 + puttyKg * 28 + paintLitres * 380;
 
     return {
-      carpetAreaSqFt,
-      wallAreaSqFt: Math.round(wallAreaSqFt),
+      carpetAreaSqFt: +safeArea.toFixed(2),
+      wallAreaSqFt: +wallAreaSqFt.toFixed(2),
       primerLitres,
       puttyKg,
       paintLitres,
@@ -327,19 +333,23 @@ export const MaterialEstimators = {
   // 3. Tile & Adhesives Estimation
   // Room floor area in sq.ft + 10% cutting wastage
   calculateTiles(lengthFt: number, widthFt: number, tileSizeInches: number = 24) {
-    const floorAreaSqFt = lengthFt * widthFt;
-    const tileAreaSqFt = (tileSizeInches * tileSizeInches) / 144;
-    const netTiles = Math.ceil((floorAreaSqFt / tileAreaSqFt) * 1.1); // 10% wastage
+    const safeLength = Number.isFinite(lengthFt) && lengthFt > 0 ? lengthFt : 0;
+    const safeWidth = Number.isFinite(widthFt) && widthFt > 0 ? widthFt : 0;
+    const safeTileSize = Number.isFinite(tileSizeInches) && tileSizeInches > 0 ? tileSizeInches : 24;
+
+    const floorAreaSqFt = safeLength * safeWidth;
+    const tileAreaSqFt = (safeTileSize * safeTileSize) / 144;
+    const netTiles = floorAreaSqFt > 0 ? Math.ceil((floorAreaSqFt / tileAreaSqFt) * 1.1) : 0; // 10% wastage
     // 2x2 vitrified tiles usually come 4 tiles per box (16 sq.ft)
-    const boxes = Math.ceil(netTiles / 4);
+    const boxes = netTiles > 0 ? Math.ceil(netTiles / 4) : 0;
     // 1 bag (20kg) tile adhesive covers ~45 sq.ft
-    const adhesiveBags = Math.ceil(floorAreaSqFt / 45);
+    const adhesiveBags = floorAreaSqFt > 0 ? Math.ceil(floorAreaSqFt / 45) : 0;
     // Epoxy grout: 1 kg per 60 sq.ft
-    const groutKg = Math.ceil(floorAreaSqFt / 60);
+    const groutKg = floorAreaSqFt > 0 ? Math.ceil(floorAreaSqFt / 60) : 0;
     const estCost = boxes * 1150 + adhesiveBags * 460 + groutKg * 350;
 
     return {
-      floorAreaSqFt,
+      floorAreaSqFt: +floorAreaSqFt.toFixed(2),
       tileBoxes: boxes,
       totalTiles: netTiles,
       adhesiveBags20Kg: adhesiveBags,
@@ -351,13 +361,16 @@ export const MaterialEstimators = {
   // 4. Waterproofing Estimation
   // 1 kg Dr. Fixit or polymer covers ~18-20 sq.ft for 2 coats
   calculateWaterproofing(terraceLengthFt: number, terraceWidthFt: number) {
-    const areaSqFt = terraceLengthFt * terraceWidthFt;
-    const coatingKg = Math.ceil((areaSqFt / 18) * 1.08); // 8% wastage
-    const fiberglassMeshSqM = Math.ceil((areaSqFt * 0.0929) * 1.1);
+    const safeLength = Number.isFinite(terraceLengthFt) && terraceLengthFt > 0 ? terraceLengthFt : 0;
+    const safeWidth = Number.isFinite(terraceWidthFt) && terraceWidthFt > 0 ? terraceWidthFt : 0;
+
+    const areaSqFt = safeLength * safeWidth;
+    const coatingKg = areaSqFt > 0 ? Math.ceil((areaSqFt / 18) * 1.08) : 0; // 8% wastage
+    const fiberglassMeshSqM = areaSqFt > 0 ? Math.ceil((areaSqFt * 0.0929) * 1.1) : 0;
     const estCost = coatingKg * 290 + fiberglassMeshSqM * 65;
 
     return {
-      areaSqFt,
+      areaSqFt: +areaSqFt.toFixed(2),
       waterproofingCompoundKg: coatingKg,
       fiberglassMeshSqM,
       estimatedCost: Math.round(estCost)
@@ -367,17 +380,24 @@ export const MaterialEstimators = {
   // 5. Plywood Estimation
   // Standard sheet is 8ft x 4ft = 32 sq.ft
   calculatePlywood(wardrobeWidthFt: number, wardrobeHeightFt: number, depthFt: number = 2) {
+    const safeWidth = Number.isFinite(wardrobeWidthFt) && wardrobeWidthFt > 0 ? wardrobeWidthFt : 0;
+    const safeHeight = Number.isFinite(wardrobeHeightFt) && wardrobeHeightFt > 0 ? wardrobeHeightFt : 0;
+    const safeDepth = Number.isFinite(depthFt) && depthFt > 0 ? depthFt : 2;
+
     // Surface area of 6 panels
-    const totalPanelSqFt = 2 * (wardrobeWidthFt * wardrobeHeightFt) +
-                           2 * (wardrobeHeightFt * depthFt) +
-                           2 * (wardrobeWidthFt * depthFt) +
-                           (wardrobeWidthFt * depthFt * 3); // 3 internal shelves
-    const sheets = Math.ceil((totalPanelSqFt / 32) * 1.15); // 15% cutting wastage
-    const fevicolKg = Math.ceil(sheets * 1.5);
+    const totalPanelSqFt =
+      safeWidth > 0 && safeHeight > 0
+        ? 2 * (safeWidth * safeHeight) +
+          2 * (safeHeight * safeDepth) +
+          2 * (safeWidth * safeDepth) +
+          safeWidth * safeDepth * 3 // 3 internal shelves
+        : 0;
+    const sheets = totalPanelSqFt > 0 ? Math.ceil((totalPanelSqFt / 32) * 1.15) : 0; // 15% cutting wastage
+    const fevicolKg = sheets > 0 ? Math.ceil(sheets * 1.5) : 0;
     const estCost = sheets * 2850 + fevicolKg * 260;
 
     return {
-      totalPanelSqFt: Math.round(totalPanelSqFt),
+      totalPanelSqFt: +totalPanelSqFt.toFixed(2),
       plywoodSheets8x4: sheets,
       fevicolKg,
       estimatedCost: Math.round(estCost)
@@ -733,133 +753,40 @@ export function calculateHomeConstruction(
 // 7. Full Reference-Based 13-Category Home Construction Cost Engine
 // ========================================================
 
-export interface CityLocationConfig {
+export {
+  type CityLocationConfig,
+  type StateLocationConfig,
+  DEFAULT_REGIONAL_MULTIPLIER,
+  SUPPORTED_INDIAN_LOCATIONS,
+  resolveIndianLocationConfig
+} from './indian-locations';
+
+import { resolveIndianLocationConfig } from './indian-locations';
+
+export interface PropertyTypeConfig {
   name: string;
   multiplier: number;
+  minAreaSqFt: number;
 }
 
-export interface StateLocationConfig {
-  state: string;
-  cities: CityLocationConfig[];
-}
-
-export const SUPPORTED_INDIAN_LOCATIONS: StateLocationConfig[] = [
-  {
-    state: 'Karnataka',
-    cities: [
-      { name: 'Bengaluru', multiplier: 1.0 },
-      { name: 'Mysuru', multiplier: 0.94 },
-      { name: 'Hubballi-Dharwad', multiplier: 0.91 },
-      { name: 'Mangaluru', multiplier: 0.97 },
-      { name: 'Belagavi', multiplier: 0.90 }
-    ]
-  },
-  {
-    state: 'Maharashtra',
-    cities: [
-      { name: 'Mumbai', multiplier: 1.15 },
-      { name: 'Pune', multiplier: 1.05 },
-      { name: 'Nagpur', multiplier: 0.95 },
-      { name: 'Thane', multiplier: 1.12 },
-      { name: 'Nashik', multiplier: 0.93 }
-    ]
-  },
-  {
-    state: 'Tamil Nadu',
-    cities: [
-      { name: 'Chennai', multiplier: 1.04 },
-      { name: 'Coimbatore', multiplier: 0.98 },
-      { name: 'Madurai', multiplier: 0.92 },
-      { name: 'Tiruchirappalli', multiplier: 0.91 },
-      { name: 'Salem', multiplier: 0.90 }
-    ]
-  },
-  {
-    state: 'Telangana',
-    cities: [
-      { name: 'Hyderabad', multiplier: 1.02 },
-      { name: 'Warangal', multiplier: 0.93 },
-      { name: 'Nizamabad', multiplier: 0.90 },
-      { name: 'Karimnagar', multiplier: 0.91 }
-    ]
-  },
-  {
-    state: 'Delhi NCR',
-    cities: [
-      { name: 'New Delhi', multiplier: 1.10 },
-      { name: 'Gurugram', multiplier: 1.12 },
-      { name: 'Noida', multiplier: 1.08 },
-      { name: 'Faridabad', multiplier: 1.05 },
-      { name: 'Ghaziabad', multiplier: 1.04 }
-    ]
-  },
-  {
-    state: 'Kerala',
-    cities: [
-      { name: 'Kochi', multiplier: 1.06 },
-      { name: 'Thiruvananthapuram', multiplier: 1.02 },
-      { name: 'Kozhikode', multiplier: 0.99 },
-      { name: 'Thrissur', multiplier: 0.98 }
-    ]
-  },
-  {
-    state: 'Gujarat',
-    cities: [
-      { name: 'Ahmedabad', multiplier: 0.96 },
-      { name: 'Surat', multiplier: 0.98 },
-      { name: 'Vadodara', multiplier: 0.94 },
-      { name: 'Rajkot', multiplier: 0.92 }
-    ]
-  },
-  {
-    state: 'Andhra Pradesh',
-    cities: [
-      { name: 'Visakhapatnam', multiplier: 0.98 },
-      { name: 'Vijayawada', multiplier: 0.96 },
-      { name: 'Guntur', multiplier: 0.93 },
-      { name: 'Tirupati', multiplier: 0.94 }
-    ]
-  },
-  {
-    state: 'West Bengal',
-    cities: [
-      { name: 'Kolkata', multiplier: 0.98 },
-      { name: 'Siliguri', multiplier: 0.93 },
-      { name: 'Howrah', multiplier: 0.96 }
-    ]
-  },
-  {
-    state: 'Rajasthan',
-    cities: [
-      { name: 'Jaipur', multiplier: 0.96 },
-      { name: 'Jodhpur', multiplier: 0.93 },
-      { name: 'Udaipur', multiplier: 0.94 }
-    ]
-  },
-  {
-    state: 'Punjab & Chandigarh',
-    cities: [
-      { name: 'Chandigarh', multiplier: 1.06 },
-      { name: 'Ludhiana', multiplier: 0.96 },
-      { name: 'Amritsar', multiplier: 0.94 }
-    ]
-  },
-  {
-    state: 'Goa',
-    cities: [
-      { name: 'Panaji', multiplier: 1.08 },
-      { name: 'Margao', multiplier: 1.04 }
-    ]
-  }
-];
-
-export const PROPERTY_TYPE_MULTIPLIERS: Record<ConstructionPropertyType, { name: string; multiplier: number }> = {
-  INDEPENDENT_HOUSE: { name: 'Independent House', multiplier: 1.0 },
-  VILLA: { name: 'Gated Villa', multiplier: 1.15 },
-  APARTMENT: { name: 'Apartment Unit', multiplier: 0.95 },
-  COMMERCIAL_BUILDING: { name: 'Commercial Building', multiplier: 1.08 },
-  RENOVATION: { name: 'Home Renovation', multiplier: 0.65 }
+export const PROPERTY_TYPE_MULTIPLIERS: Record<ConstructionPropertyType, PropertyTypeConfig> = {
+  INDEPENDENT_HOUSE: { name: 'Independent House', multiplier: 1.0, minAreaSqFt: 600 },
+  VILLA: { name: 'Gated Villa', multiplier: 1.15, minAreaSqFt: 1200 },
+  APARTMENT: { name: 'Apartment Unit', multiplier: 0.95, minAreaSqFt: 500 },
+  COMMERCIAL_BUILDING: { name: 'Commercial Building', multiplier: 1.08, minAreaSqFt: 1000 },
+  RENOVATION: { name: 'Home Renovation', multiplier: 0.65, minAreaSqFt: 300 }
 };
+
+export function getMinBuiltUpAreaForPropertyType(
+  propertyType: ConstructionPropertyType,
+  areaUnit: ConstructionAreaUnit = 'SQ_FT'
+): number {
+  const config = PROPERTY_TYPE_MULTIPLIERS[propertyType] || PROPERTY_TYPE_MULTIPLIERS.INDEPENDENT_HOUSE;
+  if (areaUnit === 'SQ_M') {
+    return +(config.minAreaSqFt * 0.092903).toFixed(2);
+  }
+  return config.minAreaSqFt;
+}
 
 export const STAGE_MULTIPLIERS: Record<ConstructionStageType, { name: string; multiplier: number; relevantCategories: ConstructionCategoryKey[] }> = {
   FULL_CONSTRUCTION: {
@@ -1141,39 +1068,39 @@ export const GLOBAL_BASE_RATES: Record<ConstructionQualityTier, number> = {
 export function calculateFullConstructionEstimate(
   input: ConstructionCalculatorInput
 ): ConstructionCalculatorResult {
-  // 1. Resolve Built-up Area in Sq.Ft
-  const sqFt =
+  // 1. Resolve Per-Floor Built-up Area & Total Constructed Area across Floors
+  const perFloorAreaSqFt =
     input.areaUnit === 'SQ_M'
       ? Math.round(input.builtUpArea * 10.7639)
       : Math.round(input.builtUpArea);
+  const safeFloors = Math.max(1, Math.round(Number(input.floors) || 1));
+  const totalConstructedSqFt = perFloorAreaSqFt * safeFloors;
 
-  // 2. Resolve Location Multiplier
-  const stateConfig = SUPPORTED_INDIAN_LOCATIONS.find(
-    (s) => s.state.toLowerCase() === input.state.toLowerCase()
-  );
-  const cityConfig = stateConfig?.cities.find(
-    (c) => c.name.toLowerCase() === input.city.toLowerCase()
-  );
-  const locationMultiplier = cityConfig?.multiplier || 1.0;
+  // 2. Resolve Location Multiplier (preserving regional rates & documented fallback)
+  const resolvedLocation = resolveIndianLocationConfig(input.state, input.city);
+  const locationMultiplier = resolvedLocation.multiplier;
 
-  // 3. Resolve Property Type & Floor Multiplier
+  // 3. Resolve Property Type & Structural Floor Complexity Factor
   const propConfig = PROPERTY_TYPE_MULTIPLIERS[input.propertyType] || PROPERTY_TYPE_MULTIPLIERS.INDEPENDENT_HOUSE;
   const propertyMultiplier = propConfig.multiplier;
 
-  let floorMultiplier = 1.0;
-  if (input.floors === 2) floorMultiplier = 1.02;
-  else if (input.floors === 3) floorMultiplier = 1.05;
-  else if (input.floors === 4) floorMultiplier = 1.08;
-  else if (input.floors > 4) floorMultiplier = 1.12;
+  // Each additional floor adds structural reinforcement, foundation depth, staircase & hoisting overhead
+  const structuralFloorFactor = +(1 + Math.min(4, safeFloors - 1) * 0.04).toFixed(2);
 
   // 4. Resolve Stage Factor
   const stageConfig = STAGE_MULTIPLIERS[input.stage] || STAGE_MULTIPLIERS.FULL_CONSTRUCTION;
   const stageMultiplier = stageConfig.multiplier;
   const relevantCategories = stageConfig.relevantCategories;
 
-  // 5. Base Per Sq.Ft Rate before category overrides
+  // 5. Base Per Sq.Ft Rate before category overrides, scaled by total constructed area
   const globalBaseRate = GLOBAL_BASE_RATES[input.globalQuality] || GLOBAL_BASE_RATES.STANDARD;
-  const unadjustedTotal = sqFt * globalBaseRate * locationMultiplier * propertyMultiplier * floorMultiplier * stageMultiplier;
+  const unadjustedTotal =
+    totalConstructedSqFt *
+    globalBaseRate *
+    locationMultiplier *
+    propertyMultiplier *
+    structuralFloorFactor *
+    stageMultiplier;
 
   // 6. Compute each of the 13 categories with overrides and exclusions
   const excludedSet = new Set(input.excludedCategories || []);
@@ -1217,7 +1144,7 @@ export function calculateFullConstructionEstimate(
       rawTotalCost += cost;
     }
 
-    const quantity = config.quantityFormula(sqFt, effectiveQuality);
+    const quantity = config.quantityFormula(totalConstructedSqFt, effectiveQuality);
 
     categoryItems.push({
       key,
@@ -1242,10 +1169,10 @@ export function calculateFullConstructionEstimate(
   if (input.advancedDetails?.additionalInclusions?.compoundWall) additionalCost += 120000;
   if (input.advancedDetails?.additionalInclusions?.sumpAndTank) additionalCost += 95000;
   if (input.advancedDetails?.additionalInclusions?.rooftopSolar) additionalCost += 75000;
-  if (input.advancedDetails?.additionalInclusions?.falseCeiling) additionalCost += Math.round(sqFt * 85);
+  if (input.advancedDetails?.additionalInclusions?.falseCeiling) additionalCost += Math.round(totalConstructedSqFt * 85);
 
   const totalEstimatedCost = rawTotalCost + additionalCost;
-  const costPerSqFt = Math.round(totalEstimatedCost / (sqFt || 1));
+  const costPerSqFt = Math.round(totalEstimatedCost / (totalConstructedSqFt || 1));
 
   // Compute percentage share for each category
   categoryItems.forEach((item) => {
@@ -1274,11 +1201,16 @@ export function calculateFullConstructionEstimate(
 
   return {
     summary: {
-      builtUpAreaSqFt: sqFt,
+      builtUpAreaSqFt: totalConstructedSqFt,
+      perFloorAreaSqFt,
+      totalConstructedSqFt,
+      structuralFloorFactor,
       state: input.state,
       city: input.city,
+      isFallbackLocationRate: resolvedLocation.isFallbackRate,
+      locationMultiplier,
       propertyType: input.propertyType,
-      floors: input.floors,
+      floors: safeFloors,
       stage: input.stage,
       globalQuality: input.globalQuality,
       totalEstimatedCost,
