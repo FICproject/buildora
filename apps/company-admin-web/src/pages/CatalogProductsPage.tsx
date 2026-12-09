@@ -183,6 +183,9 @@ export const CatalogProductsPage: React.FC<{
   } | null>(null);
 
   const [editModal, setEditModal] = useState<any>(null);
+  const [editReturnProductId, setEditReturnProductId] = useState<string | null>(null);
+  const [editInitialSnapshot, setEditInitialSnapshot] = useState<string>('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const [rejectModal, setRejectModal] = useState<any>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -383,9 +386,55 @@ export const CatalogProductsPage: React.FC<{
     }
   };
 
+  const openEditCatalogModal = (prod: any, returnToId: string | null = null) => {
+    setViewProductId(null);
+    setEditReturnProductId(returnToId);
+    const snapshot = JSON.stringify({
+      name: prod?.name || '',
+      mrp: prod?.mrp ?? '',
+      sellingPrice: prod?.sellingPrice ?? '',
+      gstRate: prod?.gstRate ?? '',
+      mainCategoryId: prod?.mainCategoryId || '',
+      childCategoryId: prod?.childCategoryId || '',
+      productTypeId: prod?.productTypeId || '',
+      description: prod?.description || '',
+    });
+    setEditInitialSnapshot(snapshot);
+    setEditModal({ ...prod });
+  };
+
+  const closeEditModal = (force = false) => {
+    if (savingEdit && !force) return;
+    if (!force && editModal) {
+      const currentSnapshot = JSON.stringify({
+        name: editModal.name || '',
+        mrp: editModal.mrp ?? '',
+        sellingPrice: editModal.sellingPrice ?? '',
+        gstRate: editModal.gstRate ?? '',
+        mainCategoryId: editModal.mainCategoryId || '',
+        childCategoryId: editModal.childCategoryId || '',
+        productTypeId: editModal.productTypeId || '',
+        description: editModal.description || '',
+      });
+      if (currentSnapshot !== editInitialSnapshot) {
+        if (!window.confirm('You have unsaved catalog edits. Discard changes?')) {
+          return;
+        }
+      }
+    }
+    const returnId = editReturnProductId;
+    setEditModal(null);
+    setEditReturnProductId(null);
+    setEditInitialSnapshot('');
+    if (returnId) {
+      setViewProductId(returnId);
+    }
+  };
+
   const submitEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editModal) return;
+    if (!editModal || savingEdit) return;
+    setSavingEdit(true);
     try {
       await adminApi.updateProduct(editModal.id, {
         name: editModal.name,
@@ -400,10 +449,18 @@ export const CatalogProductsPage: React.FC<{
         description: editModal.description,
       });
       pushToast({ title: 'Product Updated', message: 'Storefront catalog synced immediately.' });
+      const returnId = editReturnProductId;
       setEditModal(null);
+      setEditReturnProductId(null);
+      setEditInitialSnapshot('');
       await loadProducts();
+      if (returnId) {
+        setViewProductId(returnId);
+      }
     } catch (err: any) {
       pushToast({ title: 'Update Failed', message: err.message, variant: 'error' });
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -675,16 +732,34 @@ export const CatalogProductsPage: React.FC<{
                 aria-label="Category filter"
               >
                 <option value="ALL">All Categories</option>
-                {taxonomy.mainCategories.map((mc) => (
-                  <option key={mc.id} value={mc.id}>
-                    {mc.name}
-                  </option>
-                ))}
-                {taxonomy.childCategories.map((cc) => (
-                  <option key={cc.id} value={cc.id}>
-                    ↳ {cc.name}
-                  </option>
-                ))}
+                {(() => {
+                  const activeNavMainIds = new Set(
+                    taxonomy.desktopNavigation
+                      .filter((n) => n.itemType === 'MAIN_CATEGORY' && n.mainCategoryId && n.isActive !== false)
+                      .map((n) => n.mainCategoryId as string)
+                  );
+                  const activeMains = taxonomy.mainCategories.filter(
+                    (mc) => mc.isActive !== false && (activeNavMainIds.size === 0 || activeNavMainIds.has(mc.id))
+                  );
+                  const activeMainIdSet = new Set(activeMains.map((mc) => mc.id));
+                  const activeChildren = taxonomy.childCategories.filter(
+                    (cc) => cc.isActive !== false && activeMainIdSet.has(cc.mainCategoryId)
+                  );
+                  return (
+                    <>
+                      {activeMains.map((mc) => (
+                        <option key={mc.id} value={mc.id}>
+                          {mc.name}
+                        </option>
+                      ))}
+                      {activeChildren.map((cc) => (
+                        <option key={cc.id} value={cc.id}>
+                          ↳ {cc.name}
+                        </option>
+                      ))}
+                    </>
+                  );
+                })()}
               </select>
 
               <select
@@ -1257,28 +1332,25 @@ export const CatalogProductsPage: React.FC<{
                             const depChildCats = nav.mainCategoryId
                               ? taxonomy.productTypes.filter((pt) => pt.mainCategoryId === nav.mainCategoryId).length
                               : 0;
-                            if (depMainCats > 0 || depChildCats > 0) {
-                              const shouldDeactivate = window.confirm(
-                                `"${nav.label}" has ${depMainCats} Main Categories and ${depChildCats} Child Categories linked to it.\n\nTo prevent orphaned categories and broken products, it cannot be permanently deleted.\n\nClick OK to safely deactivate it instead (preserving all categories & products).`
-                              );
-                              if (!shouldDeactivate) return;
-                              await adminApi.updateDesktopNavItem(nav.id, {
-                                isActive: false,
-                                isVisible: false,
-                                saveAsDraft: false,
-                              });
-                              pushToast({
-                                title: 'Navigation Deactivated',
-                                message: `"${nav.label}" was deactivated safely while preserving all linked categories and products.`,
-                              });
-                              await loadTaxonomy();
-                              return;
-                            }
-                            if (!window.confirm(`Remove navigation item "${nav.label}"?`)) return;
+                            const msg =
+                              depMainCats > 0 || depChildCats > 0
+                                ? `Delete Desktop Navigation "${nav.label}"?\n\nDependencies found: ${depMainCats} Main Categories and ${depChildCats} Child Categories.\n\nDeleting will permanently remove "${nav.label}" from active navigation, archive its dependent categories from all dropdowns and customer/vendor portals, and preserve historical orders, invoices, and product snapshots.\n\nClick OK to confirm.`
+                                : `Delete Desktop Navigation "${nav.label}"?`;
+                            if (!window.confirm(msg)) return;
                             try {
-                              await adminApi.deleteDesktopNavItem(nav.id, false);
-                              pushToast({ title: 'Saved & Synchronized', message: 'Navigation item removed and synchronized successfully.' });
-                              await loadTaxonomy();
+                              const res = await adminApi.deleteDesktopNavItem(
+                                nav.id,
+                                false,
+                                depMainCats > 0 || depChildCats > 0
+                              );
+                              pushToast({
+                                title: 'Navigation Deleted',
+                                message:
+                                  depMainCats > 0 || depChildCats > 0
+                                    ? `"${nav.label}" removed and ${res?.archivedMainCategories ?? depMainCats} Main Categories / ${res?.archivedChildCategories ?? depChildCats} Child Categories archived.`
+                                    : `"${nav.label}" removed and synchronized.`,
+                              });
+                              await Promise.all([loadTaxonomy(), loadProducts()]);
                             } catch (err: any) {
                               pushToast({ title: 'Delete Failed', message: err.message, variant: 'error' });
                             }
@@ -2578,8 +2650,9 @@ export const CatalogProductsPage: React.FC<{
       {/* Edit Product Modal */}
       <Modal
         open={Boolean(editModal)}
-        onClose={() => setEditModal(null)}
+        onClose={() => closeEditModal(false)}
         title="Edit Catalog Product & Storefront Sync"
+        maxWidth="max-w-2xl"
       >
         {editModal && (
           <form onSubmit={submitEdit} className="space-y-3 text-xs">
@@ -2614,11 +2687,13 @@ export const CatalogProductsPage: React.FC<{
                   className="w-full px-2.5 py-2 bg-white border border-[#E8E5D9] rounded-lg"
                 >
                   <option value="">Select Main</option>
-                  {taxonomy.mainCategories.map((mc) => (
-                    <option key={mc.id} value={mc.id}>
-                      {mc.name}
-                    </option>
-                  ))}
+                  {taxonomy.mainCategories
+                    .filter((mc) => mc.isActive !== false || mc.id === editModal.mainCategoryId)
+                    .map((mc) => (
+                      <option key={mc.id} value={mc.id}>
+                        {mc.name}
+                      </option>
+                    ))}
                 </select>
               </div>
               <div>
@@ -2705,10 +2780,12 @@ export const CatalogProductsPage: React.FC<{
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditModal(null)}>
+              <Button type="button" variant="outline" onClick={() => closeEditModal(false)} disabled={savingEdit}>
                 Cancel
               </Button>
-              <Button type="submit">Save & Sync Customer Web</Button>
+              <Button type="submit" loading={savingEdit} disabled={savingEdit}>
+                Save &amp; Sync Customer Web
+              </Button>
             </div>
           </form>
         )}
@@ -3050,46 +3127,42 @@ export const CatalogProductsPage: React.FC<{
       {/* Desktop Navigation Item Add / Edit Modal */}
       <Modal
         open={Boolean(navModal)}
-        onClose={() => setNavModal(null)}
-        title={navModal?.isNew ? 'Add Navigation Item' : `Edit Navigation — ${navModal?.label || ''}`}
+        onClose={() => !savingNav && setNavModal(null)}
+        title={navModal?.isNew ? 'Add Desktop Navigation' : 'Edit Desktop Navigation'}
       >
         {navModal && (() => {
-          const isBuiltInSystem =
-            !navModal.isNew &&
-            (navModal.itemType === 'HOME' ||
-              navModal.itemType === 'NEW_LAUNCHES' ||
-              navModal.itemType === 'DEALS');
           const selectedMain =
             navModal.itemType === 'MAIN_CATEGORY' && navModal.mainCategoryId
               ? taxonomy.mainCategories.find((m) => m.id === navModal.mainCategoryId)
               : null;
+          const trimmedLabel = String(navModal.label || '').trim();
+          const isDuplicateLabel =
+            trimmedLabel.length > 0 &&
+            taxonomy.desktopNavigation.some(
+              (n) => n.id !== navModal.id && String(n.label || '').trim().toLowerCase() === trimmedLabel.toLowerCase()
+            );
           return (
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               if (savingNav) return;
               try {
-                const label = String(navModal.label || '').trim();
-                if (!label) {
+                if (!trimmedLabel) {
                   pushToast({ title: 'Validation Error', message: 'Navigation Name is required.', variant: 'error' });
                   return;
                 }
-                const routeVal = String(navModal.route || '').trim();
-                if (navModal.itemType === 'CUSTOM_LINK') {
-                  const isInternal = routeVal.startsWith('/');
-                  const isExternal = /^https?:\/\/.+/i.test(routeVal);
-                  if (!routeVal || (!isInternal && !isExternal)) {
-                    pushToast({
-                      title: 'Invalid Custom URL',
-                      message: 'Enter a valid route starting with "/" (e.g. /brands) or an https:// URL.',
-                      variant: 'error',
-                    });
-                    return;
-                  }
+                if (isDuplicateLabel) {
+                  pushToast({
+                    title: 'Duplicate Navigation Name',
+                    message: `Navigation "${trimmedLabel}" already exists.`,
+                    variant: 'error',
+                  });
+                  return;
                 }
                 setSavingNav(true);
-                const activeFlag = navModal.isActive !== false;
-                const autoSlug = label
+                const itemType = navModal.itemType || 'MAIN_CATEGORY';
+                const activeFlag = navModal.isNew ? true : navModal.isActive !== false;
+                const autoSlug = trimmedLabel
                   .toLowerCase()
                   .replace(/[^a-z0-9]+/g, '-')
                   .replace(/^-+|-+$/g, '');
@@ -3097,21 +3170,21 @@ export const CatalogProductsPage: React.FC<{
                   ? taxonomy.desktopNavigation.length + 1
                   : Math.max(1, Number(navModal.displayOrder) || 1);
                 const payload = {
-                  label,
-                  itemType: navModal.itemType,
+                  label: trimmedLabel,
+                  itemType,
                   mainCategoryId:
-                    navModal.itemType === 'MAIN_CATEGORY' && navModal.mainCategoryId
+                    itemType === 'MAIN_CATEGORY' && navModal.mainCategoryId
                       ? navModal.mainCategoryId
                       : undefined,
                   childCategoryId: undefined,
                   productTypeId: undefined,
                   route:
-                    navModal.itemType === 'MAIN_CATEGORY'
+                    itemType === 'MAIN_CATEGORY'
                       ? selectedMain
                         ? `/categories/${selectedMain.slug}`
                         : `/categories/${autoSlug}`
-                      : routeVal,
-                  hasDropdown: navModal.itemType === 'MAIN_CATEGORY' || navModal.itemType === 'NEW_LAUNCHES',
+                      : navModal.route || `/${autoSlug}`,
+                  hasDropdown: itemType === 'MAIN_CATEGORY' || itemType === 'NEW_LAUNCHES',
                   isVisible: activeFlag,
                   isActive: activeFlag,
                   displayOrder: autoDisplayOrder,
@@ -3125,7 +3198,7 @@ export const CatalogProductsPage: React.FC<{
                 } else {
                   await adminApi.updateDesktopNavItem(navModal.id, payload);
                 }
-                pushToast({ title: 'Saved & Synchronized', message: 'Navigation item saved and synchronized.' });
+                pushToast({ title: 'Saved & Synchronized', message: 'Desktop navigation saved successfully.' });
                 setNavModal(null);
                 await loadTaxonomy();
               } catch (err: any) {
@@ -3134,11 +3207,14 @@ export const CatalogProductsPage: React.FC<{
                 setSavingNav(false);
               }
             }}
-            className="space-y-3.5 text-xs"
+            className="space-y-4 text-xs"
           >
             <div>
-              <label className="block font-semibold text-[#25251F] mb-1">Navigation Name *</label>
+              <label htmlFor="desktop-nav-name-input" className="block font-semibold text-[#25251F] mb-1.5">
+                Navigation Name *
+              </label>
               <input
+                id="desktop-nav-name-input"
                 required
                 autoFocus
                 value={navModal.label || ''}
@@ -3146,83 +3222,19 @@ export const CatalogProductsPage: React.FC<{
                 placeholder="Enter navigation name"
                 className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
               />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-[#25251F] mb-1">Navigation Type *</label>
-              {isBuiltInSystem ? (
-                <input
-                  disabled
-                  value={
-                    navModal.itemType === 'HOME'
-                      ? 'Home'
-                      : navModal.itemType === 'NEW_LAUNCHES'
-                        ? 'New Launches'
-                        : 'Deals'
-                  }
-                  className="w-full px-3 py-2 bg-slate-100 border border-[#E8E5D9] rounded-lg text-slate-600"
-                />
-              ) : (
-                <select
-                  required
-                  value={navModal.itemType || 'MAIN_CATEGORY'}
-                  onChange={(e) => {
-                    const nextType = e.target.value;
-                    if (nextType === 'MAIN_CATEGORY') {
-                      setNavModal({
-                        ...navModal,
-                        itemType: nextType,
-                        mainCategoryId: navModal.mainCategoryId || '',
-                        route: '',
-                      });
-                    } else {
-                      setNavModal({
-                        ...navModal,
-                        itemType: nextType,
-                        mainCategoryId: '',
-                        route: navModal.route && !navModal.route.startsWith('/categories/') ? navModal.route : '',
-                      });
-                    }
-                  }}
-                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-                >
-                  <option value="MAIN_CATEGORY">Main Category</option>
-                  <option value="CUSTOM_LINK">Custom Navigation Link</option>
-                </select>
+              {isDuplicateLabel && (
+                <p className="text-[11px] text-red-600 mt-1">
+                  A navigation item named "{trimmedLabel}" already exists.
+                </p>
               )}
             </div>
 
-            {navModal.itemType === 'CUSTOM_LINK' && (
-              <div>
-                <label className="block font-semibold text-[#25251F] mb-1">Custom URL *</label>
-                <input
-                  required
-                  value={navModal.route || ''}
-                  onChange={(e) => setNavModal({ ...navModal, route: e.target.value })}
-                  placeholder="/brands or https://..."
-                  className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg font-mono"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block font-semibold text-[#25251F] mb-1">Status</label>
-              <select
-                value={navModal.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
-                onChange={(e) => setNavModal({ ...navModal, isActive: e.target.value === 'ACTIVE' })}
-                className="w-full px-3 py-2 bg-white border border-[#E8E5D9] rounded-lg"
-              >
-                <option value="ACTIVE">Active</option>
-                <option value="INACTIVE">Inactive</option>
-              </select>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-1">
               <Button type="button" variant="outline" onClick={() => setNavModal(null)} disabled={savingNav}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={savingNav}>
-                {savingNav ? 'Saving...' : 'Save Navigation'}
+              <Button type="submit" disabled={savingNav || !trimmedLabel || isDuplicateLabel}>
+                {savingNav ? 'Saving...' : navModal.isNew ? 'Add Navigation' : 'Save Changes'}
               </Button>
             </div>
           </form>
@@ -3666,8 +3678,11 @@ export const CatalogProductsPage: React.FC<{
         productId={viewProductId}
         onClose={() => setViewProductId(null)}
         onUpdated={() => loadProducts()}
-        onEditProduct={(prod) => setEditModal(prod)}
-        onRejectProduct={(prod) => setRejectModal(prod)}
+        onEditProduct={(prod) => openEditCatalogModal(prod, prod.id)}
+        onRejectProduct={(prod) => {
+          setViewProductId(null);
+          setRejectModal(prod);
+        }}
       />
     </div>
   );

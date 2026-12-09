@@ -1592,6 +1592,7 @@ export const AVAILABLE_COUPONS = [
     discountType: 'FIXED' as const,
     discountValue: 300,
     minOrderValue: 2500,
+    firstOrderOnly: true,
     expiryDate: '2027-12-31'
   },
   {

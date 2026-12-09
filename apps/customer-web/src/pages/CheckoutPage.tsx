@@ -78,12 +78,11 @@ export const CheckoutPage: React.FC = () => {
   const [otpInput, setOtpInput] = useState('');
   const [isOtpSent, setIsOtpSent] = useState(false);
 
-  // Address State (Phase 8) - synchronize with locationSelectedAddrId if available
+  // Address State (Phase 8) - synchronize only with explicitly chosen locationSelectedAddrId
   const [selectedAddressId, setSelectedAddressId] = useState<string>(
-    (locationSelectedAddrId && addresses.some((a) => a && a.id === locationSelectedAddrId) ? locationSelectedAddrId : null) ||
-    addresses.find((a) => a && a.isDefault)?.id ||
-    addresses[0]?.id ||
-    ''
+    locationSelectedAddrId && addresses.some((a) => a && a.id === locationSelectedAddrId)
+      ? locationSelectedAddrId
+      : ''
   );
   const [isChangingAddress, setIsChangingAddress] = useState(false);
   const [isAddingNewAddress, setIsAddingNewAddress] = useState(false);
@@ -152,16 +151,17 @@ export const CheckoutPage: React.FC = () => {
     }
   }, [confirmedOrder, queryOrderNumber, getOrder]);
 
-  // Sync default address
+  // Sync only when an explicitly selected address exists in location store
   useEffect(() => {
-    if (addresses.length > 0 && !selectedAddressId) {
-      const def = addresses.find((a) => a && a.isDefault) || addresses[0];
-      if (def) setSelectedAddressId(def.id);
+    if (!selectedAddressId && locationSelectedAddrId && addresses.some((a) => a && a.id === locationSelectedAddrId)) {
+      setSelectedAddressId(locationSelectedAddrId);
     }
-  }, [addresses, selectedAddressId]);
+  }, [addresses, selectedAddressId, locationSelectedAddrId]);
 
-  // Selected Address object
-  const activeAddress = addresses.find((a) => a.id === selectedAddressId) || addresses[0] || null;
+  // Selected Address object (requires explicit customer selection)
+  const activeAddress = selectedAddressId
+    ? addresses.find((a) => a.id === selectedAddressId) || null
+    : null;
 
   if (items.length === 0 && !confirmedOrder) {
     return (

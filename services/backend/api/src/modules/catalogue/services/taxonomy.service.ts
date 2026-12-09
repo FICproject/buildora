@@ -1892,6 +1892,12 @@ export class TaxonomyService implements OnModuleInit {
           if (!linkedMain || linkedMain.isActive === false || linkedMain.showInNavigation === false) {
             return false;
           }
+          const hasActiveChildCategory = pool.childCategories.some(
+            (c) => c.mainCategoryId === linkedMain.id && c.isActive !== false
+          );
+          if (!hasActiveChildCategory) {
+            return false;
+          }
           if (nav.childCategoryId) {
             const linkedChild = pool.childCategories.find((c) => c.id === nav.childCategoryId);
             if (!linkedChild || linkedChild.isActive === false || linkedChild.mainCategoryId !== linkedMain.id) {
@@ -2638,41 +2644,130 @@ export class TaxonomyService implements OnModuleInit {
   async deleteDesktopNavItem(
     tenantId: string,
     id: string,
-    options: { saveAsDraft?: boolean } = {}
-  ): Promise<{ id: string; deleted: boolean }> {
+    options: { saveAsDraft?: boolean; cascade?: boolean } = {}
+  ): Promise<{
+    id: string;
+    deleted: boolean;
+    archivedMainCategories?: number;
+    archivedChildCategories?: number;
+    deactivatedProducts?: number;
+  }> {
     const cleanTenant = this.resolveNavTenantId(tenantId);
     const draft = this.getDraftState(cleanTenant);
     const idx = draft.desktopNavigation.findIndex((n) => n.id === id || n.id === `${cleanTenant}::${id}`);
     if (idx < 0) throw new BadRequestException(`Navigation item ${id} not found.`);
     const targetNav = draft.desktopNavigation[idx];
 
-    if (targetNav.itemType === 'MAIN_CATEGORY' && targetNav.mainCategoryId) {
-      const linkedMainCount = draft.childCategories.filter(
-        (c) => c.mainCategoryId === targetNav.mainCategoryId
-      ).length;
-      const linkedChildCount = draft.productTypes.filter(
-        (pt) => pt.mainCategoryId === targetNav.mainCategoryId
-      ).length;
-      if (linkedMainCount > 0 || linkedChildCount > 0) {
-        throw new BadRequestException(
-          `Cannot delete "${targetNav.label}" because it has ${linkedMainCount} Main Categories and ${linkedChildCount} Child Categories. Deactivate it instead to hide it safely while preserving existing categories and products.`
-        );
-      }
+    const linkedMainId = targetNav.itemType === 'MAIN_CATEGORY' ? targetNav.mainCategoryId : undefined;
+    const linkedMainCats = linkedMainId
+      ? draft.childCategories.filter((c) => c.mainCategoryId === linkedMainId)
+      : [];
+    const linkedMainCatIds = new Set(linkedMainCats.map((c) => c.id));
+    const linkedChildCats = linkedMainId
+      ? draft.productTypes.filter((pt) => pt.mainCategoryId === linkedMainId || linkedMainCatIds.has(pt.childCategoryId))
+      : [];
+
+    if (linkedMainId && (linkedMainCats.length > 0 || linkedChildCats.length > 0) && !options.cascade) {
+      throw new BadRequestException(
+        `Cannot delete "${targetNav.label}" without confirming dependency cleanup (${linkedMainCats.length} Main Categories and ${linkedChildCats.length} Child Categories).`
+      );
     }
 
     const [removed] = draft.desktopNavigation.splice(idx, 1);
     if (!draft.deletedNavIds.includes(removed.id)) draft.deletedNavIds.push(removed.id);
 
-    // Clean up empty backing MainCategory when no categories/products depend on it
+    const now = new Date().toISOString();
     let removedEmptyMainId: string | null = null;
-    if (removed.itemType === 'MAIN_CATEGORY' && removed.mainCategoryId) {
-      const mIdx = draft.mainCategories.findIndex((m) => m.id === removed.mainCategoryId);
-      if (mIdx >= 0) {
-        const [removedMain] = draft.mainCategories.splice(mIdx, 1);
-        if (!draft.deletedMainIds.includes(removedMain.id)) {
-          draft.deletedMainIds.push(removedMain.id);
+    let archivedMainCount = 0;
+    let archivedChildCount = 0;
+    let deactivatedProducts = 0;
+
+    if (linkedMainId) {
+      if (linkedMainCats.length === 0 && linkedChildCats.length === 0) {
+        // Clean up empty backing MainCategory when no categories/products depend on it
+        const mIdx = draft.mainCategories.findIndex((m) => m.id === linkedMainId);
+        if (mIdx >= 0) {
+          const [removedMain] = draft.mainCategories.splice(mIdx, 1);
+          if (!draft.deletedMainIds.includes(removedMain.id)) {
+            draft.deletedMainIds.push(removedMain.id);
+          }
+          removedEmptyMainId = removedMain.id;
         }
-        removedEmptyMainId = removedMain.id;
+      } else {
+        // Dependency-aware archival: deactivate MainCategory, ChildCategories, ProductTypes,
+        // filter configs, and storefront visibility while preserving historical records.
+        for (const m of draft.mainCategories) {
+          if (m.id === linkedMainId) {
+            m.isActive = false;
+            m.showInNavigation = false;
+            m.updatedAt = now;
+            if (!options.saveAsDraft) {
+              this.upsertPublishedMain(cleanTenant, m);
+              await platformPersistenceService.upsert(MainCategoryModel, m);
+            }
+          }
+        }
+        for (const c of draft.childCategories) {
+          if (c.mainCategoryId === linkedMainId) {
+            c.isActive = false;
+            c.updatedAt = now;
+            archivedMainCount += 1;
+            if (!options.saveAsDraft) {
+              const pubC = this.childCategories.find((x) => x.id === c.id);
+              if (pubC) {
+                pubC.isActive = false;
+                pubC.updatedAt = now;
+              }
+              await platformPersistenceService.upsert(ChildCategoryModel, c);
+            }
+          }
+        }
+        for (const pt of draft.productTypes) {
+          if (pt.mainCategoryId === linkedMainId || linkedMainCatIds.has(pt.childCategoryId)) {
+            pt.isActive = false;
+            pt.updatedAt = now;
+            archivedChildCount += 1;
+            if (!options.saveAsDraft) {
+              const pubPt = this.productTypes.find((x) => x.id === pt.id);
+              if (pubPt) {
+                pubPt.isActive = false;
+                pubPt.updatedAt = now;
+              }
+              await platformPersistenceService.upsert(ProductTypeModel, pt);
+            }
+          }
+        }
+        for (const fc of draft.categoryFilterConfigs || []) {
+          if (linkedMainCatIds.has(fc.childCategoryId)) {
+            fc.isActive = false;
+            fc.showInCustomer = false;
+            fc.showInVendor = false;
+            fc.updatedAt = now;
+          }
+        }
+        for (const fc of this.categoryFilterConfigs) {
+          if (linkedMainCatIds.has(fc.childCategoryId)) {
+            fc.isActive = false;
+            fc.showInCustomer = false;
+            fc.showInVendor = false;
+            fc.updatedAt = now;
+          }
+        }
+        for (const prod of dbStore.products as any[]) {
+          if (
+            prod.mainCategoryId === linkedMainId ||
+            linkedMainCatIds.has(prod.categoryId) ||
+            linkedMainCatIds.has(prod.childCategoryId)
+          ) {
+            if (prod.isActive !== false) {
+              prod.isActive = false;
+              prod.updatedAt = now;
+              deactivatedProducts += 1;
+            }
+          }
+        }
+        this.filterSyncVersions.set(cleanTenant, (this.filterSyncVersions.get(cleanTenant) || 1) + 1);
+        this.filterConfigCache.delete(cleanTenant);
       }
     }
 
@@ -2683,14 +2778,19 @@ export class TaxonomyService implements OnModuleInit {
         item.displayOrder = index + 1;
       });
 
-    const now = new Date().toISOString();
     draft.draftVersion += 1;
     draft.lastDraftSavedAt = now;
 
     if (options.saveAsDraft) {
       draft.hasUnpublishedChanges = true;
       await this.persistDraftSnapshot(draft);
-      return { id: removed.id, deleted: true };
+      return {
+        id: removed.id,
+        deleted: true,
+        archivedMainCategories: archivedMainCount,
+        archivedChildCategories: archivedChildCount,
+        deactivatedProducts,
+      };
     }
 
     if (removedEmptyMainId) {
@@ -2720,7 +2820,13 @@ export class TaxonomyService implements OnModuleInit {
     draft.publishedVersion += 1;
     draft.lastPublishedAt = now;
     await this.persistDraftSnapshot(draft);
-    return { id: removed.id, deleted: true };
+    return {
+      id: removed.id,
+      deleted: true,
+      archivedMainCategories: archivedMainCount,
+      archivedChildCategories: archivedChildCount,
+      deactivatedProducts,
+    };
   }
 
   async reorderDesktopNavItems(

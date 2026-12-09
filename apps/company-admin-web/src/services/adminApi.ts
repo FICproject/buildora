@@ -486,11 +486,16 @@ export const adminApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
-  deleteDesktopNavItem: (id: string, saveAsDraft = false) =>
-    rawRequest<any>(
-      `/company-admin/catalog/navigation/${encodeURIComponent(id)}${saveAsDraft ? '?saveAsDraft=true' : ''}`,
+  deleteDesktopNavItem: (id: string, saveAsDraft = false, cascade = false) => {
+    const params = new URLSearchParams();
+    if (saveAsDraft) params.set('saveAsDraft', 'true');
+    if (cascade) params.set('cascade', 'true');
+    const qs = params.toString();
+    return rawRequest<any>(
+      `/company-admin/catalog/navigation/${encodeURIComponent(id)}${qs ? `?${qs}` : ''}`,
       { method: 'DELETE' }
-    ),
+    );
+  },
   reorderDesktopNav: (orderedIds: string[], saveAsDraft = false) =>
     rawRequest<any>('/company-admin/catalog/navigation/reorder', {
       method: 'PUT',

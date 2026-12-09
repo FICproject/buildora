@@ -19,6 +19,7 @@ import { taxonomyService } from '../services/taxonomy.service';
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { vendorPromotions } from '../../vendors/controllers/vendor.controller';
 import { membershipService } from '../../subscriptions/membership.service';
+import { checkCustomerCouponEligibility } from '../../checkout/coupon-eligibility.util';
 
 function sortTaxonomyNodes<T extends { sortOrder?: number; name?: string }>(items: T[]): T[] {
   return [...items].sort((a, b) => {
@@ -941,6 +942,7 @@ export class CatalogueController {
       customerId,
       c.minMembershipTier
     );
+    const custElig = checkCustomerCouponEligibility(c, { customerId });
     const now = Date.now();
     const expMs = c.expiryDate ? new Date(c.expiryDate).getTime() : NaN;
     const isExpired = c.isActive === false || (!Number.isNaN(expMs) && expMs < now);
@@ -949,10 +951,12 @@ export class CatalogueController {
       ...c,
       minMembershipTier: c.minMembershipTier || null,
       isExpired,
-      isEligible: !isExpired && tierCheck.eligible,
+      isEligible: !isExpired && tierCheck.eligible && custElig.eligible,
       eligibilityReason: isExpired
         ? 'This coupon has expired or is inactive.'
-        : tierCheck.reason || null,
+        : !custElig.eligible
+          ? custElig.reason || 'This coupon is valid only on your first eligible order.'
+          : tierCheck.reason || null,
     };
   }
 

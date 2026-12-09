@@ -166,7 +166,9 @@ export const CartPage: React.FC = () => {
   const [serverPayableAmount, setServerPayableAmount] = useState<number | null>(null);
 
   const buildActiveCheckoutAddress = (): CheckoutAddressSummary => {
-    const targetSaved = addresses?.find((a) => a && a.id === selectedAddressId) || addresses?.[0];
+    const targetSaved = selectedAddressId
+      ? addresses?.find((a) => a && a.id === selectedAddressId)
+      : undefined;
     if (targetSaved) {
       return {
         type: targetSaved.type || 'HOME',
@@ -236,9 +238,13 @@ export const CartPage: React.FC = () => {
       }
     }
 
-    // 4. Validate address & serviceability
-    if (!pincode && !selectedAddressFull) {
-      setCheckoutError('Please enter a delivery PIN code or select a saved address.');
+    // 4. Require explicit delivery address selection & verify serviceability
+    const hasExplicitAddress = Boolean(
+      (selectedAddressId && addresses?.some((a) => a && a.id === selectedAddressId)) ||
+      selectedAddressFull
+    );
+    if (!hasExplicitAddress) {
+      setCheckoutError('Please select a saved delivery address or add a new address to continue.');
       openLocationModal();
       return;
     }

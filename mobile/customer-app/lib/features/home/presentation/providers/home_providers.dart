@@ -833,7 +833,6 @@ class HomeNotifier extends Notifier<HomeState> {
 
   Future<void> _refreshCustomerContext({CancelToken? cancelToken}) async {
     final repo = ref.read(homeRepositoryProvider);
-    final cache = ref.read(localCacheProvider);
 
     try {
       final count =
@@ -846,21 +845,7 @@ class HomeNotifier extends Notifier<HomeState> {
     }
 
     if (!ref.mounted) return;
-    // Respect customer's manually chosen local location; only hydrate from saved
-    // default address when no location has been explicitly selected yet.
-    if (!state.deliveryLocation.hasSelection &&
-        !cache.hasExplicitLocationSelection) {
-      try {
-        final addr =
-            await repo.loadDefaultAddressLocation(cancelToken: cancelToken);
-        if (!ref.mounted) return;
-        if (addr != null && addr.hasSelection) {
-          state = state.copyWith(deliveryLocation: addr);
-        }
-      } catch (_) {
-        // Non-blocking fallback stays at "Select Location".
-      }
-    }
+    // Do not auto-select a saved address after login; require explicit customer selection.
   }
 
   void selectNewLaunchCollection(int index) {

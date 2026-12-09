@@ -2,6 +2,7 @@ import { calculateBulkDiscount, calculateCartSummary } from '@buildora/utils';
 import { dbStore } from '../../database/store';
 import { companyAdminDataService } from '../company-admin/services/company-admin-data.service';
 import { membershipService } from '../subscriptions/membership.service';
+import { checkCustomerCouponEligibility } from './coupon-eligibility.util';
 import { isProductCustomerVisible } from '../products/controllers/products.controller';
 import { isVendorGstRegistered } from '../orders/services/gst-invoice.service';
 import {
@@ -296,21 +297,31 @@ export function validateAndPriceCheckout(
       .find((c: any) => c.code.toUpperCase() === cCode) as any;
     if (!found) {
       errors.push(`Coupon '${cCode}' is invalid, inactive, or expired.`);
-    } else if (found.minMembershipTier) {
-      const memCheck = membershipService.isCustomerEligibleForTier(
-        body.customerId,
-        found.minMembershipTier
-      );
-      if (!memCheck.eligible) {
+    } else {
+      const custElig = checkCustomerCouponEligibility(found, {
+        customerId: body.customerId,
+        customerPhone: body.deliveryAddress?.mobile,
+      });
+      if (!custElig.eligible) {
         errors.push(
-          memCheck.reason ||
-            `Coupon '${cCode}' requires ${found.minMembershipTier} membership.`
+          custElig.reason || 'This coupon is valid only on your first eligible order.'
         );
+      } else if (found.minMembershipTier) {
+        const memCheck = membershipService.isCustomerEligibleForTier(
+          body.customerId,
+          found.minMembershipTier
+        );
+        if (!memCheck.eligible) {
+          errors.push(
+            memCheck.reason ||
+              `Coupon '${cCode}' requires ${found.minMembershipTier} membership.`
+          );
+        } else {
+          validatedCoupon = found;
+        }
       } else {
         validatedCoupon = found;
       }
-    } else {
-      validatedCoupon = found;
     }
   }
 

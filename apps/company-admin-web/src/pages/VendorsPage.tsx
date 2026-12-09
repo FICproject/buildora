@@ -1369,7 +1369,7 @@ export const VendorsPage: React.FC = () => {
                             >
                               <Download className="w-3.5 h-3.5" /> Download
                             </Button>
-                            {rawVerStatus !== 'VERIFIED' && (
+                            {rawVerStatus !== 'VERIFIED' && rawVerStatus !== 'APPROVED' && (
                               <Button
                                 size="sm"
                                 variant="success"
@@ -1380,6 +1380,7 @@ export const VendorsPage: React.FC = () => {
                             )}
                             {rawVerStatus !== 'UNDER_REVIEW' &&
                               rawVerStatus !== 'VERIFIED' &&
+                              rawVerStatus !== 'APPROVED' &&
                               rawVerStatus !== 'REJECTED' && (
                                 <Button
                                   size="sm"
@@ -1389,15 +1390,17 @@ export const VendorsPage: React.FC = () => {
                                   Under Review
                                 </Button>
                               )}
-                            {rawVerStatus !== 'REJECTED' && (
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                onClick={() => openRejectDocModal(v, doc)}
-                              >
-                                Reject
-                              </Button>
-                            )}
+                            {rawVerStatus !== 'VERIFIED' &&
+                              rawVerStatus !== 'APPROVED' &&
+                              rawVerStatus !== 'REJECTED' && (
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  onClick={() => openRejectDocModal(v, doc)}
+                                >
+                                  Reject
+                                </Button>
+                              )}
                           </div>
 
                           {prevVersions.length > 0 && (
@@ -1670,15 +1673,17 @@ export const VendorsPage: React.FC = () => {
                         Verify Bank Account
                       </Button>
                     )}
-                    {v.bankAccount.verificationStatus !== 'REJECTED' && (
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={() => openRejectBankModal(v)}
-                      >
-                        Reject Bank
-                      </Button>
-                    )}
+                    {!v.bankAccount.isVerified &&
+                      String(v.bankAccount.verificationStatus || '').toUpperCase() !== 'VERIFIED' &&
+                      v.bankAccount.verificationStatus !== 'REJECTED' && (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() => openRejectBankModal(v)}
+                        >
+                          Reject Bank
+                        </Button>
+                      )}
                   </div>
                 </div>
               ) : (

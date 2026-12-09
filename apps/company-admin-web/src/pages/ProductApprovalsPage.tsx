@@ -79,9 +79,21 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
     adminApi
       .getCatalogTaxonomy()
       .then((res) => {
+        const activeNavMainIds = new Set(
+          (res?.desktopNavigation || [])
+            .filter((n: any) => n.itemType === 'MAIN_CATEGORY' && n.mainCategoryId && n.isActive !== false)
+            .map((n: any) => n.mainCategoryId)
+        );
+        const activeMains = (res?.mainCategories || []).filter(
+          (m: any) => m.isActive !== false && (activeNavMainIds.size === 0 || activeNavMainIds.has(m.id))
+        );
+        const activeMainIdSet = new Set(activeMains.map((m: any) => m.id));
+        const activeChildren = (res?.childCategories || []).filter(
+          (c: any) => c.isActive !== false && activeMainIdSet.has(c.mainCategoryId)
+        );
         setTaxonomy({
-          mainCategories: res?.mainCategories || [],
-          childCategories: res?.childCategories || [],
+          mainCategories: activeMains,
+          childCategories: activeChildren,
         });
       })
       .catch(() => {});
@@ -201,14 +213,34 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
   };
 
   const handleBulkApprove = async () => {
-    if (!selectedIds.length || submittingId) return;
+    const eligibleSet = new Set(
+      products
+        .filter(
+          (p) =>
+            !p.isSuspended &&
+            (p.approvalStatus === 'PENDING_APPROVAL' ||
+              p.revisionStatus === 'PENDING_APPROVAL' ||
+              Boolean(p.hasPendingRevision))
+        )
+        .map((p) => p.id)
+    );
+    const targetIds = selectedIds.filter((id) => eligibleSet.has(id));
+    if (!targetIds.length || submittingId) return;
+    if (!window.confirm(`Bulk approve ${targetIds.length} selected pending product(s)?`)) {
+      return;
+    }
     setSubmittingId('bulk');
     try {
-      const res = await adminApi.bulkApproveProducts(selectedIds);
-      const count = Array.isArray(res) ? res.length : res?.count || selectedIds.length;
+      const res = await adminApi.bulkApproveProducts(targetIds);
+      const approvedCount = Array.isArray(res)
+        ? res.length
+        : Number(res?.approvedCount ?? res?.count ?? targetIds.length);
+      const skippedCount = Number(res?.skippedCount ?? 0);
+      const failedCount = Number(res?.failedCount ?? 0);
       pushToast({
-        title: 'Bulk Approved',
-        message: `${count} product(s) approved and published to Customer Website.`,
+        title: failedCount > 0 ? 'Bulk Approval Completed with Warnings' : 'Bulk Approved',
+        message: `${approvedCount} approved${skippedCount > 0 ? `, ${skippedCount} skipped` : ''}${failedCount > 0 ? `, ${failedCount} failed` : ''}.`,
+        variant: failedCount > 0 && approvedCount === 0 ? 'error' : 'success',
       });
       setSelectedIds([]);
       await loadApprovals();
@@ -290,7 +322,7 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
                 loading={submittingId === 'bulk'}
                 onClick={handleBulkApprove}
               >
-                <CheckCircle2 className="w-4 h-4" /> Approve Selected ({selectedIds.length})
+                <CheckCircle2 className="w-4 h-4" /> Bulk Approve ({selectedIds.length})
               </Button>
             )}
             <Button
@@ -532,14 +564,26 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
               <thead>
                 <tr className="border-b border-[#E8E5D9] bg-[#F8F7F2] text-[11px] uppercase tracking-wider text-[#6F6E65]">
                   <th className="py-3 px-3 w-8">
-                    <input
-                      type="checkbox"
-                      checked={products.length > 0 && products.every((p) => selectedIds.includes(p.id))}
-                      onChange={(e) =>
-                        setSelectedIds(e.target.checked ? products.map((p) => p.id) : [])
-                      }
-                      aria-label="Select all visible products"
-                    />
+                    {(() => {
+                      const eligibleIds = products
+                        .filter(
+                          (p) =>
+                            !p.isSuspended &&
+                            (p.approvalStatus === 'PENDING_APPROVAL' ||
+                              p.revisionStatus === 'PENDING_APPROVAL' ||
+                              Boolean(p.hasPendingRevision))
+                        )
+                        .map((p) => p.id);
+                      return (
+                        <input
+                          type="checkbox"
+                          disabled={eligibleIds.length === 0}
+                          checked={eligibleIds.length > 0 && eligibleIds.every((id) => selectedIds.includes(id))}
+                          onChange={(e) => setSelectedIds(e.target.checked ? eligibleIds : [])}
+                          aria-label="Select all eligible pending products"
+                        />
+                      );
+                    })()}
                   </th>
                   <th className="py-3 px-3">Product</th>
                   <th className="py-3 px-3">SKU</th>
@@ -572,13 +616,20 @@ export const ProductApprovalsPage: React.FC<{ initialTab?: ApprovalTab }> = ({
                   const stockVal = Number(p.availableStock ?? p.stockCount ?? p.stock ?? 0);
                   const imgUrl = p.images?.[0] || p.imageUrl || p.imageItems?.[0]?.url;
 
+                  const isEligibleForBulk =
+                    !p.isSuspended &&
+                    (p.approvalStatus === 'PENDING_APPROVAL' ||
+                      p.revisionStatus === 'PENDING_APPROVAL' ||
+                      Boolean(p.hasPendingRevision));
+
                   return (
                     <tr key={p.id} className="hover:bg-[#FDFCF7] transition-colors">
                       <td className="py-3 px-3">
                         <input
                           type="checkbox"
-                          checked={selectedIds.includes(p.id)}
-                          onChange={() => toggleSelect(p.id)}
+                          disabled={!isEligibleForBulk}
+                          checked={isEligibleForBulk && selectedIds.includes(p.id)}
+                          onChange={() => isEligibleForBulk && toggleSelect(p.id)}
                           aria-label={`Select ${p.name}`}
                         />
                       </td>

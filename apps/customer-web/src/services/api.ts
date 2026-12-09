@@ -720,12 +720,12 @@ export const api = {
     );
   },
 
-  async mergeServerCart(guestItems: CartItem[]) {
+  async mergeServerCart(guestItems: CartItem[], idempotencyKey?: string) {
     return postJson<{
       success: boolean;
       data?: { items: CartItem[]; adjustments: string[]; itemCount: number };
       message?: string;
-    }>('/cart/merge', { guestItems });
+    }>('/cart/merge', { guestItems, idempotencyKey });
   },
 
   async clearServerCart() {

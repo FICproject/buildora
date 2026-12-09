@@ -35,6 +35,7 @@ interface CartStoreState {
   removeItem: (productId: string, variantId?: string) => void;
   updateQuantity: (productId: string, quantity: number, variantId?: string) => void;
   clearMergeAdjustments: () => void;
+  fetchServerCart: () => Promise<{ items: CartItem[]; adjustments: string[] }>;
   syncMergeWithServer: () => Promise<{ items: CartItem[]; adjustments: string[] }>;
   applyCoupon: (couponCode: string, serverCoupon?: Coupon | null) => { success: boolean; message: string };
   removeCoupon: () => void;
@@ -254,11 +255,63 @@ export const useCartStore = create<CartStoreState>()(
 
       clearMergeAdjustments: () => set({ mergeAdjustments: [] }),
 
+      fetchServerCart: async () => {
+        const currentLocal = get().items;
+        if (!hasAuthToken()) return { items: currentLocal, adjustments: [] };
+        try {
+          const res = await api.getServerCart();
+          if (res && Array.isArray(res.items)) {
+            const existingMap = new Map(
+              currentLocal.map((g) => [`${g.productId}::${g.variantId || ''}`, g])
+            );
+            const serverItems: CartItem[] = res.items.map((srv: any) => {
+              const prev = existingMap.get(`${srv.productId}::${srv.variantId || ''}`);
+              return {
+                ...(prev || {}),
+                ...srv,
+                price: Number(srv.price ?? srv.unitPrice ?? srv.effectiveUnitPrice ?? prev?.price ?? 0),
+                effectiveUnitPrice: Number(srv.effectiveUnitPrice ?? srv.unitPrice ?? prev?.effectiveUnitPrice ?? 0),
+                mrp: Number(srv.mrp ?? prev?.mrp ?? srv.effectiveUnitPrice ?? 0),
+                gstRate: Number(srv.gstRate ?? prev?.gstRate ?? 18),
+                moq: Number(srv.moq ?? prev?.moq ?? 1),
+                bulkPricing: srv.bulkPricing ?? prev?.bulkPricing,
+                bulkDiscountPercentage: Number(srv.bulkDiscountPercentage ?? prev?.bulkDiscountPercentage ?? 0),
+                totalPrice: Number(srv.totalPrice ?? Number(srv.effectiveUnitPrice || 0) * Number(srv.quantity || 1)),
+                rewardPointsPerUnit: Math.max(
+                  0,
+                  Math.floor(Number(srv.rewardPointsPerUnit ?? prev?.rewardPointsPerUnit ?? 0) || 0)
+                ),
+                totalEstimatedRewardPoints: Math.max(
+                  0,
+                  Math.floor(
+                    Number(
+                      srv.totalEstimatedRewardPoints ??
+                        (Number(srv.rewardPointsPerUnit ?? prev?.rewardPointsPerUnit ?? 0) *
+                          Number(srv.quantity || 1))
+                    ) || 0
+                  )
+                ),
+              } as CartItem;
+            });
+            const adjustments = Array.isArray(res.adjustments) ? res.adjustments : [];
+            set({ items: serverItems, mergeAdjustments: adjustments });
+            return { items: serverItems, adjustments };
+          }
+        } catch {
+          // Retain local cart on offline failure
+        }
+        return { items: currentLocal, adjustments: [] };
+      },
+
       syncMergeWithServer: async () => {
         const currentGuest = get().items;
         if (!hasAuthToken()) return { items: currentGuest, adjustments: [] };
+        if (currentGuest.length === 0) {
+          return get().fetchServerCart();
+        }
         try {
-          const res = await api.mergeServerCart(currentGuest);
+          const idempotencyKey = `merge-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          const res = await api.mergeServerCart(currentGuest, idempotencyKey);
           if (res?.success && res.data && Array.isArray(res.data.items)) {
             const existingMap = new Map(
               currentGuest.map((g) => [`${g.productId}::${g.variantId || ''}`, g])

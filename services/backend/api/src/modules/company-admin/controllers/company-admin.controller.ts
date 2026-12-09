@@ -1474,6 +1474,19 @@ export class CompanyAdminController {
           ? 'UNDER_REVIEW'
           : 'VERIFIED';
 
+    const currentDocStatus = String(doc.verificationStatus || doc.status || 'PENDING').toUpperCase();
+    const isCurrentlyVerified = currentDocStatus === 'VERIFIED' || currentDocStatus === 'APPROVED';
+    const hasAdminOverride = Boolean((body as any)?.adminOverride);
+    const canOverride = ['SUPER_ADMIN', 'COMPANY_OWNER', 'ADMIN'].includes(String(admin.role || '').toUpperCase());
+
+    if (isCurrentlyVerified && targetStatus !== 'VERIFIED') {
+      if (!hasAdminOverride || !canOverride) {
+        throw new BadRequestException(
+          'Verified documents cannot be rejected or moved back to review without an authorized administrative override.'
+        );
+      }
+    }
+
     const cleanReason = String(body?.reason || body?.notes || '').trim();
     const cleanInstructions = String(body?.additionalInstructions || '').trim() || undefined;
     if (targetStatus === 'REJECTED' && !cleanReason) {
@@ -2717,15 +2730,55 @@ export class CompanyAdminController {
     @Req() req?: any
   ) {
     const { admin, tenantId } = this.requireAdmin(authHeader, 'products:manage', headerTenantId);
-    const ids = body?.productIds || [];
-    if (!Array.isArray(ids) || ids.length === 0) {
+    const rawIds = body?.productIds || [];
+    const ids = Array.from(
+      new Set(
+        (Array.isArray(rawIds) ? rawIds : [])
+          .map((x) => String(x || '').trim())
+          .filter(Boolean)
+      )
+    );
+    if (ids.length === 0) {
       throw new BadRequestException('Select at least one product to approve.');
     }
 
     const updated: any[] = [];
+    const skipped: { id: string; name?: string; reason: string }[] = [];
+    const failed: { id: string; name?: string; reason: string }[] = [];
     const nowIso = new Date().toISOString();
+
     for (const id of ids) {
-      const { product } = this.findTenantProduct(tenantId, id);
+      let product: any;
+      try {
+        ({ product } = this.findTenantProduct(tenantId, id));
+      } catch (err: any) {
+        failed.push({ id, reason: err?.message || 'Product not found or outside tenant scope.' });
+        continue;
+      }
+
+      if (product.isSuspended) {
+        failed.push({ id, name: product.name, reason: 'Suspended products cannot be bulk approved.' });
+        continue;
+      }
+
+      const pendingCheck = this.isProductPendingApproval(product);
+      if (product.approvalStatus === 'APPROVED' && !pendingCheck && product.isActive !== false) {
+        skipped.push({ id, name: product.name, reason: 'Already approved.' });
+        continue;
+      }
+      if (product.approvalStatus === 'REJECTED' && !pendingCheck) {
+        failed.push({ id, name: product.name, reason: 'Rejected products cannot be bulk approved.' });
+        continue;
+      }
+      if (product.approvalStatus === 'DRAFT' && !pendingCheck) {
+        failed.push({ id, name: product.name, reason: 'Draft products cannot be bulk approved.' });
+        continue;
+      }
+      if (!product.name || !(Number(product.sellingPrice ?? product.price ?? 0) > 0)) {
+        failed.push({ id, name: product.name, reason: 'Missing required product name or valid selling price.' });
+        continue;
+      }
+
       if (product.pendingRevision && typeof product.pendingRevision === 'object') {
         Object.assign(product, product.pendingRevision);
         if (product.mrp && product.price) {
@@ -2735,6 +2788,7 @@ export class CompanyAdminController {
         delete product.pendingRevision;
         product.revisionStatus = 'APPROVED';
         product.hasPendingChanges = false;
+        product.hasPendingRevision = false;
       }
       product.approvalStatus = 'APPROVED';
       product.isActive = true;
@@ -2785,12 +2839,23 @@ export class CompanyAdminController {
       action: 'PRODUCTS_BULK_APPROVED',
       module: 'Catalog',
       entityType: 'Product',
-      entityId: ids.join(','),
-      details: `Bulk approved ${updated.length} product(s).`,
+      entityId: updated.map((u) => u.id).join(',') || ids.join(','),
+      details: `Bulk approved ${updated.length} product(s) (${skipped.length} skipped, ${failed.length} failed).`,
       ipAddress: req?.ip || '127.0.0.1',
     });
 
-    return { success: true, data: updated, count: updated.length };
+    return {
+      success: true,
+      data: {
+        items: updated,
+        approvedCount: updated.length,
+        skippedCount: skipped.length,
+        failedCount: failed.length,
+        skipped,
+        failed,
+      },
+      count: updated.length,
+    };
   }
 
   @Patch('products/:id')
@@ -3162,19 +3227,38 @@ export class CompanyAdminController {
     @Param('id') id: string,
     @Headers('authorization') authHeader?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
-    @Query('saveAsDraft') saveAsDraft?: string
+    @Query('saveAsDraft') saveAsDraft?: string,
+    @Query('cascade') cascade?: string,
+    @Req() req?: any
   ) {
-    const { tenantId } = this.requireAdmin(authHeader, 'products:manage', headerTenantId);
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'products:manage', headerTenantId);
     const isDraft = saveAsDraft === 'true';
-    const result = await taxonomyService.deleteDesktopNavItem(tenantId, id, { saveAsDraft: isDraft });
+    const isCascade = cascade === 'true';
+    const result = await taxonomyService.deleteDesktopNavItem(tenantId, id, {
+      saveAsDraft: isDraft,
+      cascade: isCascade,
+    });
     if (isDraft) {
       realtimeBus.emitToAdmin('taxonomy.draft_saved', { deletedNavId: id }, tenantId);
     } else {
       realtimeBus.emitPublic('taxonomy.published', { taxonomyUpdated: true }, tenantId);
       realtimeBus.emitPublic('navigation.updated', { deletedNavId: id }, tenantId);
+      realtimeBus.emitPublic('filters.updated', { deletedNavId: id }, tenantId);
       realtimeBus.emitPublic('product.updated', { taxonomyUpdated: true }, tenantId);
       realtimeBus.emitToAdmin('taxonomy.published', { taxonomyUpdated: true }, tenantId);
     }
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: 'DESKTOP_NAVIGATION_DELETED',
+      module: 'Catalog',
+      entityType: 'DesktopNavigation',
+      entityId: id,
+      details: `Deleted navigation "${id}"${isCascade ? ` (archived ${result.archivedMainCategories || 0} main, ${result.archivedChildCategories || 0} child categories, deactivated ${result.deactivatedProducts || 0} storefront products)` : ''}.`,
+      ipAddress: req?.ip || '127.0.0.1',
+    });
     return { success: true, data: result, metadata: taxonomyService.getPublishMetadata(tenantId) };
   }
 

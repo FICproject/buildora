@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import {
   AlertCircle,
@@ -41,7 +42,7 @@ export const ToastContainer: React.FC = () => {
   if (!toasts.length) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-50 flex flex-col gap-2 sm:max-w-sm sm:w-full pointer-events-none">
+    <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-[70] flex flex-col gap-2 sm:max-w-sm sm:w-full pointer-events-none">
       {toasts.map((t) => {
         const colors =
           t.variant === 'error'
@@ -348,15 +349,36 @@ export const Modal: React.FC<{
   children: React.ReactNode;
   maxWidth?: string;
 }> = ({ open, onClose, title, children, maxWidth = 'max-w-lg' }) => {
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#1A1A19]/50 backdrop-blur-[1px]">
+  const content = (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 bg-[#1A1A19]/55 backdrop-blur-[1px]"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
       <div
-        className={`bg-white rounded-xl border border-[#E8E5D9] w-full ${maxWidth} max-h-[90vh] max-h-[90dvh] flex flex-col shadow-xl overflow-hidden`}
+        className={`bg-white rounded-xl border border-[#E8E5D9] w-full ${maxWidth} max-h-[94dvh] sm:max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden`}
+        onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#F9F8F4] border-b border-[#E8E5D9] rounded-t-xl flex items-center justify-between gap-3">
           <h3 className="text-base font-semibold text-[#25251F] min-w-0 truncate">{title}</h3>
           <button
+            type="button"
             onClick={onClose}
             className="text-[#6F6E65] hover:text-[#25251F] p-1 rounded-lg hover:bg-[#F2F0E8] transition-colors shrink-0"
             aria-label="Close modal"
@@ -368,6 +390,7 @@ export const Modal: React.FC<{
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };
 
 // ==================== DRAWER ====================
@@ -378,8 +401,22 @@ export const Drawer: React.FC<{
   subtitle?: string;
   children: React.ReactNode;
 }> = ({ open, onClose, title, subtitle, children }) => {
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
-  return (
+  const content = (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-[#1A1A19]/50 backdrop-blur-[1px]"
       onClick={onClose}
@@ -394,6 +431,7 @@ export const Drawer: React.FC<{
             {subtitle && <p className="text-xs text-[#6F6E65] mt-0.5 break-words">{subtitle}</p>}
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-[#6F6E65] hover:text-[#25251F] p-1.5 rounded-lg hover:bg-[#F2F0E8] transition-colors shrink-0"
             aria-label="Close drawer"
@@ -405,6 +443,7 @@ export const Drawer: React.FC<{
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };
 
 // ==================== EMPTY STATE ====================

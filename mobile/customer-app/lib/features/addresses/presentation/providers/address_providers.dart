@@ -56,7 +56,7 @@ class AddressListState {
         if (a.id == selectedAddressId) return a;
       }
     }
-    return defaultAddress;
+    return null;
   }
 
   AddressListState copyWith({
@@ -237,10 +237,7 @@ class AddressListNotifier extends Notifier<AddressListState> {
           }
         }
       }
-      // Do not silently switch away from a persisted address if it still exists;
-      // fall back to backend default only when none was selected yet.
-      resolvedSelected ??= list.where((a) => a.isDefault).firstOrNull ??
-          (list.isNotEmpty ? list.first : null);
+      // Keep selection null until the customer explicitly chooses or confirms an address.
 
       state = state.copyWith(
         addresses: list,

@@ -16,6 +16,7 @@ import { calculateBulkDiscount, calculateCartSummary, normalizeProductPackaging 
 import { dbStore } from '../../../database/store';
 import { requireCustomer, verifyCustomerToken } from '../../../common/customer-auth.util';
 import { membershipService } from '../../subscriptions/membership.service';
+import { checkCustomerCouponEligibility } from '../../checkout/coupon-eligibility.util';
 import {
   PlatformCustomerCartModel,
   platformPersistenceService,
@@ -425,6 +426,17 @@ export class CartController {
             `Coupon '${coupon.code}' requires Buildora ${coupon.minMembershipTier} membership.`,
         };
       }
+    }
+
+    const custElig = checkCustomerCouponEligibility(coupon, {
+      customerId: cust?.sub,
+      customerPhone: cust?.phone,
+    });
+    if (!custElig.eligible) {
+      return {
+        success: false,
+        message: custElig.reason || 'This coupon is valid only on your first eligible order.',
+      };
     }
 
     const subtotal = body.cartSubtotal || 0;

@@ -337,16 +337,19 @@ export const KycDocumentPreviewModal: React.FC<KycDocumentPreviewModalProps> = (
           </div>
           {!isHistorical && (
             <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 w-full sm:w-auto">
-              {docStatus !== 'VERIFIED' && (
-                <Button size="sm" variant="success" onClick={() => onVerify(doc)}>
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Verify Document
-                </Button>
-              )}
-              {docStatus !== 'REJECTED' && (
-                <Button size="sm" variant="danger" onClick={() => onRequestReject(doc)}>
-                  <XCircle className="w-3.5 h-3.5" /> Reject Document
-                </Button>
-              )}
+              {String(docStatus).toUpperCase() !== 'VERIFIED' &&
+                String(docStatus).toUpperCase() !== 'APPROVED' && (
+                  <Button size="sm" variant="success" onClick={() => onVerify(doc)}>
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Verify Document
+                  </Button>
+                )}
+              {String(docStatus).toUpperCase() !== 'VERIFIED' &&
+                String(docStatus).toUpperCase() !== 'APPROVED' &&
+                String(docStatus).toUpperCase() !== 'REJECTED' && (
+                  <Button size="sm" variant="danger" onClick={() => onRequestReject(doc)}>
+                    <XCircle className="w-3.5 h-3.5" /> Reject Document
+                  </Button>
+                )}
               <Button size="sm" variant="outline" onClick={onClose}>
                 Close
               </Button>

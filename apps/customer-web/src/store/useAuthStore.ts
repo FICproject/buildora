@@ -169,7 +169,7 @@ export const useAuthStore = create<AuthStoreState>()(
         }
         const [addrs] = await Promise.all([
           api.getAddresses().catch(() => null),
-          useCartStore.getState().syncMergeWithServer(),
+          useCartStore.getState().fetchServerCart(),
           useWishlistStore.getState().syncMergeWithServer(),
         ]);
         if (Array.isArray(addrs) && addrs.length > 0) {
@@ -303,6 +303,7 @@ export const useAuthStore = create<AuthStoreState>()(
           pendingAction: null,
           postLoginEvent: null,
         });
+        useCartStore.getState().clearCart();
       },
 
       updateProfile: async (profile, options) => {
