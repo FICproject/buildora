@@ -24,6 +24,7 @@ import {
   MAX_KYC_DOC_SIZE_BYTES,
   validateKycDocumentMetadata,
 } from '@buildora/validation';
+import { sanitizeSupportPhone } from '@buildora/utils';
 import { dbStore } from '../../../database/store';
 import { requireCustomer, verifyCustomerToken } from '../../../common/customer-auth.util';
 import { companyAdminSecurityService } from '../../company-admin/services/company-admin-security.service';
@@ -232,9 +233,9 @@ export class SupportController implements OnModuleInit {
           allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
         },
         contact: {
-          phone: storeCfg.supportPhone,
+          phone: sanitizeSupportPhone(storeCfg.supportPhone),
           email: storeCfg.supportEmail,
-          supportPhone: storeCfg.supportPhone,
+          supportPhone: sanitizeSupportPhone(storeCfg.supportPhone),
           supportEmail: storeCfg.supportEmail,
           websiteUrl: storeCfg.websiteUrl,
           operatingHours: storeCfg.deliveryConfig?.standardEtaText || null,

@@ -1380,4 +1380,20 @@ export function normalizeProductPackaging<
   };
 }
 
+/**
+ * Validates and sanitizes a configured customer support phone number.
+ * Rejects dummy sequences, repeated digits, and invalid lengths (> 13 digits or < 10 digits).
+ */
+export function sanitizeSupportPhone(raw?: string | null): string | null {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  if (/[^\d+\-\s()]/.test(trimmed)) return null;
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length < 10 || digits.length > 13) return null;
+  if (/^(\d)\1+$/.test(digits)) return null;
+  if (digits === '1234567890' || digits === '0123456789') return null;
+  return trimmed;
+}
+
+
 

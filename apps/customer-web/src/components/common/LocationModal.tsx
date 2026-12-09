@@ -22,7 +22,11 @@ import { Address, AddressType } from '@buildora/types';
 import { locationService, LocationSuggestion, GeocodedLocation } from '../../services/locationService';
 import { DeliveryLocationMap } from './DeliveryLocationMap';
 
-export type AddressModalStep = 'SELECT_ADDRESS' | 'SEARCH_LOCATION' | 'LOCATION_DETAILS';
+export type AddressModalStep =
+  | 'SELECT_ADDRESS'
+  | 'SEARCH_LOCATION'
+  | 'LOCATION_DETAILS'
+  | 'MANUAL_ADDRESS';
 
 export const LocationModal: React.FC = () => {
   const {
@@ -45,24 +49,35 @@ export const LocationModal: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState<LocationSuggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [providerConfigured, setProviderConfigured] = useState<boolean>(() =>
+    locationService.isGoogleMapsConfigured()
+  );
   const [isDetectingGps, setIsDetectingGps] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchRequestIdRef = useRef(0);
 
   // Step 3: Location Details & Address Form State
   const [selectedLat, setSelectedLat] = useState<number>(12.9647);
   const [selectedLng, setSelectedLng] = useState<number>(77.5113);
-  const [selectedAddressText, setSelectedAddressText] = useState('Bengaluru, Karnataka 560072, India');
-  const [selectedLocalityText, setSelectedLocalityText] = useState('2nd Stage, Nagarbhavi, Bengaluru, Karnataka 560072');
-  const [selectedPincode, setSelectedPincode] = useState('560072');
+  const [selectedAddressText, setSelectedAddressText] = useState('');
+  const [selectedLocalityText, setSelectedLocalityText] = useState('');
+  const [selectedPincode, setSelectedPincode] = useState('');
 
-  // Form Fields (Screenshot 4)
+  // Form Fields (Map-assisted & Manual)
   const [addrType, setAddrType] = useState<AddressType>('HOME');
   const [building, setBuilding] = useState('');
+  const [apartmentName, setApartmentName] = useState('');
+  const [street, setStreet] = useState('');
   const [areaLocality, setAreaLocality] = useState('');
+  const [landmark, setLandmark] = useState('');
+  const [city, setCity] = useState('');
+  const [stateName, setStateName] = useState('');
   const [receiverName, setReceiverName] = useState('');
   const [receiverPhone, setReceiverPhone] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null);
 
@@ -70,10 +85,12 @@ export const LocationModal: React.FC = () => {
   useEffect(() => {
     if (isModalOpen) {
       setFormError(null);
+      setFieldErrors({});
       setSearchError(null);
       setSaveSuccessMessage(null);
       setSearchQuery('');
       setSuggestions([]);
+      setHasSearched(false);
 
       const validAddrs = (addresses || []).filter(Boolean);
       if (validAddrs.length > 0) {
@@ -95,25 +112,41 @@ export const LocationModal: React.FC = () => {
     }
   }, [isModalOpen, addresses, selectedAddressId, user]);
 
-  // Handle Search Input with debounce
+  // Handle Search Input with debounce and stale-request cancellation
   useEffect(() => {
-    if (!searchQuery.trim()) {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      searchRequestIdRef.current += 1;
       setSuggestions([]);
       setIsSearching(false);
+      setHasSearched(false);
+      setSearchError(null);
       return;
     }
 
+    const requestId = ++searchRequestIdRef.current;
+    setIsSearching(true);
+    setSearchError(null);
+
     const timer = setTimeout(async () => {
-      setIsSearching(true);
       try {
-        const results = await locationService.searchLocations(searchQuery);
-        setSuggestions(results);
+        const res = await locationService.searchLocationsWithStatus(trimmed);
+        if (searchRequestIdRef.current !== requestId) return;
+        setSuggestions(res.results);
+        setProviderConfigured(res.providerConfigured);
+        setSearchError(res.error || null);
+        setHasSearched(true);
       } catch {
+        if (searchRequestIdRef.current !== requestId) return;
         setSuggestions([]);
+        setSearchError('Unable to search locations right now. You can enter your address manually.');
+        setHasSearched(true);
       } finally {
-        setIsSearching(false);
+        if (searchRequestIdRef.current === requestId) {
+          setIsSearching(false);
+        }
       }
-    }, 180);
+    }, 300);
 
     return () => clearTimeout(timer);
   }, [searchQuery]);
@@ -132,10 +165,14 @@ export const LocationModal: React.FC = () => {
     setSelectedLat(suggestion.lat);
     setSelectedLng(suggestion.lng);
     setSelectedAddressText(suggestion.fullAddress);
-    setSelectedLocalityText(suggestion.secondaryText || suggestion.locality || `${suggestion.area}, Bengaluru`);
-    setSelectedPincode(suggestion.pincode || '560072');
-    setAreaLocality(suggestion.secondaryText || suggestion.fullAddress);
+    setSelectedLocalityText(suggestion.secondaryText || suggestion.locality || suggestion.area);
+    setSelectedPincode(suggestion.pincode || '');
+    setStreet(suggestion.mainText || '');
+    setAreaLocality(suggestion.locality || suggestion.area || suggestion.secondaryText || '');
+    setCity(suggestion.city || '');
+    setStateName(suggestion.state || '');
     setFormError(null);
+    setFieldErrors({});
     setStep('LOCATION_DETAILS');
   };
 
@@ -151,14 +188,19 @@ export const LocationModal: React.FC = () => {
         setSelectedLng(result.lng);
         setSelectedAddressText(geocoded.fullAddress);
         setSelectedLocalityText(geocoded.locality || `${geocoded.area}, ${geocoded.city}`);
-        setSelectedPincode(geocoded.pincode || '560072');
-        setAreaLocality(geocoded.locality || geocoded.fullAddress);
+        setSelectedPincode(geocoded.pincode || '');
+        setStreet(geocoded.street || '');
+        setAreaLocality(geocoded.locality || geocoded.area || geocoded.fullAddress);
+        setCity(geocoded.city || '');
+        setStateName(geocoded.state || '');
+        setFormError(null);
+        setFieldErrors({});
         setStep('LOCATION_DETAILS');
       } else {
-        setSearchError(result.message || 'Unable to access your current GPS location. Please search manually.');
+        setSearchError(result.message || 'Unable to access your current GPS location. Please search or enter your address manually.');
       }
     } catch {
-      setSearchError('Location permission denied or timed out. Please search for your delivery location.');
+      setSearchError('Location permission denied or timed out. Please search or enter your address manually.');
     } finally {
       setIsDetectingGps(false);
     }
@@ -170,69 +212,105 @@ export const LocationModal: React.FC = () => {
     setSelectedLng(loc.lng);
     setSelectedAddressText(loc.fullAddress);
     setSelectedLocalityText(loc.locality || `${loc.area}, ${loc.city}`);
-    setSelectedPincode(loc.pincode || '560072');
-    setAreaLocality(loc.locality || loc.fullAddress);
+    setSelectedPincode(loc.pincode || '');
+    setStreet(loc.street || '');
+    setAreaLocality(loc.locality || loc.area || loc.fullAddress);
+    setCity(loc.city || '');
+    setStateName(loc.state || '');
   };
 
-  // Step 3: Handle Save Address Submission
+  const handleOpenManualEntry = () => {
+    setFormError(null);
+    setFieldErrors({});
+    setStep('MANUAL_ADDRESS');
+  };
+
+  // Step 3: Handle Save Address Submission (supports both Map-assisted & Manual entry)
   const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    const errors: Record<string, string> = {};
 
-    // 1. Validation: Apartment / House / Building
-    const cleanBuilding = building.trim();
-    if (!cleanBuilding) {
-      setFormError('Please enter apartment, house number, or building name.');
-      return;
-    }
-
-    // 2. Validation: Area / Sector / Locality
-    const cleanArea = areaLocality.trim();
-    if (!cleanArea) {
-      setFormError('Please enter area, sector, or locality.');
-      return;
-    }
-
-    // 3. Validation: Receiver Name
     const cleanName = receiverName.trim();
     if (!cleanName) {
-      setFormError("Please enter the receiver's name.");
-      return;
+      errors.receiverName = 'Full name is required.';
     }
 
-    // 4. Validation: 10-digit Indian mobile number
     const cleanPhone = receiverPhone.replace(/\D/g, '').slice(-10);
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
-      setFormError('Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.');
-      return;
+      errors.receiverPhone = 'Enter a valid 10-digit Indian mobile number starting with 6-9.';
     }
 
-    // 5. Validation: 6-digit Indian PIN code
+    const cleanBuilding = building.trim();
+    if (!cleanBuilding) {
+      errors.building = 'House / Flat / Building number is required.';
+    }
+
+    const cleanStreet = street.trim();
+    if (step === 'MANUAL_ADDRESS' && !cleanStreet) {
+      errors.street = 'Street / Road is required.';
+    }
+
+    const cleanArea = areaLocality.trim();
+    if (!cleanArea) {
+      errors.areaLocality = 'Area / Locality is required.';
+    }
+
+    const cleanCity = city.trim();
+    if (!cleanCity) {
+      errors.city = 'City is required.';
+    }
+
+    const cleanState = stateName.trim();
+    if (!cleanState) {
+      errors.stateName = 'State is required.';
+    }
+
     const cleanPin = selectedPincode.replace(/\D/g, '').slice(-6);
     if (!/^[1-9][0-9]{5}$/.test(cleanPin)) {
-      setFormError('Please verify a valid 6-digit Indian PIN code.');
+      errors.selectedPincode = 'Enter a valid 6-digit Indian PIN code.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setFormError(Object.values(errors)[0]);
       return;
     }
+    setFieldErrors({});
 
     setIsSaving(true);
     try {
       const isFirst = !addresses || addresses.length === 0;
-      const formattedFull = `${cleanBuilding}, ${cleanArea}, ${cleanPin}`;
+      const combinedBuilding = [cleanBuilding, apartmentName.trim()].filter(Boolean).join(', ');
+      const resolvedStreet = cleanStreet || cleanArea.split(',')[0]?.trim() || cleanArea;
+      const cleanLandmark = landmark.trim();
+      const formattedFull = [
+        combinedBuilding,
+        resolvedStreet,
+        cleanArea,
+        cleanLandmark ? `Near ${cleanLandmark}` : '',
+        cleanCity,
+        cleanState,
+        cleanPin
+      ]
+        .filter(Boolean)
+        .join(', ');
 
       const newAddrPayload: Omit<Address, 'id'> = {
         type: addrType,
         recipientName: cleanName,
         mobile: cleanPhone,
-        building: cleanBuilding,
-        street: cleanArea.split(',')[0]?.trim() || cleanArea,
+        building: combinedBuilding,
+        street: resolvedStreet,
         area: cleanArea,
-        city: 'Bengaluru',
-        state: 'Karnataka',
+        landmark: cleanLandmark || undefined,
+        city: cleanCity,
+        state: cleanState,
         pincode: cleanPin,
         isDefault: isFirst,
         isConstructionSite: addrType === 'CONSTRUCTION_SITE',
-        latitude: selectedLat,
-        longitude: selectedLng,
+        latitude: step === 'MANUAL_ADDRESS' ? undefined : selectedLat,
+        longitude: step === 'MANUAL_ADDRESS' ? undefined : selectedLng,
         fullAddress: formattedFull
       };
 
@@ -246,14 +324,14 @@ export const LocationModal: React.FC = () => {
         setSelectedAddrId(newlyAdded.id);
       }
 
-      setSaveSuccessMessage('Address saved successfully!');
+      setSaveSuccessMessage('Address saved! Please confirm your delivery address.');
       setIsSaving(false);
 
-      // Return to Select Delivery Address screen with the new address pre-selected
+      // Return to Select Delivery Address screen without auto-closing or auto-continuing checkout
       setTimeout(() => {
         setStep('SELECT_ADDRESS');
         setSaveSuccessMessage(null);
-      }, 500);
+      }, 400);
     } catch {
       setIsSaving(false);
       setFormError('Unable to save address. Please try again.');
@@ -346,7 +424,7 @@ export const LocationModal: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              if (step === 'LOCATION_DETAILS') {
+              if (step === 'LOCATION_DETAILS' || step === 'MANUAL_ADDRESS') {
                 setStep('SEARCH_LOCATION');
               } else {
                 setStep('SELECT_ADDRESS');
@@ -357,7 +435,9 @@ export const LocationModal: React.FC = () => {
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h3 className="text-lg font-bold text-slate-900 leading-tight">Add Address Details</h3>
+          <h3 className="text-lg font-bold text-slate-900 leading-tight">
+            {step === 'MANUAL_ADDRESS' ? 'Enter Address Manually' : 'Add Address Details'}
+          </h3>
         </div>
         <button
           onClick={closeLocationModal}
@@ -402,7 +482,7 @@ export const LocationModal: React.FC = () => {
               className="w-full py-3.5 px-4 rounded-xl border border-dashed border-emerald-600 bg-emerald-50/50 hover:bg-emerald-100/70 text-emerald-800 font-extrabold text-sm flex items-center justify-center gap-2 transition-all shadow-2xs"
             >
               <Plus className="w-4 h-4 text-emerald-700 stroke-[2.5]" />
-              <span>+ add new address</span>
+              <span>Add new address</span>
             </button>
 
             {/* "or" divider with center text */}
@@ -530,60 +610,89 @@ export const LocationModal: React.FC = () => {
                 )}
               </div>
 
-              {/* Autocomplete Suggestions Dropdown (Screenshot 3) */}
+              {/* Autocomplete Suggestions Dropdown */}
               {suggestions.length > 0 && (
                 <div className="mt-2 border border-slate-200 rounded-xl bg-white shadow-lg overflow-hidden max-h-72 overflow-y-auto divide-y divide-slate-100 animate-in fade-in zoom-in-95 duration-150">
                   {suggestions.map((item) => (
-                    <div
+                    <button
                       key={item.id}
+                      type="button"
                       onClick={() => handleSelectSuggestion(item)}
-                      className="p-3 flex items-start gap-3 hover:bg-slate-50 transition-colors cursor-pointer group"
+                      className="w-full p-3 flex items-start gap-3 hover:bg-slate-50 transition-colors cursor-pointer group text-left"
                     >
                       <MapPin className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 flex-shrink-0 mt-0.5 transition-colors" />
-                      <div className="flex-1 min-w-0 text-left">
+                      <div className="flex-1 min-w-0">
                         <p className="text-xs text-slate-900 leading-snug">
                           <strong className="font-bold">{item.mainText}</strong>{' '}
                           <span className="text-slate-600">{item.secondaryText}</span>
                         </p>
                       </div>
-                    </div>
+                    </button>
                   ))}
 
-                  {/* Google Attribution (Screenshot 3) */}
-                  <div className="p-2.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end gap-1.5 text-[10px] text-slate-400 font-medium">
-                    <span>powered by</span>
-                    <span className="font-bold text-slate-600">Google</span>
-                  </div>
+                  {providerConfigured && (
+                    <div className="p-2.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end gap-1.5 text-[10px] text-slate-400 font-medium">
+                      <span>powered by</span>
+                      <span className="font-bold text-slate-600">Google</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* No Results / Missing Provider Notice */}
+              {hasSearched && !isSearching && !searchError && suggestions.length === 0 && searchQuery.trim() && (
+                <div className="mt-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1.5">
+                  <p className="font-semibold text-slate-800">
+                    No matching locations found for &ldquo;{searchQuery.trim()}&rdquo;.
+                  </p>
+                  {!providerConfigured && (
+                    <p className="text-[11px] text-amber-700">
+                      Live map autocomplete is not configured (`VITE_GOOGLE_MAPS_API_KEY` missing). Please enter your address manually below.
+                    </p>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* "Use current location" option (Screenshot 2) */}
+            {/* "Use current location" option */}
             {suggestions.length === 0 && (
-              <div
-                onClick={handleUseCurrentLocation}
-                className="border border-slate-200 hover:border-emerald-500 rounded-2xl p-4 bg-white flex items-center justify-between cursor-pointer group transition-all shadow-2xs hover:shadow-xs"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
-                    {isDetectingGps ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-                    ) : (
-                      <Crosshair className="w-4 h-4 text-emerald-600 group-hover:rotate-45 transition-transform" />
-                    )}
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={handleUseCurrentLocation}
+                  disabled={isDetectingGps}
+                  className="w-full border border-slate-200 hover:border-emerald-500 rounded-2xl p-4 bg-white flex items-center justify-between cursor-pointer group transition-all shadow-2xs hover:shadow-xs text-left disabled:opacity-60"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+                      {isDetectingGps ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                      ) : (
+                        <Crosshair className="w-4 h-4 text-emerald-600 group-hover:rotate-45 transition-transform" />
+                      )}
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-emerald-700 group-hover:text-emerald-800">
+                        Use current location
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {isDetectingGps
+                          ? 'Detecting GPS position...'
+                          : 'Detect your current GPS location and review before saving'}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-emerald-700 group-hover:text-emerald-800">
-                      Use current location
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {isDetectingGps
-                        ? 'Detecting GPS position...'
-                        : '2nd Stage, Nagarbhavi, Bengaluru, Karnataka 560072'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenManualEntry}
+                  className="w-full py-3 px-4 rounded-xl border border-dashed border-brand-blue-400 bg-brand-blue-50/50 hover:bg-brand-blue-50 text-brand-blue-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all"
+                >
+                  <Plus className="w-4 h-4 text-brand-blue-700" />
+                  <span>Enter Address Manually</span>
+                </button>
               </div>
             )}
           </div>
@@ -681,6 +790,51 @@ export const LocationModal: React.FC = () => {
                     />
                   </div>
 
+                  {/* CITY, STATE, PIN CODE (editable) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        CITY
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        placeholder="City"
+                        className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        STATE
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={stateName}
+                        onChange={(e) => setStateName(e.target.value)}
+                        placeholder="State"
+                        className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        PIN CODE
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        value={selectedPincode}
+                        onChange={(e) => setSelectedPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="6-digit PIN"
+                        className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600 font-mono"
+                      />
+                    </div>
+                  </div>
+
                   {/* RECEIVER'S NAME */}
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
@@ -730,6 +884,229 @@ export const LocationModal: React.FC = () => {
               </div>
             </div>
           </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* STEP 4: MANUAL ADDRESS ENTRY FORM                                         */}
+        {/* ========================================================================= */}
+        {step === 'MANUAL_ADDRESS' && (
+          <form onSubmit={handleSaveAddress} className="space-y-3.5 animate-in fade-in duration-150">
+            {formError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  value={receiverName}
+                  onChange={(e) => setReceiverName(e.target.value)}
+                  placeholder="Enter full name"
+                  className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600"
+                />
+                {fieldErrors.receiverName && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.receiverName}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  Mobile Number *
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={receiverPhone}
+                  onChange={(e) => setReceiverPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="10-digit mobile number"
+                  className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600 font-mono"
+                />
+                {fieldErrors.receiverPhone && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.receiverPhone}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  House / Flat / Building Number *
+                </label>
+                <input
+                  type="text"
+                  value={building}
+                  onChange={(e) => setBuilding(e.target.value)}
+                  placeholder="e.g. No. 18, Flat 302"
+                  className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600"
+                />
+                {fieldErrors.building && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.building}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  Apartment / Building Name (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={apartmentName}
+                  onChange={(e) => setApartmentName(e.target.value)}
+                  placeholder="e.g. Sunshine Heights"
+                  className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                Street / Road *
+              </label>
+              <input
+                type="text"
+                value={street}
+                onChange={(e) => setStreet(e.target.value)}
+                placeholder="e.g. 10th Main Road, Outer Ring Road"
+                className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600"
+              />
+              {fieldErrors.street && (
+                <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.street}</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  Area / Locality *
+                </label>
+                <input
+                  type="text"
+                  value={areaLocality}
+                  onChange={(e) => setAreaLocality(e.target.value)}
+                  placeholder="e.g. Nagarabhavi 2nd Stage"
+                  className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600"
+                />
+                {fieldErrors.areaLocality && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.areaLocality}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  Landmark (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={landmark}
+                  onChange={(e) => setLandmark(e.target.value)}
+                  placeholder="e.g. Near BDA Complex"
+                  className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  City *
+                </label>
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Bengaluru"
+                  className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600"
+                />
+                {fieldErrors.city && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.city}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  State *
+                </label>
+                <input
+                  type="text"
+                  value={stateName}
+                  onChange={(e) => setStateName(e.target.value)}
+                  placeholder="e.g. Karnataka"
+                  className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600"
+                />
+                {fieldErrors.stateName && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.stateName}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  PIN Code *
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={selectedPincode}
+                  onChange={(e) => setSelectedPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="6-digit PIN"
+                  className="w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-600 font-mono"
+                />
+                {fieldErrors.selectedPincode && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.selectedPincode}</p>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                Address Type
+              </label>
+              <div className="grid grid-cols-3 gap-2.5">
+                {[
+                  { type: 'HOME' as AddressType, label: 'Home', icon: Home },
+                  { type: 'WORK' as AddressType, label: 'Work', icon: Briefcase },
+                  { type: 'OTHER' as AddressType, label: 'Other', icon: MapPin }
+                ].map((item) => {
+                  const isSel = addrType === item.type;
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.type}
+                      type="button"
+                      onClick={() => setAddrType(item.type)}
+                      className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                        isSel
+                          ? 'border-amber-400 bg-amber-100/80 text-slate-900 shadow-2xs ring-1 ring-amber-400'
+                          : 'border-slate-200 hover:bg-slate-50 text-slate-600'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                disabled={isSaving}
+                className="w-full bg-amber-400 hover:bg-amber-500 active:bg-amber-600 text-slate-950 font-bold shadow-md text-sm py-3 rounded-2xl transition-all"
+              >
+                {isSaving ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : 'Save Address'}
+              </Button>
+            </div>
+          </form>
         )}
       </div>
     </Modal>

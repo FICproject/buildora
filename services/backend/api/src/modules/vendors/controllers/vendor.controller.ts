@@ -1069,12 +1069,8 @@ export let vendorProducts: VendorProduct[] = SEED_PRODUCTS.map((p, idx) => ({
   inStock: p.inStock,
   stockCount: p.stockCount || 150,
   lowStockThreshold: 20,
-  isBulkEligible: p.isBulkEligible,
-  bulkPricing: p.bulkPricing || [
-    { minQuantity: 10, discountPercentage: 5, unitPrice: Math.round(p.price * 0.95) },
-    { minQuantity: 30, discountPercentage: 8, unitPrice: Math.round(p.price * 0.92) },
-    { minQuantity: 60, discountPercentage: 12, unitPrice: Math.round(p.price * 0.88) }
-  ],
+  isBulkEligible: Boolean(p.isBulkEligible && Array.isArray(p.bulkPricing) && p.bulkPricing.length > 0),
+  bulkPricing: p.isBulkEligible === false ? [] : (Array.isArray(p.bulkPricing) ? p.bulkPricing : []),
   attributes: p.attributes,
   variants: p.variants,
   specifications: p.specifications || {},
@@ -2238,11 +2234,15 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
     if (vp.attributes && vp.attributes.length > 0) {
       custProd.attributes = vp.attributes;
     }
-    if (vp.bulkPricing) {
-      custProd.bulkPricing = vp.bulkPricing;
-    }
-    if (vp.isBulkEligible !== undefined) {
-      custProd.isBulkEligible = vp.isBulkEligible;
+    if (vp.isBulkEligible === false) {
+      custProd.bulkPricing = [];
+      custProd.isBulkEligible = false;
+    } else if (Array.isArray(vp.bulkPricing)) {
+      const validTiers = vp.bulkPricing.filter(
+        (t) => t && Number(t.minQuantity) > 0 && Number(t.unitPrice) > 0
+      );
+      custProd.bulkPricing = validTiers;
+      custProd.isBulkEligible = Boolean(vp.isBulkEligible ?? validTiers.length > 0);
     }
   } else {
     const specs: Record<string, string> = { ...(normalizedPkg.specifications || {}) };
@@ -2303,14 +2303,19 @@ export function syncVendorProductToCustomerCatalog(vp: VendorProduct) {
       inStock: effectiveAvailable > 0,
       stockCount: vp.stockCount,
       moq: anyVp.moq ?? 1,
-      isBulkEligible: vp.isBulkEligible,
+      isBulkEligible: Boolean(
+        vp.isBulkEligible && Array.isArray(vp.bulkPricing) && vp.bulkPricing.length > 0
+      ),
       isNewLaunch: Boolean(vp.isNewLaunch || anyVp.newLaunchCollectionId),
       newLaunchCollectionId: anyVp.newLaunchCollectionId || undefined,
       newLaunchCollectionSlug: anyVp.newLaunchCollectionSlug || undefined,
       newLaunchCollectionTitle: anyVp.newLaunchCollectionTitle || undefined,
       rewardPointsPerUnit: Math.max(0, Math.floor(Number((anyVp.rewardPointsPerUnit ?? anyVp.rewardPoints ?? 0) || 0))),
       rewardPoints: Math.max(0, Math.floor(Number((anyVp.rewardPointsPerUnit ?? anyVp.rewardPoints ?? 0) || 0))),
-      bulkPricing: vp.bulkPricing,
+      bulkPricing:
+        vp.isBulkEligible === false || !Array.isArray(vp.bulkPricing)
+          ? []
+          : vp.bulkPricing.filter((t) => t && Number(t.minQuantity) > 0 && Number(t.unitPrice) > 0),
       variants: vp.variants,
       attributes: vp.attributes,
       categoryAttributes: anyVp.categoryAttributes || {},
@@ -6071,16 +6076,23 @@ export class VendorController implements OnModuleInit {
       warehouseId: body.warehouseId || undefined,
       warehouseLocation: body.warehouseLocation || 'WH-BLR-04 Peenya Hub',
       lowStockThreshold: Number(body.lowStockThreshold) || 10,
-      isBulkEligible: Boolean(body.isBulkEligible ?? (Array.isArray(body.bulkPricing) && body.bulkPricing.length > 0)),
+      isBulkEligible: Boolean(
+        body.isBulkEligible !== false &&
+          Array.isArray(body.bulkPricing) &&
+          body.bulkPricing.some((t: any) => t && Number(t.minQuantity) > 0 && Number(t.unitPrice) > 0)
+      ),
       isNewLaunch: Boolean(matchedNewLaunchCollection || body.isNewLaunch),
       newLaunchCollectionId: matchedNewLaunchCollection?.id || undefined,
       newLaunchCollectionSlug: matchedNewLaunchCollection?.slug || undefined,
       newLaunchCollectionTitle: matchedNewLaunchCollection?.title || undefined,
       productType: body.productType || '',
       size: normalizedPkg.size ?? (body.size || body.unit || ''),
-      bulkPricing: body.bulkPricing || [
-        { minQuantity: 10, discountPercentage: 5, unitPrice: Math.round(Number(body.price) * 0.95) }
-      ],
+      bulkPricing:
+        body.isBulkEligible === false || !Array.isArray(body.bulkPricing)
+          ? []
+          : body.bulkPricing.filter(
+              (t: any) => t && Number(t.minQuantity) > 0 && Number(t.unitPrice) > 0
+            ),
       variants: createVariants,
       rewardPointsPerUnit: rewardRes.value,
       rewardPoints: rewardRes.value,

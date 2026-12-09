@@ -327,92 +327,108 @@ class LocationService {
     });
   }
 
+  isGoogleMapsConfigured(): boolean {
+    return Boolean(this.googleMapsApiKey);
+  }
+
   /**
-   * Search locations/pincodes with autocomplete
+   * Search locations/pincodes with autocomplete and provider status
    */
-  async searchLocations(query: string): Promise<LocationSuggestion[]> {
+  async searchLocationsWithStatus(
+    query: string
+  ): Promise<{ results: LocationSuggestion[]; error?: string; providerConfigured: boolean }> {
     const cleanQuery = (query || '').trim().toLowerCase();
-    if (!cleanQuery) return [];
+    if (!cleanQuery) {
+      return { results: [], providerConfigured: this.isGoogleMapsConfigured() };
+    }
 
     // 1. If Google Maps is available, query Places Autocomplete
     if (this.isGoogleMapsLoaded && (window as any).google?.maps?.places) {
       try {
         const googleService = new (window as any).google.maps.places.AutocompleteService();
-        const predictions = await new Promise<any[]>((resolve) => {
+        const { results: predictions, status } = await new Promise<{ results: any[]; status: string }>((resolve) => {
           googleService.getPlacePredictions(
             {
               input: cleanQuery,
-              componentRestrictions: { country: 'in' },
-              location: new (window as any).google.maps.LatLng(12.9716, 77.5946),
-              radius: 40000
+              componentRestrictions: { country: 'in' }
             },
             (results: any[], status: string) => {
-              if (status === 'OK' && results) {
-                resolve(results);
-              } else {
-                resolve([]);
-              }
+              resolve({ results: results || [], status });
             }
           );
         });
 
-        if (predictions && predictions.length > 0) {
-          return predictions.map((p) => {
-            const pinMatch = p.description.match(/\b560\d{3}\b/) || p.description.match(/\b562\d{3}\b/);
-            const pincode = pinMatch ? pinMatch[0] : '560001';
-            return {
-              id: p.place_id,
-              placeId: p.place_id,
-              mainText: p.structured_formatting?.main_text || p.description,
-              secondaryText: p.structured_formatting?.secondary_text || 'Bengaluru, Karnataka, India',
-              fullAddress: p.description,
-              pincode,
-              locality: p.structured_formatting?.main_text || 'Bengaluru',
-              area: 'Bengaluru',
-              city: 'Bengaluru',
-              state: 'Karnataka',
-              lat: 12.9716,
-              lng: 77.5946
-            };
-          });
+        if (status === 'OK' && predictions.length > 0) {
+          return {
+            providerConfigured: true,
+            results: predictions.map((p) => {
+              const pinMatch = p.description.match(/\b[1-9]\d{5}\b/);
+              const pincode = pinMatch ? pinMatch[0] : '';
+              const parts = String(p.description || '')
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const cityGuess = parts.length >= 3 ? parts[parts.length - 3] : parts[1] || '';
+              const stateGuess = parts.length >= 2 ? parts[parts.length - 2].replace(/\b[1-9]\d{5}\b/, '').trim() : '';
+              return {
+                id: p.place_id,
+                placeId: p.place_id,
+                mainText: p.structured_formatting?.main_text || p.description,
+                secondaryText: p.structured_formatting?.secondary_text || p.description,
+                fullAddress: p.description,
+                pincode,
+                locality: p.structured_formatting?.main_text || '',
+                area: parts[1] || p.structured_formatting?.main_text || '',
+                city: cityGuess,
+                state: stateGuess,
+                lat: 12.9716,
+                lng: 77.5946
+              };
+            })
+          };
+        }
+
+        if (status !== 'OK' && status !== 'ZERO_RESULTS') {
+          return {
+            results: [],
+            providerConfigured: true,
+            error: 'Location search service is temporarily unavailable. You can enter your address manually.'
+          };
         }
       } catch {
-        // Fall through to built-in high precision matching
+        return {
+          results: [],
+          providerConfigured: true,
+          error: 'Unable to reach location search service. You can enter your address manually.'
+        };
       }
     }
 
-    // 2. High-precision built-in Bengaluru Autocomplete Engine
+    // 2. Built-in Bengaluru Reference Locations & Landmarks
     const matches = BENGALURU_LOCATIONS_DATABASE.filter((item) => {
       return (
         item.pincode.includes(cleanQuery) ||
         item.mainText.toLowerCase().includes(cleanQuery) ||
         item.secondaryText.toLowerCase().includes(cleanQuery) ||
         item.locality.toLowerCase().includes(cleanQuery) ||
-        item.area.toLowerCase().includes(cleanQuery)
+        item.area.toLowerCase().includes(cleanQuery) ||
+        item.city.toLowerCase().includes(cleanQuery) ||
+        item.state.toLowerCase().includes(cleanQuery)
       );
     });
 
-    // If typing a 6-digit or partial pincode not explicitly in database
-    if (/^56[0-2]\d{0,4}$/.test(cleanQuery) && matches.length === 0) {
-      const pin = cleanQuery.padEnd(6, '0');
-      return [
-        {
-          id: `pin-${pin}`,
-          mainText: `${pin}`,
-          secondaryText: 'Bengaluru Urban District, Karnataka, India',
-          fullAddress: `${pin}, Bengaluru, Karnataka, India`,
-          pincode: pin,
-          locality: `Bengaluru Sector (${pin})`,
-          area: 'Bengaluru',
-          city: 'Bengaluru',
-          state: 'Karnataka',
-          lat: 12.9716,
-          lng: 77.5946
-        }
-      ];
-    }
+    return {
+      results: matches,
+      providerConfigured: this.isGoogleMapsConfigured()
+    };
+  }
 
-    return matches;
+  /**
+   * Search locations/pincodes with autocomplete
+   */
+  async searchLocations(query: string): Promise<LocationSuggestion[]> {
+    const { results } = await this.searchLocationsWithStatus(query);
+    return results;
   }
 
   /**

@@ -13,7 +13,6 @@ import {
   Minus,
   ShoppingCart,
   Printer,
-  Share2,
   ChevronRight,
   ChevronDown,
   Info,
@@ -1247,7 +1246,7 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                     </p>
                   </div>
 
-                  {/* Actions: Save, PDF, Share */}
+                  {/* Actions: Save, PDF */}
                   <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
                     <Button
                       variant="secondary"
@@ -1266,26 +1265,6 @@ export const HomeConstructionCalculatorPage: React.FC = () => {
                       leftIcon={<Printer className="w-3.5 h-3.5" />}
                     >
                       Print PDF
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        if (navigator.share) {
-                          navigator.share({
-                            title: 'Buildora Home Construction Estimate',
-                            text: `Estimated cost for ${calculationResult.summary.builtUpAreaSqFt} sq.ft in ${selectedCity} is ${formatCurrency(calculationResult.summary.totalEstimatedCost)} (${formatCurrency(calculationResult.summary.costPerSqFt)}/sq.ft).`,
-                            url: window.location.href
-                          });
-                        } else {
-                          navigator.clipboard.writeText(window.location.href);
-                          showToast('Estimate link copied to clipboard!');
-                        }
-                      }}
-                      className="bg-white/10 text-white border-white/20 hover:bg-white/20 text-xs font-bold"
-                      leftIcon={<Share2 className="w-3.5 h-3.5" />}
-                    >
-                      Share
                     </Button>
                   </div>
                 </div>

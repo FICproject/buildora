@@ -10,8 +10,7 @@ import {
   Minus,
   Loader2,
   Scale,
-  ShoppingCart,
-  Coins
+  ShoppingCart
 } from 'lucide-react';
 import { Product, ProductVariant } from '@buildora/types';
 import { api } from '../services/api';
@@ -145,7 +144,7 @@ export const ProductDetailPage: React.FC = () => {
     clearCartError,
   } = useCartStore();
   const { isInWishlist, toggleItem } = useWishlistStore();
-  const { isInCompare, addItem: addToCompare } = useCompareStore();
+  const { items: compareItems, isInCompare, toggleItem: toggleCompare } = useCompareStore();
   const { requireAuth } = useAuthStore();
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -385,21 +384,6 @@ export const ProductDetailPage: React.FC = () => {
   });
   const cartQuantity = matchingCartItem?.quantity || 0;
   const targetCartVariantId = matchingCartItem?.variantId;
-  const activeRewardPointsPerUnit = Math.max(
-    0,
-    Math.floor(
-      Number(
-        (selectedVariant as any)?.rewardPointsPerUnit ??
-          (selectedVariant as any)?.rewardPoints ??
-          product.rewardPointsPerUnit ??
-          product.rewardPoints ??
-          0
-      ) || 0
-    )
-  );
-  const rewardPreviewQty = cartQuantity > 0 ? cartQuantity : minOrderQty;
-  const estimatedEarnedRewardPoints = activeRewardPointsPerUnit * rewardPreviewQty;
-
   const handleAttributeChange = (attrName: string, val: string) => {
     setStockAlert(null);
     clearCartError();
@@ -450,7 +434,7 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const handleCompareClick = () => {
-    const res = addToCompare(product);
+    const res = toggleCompare(product);
     setCompareAlert(res.message);
     setTimeout(() => setCompareAlert(null), 2500);
   };
@@ -683,30 +667,16 @@ export const ProductDetailPage: React.FC = () => {
                 Incl GST Shipping calculated at checkout.
               </div>
 
-              {activeRewardPointsPerUnit > 0 && (
-                <div
-                  data-testid="pdp-reward-points-banner"
-                  className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-2 text-xs text-amber-900"
-                >
-                  <Coins className="w-4 h-4 text-amber-600 flex-shrink-0" />
-                  <span className="font-bold">
-                    Earn {estimatedEarnedRewardPoints.toLocaleString('en-IN')} Reward Points
-                    {rewardPreviewQty > 1
-                      ? ` (${activeRewardPointsPerUnit.toLocaleString('en-IN')} pts × ${rewardPreviewQty})`
-                      : ' per unit'}
-                  </span>
-                  <span className="text-[11px] text-amber-800/90">
-                    • Credited to Wallet 3 days after successful delivery
-                  </span>
-                </div>
-              )}
-
-              {/* Bulk Price Link (if bulk pricing tiers are available) */}
-              {product.bulkPricing && product.bulkPricing.length > 0 && (
-                <div className="pt-0.5">
-                  <BulkPriceTrigger product={product} />
-                </div>
-              )}
+              {/* Bulk Price Link (only when vendor configured valid bulk pricing tiers) */}
+              {product.isBulkEligible !== false &&
+                Array.isArray(product.bulkPricing) &&
+                product.bulkPricing.some(
+                  (t) => Number(t.minQuantity) > 0 && Number(t.unitPrice) > 0
+                ) && (
+                  <div className="pt-0.5">
+                    <BulkPriceTrigger product={product} />
+                  </div>
+                )}
             </div>
 
             {/* Dynamic Attribute & Variant Presentation Engine (Phases 1, 2 & 5) */}
@@ -1109,19 +1079,31 @@ export const ProductDetailPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Compare Specs link */}
-              <div className="flex items-center justify-between pt-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={handleCompareClick}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-semibold transition-colors cursor-pointer ${inCompare
-                    ? 'border-brand-blue-500 bg-brand-blue-50 text-brand-blue-900'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                >
-                  <Scale className="w-3.5 h-3.5" />
-                  {inCompare ? 'In Comparison' : 'Compare Specs'}
-                </button>
+              {/* Compare Specs & View Comparison */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCompareClick}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-semibold transition-colors cursor-pointer ${inCompare
+                      ? 'border-brand-blue-500 bg-brand-blue-50 text-brand-blue-900 hover:bg-brand-blue-100/70'
+                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    title={inCompare ? 'Click to remove from comparison' : 'Add to product comparison'}
+                  >
+                    <Scale className="w-3.5 h-3.5" />
+                    {inCompare ? 'In Comparison (Remove)' : 'Compare Specs'}
+                  </button>
+                  {compareItems.length > 0 && (
+                    <Link
+                      to="/compare"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-blue-900 text-white font-bold hover:bg-brand-blue-800 transition-colors"
+                    >
+                      View Comparison ({compareItems.length})
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+                </div>
                 {compareAlert && <span className="text-emerald-700 font-bold">{compareAlert}</span>}
               </div>
             </div>

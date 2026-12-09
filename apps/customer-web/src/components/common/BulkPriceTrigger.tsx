@@ -14,12 +14,17 @@ export const BulkPriceTrigger: React.FC<BulkPriceTriggerProps> = ({
 }) => {
   const openBulkPricing = useBulkPricingStore((state) => state.openBulkPricing);
 
-  if (!product.bulkPricing || product.bulkPricing.length === 0) {
+  const validTiers =
+    product.isBulkEligible !== false && Array.isArray(product.bulkPricing)
+      ? product.bulkPricing.filter((t) => Number(t.minQuantity) > 0 && Number(t.unitPrice) > 0)
+      : [];
+
+  if (validTiers.length === 0) {
     return null;
   }
 
   // Calculate the lowest bulk tier unit price
-  const lowestBulkPrice = Math.min(...product.bulkPricing.map((t) => t.unitPrice));
+  const lowestBulkPrice = Math.min(...validTiers.map((t) => Number(t.unitPrice)));
 
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();

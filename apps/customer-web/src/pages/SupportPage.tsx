@@ -24,6 +24,7 @@ import { useOrderStore } from '../store/useOrderStore';
 import { api } from '../services/api';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
+import { sanitizeSupportPhone } from '@buildora/utils';
 
 interface CategoryIssueType {
   id: string;
@@ -138,6 +139,34 @@ export const SupportPage: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [formUploading, setFormUploading] = useState(false);
   const [submitBanner, setSubmitBanner] = useState<string | null>(null);
+  const bannerTimerRef = useRef<number | null>(null);
+
+  const clearBannerTimer = () => {
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearBannerTimer();
+    };
+  }, []);
+
+  const showAutoDismissBanner = (message: string) => {
+    clearBannerTimer();
+    setSubmitBanner(message);
+    bannerTimerRef.current = window.setTimeout(() => {
+      setSubmitBanner(null);
+      bannerTimerRef.current = null;
+    }, 5000);
+  };
+
+  const validatedSupportPhone = useMemo(
+    () => sanitizeSupportPhone(contactInfo.phone),
+    [contactInfo.phone]
+  );
 
   const [formData, setFormData] = useState({
     categoryId: '',
@@ -433,6 +462,8 @@ export const SupportPage: React.FC = () => {
       return;
     }
 
+    clearBannerTimer();
+    setSubmitBanner(null);
     setSubmittingTicket(true);
     const cat = selectedCategory;
     const issue = cat?.issueTypes?.find((it) => it.id === formData.issueTypeId);
@@ -462,7 +493,7 @@ export const SupportPage: React.FC = () => {
 
     setSelectedTicketId(res.ticket.id);
     setSelectedTicketDetail(res.ticket);
-    setSubmitBanner(
+    showAutoDismissBanner(
       `Ticket ${res.ticket.ticketNumber} submitted. Our support team has been alerted.`
     );
     setIsModalOpen(false);
@@ -533,15 +564,22 @@ export const SupportPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 lg:justify-end lg:shrink-0">
-          {contactInfo.phone && (
-            <div className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 max-w-[230px] shrink-0">
+          {validatedSupportPhone ? (
+            <a
+              href={`tel:${validatedSupportPhone.replace(/[^+\d]/g, '')}`}
+              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 hover:bg-brand-blue-50 border border-slate-200 hover:border-brand-blue-300 text-xs text-slate-700 hover:text-brand-blue-900 max-w-full sm:max-w-[260px] shrink-0 transition-colors"
+              title={`Call support: ${validatedSupportPhone}`}
+            >
               <PhoneCall className="w-3.5 h-3.5 text-brand-blue-700 shrink-0" />
-              <span className="font-semibold truncate" title={contactInfo.phone}>
-                {contactInfo.phone}
-              </span>
+              <span className="font-semibold truncate">{validatedSupportPhone}</span>
               {contactInfo.hours && (
-                <span className="text-slate-400 shrink-0">({contactInfo.hours})</span>
+                <span className="text-slate-400 shrink-0 hidden md:inline">({contactInfo.hours})</span>
               )}
+            </a>
+          ) : (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 shrink-0">
+              <Headphones className="w-3.5 h-3.5 text-brand-blue-700 shrink-0" />
+              <span className="font-medium">Contact support through the ticket system</span>
             </div>
           )}
           <Button
@@ -576,7 +614,10 @@ export const SupportPage: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => setSubmitBanner(null)}
+            onClick={() => {
+              clearBannerTimer();
+              setSubmitBanner(null);
+            }}
             className="text-emerald-700 hover:underline"
           >
             Dismiss

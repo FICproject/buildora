@@ -32,12 +32,17 @@ export const BulkPricingModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, closeBulkPricing]);
 
-  if (!isOpen || !product || !product.bulkPricing || product.bulkPricing.length === 0) {
+  const validTiers =
+    product && product.isBulkEligible !== false && Array.isArray(product.bulkPricing)
+      ? product.bulkPricing.filter((t) => Number(t.minQuantity) > 0 && Number(t.unitPrice) > 0)
+      : [];
+
+  if (!isOpen || !product || validTiers.length === 0) {
     return null;
   }
 
   // Sort tiers ascending by minQuantity
-  const sortedTiers = [...product.bulkPricing].sort((a, b) => a.minQuantity - b.minQuantity);
+  const sortedTiers = [...validTiers].sort((a, b) => a.minQuantity - b.minQuantity);
   const maxMinQty = Math.max(...sortedTiers.map((t) => t.minQuantity));
 
   return (
