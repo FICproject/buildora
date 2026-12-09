@@ -393,7 +393,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(authNotifier.logoutCalls, 1);
-      expect(find.text('Home Route'), findsOneWidget);
+      expect(find.byKey(const Key('account_guest_screen_root')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

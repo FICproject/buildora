@@ -16,6 +16,7 @@ import 'package:customer_app/features/splash/presentation/controllers/startup_co
 import 'package:customer_app/providers/core_providers.dart';
 import 'package:customer_app/routing/app_router.dart';
 import 'package:customer_app/routing/route_names.dart';
+import 'package:customer_app/theme/app_theme.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -557,7 +558,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Scenario C: Sign Out from Account -> stays in app on Home in Guest Mode
+      // Scenario C: Sign Out from Account -> immediately shows dedicated Sign In Account screen in Guest Mode
       await tester.ensureVisible(find.byKey(const Key('account_nav_sign_out')));
       await tester.tap(find.byKey(const Key('account_nav_sign_out')));
       await tester.pumpAndSettle();
@@ -567,6 +568,18 @@ void main() {
       expect(container.read(authFoundationProvider).status, AuthStatus.guest);
       expect(storage.guestMode, isTrue);
       expect(storage.accessToken, isNull);
+      expect(find.byKey(const Key('account_guest_screen_root')), findsOneWidget);
+      expect(find.byKey(const Key('account_dashboard_screen_root')), findsNothing);
+      expect(find.text('Sign in to Your Account'), findsOneWidget);
+      expect(find.text('Login / Sign Up with OTP'), findsOneWidget);
+      expect(find.text('Material Estimator'), findsOneWidget);
+      expect(find.text('Construction Calculator'), findsOneWidget);
+      expect(find.text('Support & FAQs'), findsOneWidget);
+      expect(find.text('Knowledge Hub'), findsOneWidget);
+
+      // Switch to Home tab for Guest Browsing -> Add to Cart Sign In prompt
+      await tester.tap(find.text('Home').last);
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
 
       // Scenario E: Guest taps Add to Cart -> Sign In Required prompt appears
@@ -633,5 +646,90 @@ void main() {
       expect(find.text('My Orders'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'Status Bar uses dark icons on light surface and GoRouter refreshListenable clears protected routes on logout',
+      (tester) async {
+        expect(AppTheme.lightSystemUiOverlayStyle.statusBarIconBrightness,
+            Brightness.dark);
+        expect(AppTheme.lightSystemUiOverlayStyle.statusBarBrightness,
+            Brightness.light);
+        expect(AppTheme.lightTheme.appBarTheme.systemOverlayStyle,
+            AppTheme.lightSystemUiOverlayStyle);
+
+        final storage = _InMemorySecureStorage(
+          accessToken: 'jwt-access-token',
+          refreshToken: 'jwt-refresh-token',
+          userJson: '{"id":"cust-sb-01","name":"Ramesh"}',
+        );
+        final apiClient = _buildMockApiClient(storage);
+        final adapter = DioAdapter(dio: apiClient.dio);
+        adapter.onPost('/auth/logout', (s) => s.reply(200, {'success': true}));
+        adapter.onGet(
+          '/customer/profile',
+          (s) => s.reply(200, {
+            'success': true,
+            'data': {'id': 'cust-sb-01', 'name': 'Ramesh', 'phone': '9876543210'},
+          }),
+        );
+        adapter.onGet('/orders', (s) => s.reply(200, {'success': true, 'data': []}));
+        adapter.onGet('/wallet', (s) => s.reply(200, {'success': true, 'data': {'balance': 0}}));
+        adapter.onGet('/wallet/transactions', (s) => s.reply(200, {'success': true, 'data': []}));
+        adapter.onGet('/wishlist', (s) => s.reply(200, {'success': true, 'data': []}));
+
+        final prefs = await SharedPreferences.getInstance();
+        final container = ProviderContainer(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            secureStorageProvider.overrideWithValue(storage),
+            apiClientProvider.overrideWithValue(apiClient),
+            isOfflineProvider.overrideWithValue(false),
+            homeRepositoryProvider.overrideWithValue(_PublicCatalogHomeRepo()),
+            initialLocationProvider.overrideWithValue(RouteNames.home),
+          ],
+        );
+        addTearDown(container.dispose);
+        await container.read(authFoundationProvider.notifier).hydrateLocalSession();
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const BuildoraCustomerApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Verify root AnnotatedRegion enforces dark status bar icons on light background
+        final regions = tester.widgetList<AnnotatedRegion<SystemUiOverlayStyle>>(
+          find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+        );
+        expect(
+          regions.any((r) => r.value == AppTheme.lightSystemUiOverlayStyle),
+          isTrue,
+        );
+
+        // Navigate to protected Overview screen, then log out -> refreshListenable redirects away cleanly
+        final router = container.read(appRouterProvider);
+        router.go(RouteNames.accountOverview);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(router.state.matchedLocation, RouteNames.accountOverview);
+
+        await tester.runAsync(() async {
+          await container.read(authFoundationProvider.notifier).logout();
+        });
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(router.state.matchedLocation, isNot(RouteNames.accountOverview));
+
+        router.go(RouteNames.account);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(container.read(authFoundationProvider).status, AuthStatus.guest);
+        expect(find.byKey(const Key('account_guest_screen_root')), findsOneWidget);
+        expect(router.canPop(), isFalse);
+      },
+    );
   });
 }

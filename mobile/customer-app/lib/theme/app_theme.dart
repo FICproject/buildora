@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'app_colors.dart';
 import 'app_spacing.dart';
 import 'app_typography.dart';
@@ -6,6 +7,25 @@ import 'app_typography.dart';
 /// Material 3 ThemeData customized for BUILDORA 60 Customer Mobile App.
 class AppTheme {
   AppTheme._();
+
+  static const SystemUiOverlayStyle lightSystemUiOverlayStyle =
+      SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+    systemNavigationBarColor: AppColors.surfaceWhite,
+    systemNavigationBarIconBrightness: Brightness.dark,
+    systemNavigationBarDividerColor: AppColors.border,
+  );
+
+  static const SystemUiOverlayStyle darkSystemUiOverlayStyle =
+      SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: AppColors.brandBlue950,
+    systemNavigationBarIconBrightness: Brightness.light,
+  );
 
   static ThemeData get lightTheme {
     final textTheme = AppTypography.textTheme;
@@ -36,6 +56,7 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: AppColors.surfaceWhite,
         foregroundColor: AppColors.textPrimary,
+        systemOverlayStyle: lightSystemUiOverlayStyle,
         elevation: 0,
         scrolledUnderElevation: 0.5,
         surfaceTintColor: Colors.transparent,

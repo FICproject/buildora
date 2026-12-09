@@ -17,7 +17,6 @@ import {
   ArrowRight,
   Building2,
   Compass,
-  Wrench,
   Layers,
   Wallet,
   ShieldCheck,
@@ -30,12 +29,16 @@ import { useLocationStore } from '../../store/useLocationStore';
 import { useWishlistStore } from '../../store/useWishlistStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import {
-  MASTER_CATEGORIES,
+  ACTIVE_MASTER_CATEGORIES as MASTER_CATEGORIES,
   CONSTRUCTION_DEPARTMENTS,
   SUPPLIED_NEW_LAUNCH_DEFINITIONS,
   MAIN_CATEGORIES_SEED,
   PRODUCT_TYPES_SEED,
-  LEGACY_CATEGORY_SLUG_ALIASES
+  LEGACY_CATEGORY_SLUG_ALIASES,
+  REMOVED_MAIN_CATEGORY_IDS,
+  REMOVED_MAIN_CATEGORY_SLUGS,
+  REMOVED_CHILD_CATEGORY_IDS,
+  REMOVED_CHILD_CATEGORY_SLUGS,
 } from '@buildora/constants';
 import { Category, MainCategory, DesktopNavItem } from '@buildora/types';
 import { api } from '../../services/api';
@@ -52,7 +55,6 @@ const DEPARTMENT_ICONS: Record<string, React.ElementType> = {
   'furniture-hardware': Layers,
   'electrical': Zap,
   'plumbing-sanitary': Compass,
-  'hardware-appliances': Wrench
 };
 
 export const Header: React.FC = () => {
@@ -123,7 +125,14 @@ export const Header: React.FC = () => {
         if (Array.isArray(taxonomy?.childCategories)) {
           const typePool = Array.isArray(taxonomy.productTypes) ? taxonomy.productTypes : PRODUCT_TYPES_SEED;
           const hydratedMainCategories: Category[] = taxonomy.childCategories
-            .filter((child: any) => child.isActive !== false)
+            .filter(
+              (child: any) =>
+                child.isActive !== false &&
+                !REMOVED_MAIN_CATEGORY_IDS.has(String(child.mainCategoryId || '')) &&
+                !REMOVED_MAIN_CATEGORY_SLUGS.has(String(child.mainCategorySlug || '').toLowerCase()) &&
+                !REMOVED_CHILD_CATEGORY_IDS.has(String(child.id || '')) &&
+                !REMOVED_CHILD_CATEGORY_SLUGS.has(String(child.slug || '').toLowerCase())
+            )
             .sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
             .map((child: any) => {
               const masterMatch = (cats || MASTER_CATEGORIES).find((m) => m.slug === child.slug || m.id === child.id) as any;
@@ -181,14 +190,26 @@ export const Header: React.FC = () => {
   const visibleMainCategories = React.useMemo(() => {
     const source = hasLoadedTaxonomy ? mainCategories : MAIN_CATEGORIES_SEED;
     return [...source]
-      .filter((m) => m.isActive !== false && m.showInNavigation !== false)
+      .filter(
+        (m) =>
+          m.isActive !== false &&
+          m.showInNavigation !== false &&
+          !REMOVED_MAIN_CATEGORY_IDS.has(String(m.id || '')) &&
+          !REMOVED_MAIN_CATEGORY_SLUGS.has(String(m.slug || '').toLowerCase())
+      )
       .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
   }, [hasLoadedTaxonomy, mainCategories]);
 
   const visibleDesktopNavigation = React.useMemo(() => {
     if (hasLoadedTaxonomy) {
       return [...desktopNavigation]
-        .filter((nav) => nav.isActive !== false && nav.isVisible !== false)
+        .filter(
+          (nav) =>
+            nav.isActive !== false &&
+            nav.isVisible !== false &&
+            !REMOVED_MAIN_CATEGORY_IDS.has(String(nav.mainCategoryId || '')) &&
+            !REMOVED_MAIN_CATEGORY_SLUGS.has(String(nav.mainCategorySlug || nav.slug || '').toLowerCase())
+        )
         .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
     }
     return [

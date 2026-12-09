@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../common/widgets/app_buttons.dart';
@@ -6,6 +7,7 @@ import '../../../../core/animations/app_animations.dart';
 import '../../../../routing/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
+import '../../../../theme/app_theme.dart';
 import '../controllers/startup_controller.dart';
 
 /// Premium animated BUILDORA 60 Splash Screen with orchestrated entrance and
@@ -127,7 +129,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     final startupState = ref.watch(startupControllerProvider);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.darkSystemUiOverlayStyle,
+      child: Scaffold(
       backgroundColor: AppColors.brandBlue950,
       body: Stack(
         fit: StackFit.expand,
@@ -350,6 +354,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           ),
         ],
       ),
+    ),
     );
   }
 }

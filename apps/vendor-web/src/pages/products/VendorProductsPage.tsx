@@ -48,7 +48,7 @@ import {
   stripHtmlToText,
 } from '@buildora/validation';
 import {
-  MASTER_CATEGORIES,
+  ACTIVE_MASTER_CATEGORIES as MASTER_CATEGORIES,
   MAIN_CATEGORIES_SEED,
   CHILD_CATEGORIES_SEED,
   PRODUCT_TYPES_SEED,
@@ -57,6 +57,10 @@ import {
   getAttributeTemplatesForCategory,
   resolveCanonicalCategoryHierarchy,
   resolveFullTaxonomy,
+  REMOVED_MAIN_CATEGORY_IDS,
+  REMOVED_MAIN_CATEGORY_SLUGS,
+  REMOVED_CHILD_CATEGORY_IDS,
+  REMOVED_CHILD_CATEGORY_SLUGS,
 } from '@buildora/constants';
 import { hasPackagingMeasureConflict, normalizeProductPackaging } from '@buildora/utils';
 import { vendorApi } from '../../services/vendorApi';
@@ -448,7 +452,12 @@ export const VendorProductsPage: React.FC = () => {
   const availableMainCategories = useMemo(
     () =>
       [...(hasLoadedTaxonomy ? taxonomyState.mainCategories : MAIN_CATEGORIES_SEED)]
-        .filter((m) => m.isActive !== false)
+        .filter(
+          (m) =>
+            m.isActive !== false &&
+            !REMOVED_MAIN_CATEGORY_IDS.has(String(m.id || '')) &&
+            !REMOVED_MAIN_CATEGORY_SLUGS.has(String(m.slug || '').toLowerCase())
+        )
         .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)),
     [hasLoadedTaxonomy, taxonomyState.mainCategories]
   );
@@ -463,7 +472,13 @@ export const VendorProductsPage: React.FC = () => {
   const availableChildCategories = useMemo(() => {
     const source = hasLoadedTaxonomy ? taxonomyState.childCategories : CHILD_CATEGORIES_SEED;
     return source
-      .filter((c) => c.mainCategoryId === selectedMainCatNode?.id && c.isActive !== false)
+      .filter(
+        (c) =>
+          c.mainCategoryId === selectedMainCatNode?.id &&
+          c.isActive !== false &&
+          !REMOVED_CHILD_CATEGORY_IDS.has(String(c.id || '')) &&
+          !REMOVED_CHILD_CATEGORY_SLUGS.has(String(c.slug || '').toLowerCase())
+      )
       .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
   }, [hasLoadedTaxonomy, taxonomyState.childCategories, selectedMainCatNode]);
 

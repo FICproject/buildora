@@ -551,28 +551,41 @@ export const CONSTRUCTION_DEPARTMENTS = [
       'sanitary-bath-fittings',
       'overhead-tanks'
     ]
-  },
-  {
-    id: 'dept-5',
-    name: 'Hardware & Appliances',
-    slug: 'hardware-appliances',
-    icon: 'Wrench',
-    description: 'Power tools, general hardware, ceiling fans, CCTV & networking, glass door hardware, ceiling & flooring, PPE and power backup.',
-    categorySlugs: [
-      'power-tools-accessories',
-      'general-hardware-tools',
-      'home-appliances-power-backup',
-      'safety-workwear',
-      'welding-consumables',
-      'glass-door-hardware',
-      'ceiling-flooring',
-      'ceiling-fans-exhaust',
-      'cctv-networking',
-      'kitchen-sinks-faucets',
-      'bathroom-renovation-materials'
-    ]
   }
 ];
+
+export const REMOVED_MAIN_CATEGORY_IDS = new Set<string>(['mc-5']);
+export const REMOVED_MAIN_CATEGORY_SLUGS = new Set<string>(['hardware-appliances']);
+export const REMOVED_CHILD_CATEGORY_SLUGS = new Set<string>([
+  'power-tools-accessories',
+  'general-hardware-tools',
+  'home-appliances-power-backup',
+  'safety-workwear',
+  'welding-consumables',
+  'glass-door-hardware',
+  'ceiling-flooring',
+  'ceiling-fans-exhaust',
+  'cctv-networking',
+  'kitchen-sinks-faucets',
+  'bathroom-renovation-materials',
+]);
+export const REMOVED_CHILD_CATEGORY_IDS = new Set<string>([
+  'cat-15',
+  'cat-18',
+  'cat-20',
+  'cat-21',
+  'cat-22',
+  'cat-23',
+  'cat-24',
+  'cat-25',
+  'cat-26',
+  'cat-27',
+  'cat-28',
+]);
+
+export const ACTIVE_MASTER_CATEGORIES = MASTER_CATEGORIES.filter(
+  (c) => !REMOVED_CHILD_CATEGORY_IDS.has(c.id) && !REMOVED_CHILD_CATEGORY_SLUGS.has(c.slug)
+);
 
 // Curated New Launches Category Hierarchy mapped directly to Master Categories
 export const NEW_LAUNCHES_CATEGORIES: NewLaunchCategory[] = [
@@ -996,20 +1009,22 @@ export const MAIN_CATEGORIES_SEED = CONSTRUCTION_DEPARTMENTS.map((dept, idx) => 
   icon: dept.icon,
   description: dept.description,
   image:
-    MASTER_CATEGORIES.find((c) => dept.categorySlugs.includes(c.slug))?.image ||
+    ACTIVE_MASTER_CATEGORIES.find((c) => dept.categorySlugs.includes(c.slug))?.image ||
     'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=600&q=80',
   sortOrder: idx + 1,
   isActive: true,
   showInNavigation: true,
 }));
 
-export const CHILD_CATEGORIES_SEED = MASTER_CATEGORIES.map((cat, idx) => {
-  const dept = CONSTRUCTION_DEPARTMENTS.find((d) => d.categorySlugs.includes(cat.slug));
-  const mainId = dept ? DEPT_TO_MAIN_ID[dept.id] || dept.id : 'mc-1';
+export const CHILD_CATEGORIES_SEED = ACTIVE_MASTER_CATEGORIES.filter((cat) =>
+  CONSTRUCTION_DEPARTMENTS.some((d) => d.categorySlugs.includes(cat.slug))
+).map((cat, idx) => {
+  const dept = CONSTRUCTION_DEPARTMENTS.find((d) => d.categorySlugs.includes(cat.slug))!;
+  const mainId = DEPT_TO_MAIN_ID[dept.id] || dept.id;
   return {
     id: cat.id,
     mainCategoryId: mainId,
-    mainCategorySlug: dept?.slug || 'civil-interiors',
+    mainCategorySlug: dept.slug,
     name: cat.name,
     slug: cat.slug,
     icon: cat.icon,
@@ -1020,9 +1035,11 @@ export const CHILD_CATEGORIES_SEED = MASTER_CATEGORIES.map((cat, idx) => {
   };
 });
 
-export const PRODUCT_TYPES_SEED = MASTER_CATEGORIES.flatMap((cat) => {
-  const dept = CONSTRUCTION_DEPARTMENTS.find((d) => d.categorySlugs.includes(cat.slug));
-  const mainId = dept ? DEPT_TO_MAIN_ID[dept.id] || dept.id : 'mc-1';
+export const PRODUCT_TYPES_SEED = ACTIVE_MASTER_CATEGORIES.filter((cat) =>
+  CONSTRUCTION_DEPARTMENTS.some((d) => d.categorySlugs.includes(cat.slug))
+).flatMap((cat) => {
+  const dept = CONSTRUCTION_DEPARTMENTS.find((d) => d.categorySlugs.includes(cat.slug))!;
+  const mainId = DEPT_TO_MAIN_ID[dept.id] || dept.id;
   return (cat.subcategories || []).map((sub, idx) => ({
     id: sub.id,
     mainCategoryId: mainId,

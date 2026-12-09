@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { ChevronRight, RotateCcw, PackageOpen } from 'lucide-react';
 import {
-  MASTER_CATEGORIES,
+  ACTIVE_MASTER_CATEGORIES as MASTER_CATEGORIES,
   getAvailableFiltersForCatalog,
   getAvailableFiltersForCategory,
   filterConfigsToDimensions,

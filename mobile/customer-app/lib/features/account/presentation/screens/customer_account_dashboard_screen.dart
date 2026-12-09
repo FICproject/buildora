@@ -12,6 +12,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_dimensions.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../navigation/presentation/providers/navigation_providers.dart';
 import '../../../orders/domain/entities/order_entities.dart';
 import '../../../orders/presentation/providers/order_providers.dart';
 import '../../../profile/presentation/providers/profile_providers.dart';
@@ -81,7 +82,8 @@ class _CustomerAccountDashboardScreenState
         message: 'Signed out successfully.',
         tone: BuildoraFeedbackTone.info,
       );
-      context.go(RouteNames.home);
+      ref.read(selectedNavTabProvider.notifier).setTab(4);
+      context.go(RouteNames.account);
     } finally {
       _isSigningOut = false;
     }

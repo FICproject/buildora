@@ -89,13 +89,25 @@ final enforceRouteGuardsProvider = Provider<bool>((ref) => true);
 /// Initial route launched on app startup (`RouteNames.splash`). Overridable in isolated widget tests.
 final initialLocationProvider = Provider<String>((ref) => RouteNames.splash);
 
+class _RouterAuthRefreshNotifier extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
+
 /// Centralized GoRouter configuration covering all BUILDORA 60 Customer Mobile routes.
 final appRouterProvider = Provider<GoRouter>((ref) {
   final enforceGuards = ref.watch(enforceRouteGuardsProvider);
   final initialLocation = ref.watch(initialLocationProvider);
+  final authRefreshNotifier = _RouterAuthRefreshNotifier();
+  ref.listen<AuthFoundationState>(authFoundationProvider, (prev, next) {
+    if (prev?.status != next.status || prev?.customerId != next.customerId) {
+      authRefreshNotifier.notify();
+    }
+  });
+  ref.onDispose(authRefreshNotifier.dispose);
 
   final router = GoRouter(
     initialLocation: initialLocation,
+    refreshListenable: authRefreshNotifier,
     observers: [_BuildoraRouteObserver()],
     redirect: (context, state) {
       final otpState = ref.read(otpVerificationProvider);

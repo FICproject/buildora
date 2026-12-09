@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../app.dart';
@@ -9,6 +10,7 @@ import '../config/app_config.dart';
 import '../core/logging/app_logger.dart';
 import '../core/storage/secure_storage_service.dart';
 import '../providers/core_providers.dart';
+import '../theme/app_theme.dart';
 
 /// Ordered, non-blocking application bootstrap sequence.
 /// Launches immediately into SplashScreen while StartupController restores auth & state.
@@ -36,6 +38,8 @@ class AppBootstrap {
     await runZonedGuarded(
       () async {
         WidgetsFlutterBinding.ensureInitialized();
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        SystemChrome.setSystemUIOverlayStyle(AppTheme.lightSystemUiOverlayStyle);
         _installErrorHandlers();
 
         final config = customConfig ?? AppConfig.fromEnvironment();

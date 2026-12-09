@@ -11,6 +11,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_dimensions.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../navigation/presentation/providers/navigation_providers.dart';
 import '../providers/profile_providers.dart';
 
 /// Account Settings & Privacy Screen (`RouteNames.settings`).
@@ -39,7 +40,8 @@ class SettingsScreen extends ConsumerWidget {
       message: 'Signed out. Continuing in Guest Mode.',
       tone: BuildoraFeedbackTone.info,
     );
-    context.go(RouteNames.home);
+    ref.read(selectedNavTabProvider.notifier).setTab(4);
+    context.go(RouteNames.account);
   }
 
   void _showAccountDeletionPolicySheet(BuildContext context) {

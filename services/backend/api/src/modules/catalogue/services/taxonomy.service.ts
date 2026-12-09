@@ -18,6 +18,10 @@ import {
   resolveFullTaxonomy,
   SUPPLIED_NEW_LAUNCH_DEFINITIONS,
   resolveNewLaunchCategoryMapping,
+  REMOVED_MAIN_CATEGORY_IDS,
+  REMOVED_MAIN_CATEGORY_SLUGS,
+  REMOVED_CHILD_CATEGORY_IDS,
+  REMOVED_CHILD_CATEGORY_SLUGS,
 } from '@buildora/constants';
 import {
   MainCategory,
@@ -226,6 +230,7 @@ export class TaxonomyService implements OnModuleInit {
     this.reconcileElectricalTaxonomySync(tenantId);
     this.reconcilePlumbingTaxonomySync(tenantId);
     this.reconcileNewLaunchesCollectionsSync(tenantId);
+    this.reconcileRemovedHardwareAppliancesTaxonomy();
     this.migrateLegacyCatalogRecords();
   }
 
@@ -1350,6 +1355,7 @@ export class TaxonomyService implements OnModuleInit {
     this.reconcileElectricalTaxonomySync(GLOBAL_TENANT);
     this.reconcilePlumbingTaxonomySync(GLOBAL_TENANT);
     this.reconcileNewLaunchesCollectionsSync(GLOBAL_TENANT);
+    this.reconcileRemovedHardwareAppliancesTaxonomy();
 
     this.captureBaselineSeedSnapshot();
 
@@ -1642,11 +1648,82 @@ export class TaxonomyService implements OnModuleInit {
     return disabledIds;
   }
 
+  public reconcileRemovedHardwareAppliancesTaxonomy() {
+    const now = new Date().toISOString();
+    const isRemovedMain = (m: any) =>
+      REMOVED_MAIN_CATEGORY_IDS.has(String(m?.id || '')) ||
+      REMOVED_MAIN_CATEGORY_SLUGS.has(String(m?.slug || '').toLowerCase());
+    const isRemovedChild = (c: any) =>
+      REMOVED_MAIN_CATEGORY_IDS.has(String(c?.mainCategoryId || '')) ||
+      REMOVED_MAIN_CATEGORY_SLUGS.has(String(c?.mainCategorySlug || '').toLowerCase()) ||
+      REMOVED_CHILD_CATEGORY_IDS.has(String(c?.id || '')) ||
+      REMOVED_CHILD_CATEGORY_SLUGS.has(String(c?.slug || '').toLowerCase());
+
+    for (const m of this.mainCategories) {
+      if (isRemovedMain(m)) {
+        m.isActive = false;
+        m.showInNavigation = false;
+        m.updatedAt = now;
+      }
+    }
+    for (const c of this.childCategories) {
+      if (isRemovedChild(c)) {
+        c.isActive = false;
+        c.updatedAt = now;
+      }
+    }
+    for (const pt of this.productTypes) {
+      if (
+        REMOVED_MAIN_CATEGORY_IDS.has(String(pt.mainCategoryId || '')) ||
+        REMOVED_CHILD_CATEGORY_IDS.has(String(pt.childCategoryId || ''))
+      ) {
+        pt.isActive = false;
+        pt.updatedAt = now;
+      }
+    }
+    this.desktopNavigation = this.desktopNavigation.filter(
+      (n) =>
+        !REMOVED_MAIN_CATEGORY_IDS.has(String(n.mainCategoryId || '')) &&
+        !REMOVED_MAIN_CATEGORY_SLUGS.has(String(n.mainCategorySlug || n.slug || '').toLowerCase())
+    );
+    for (const draft of this.drafts.values()) {
+      for (const m of draft.mainCategories || []) {
+        if (isRemovedMain(m)) {
+          m.isActive = false;
+          m.showInNavigation = false;
+        }
+      }
+      for (const c of draft.childCategories || []) {
+        if (isRemovedChild(c)) {
+          c.isActive = false;
+        }
+      }
+      for (const pt of draft.productTypes || []) {
+        if (
+          REMOVED_MAIN_CATEGORY_IDS.has(String(pt.mainCategoryId || '')) ||
+          REMOVED_CHILD_CATEGORY_IDS.has(String(pt.childCategoryId || ''))
+        ) {
+          pt.isActive = false;
+        }
+      }
+      if (Array.isArray(draft.desktopNavigation)) {
+        draft.desktopNavigation = draft.desktopNavigation.filter(
+          (n) =>
+            !REMOVED_MAIN_CATEGORY_IDS.has(String(n.mainCategoryId || '')) &&
+            !REMOVED_MAIN_CATEGORY_SLUGS.has(String(n.mainCategorySlug || n.slug || '').toLowerCase())
+        );
+      }
+    }
+  }
+
   public isMainCategoryActiveForPortals(tenantId = DEFAULT_TENANT, mainCategoryId?: string): boolean {
     if (!mainCategoryId) return false;
+    if (REMOVED_MAIN_CATEGORY_IDS.has(mainCategoryId)) return false;
     const pool = this.getTenantPool(tenantId);
     const mc = pool.mainCategories.find((m) => m.id === mainCategoryId);
-    if (!mc || mc.isActive === false) return false;
+    if (!mc || mc.isActive === false || REMOVED_MAIN_CATEGORY_SLUGS.has(String(mc.slug || '').toLowerCase())) {
+      return false;
+    }
     const inactiveByNav = this.getInactiveNavMainCategoryIds(tenantId);
     return !inactiveByNav.has(mc.id);
   }
@@ -1963,6 +2040,15 @@ export class TaxonomyService implements OnModuleInit {
           'Valid Main Category and Child Category belonging to it are required.'
         );
       }
+      if (
+        REMOVED_MAIN_CATEGORY_IDS.has(resolved.mainCategory.id) ||
+        REMOVED_MAIN_CATEGORY_SLUGS.has(String(resolved.mainCategory.slug || '').toLowerCase()) ||
+        REMOVED_CHILD_CATEGORY_IDS.has(resolved.childCategory.id)
+      ) {
+        throw new BadRequestException(
+          'Category "Hardware & Appliances" has been permanently removed and cannot be assigned.'
+        );
+      }
       if (resolved.childCategory.mainCategoryId !== resolved.mainCategory.id) {
         throw new BadRequestException(
           `Child category "${resolved.childCategory.name}" does not belong to Main Category "${resolved.mainCategory.name}".`
@@ -2071,7 +2157,7 @@ export class TaxonomyService implements OnModuleInit {
     if (tenantId !== DEFAULT_TENANT) return;
     const pool = this.getTenantPool(tenantId);
     dbStore.categories = pool.childCategories
-      .filter((c) => c.isActive !== false)
+      .filter((c) => c.isActive !== false && this.isMainCategoryActiveForPortals(tenantId, c.mainCategoryId))
       .map((child) => {
         const types = pool.productTypes
           .filter((pt) => pt.childCategoryId === child.id && pt.isActive !== false)

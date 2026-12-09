@@ -415,7 +415,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(container.read(authFoundationProvider).isAuthenticated, isFalse);
-      expect(find.byKey(const Key('home_screen_root')), findsOneWidget);
+      expect(find.byKey(const Key('account_guest_screen_root')), findsOneWidget);
     });
 
     testWidgets(

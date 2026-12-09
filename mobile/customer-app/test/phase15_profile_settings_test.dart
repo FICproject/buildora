@@ -855,7 +855,7 @@ void main() {
       expect(container.read(appShellProvider).unreadNotifications, 0);
       expect(container.read(authFoundationProvider).status, AuthStatus.guest);
       expect(container.read(appRouterProvider).state.matchedLocation,
-          RouteNames.home);
+          RouteNames.account);
     });
 
     testWidgets(
