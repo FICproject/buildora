@@ -650,27 +650,32 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
 
-      // Next is blocked until Step 1 mobile OTP is verified
+      // Next is disabled / blocked until Step 1 mobile OTP is verified
       await tester.ensureVisible(find.byKey(const Key('reg_next_btn')));
       await tester.tap(find.byKey(const Key('reg_next_btn')));
       await tester.pumpAndSettle();
       expect(find.text('Step 1 of 4 • Personal'), findsOneWidget);
-      expect(
-        find.text('Please verify your mobile number via OTP before continuing.'),
-        findsOneWidget,
-      );
 
-      // Send OTP in Step 1 -> Verify 123456 -> OTP Verified badge
+      // Send OTP in Step 1 -> Demo OTP: 123456 appears immediately
       await tester.ensureVisible(find.byKey(const Key('reg_send_otp_btn')));
       await tester.tap(find.byKey(const Key('reg_send_otp_btn')));
       await tester.pumpAndSettle();
-      expect(find.text('Development Mode • Test OTP: 123456'), findsOneWidget);
+      expect(find.text('Demo OTP: 123456'), findsOneWidget);
 
+      // Incorrect OTP shows error
+      await tester.enterText(find.byKey(const Key('reg_otp_field')), '000000');
+      await tester.ensureVisible(find.byKey(const Key('reg_verify_otp_btn')));
+      await tester.tap(find.byKey(const Key('reg_verify_otp_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Invalid OTP. Please enter 123456.'), findsOneWidget);
+
+      // Enter 123456 -> Mobile Number Verified appears
       await tester.enterText(find.byKey(const Key('reg_otp_field')), '123456');
       await tester.ensureVisible(find.byKey(const Key('reg_verify_otp_btn')));
       await tester.tap(find.byKey(const Key('reg_verify_otp_btn')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('reg_otp_verified_badge')), findsOneWidget);
+      expect(find.text('Mobile Number Verified'), findsOneWidget);
 
       // Advance Step 1 -> Step 2 (Address)
       await tester.ensureVisible(find.byKey(const Key('reg_next_btn')));

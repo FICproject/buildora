@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../app/config/environment.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../core/errors/error_mapper.dart';
@@ -426,6 +428,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     }
   }
 
+  bool get _isDevDummyOtpEnabled =>
+      !kReleaseMode &&
+      ref.read(appConfigProvider).env != AppEnvironment.production;
+
   Future<void> _sendStep1Otp() async {
     FocusScope.of(context).unfocus();
     final phoneErr = Validators.indianMobile(_phoneCtrl.text);
@@ -434,6 +440,21 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       return;
     }
     final cleanPhone = Validators.normalizeIndianMobile(_phoneCtrl.text);
+
+    if (_isDevDummyOtpEnabled) {
+      setState(() {
+        _isSendingOtp = false;
+        _otpSent = true;
+        _challengeToken = 'dev-otp-$cleanPhone';
+        _devOtpHint = '123456';
+        _otpError = null;
+        _stepError = null;
+        _otpCtrl.clear();
+      });
+      _startResendCooldown(30);
+      return;
+    }
+
     setState(() {
       _isSendingOtp = true;
       _otpError = null;
@@ -474,6 +495,51 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       return;
     }
     final cleanPhone = Validators.normalizeIndianMobile(_phoneCtrl.text);
+    final enteredOtp = _otpCtrl.text.trim();
+
+    if (_isDevDummyOtpEnabled) {
+      if (enteredOtp != '123456') {
+        setState(() {
+          _otpError = 'Invalid OTP. Please enter 123456.';
+        });
+        return;
+      }
+      setState(() {
+        _isVerifyingOtp = true;
+        _otpError = null;
+        _stepError = null;
+      });
+      String token = 'dev-dummy-verified-token';
+      try {
+        final reqRes = await ref.read(authRepositoryProvider).requestOtp(
+              phone: cleanPhone,
+              purpose: 'REGISTER',
+            );
+        final verRes = await ref.read(authRepositoryProvider).verifyOtp(
+              phone: cleanPhone,
+              otp: enteredOtp,
+              purpose: 'REGISTER',
+              challengeToken: reqRes.challengeToken,
+            );
+        if (verRes.registrationToken != null &&
+            verRes.registrationToken!.isNotEmpty) {
+          token = verRes.registrationToken!;
+        }
+      } catch (_) {
+        // Local/staging SMS API may be disabled in dev; keep dummy verification active.
+      }
+      if (!mounted) return;
+      _resendTimer?.cancel();
+      setState(() {
+        _isVerifyingOtp = false;
+        _isPhoneVerified = true;
+        _verifiedPhone = cleanPhone;
+        _registrationToken = token;
+        _otpError = null;
+      });
+      return;
+    }
+
     setState(() {
       _isVerifyingOtp = true;
       _otpError = null;
@@ -482,7 +548,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     try {
       final res = await ref.read(authRepositoryProvider).verifyOtp(
             phone: cleanPhone,
-            otp: _otpCtrl.text.trim(),
+            otp: enteredOtp,
             purpose: 'REGISTER',
             challengeToken: _challengeToken,
           );
@@ -788,7 +854,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                           key: const Key('reg_next_btn'),
                           label: _currentStep == 3 ? 'Review Details' : 'Next',
                           leadingIcon: Icons.arrow_forward_rounded,
-                          onPressed: _goNext,
+                          onPressed: (_currentStep == 0 && !_isPhoneVerified)
+                              ? null
+                              : _goNext,
                         )
                       : AppButton(
                           key: const Key('reg_submit_btn'),
@@ -906,18 +974,18 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: AppColors.safetyGreen),
               ),
-              child: Row(
+              child: const Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.verified_rounded,
                     color: AppColors.safetyGreen,
                     size: 18,
                   ),
-                  const SizedBox(width: AppSpacing.xs),
+                  SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
-                      'OTP Verified (+91 $_verifiedPhone)',
-                      style: const TextStyle(
+                      'Mobile Number Verified',
+                      style: TextStyle(
                         color: AppColors.safetyGreenDark,
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
@@ -953,7 +1021,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                         ),
                       ),
                       child: Text(
-                        'Development Mode • Test OTP: $_devOtpHint',
+                        'Demo OTP: $_devOtpHint',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: AppColors.brandOrange600,
