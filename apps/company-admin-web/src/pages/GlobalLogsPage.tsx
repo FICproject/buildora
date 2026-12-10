@@ -471,7 +471,7 @@ export const GlobalLogsPage: React.FC = () => {
                           {formatDateTime(log.createdAt)}
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
-                          <Badge variant="neutral">{log.module}</Badge>
+                          <Badge variant="default">{log.module}</Badge>
                         </td>
                         <td className="py-2.5 px-3 max-w-[230px]">
                           <p className="font-semibold text-[#25251F] line-clamp-2">
