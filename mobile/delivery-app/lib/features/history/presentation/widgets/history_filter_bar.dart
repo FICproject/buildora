@@ -74,120 +74,103 @@ class HistoryFilterBar extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.borderLight),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<DeliveryHistoryCategory>(
-                      key: const Key('history_status_dropdown'),
-                      value: query.status,
-                      isExpanded: true,
-                      isDense: true,
-                      style: textTheme.labelMedium?.copyWith(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      items: DeliveryHistoryCategory.values.map((category) {
-                        final count = counts?.countFor(category);
-                        final label = count == null
-                            ? category.label
-                            : '${category.label} ($count)';
-                        return DropdownMenuItem(
-                          value: category,
-                          child: Text(label, overflow: TextOverflow.ellipsis),
-                        );
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val != null) onCategorySelected(val);
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.borderLight),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<DeliveryHistorySort>(
-                      key: const Key('history_sort_dropdown'),
-                      value: query.sort,
-                      isExpanded: true,
-                      isDense: true,
-                      style: textTheme.labelMedium?.copyWith(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      items: DeliveryHistorySort.values
-                          .map(
-                            (s) => DropdownMenuItem(
-                              value: s,
-                              child: Text(s.label, overflow: TextOverflow.ellipsis),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) onSortChanged(val);
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                key: const Key('history_date_filter_btn'),
-                onTap: onPickDateRange,
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: (query.fromDate != null || query.toDate != null)
-                        ? AppColors.brandBlue900.withValues(alpha: 0.1)
-                        : AppColors.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: (query.fromDate != null || query.toDate != null)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: DeliveryHistoryCategory.values.map((category) {
+                final selected = query.status == category;
+                final count = counts?.countFor(category);
+                final label = count == null
+                    ? category.label
+                    : '${category.label} ($count)';
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    key: Key(
+                        'history_filter_${category.apiValue.toLowerCase()}'),
+                    label: Text(label),
+                    selected: selected,
+                    onSelected: (_) => onCategorySelected(category),
+                    visualDensity: VisualDensity.compact,
+                    selectedColor: AppColors.brandBlue900,
+                    backgroundColor: AppColors.surfaceSubtle,
+                    side: BorderSide(
+                      color: selected
                           ? AppColors.brandBlue900
                           : AppColors.borderLight,
                     ),
+                    labelStyle: textTheme.labelMedium?.copyWith(
+                      color: selected
+                          ? AppColors.surfaceWhite
+                          : AppColors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  child: Icon(
-                    Icons.date_range_outlined,
-                    size: 18,
-                    color: (query.fromDate != null || query.toDate != null)
-                        ? AppColors.brandBlue900
-                        : AppColors.textSecondary,
-                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ActionChip(
+                key: const Key('history_date_filter_btn'),
+                avatar: Icon(
+                  Icons.date_range_outlined,
+                  size: 16,
+                  color: query.fromDate != null || query.toDate != null
+                      ? AppColors.brandBlue900
+                      : AppColors.textSecondary,
                 ),
+                label: Text(_dateLabel()),
+                onPressed: onPickDateRange,
+                visualDensity: VisualDensity.compact,
               ),
-              if (query.hasActiveFilters) ...[
-                const SizedBox(width: 4),
-                IconButton(
-                  key: const Key('history_reset_filters_btn'),
-                  tooltip: 'Reset Filters',
-                  onPressed: onResetAll,
+              if (query.fromDate != null || query.toDate != null)
+                ActionChip(
+                  key: const Key('history_clear_date_btn'),
+                  label: const Text('Clear Dates'),
+                  avatar: const Icon(Icons.close_rounded, size: 15),
+                  onPressed: onClearDateRange,
                   visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.close_rounded, size: 18),
                 ),
-              ],
+              ActionChip(
+                key: const Key('history_sort_btn'),
+                avatar: const Icon(Icons.swap_vert_rounded, size: 16),
+                label: Text(query.sort.label),
+                onPressed: () {
+                  onSortChanged(
+                    query.sort == DeliveryHistorySort.newest
+                        ? DeliveryHistorySort.oldest
+                        : DeliveryHistorySort.newest,
+                  );
+                },
+                visualDensity: VisualDensity.compact,
+              ),
+              if (query.hasActiveFilters)
+                TextButton(
+                  key: const Key('history_reset_filters_btn'),
+                  onPressed: onResetAll,
+                  child: const Text('Reset All'),
+                ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  String _dateLabel() {
+    final from = query.fromDate;
+    final to = query.toDate;
+    if (from == null && to == null) return 'Date Range';
+    String fmt(DateTime d) =>
+        '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+    if (from != null && to != null) return '${fmt(from)} - ${fmt(to)}';
+    if (from != null) return 'From ${fmt(from)}';
+    return 'Until ${fmt(to!)}';
   }
 }

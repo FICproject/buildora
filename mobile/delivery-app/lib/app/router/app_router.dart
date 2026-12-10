@@ -16,6 +16,7 @@ import '../../features/earnings/presentation/screens/earnings_dashboard_screen.d
 import '../../features/earnings/presentation/screens/settlement_detail_screen.dart';
 import '../../features/earnings/presentation/screens/settlement_history_screen.dart';
 import '../../features/history/presentation/screens/delivery_history_detail_screen.dart';
+import '../../features/history/presentation/screens/delivery_history_screen.dart';
 import '../../features/kyc/presentation/screens/kyc_status_screen.dart';
 import '../../features/kyc/presentation/screens/kyc_wizard_screen.dart';
 import '../../features/live_tracking/presentation/screens/live_map_screen.dart';
@@ -158,7 +159,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: RoutePaths.history,
                 name: RouteNames.history,
-                builder: (context, state) => const SettlementHistoryScreen(),
+                builder: (context, state) => const DeliveryHistoryScreen(),
               ),
             ],
           ),

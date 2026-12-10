@@ -308,176 +308,17 @@ class PartnerHomeOverview extends StatelessWidget {
 
         const SizedBox(height: AppSpacing.md),
 
-        // 2. Priority Action Banner (Current Active Order OR Pending Requests)
+        // 2. Priority Action Banner (Active Trip OR Pending Requests)
         if (snap.activeDeliverySummary != null)
-          InkWell(
+          _PriorityBannerCard(
+            icon: Icons.local_shipping_rounded,
+            accentColor: AppColors.brandBlue900,
+            bgColor: const Color(0xFFEFF4FF),
+            title: 'Active Trip • #${snap.activeDeliverySummary!.orderNumber}',
+            subtitle:
+                '${snap.activeDeliverySummary!.pickupWarehouseName} → ${snap.activeDeliverySummary!.dropArea}',
+            buttonLabel: 'Open Trip',
             onTap: () => context.go(RoutePaths.deliveryRequests),
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEFF4FF),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.brandBlue900.withValues(alpha: 0.35),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppColors.brandBlue900.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.local_shipping_rounded,
-                          color: AppColors.brandBlue900,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Current Order • #${snap.activeDeliverySummary!.orderNumber}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
-                                color: AppColors.brandBlue900,
-                              ),
-                            ),
-                            Text(
-                              'Tap to open map, pickup & drop details',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.brandBlue900.withValues(alpha: 0.78),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.brandOrange500,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          snap.activeDeliverySummary!.status.replaceAll('_', ' '),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.storefront_rounded,
-                              size: 15,
-                              color: AppColors.brandBlue900,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'Pickup: ${snap.activeDeliverySummary!.pickupWarehouseName}${snap.activeDeliverySummary!.pickupArea.isNotEmpty ? ' (${snap.activeDeliverySummary!.pickupArea})' : ''}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.location_on_rounded,
-                              size: 15,
-                              color: AppColors.brandOrange500,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'Drop: ${snap.activeDeliverySummary!.dropArea}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      if (snap.activeDeliverySummary!.totalWeightKg != null)
-                        Text(
-                          'Load: ${snap.activeDeliverySummary!.totalWeightKg!.toStringAsFixed(1)} kg${snap.activeDeliverySummary!.packageCount != null ? ' • ${snap.activeDeliverySummary!.packageCount} pkg' : ''}',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                      const Row(
-                        children: [
-                          Text(
-                            'Open Deliveries & Map',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.brandBlue900,
-                            ),
-                          ),
-                          SizedBox(width: 4),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 16,
-                            color: AppColors.brandBlue900,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
           )
         else if (snap.deliverySummary.newAvailableCount > 0)
           _PriorityBannerCard(
@@ -555,7 +396,39 @@ class PartnerHomeOverview extends StatelessWidget {
 
         const SizedBox(height: AppSpacing.md),
 
-        // 4. Clean Performance Strip
+        // 4. Quick Actions Row
+        Row(
+          children: [
+            _QuickActionChip(
+              icon: Icons.local_shipping_outlined,
+              label: 'Deliveries',
+              badgeCount: snap.deliverySummary.newAvailableCount,
+              onTap: () => context.go(RoutePaths.deliveryRequests),
+            ),
+            const SizedBox(width: 8),
+            _QuickActionChip(
+              icon: Icons.currency_rupee_rounded,
+              label: 'Earnings',
+              onTap: () => context.go(RoutePaths.earnings),
+            ),
+            const SizedBox(width: 8),
+            _QuickActionChip(
+              icon: Icons.history_rounded,
+              label: 'History',
+              onTap: () => context.go(RoutePaths.history),
+            ),
+            const SizedBox(width: 8),
+            _QuickActionChip(
+              icon: Icons.headset_mic_outlined,
+              label: 'Support',
+              onTap: () => context.push(RoutePaths.support),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: AppSpacing.md),
+
+        // 5. Clean Performance Strip
         AppCard(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: Column(
@@ -598,163 +471,67 @@ class PartnerHomeOverview extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(height: AppSpacing.md),
-
-        // 5. Recent Deliveries (replaces duplicate bottom-tab quick actions)
-        AppCard(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SectionHeader(
-                title: 'Recent Deliveries',
-                trailing: TextButton(
-                  onPressed: () => context.go(RoutePaths.history),
-                  child: const Text('View All'),
+        if (snap.recentActivity.isNotEmpty || snap.alerts.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          AppCard(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SectionHeader(
+                  title: 'Recent Activity',
+                  trailing: TextButton(
+                    onPressed: () => context.go(RoutePaths.history),
+                    child: const Text('History'),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              if (snap.recentActivity.isEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.local_shipping_outlined,
-                        size: 20,
-                        color: AppColors.textSecondary,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'No recent deliveries yet. Completed and active trips will appear here.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                ...snap.recentActivity.take(4).map(
-                      (item) => InkWell(
-                        onTap: () => context.go(RoutePaths.history),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: AppColors.brandBlue900.withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Icon(
-                                  Icons.inventory_2_outlined,
-                                  size: 18,
-                                  color: AppColors.brandBlue900,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '#${item.orderNumber} • ${item.pickupWarehouseName}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                const SizedBox(height: 6),
+                ...snap.recentActivity.take(3).map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.inventory_2_outlined,
+                              size: 18,
+                              color: AppColors.brandBlue900,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '#${item.orderNumber} • ${item.pickupWarehouseName}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
                                     ),
-                                    Text(
-                                      'Drop: ${item.dropArea}${item.totalWeightKg != null ? ' • ${item.totalWeightKg!.toStringAsFixed(0)} kg' : ''}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: AppColors.textSecondary,
-                                        fontSize: 11.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.brandBlue900.withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  item.status,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.brandBlue900,
-                                    fontSize: 10,
                                   ),
-                                ),
+                                  Text(
+                                    'Drop: ${item.dropArea}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
+                            ),
+                            Text(
+                              item.status,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.brandBlue900,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-            ],
+              ],
+            ),
           ),
-        ),
-
-        const SizedBox(height: AppSpacing.md),
-
-        // 6. Vehicle Capacity & Support Strip
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.borderLight),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.verified_outlined,
-                size: 18,
-                color: AppColors.brandBlue900,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  partner.maxWeightKg != null && partner.maxWeightKg! > 0
-                      ? 'Vehicle Capacity: Up to ${partner.maxWeightKg} kg'
-                      : 'Need help with a trip or payout?',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () => context.push(RoutePaths.support),
-                icon: const Icon(Icons.headset_mic_outlined, size: 16),
-                label: const Text('Support', style: TextStyle(fontSize: 12)),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 32),
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ],
     );
   }
@@ -908,6 +685,82 @@ class _KpiTile extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final int badgeCount;
+  final VoidCallback onTap;
+
+  const _QuickActionChip({
+    required this.icon,
+    required this.label,
+    this.badgeCount = 0,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.borderLight),
+          ),
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(icon, size: 22, color: AppColors.brandBlue900),
+                  if (badgeCount > 0)
+                    Positioned(
+                      right: -8,
+                      top: -6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.brandOrange500,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '$badgeCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
