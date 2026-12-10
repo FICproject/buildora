@@ -445,19 +445,33 @@ export class DeliveryPartnerAuthController {
       );
     }
 
-    const verifiedReg = verifyDeliveryPartnerRegistrationToken(registrationToken);
-    if (!verifiedReg || verifiedReg.phone !== phone) {
-      throw new UnauthorizedException(
-        'Mobile number OTP verification is required before completing registration.'
-      );
-    }
-    if (this.consumedRegJtis.has(verifiedReg.jti)) {
-      throw new UnauthorizedException(
-        'This registration verification token has already been used. Please verify OTP again.'
-      );
+    const devDummyAllowed =
+      isDeliveryPartnerDevOtpMode() &&
+      registrationToken === 'dev-dummy-verified-token';
+
+    let verifiedReg: ReturnType<typeof verifyDeliveryPartnerRegistrationToken> = null;
+    if (!devDummyAllowed) {
+      verifiedReg = verifyDeliveryPartnerRegistrationToken(registrationToken);
+      if (!verifiedReg || verifiedReg.phone !== phone) {
+        throw new UnauthorizedException(
+          'Mobile number OTP verification is required before completing registration.'
+        );
+      }
+      if (this.consumedRegJtis.has(verifiedReg.jti)) {
+        throw new UnauthorizedException(
+          'This registration verification token has already been used. Please verify OTP again.'
+        );
+      }
+    } else {
+      const existing = await deliveryPartnerPersistenceService.findByPhone(phone);
+      if (existing) {
+        throw new ConflictException(
+          'A Delivery Partner account with this mobile number already exists. Please login instead.'
+        );
+      }
     }
 
-    const tenantId = headerTenantId?.trim() || verifiedReg.tenantId || 'tenant-blr-01';
+    const tenantId = headerTenantId?.trim() || verifiedReg?.tenantId || 'tenant-blr-01';
     const nowIso = new Date().toISOString();
     const partnerRecord: DeliveryPartnerProfileRecord = {
       id: `dp-${Date.now()}-${crypto.randomInt(100, 999)}`,
@@ -481,7 +495,9 @@ export class DeliveryPartnerAuthController {
     };
 
     const created = await deliveryPartnerPersistenceService.createPartner(partnerRecord);
-    this.consumedRegJtis.add(verifiedReg.jti);
+    if (verifiedReg) {
+      this.consumedRegJtis.add(verifiedReg.jti);
+    }
 
     const token = signDeliveryPartnerAccessToken({
       partnerId: created.id,

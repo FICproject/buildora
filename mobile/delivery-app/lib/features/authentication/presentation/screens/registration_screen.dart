@@ -711,7 +711,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
         _verifiedPhone != currentPhone ||
         (_registrationToken?.isEmpty ?? true)) {
       setState(() {
-        _stepError = 'Please verify your mobile number via OTP before submitting.';
+        _currentStep = 0;
+        _stepError =
+            'Please verify your mobile number via OTP before completing registration.';
       });
       return;
     }
