@@ -361,11 +361,17 @@ class RegistrationFormState extends Equatable {
   final bool termsAccepted;
   final bool isSubmitting;
   final String? errorMessage;
+  final bool isMobileVerified;
+  final String? verifiedPhone;
+  final String? registrationToken;
 
   const RegistrationFormState({
     this.termsAccepted = false,
     this.isSubmitting = false,
     this.errorMessage,
+    this.isMobileVerified = false,
+    this.verifiedPhone,
+    this.registrationToken,
   });
 
   RegistrationFormState copyWith({
@@ -373,16 +379,34 @@ class RegistrationFormState extends Equatable {
     bool? isSubmitting,
     String? errorMessage,
     bool clearError = false,
+    bool? isMobileVerified,
+    String? verifiedPhone,
+    String? registrationToken,
+    bool clearVerification = false,
   }) {
     return RegistrationFormState(
       termsAccepted: termsAccepted ?? this.termsAccepted,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      isMobileVerified:
+          clearVerification ? false : (isMobileVerified ?? this.isMobileVerified),
+      verifiedPhone:
+          clearVerification ? null : (verifiedPhone ?? this.verifiedPhone),
+      registrationToken: clearVerification
+          ? null
+          : (registrationToken ?? this.registrationToken),
     );
   }
 
   @override
-  List<Object?> get props => [termsAccepted, isSubmitting, errorMessage];
+  List<Object?> get props => [
+        termsAccepted,
+        isSubmitting,
+        errorMessage,
+        isMobileVerified,
+        verifiedPhone,
+        registrationToken,
+      ];
 }
 
 Future<DeliveryPartnerUser?> _completeRegistrationBundle({
@@ -498,6 +522,26 @@ Future<DeliveryPartnerUser?> _completeRegistrationBundle({
 class RegistrationController extends Notifier<RegistrationFormState> {
   @override
   RegistrationFormState build() => const RegistrationFormState();
+
+  void setMobileVerified({
+    required String phone,
+    required String registrationToken,
+  }) {
+    state = state.copyWith(
+      isMobileVerified: true,
+      verifiedPhone: Validators.normalizeIndianMobile(phone),
+      registrationToken: registrationToken,
+      clearError: true,
+    );
+  }
+
+  void resetMobileVerification() {
+    if (state.isMobileVerified ||
+        state.verifiedPhone != null ||
+        state.registrationToken != null) {
+      state = state.copyWith(clearVerification: true);
+    }
+  }
 
   void setTermsAccepted(bool accepted) {
     state = state.copyWith(termsAccepted: accepted, clearError: true);

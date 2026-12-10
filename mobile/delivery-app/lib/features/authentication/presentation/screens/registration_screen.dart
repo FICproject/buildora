@@ -131,10 +131,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   bool _otpSent = false;
   bool _isSendingOtp = false;
   bool _isVerifyingOtp = false;
-  bool _isPhoneVerified = false;
-  String? _verifiedPhone;
   String? _challengeToken;
-  String? _registrationToken;
   String? _devOtpHint;
   String? _otpError;
   int _resendSeconds = 0;
@@ -407,14 +404,12 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
 
   void _onPhoneChanged(String value) {
     final normalized = Validators.normalizeIndianMobile(value);
-    if (_isPhoneVerified || _otpSent) {
-      if (_verifiedPhone != normalized ||
-          normalized.length < 10) {
+    final regState = ref.read(registrationControllerProvider);
+    if (regState.isMobileVerified || _otpSent) {
+      if (regState.verifiedPhone != normalized || normalized.length < 10) {
         _resendTimer?.cancel();
+        ref.read(registrationControllerProvider.notifier).resetMobileVerification();
         setState(() {
-          _isPhoneVerified = false;
-          _verifiedPhone = null;
-          _registrationToken = null;
           _challengeToken = null;
           _otpSent = false;
           _devOtpHint = null;
@@ -530,11 +525,12 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       }
       if (!mounted) return;
       _resendTimer?.cancel();
+      ref.read(registrationControllerProvider.notifier).setMobileVerified(
+            phone: cleanPhone,
+            registrationToken: token,
+          );
       setState(() {
         _isVerifyingOtp = false;
-        _isPhoneVerified = true;
-        _verifiedPhone = cleanPhone;
-        _registrationToken = token;
         _otpError = null;
       });
       return;
@@ -557,11 +553,12 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           res.registrationToken != null &&
           res.registrationToken!.isNotEmpty) {
         _resendTimer?.cancel();
+        ref.read(registrationControllerProvider.notifier).setMobileVerified(
+              phone: cleanPhone,
+              registrationToken: res.registrationToken!,
+            );
         setState(() {
           _isVerifyingOtp = false;
-          _isPhoneVerified = true;
-          _verifiedPhone = cleanPhone;
-          _registrationToken = res.registrationToken;
           _otpError = null;
         });
       } else {
@@ -589,9 +586,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
 
     if (_currentStep == 0) {
       final currentPhone = Validators.normalizeIndianMobile(_phoneCtrl.text);
-      if (!_isPhoneVerified ||
-          _verifiedPhone != currentPhone ||
-          (_registrationToken?.isEmpty ?? true)) {
+      final regState = ref.read(registrationControllerProvider);
+      if (!regState.isMobileVerified ||
+          regState.verifiedPhone != currentPhone ||
+          (regState.registrationToken?.isEmpty ?? true)) {
         setState(() {
           _stepError =
               'Please verify your mobile number via OTP before continuing.';
@@ -707,9 +705,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     );
 
     final currentPhone = Validators.normalizeIndianMobile(_phoneCtrl.text);
-    if (!_isPhoneVerified ||
-        _verifiedPhone != currentPhone ||
-        (_registrationToken?.isEmpty ?? true)) {
+    final regState = ref.read(registrationControllerProvider);
+    if (!regState.isMobileVerified ||
+        regState.verifiedPhone != currentPhone ||
+        (regState.registrationToken?.isEmpty ?? true)) {
       setState(() {
         _currentStep = 0;
         _stepError =
@@ -722,7 +721,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
         .read(registrationControllerProvider.notifier)
         .completeVerifiedRegistration(
           bundle: bundle,
-          registrationToken: _registrationToken!,
+          registrationToken: regState.registrationToken!,
         );
   }
 
@@ -856,7 +855,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                           key: const Key('reg_next_btn'),
                           label: _currentStep == 3 ? 'Review Details' : 'Next',
                           leadingIcon: Icons.arrow_forward_rounded,
-                          onPressed: (_currentStep == 0 && !_isPhoneVerified)
+                          onPressed: (_currentStep == 0 &&
+                                  !regState.isMobileVerified)
                               ? null
                               : _goNext,
                         )
@@ -879,6 +879,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   }
 
   Widget _buildStep1Personal() {
+    final regState = ref.watch(registrationControllerProvider);
+    final isVerified = regState.isMobileVerified &&
+        regState.verifiedPhone ==
+            Validators.normalizeIndianMobile(_phoneCtrl.text);
     return Form(
       key: _stepFormKeys[0],
       child: Column(
@@ -932,7 +936,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   onPressed: (Validators.indianMobile(_phoneCtrl.text) ==
                               null &&
                           !_isSendingOtp &&
-                          !_isPhoneVerified)
+                          !isVerified)
                       ? _sendStep1Otp
                       : null,
                   style: ElevatedButton.styleFrom(
@@ -953,7 +957,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                           ),
                         )
                       : Text(
-                          _isPhoneVerified
+                          isVerified
                               ? 'Verified'
                               : (_otpSent ? 'Sent' : 'Send OTP'),
                           maxLines: 1,
@@ -963,7 +967,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               ),
             ],
           ),
-          if (_isPhoneVerified) ...[
+          if (isVerified) ...[
             const SizedBox(height: AppSpacing.sm),
             Container(
               key: const Key('reg_otp_verified_badge'),

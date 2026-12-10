@@ -80,10 +80,75 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
     );
     if (source == null || !mounted) return;
 
+    final picked =
+        await ref.read(documentPickerServiceProvider).pickDocument(source);
+    if (picked == null || !mounted) return;
+
+    final isPdf = picked.mimeType.toLowerCase().contains('pdf');
+    final confirmed = await showDialog<bool>(
+      context: this.context,
+      builder: (dlgCtx) => AlertDialog(
+        title: Text('Confirm ${doc.title}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!isPdf)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.memory(
+                  picked.bytes,
+                  height: 180,
+                  fit: BoxFit.contain,
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.picture_as_pdf_rounded,
+                        color: AppColors.error),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        picked.fileName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'File: ${picked.fileName}',
+              style: Theme.of(dlgCtx).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dlgCtx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dlgCtx).pop(true),
+            child: const Text('Confirm Upload'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     final controller = ref.read(kycWorkflowControllerProvider.notifier);
-    final ok = await controller.pickAndUploadDocument(
+    final ok = await controller.uploadPickedDocument(
       docType: doc.docType,
-      source: source,
+      file: picked,
       requestId: doc.requestId,
     );
     if (!mounted) return;
@@ -94,7 +159,7 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
       ScaffoldMessenger.of(this.context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Document Re-uploaded Successfully. Your updated document has been submitted for verification.',
+            'Document uploaded successfully. Waiting for admin verification.',
           ),
         ),
       );
@@ -102,7 +167,8 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
       final err = ref.read(kycWorkflowControllerProvider).errorMessage;
       ScaffoldMessenger.of(this.context).showSnackBar(
         SnackBar(
-          content: Text(err ?? 'Failed to re-upload document. Please try again.'),
+          content:
+              Text(err ?? 'Failed to re-upload document. Please try again.'),
         ),
       );
     }
@@ -132,6 +198,10 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
 
         final meta = _statusMeta(snap);
         final textTheme = Theme.of(context).textTheme;
+        final reuploadDocs = snap.documents.where((d) => d.isRejected).toList();
+        final pendingRequests = snap.additionalRequests
+            .where((r) => r.status == 'NOT_UPLOADED' || r.status == 'REJECTED')
+            .toList();
 
         return SingleChildScrollView(
           child: ResponsivePadding(
@@ -177,35 +247,9 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
                           height: 1.45,
                         ),
                       ),
-                      if (snap.submittedAt != null ||
-                          snap.reviewedAt != null ||
-                          snap.updatedAt != null) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        const Divider(color: AppColors.borderLight),
-                        const SizedBox(height: AppSpacing.xs),
-                        if (snap.submissionVersion > 0)
-                          _DateMetaRow(
-                            label: 'Submission Version',
-                            value: 'v${snap.submissionVersion}',
-                          ),
-                        if (snap.submittedAt != null)
-                          _DateMetaRow(
-                            label: 'Submitted',
-                            value: snap.submittedAt!,
-                          ),
-                        if (snap.reviewedAt != null)
-                          _DateMetaRow(
-                            label: 'Reviewed',
-                            value: snap.reviewedAt!,
-                          ),
-                        if (snap.updatedAt != null)
-                          _DateMetaRow(
-                            label: 'Last Updated',
-                            value: snap.updatedAt!,
-                          ),
-                      ],
                       if (snap.rejectionReason != null &&
-                          snap.rejectionReason!.trim().isNotEmpty) ...[
+                          snap.rejectionReason!.trim().isNotEmpty &&
+                          reuploadDocs.isEmpty) ...[
                         const SizedBox(height: AppSpacing.md),
                         Container(
                           padding: const EdgeInsets.all(AppSpacing.md),
@@ -222,151 +266,48 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
                           ),
                         ),
                       ],
-                      if (snap.adminRemarks != null &&
-                          snap.adminRemarks!.trim().isNotEmpty) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        Container(
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceSubtle,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            'Reviewer Remarks: ${snap.adminRemarks}',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: AppColors.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
                       const SizedBox(height: AppSpacing.lg),
-                      AppButton(
-                        key: const Key('kyc_status_refresh_btn'),
-                        label: 'Refresh Status',
-                        isLoading: kycState.isLoading,
-                        leadingIcon: Icons.refresh_rounded,
-                        onPressed: kycState.isLoading
-                            ? null
-                            : () => controller.loadKyc(),
-                      ),
-                      if (snap.canEdit) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        AppButton(
-                          key: const Key('kyc_status_resubmit_btn'),
-                          label: snap.canResubmit
-                              ? 'Correct & Resubmit KYC'
-                              : 'Resume KYC Verification',
-                          variant: AppButtonVariant.outlined,
-                          leadingIcon: Icons.edit_document,
-                          onPressed: () {
-                            controller.startVerificationFromIntro();
-                            context.go(RoutePaths.kyc);
-                          },
-                        ),
-                      ],
                       if (snap.kycStatus == 'APPROVED' ||
-                          snap.kycStatus == 'VERIFIED') ...[
-                        const SizedBox(height: AppSpacing.sm),
+                          snap.kycStatus == 'VERIFIED')
                         AppButton(
-                          label: 'Continue to Dashboard',
+                          label: 'Go to Dashboard',
                           leadingIcon: Icons.dashboard_outlined,
                           onPressed: () => context.go(RoutePaths.dashboard),
+                        )
+                      else
+                        AppButton(
+                          key: const Key('kyc_status_refresh_btn'),
+                          label: 'Refresh Status',
+                          isLoading: kycState.isLoading,
+                          leadingIcon: Icons.refresh_rounded,
+                          onPressed: kycState.isLoading
+                              ? null
+                              : () => controller.loadKyc(),
                         ),
-                      ],
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                _RegistrationMilestoneCard(snapshot: snap),
-                if (snap.additionalRequests.isNotEmpty) ...[
+                if (reuploadDocs.isNotEmpty || pendingRequests.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.md),
                   AppCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const SectionHeader(
-                          title: 'Additional Verification Requests',
+                          title: 'Document Re-upload Required',
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        ...snap.additionalRequests.map(
-                          (req) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        req.documentName,
-                                        style: textTheme.bodyMedium?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    AppStatusBadge(
-                                      label: req.status,
-                                      tone: req.status == 'REJECTED'
-                                          ? AppStatusTone.error
-                                          : req.status == 'APPROVED'
-                                              ? AppStatusTone.success
-                                              : AppStatusTone.warning,
-                                    ),
-                                  ],
-                                ),
-                                if (req.instructions != null &&
-                                    req.instructions!.trim().isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 3),
-                                    child: Text(
-                                      req.instructions!,
-                                      style: textTheme.bodySmall,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                if (snap.documents.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SectionHeader(
-                          title: 'Document Verification Breakdown',
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        ...snap.documents.map(
+                        ...reuploadDocs.map(
                           (doc) => Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${doc.title} (v${doc.version})',
-                                        style: textTheme.bodyMedium?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    AppStatusBadge(
-                                      label: doc.verificationStatus,
-                                      tone: doc.isRejected
-                                          ? AppStatusTone.error
-                                          : doc.isApproved
-                                              ? AppStatusTone.success
-                                              : AppStatusTone.info,
-                                    ),
-                                  ],
+                                Text(
+                                  'Document: ${doc.title}',
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                                 if (doc.rejectionReason != null &&
                                     doc.rejectionReason!.trim().isNotEmpty)
@@ -379,26 +320,55 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
                                       ),
                                     ),
                                   ),
-                                if (doc.isRejected) ...[
-                                  const SizedBox(height: 6),
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: OutlinedButton.icon(
-                                      key: Key('kyc_reupload_${doc.docType}'),
-                                      onPressed: kycState.isSubmitting
-                                          ? null
-                                          : () => _reuploadSpecificDocument(
-                                                context,
-                                                doc,
-                                              ),
-                                      icon: const Icon(
-                                        Icons.upload_file_rounded,
-                                        size: 16,
+                                const SizedBox(height: 8),
+                                AppButton(
+                                  key: Key('kyc_reupload_${doc.docType}'),
+                                  label: 'Re-upload Now',
+                                  leadingIcon: Icons.upload_file_rounded,
+                                  isLoading: kycState.isSubmitting,
+                                  onPressed: kycState.isSubmitting
+                                      ? null
+                                      : () => _reuploadSpecificDocument(
+                                            context,
+                                            doc,
+                                          ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        ...pendingRequests.map(
+                          (req) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Document: ${req.documentName}',
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (req.instructions != null &&
+                                    req.instructions!.trim().isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Reason: ${req.instructions!}',
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: AppColors.error,
                                       ),
-                                      label: const Text('Re-upload'),
                                     ),
                                   ),
-                                ],
+                                const SizedBox(height: 8),
+                                AppButton(
+                                  label: 'Re-upload Now',
+                                  leadingIcon: Icons.upload_file_rounded,
+                                  onPressed: () {
+                                    controller.startVerificationFromIntro();
+                                    context.go(RoutePaths.kyc);
+                                  },
+                                ),
                               ],
                             ),
                           ),
@@ -485,12 +455,12 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
       case 'UNDER_REVIEW':
         final hasResubmitted = s.documents.any((d) => d.isResubmitted);
         return _StatusVisual(
-          badgeLabel: hasResubmitted ? 'UNDER RE-VERIFICATION' : 'UNDER REVIEW',
+          badgeLabel: hasResubmitted ? 'RE-UPLOADED – UNDER REVIEW' : 'PENDING FOR APPROVAL',
           tone: AppStatusTone.info,
-          title: hasResubmitted ? 'Under Re-verification' : 'Pending Approval',
+          title: hasResubmitted ? 'Re-uploaded – Under Review' : 'Registration Submitted Successfully',
           subtitle: hasResubmitted
-              ? 'Your updated document has been submitted and is being reviewed.'
-              : 'Your registration is submitted and waiting for Admin verification.',
+              ? 'Your updated document has been submitted and is waiting for Admin verification.'
+              : 'Your application is under verification. We will notify you once it is approved.',
           icon: Icons.manage_search_rounded,
           bgColor: AppColors.brandBlue50,
           fgColor: AppColors.brandBlue900,
@@ -501,7 +471,7 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
           tone: AppStatusTone.info,
           title: 'Registration Submitted Successfully',
           subtitle:
-              'Your documents are under verification. We will update your application status once the verification is complete.',
+              'Your application is under verification. We will notify you once it is approved.',
           icon: Icons.hourglass_top_rounded,
           bgColor: AppColors.brandOrange50,
           fgColor: AppColors.brandOrange500,
@@ -532,34 +502,6 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
   }
 }
 
-class _DateMetaRow extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _DateMetaRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    final compact = value.length >= 19 ? value.substring(0, 10) : value;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          Text(
-            compact,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _StatusVisual {
   final String badgeLabel;
   final AppStatusTone tone;
@@ -578,110 +520,4 @@ class _StatusVisual {
     required this.bgColor,
     required this.fgColor,
   });
-}
-
-class _RegistrationMilestoneCard extends StatelessWidget {
-  final KycStatusSnapshot snapshot;
-
-  const _RegistrationMilestoneCard({required this.snapshot});
-
-  @override
-  Widget build(BuildContext context) {
-    final kyc = snapshot.kycStatus.toUpperCase();
-    final acct = snapshot.accountStatus.toUpperCase();
-    final isSubmitted = kyc == 'SUBMITTED' ||
-        kyc == 'UNDER_REVIEW' ||
-        kyc == 'APPROVED' ||
-        kyc == 'VERIFIED';
-    final isApproved = kyc == 'APPROVED' || kyc == 'VERIFIED';
-    final isActivated = acct == 'ACTIVE' || acct == 'APPROVED';
-
-    final stages = [
-      (
-        label: 'Registration Submitted',
-        done: true,
-        active: !isSubmitted && !isApproved,
-      ),
-      (
-        label: 'KYC Verification',
-        done: isApproved,
-        active: isSubmitted && !isApproved,
-      ),
-      (
-        label: 'Vehicle Verification',
-        done: isApproved,
-        active: isSubmitted && !isApproved,
-      ),
-      (
-        label: 'Admin Approval',
-        done: isApproved,
-        active: isSubmitted && !isApproved,
-      ),
-      (
-        label: 'Account Activated',
-        done: isActivated,
-        active: isApproved && !isActivated,
-      ),
-    ];
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Verification Progress',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          ...stages.map((s) {
-            final color = s.done
-                ? AppColors.safetyGreen
-                : s.active
-                    ? AppColors.brandOrange500
-                    : AppColors.textMuted;
-            final icon = s.done
-                ? Icons.check_circle_rounded
-                : s.active
-                    ? Icons.hourglass_top_rounded
-                    : Icons.radio_button_unchecked_rounded;
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                children: [
-                  Icon(icon, size: 18, color: color),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      s.label,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: s.done || s.active
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: s.done || s.active
-                                ? AppColors.textPrimary
-                                : AppColors.textMuted,
-                          ),
-                    ),
-                  ),
-                  Text(
-                    s.done
-                        ? 'Completed'
-                        : s.active
-                            ? 'In Progress'
-                            : 'Pending',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: color,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
 }
