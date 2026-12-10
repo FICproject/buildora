@@ -26,50 +26,218 @@ class EarningsOverviewSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppCard(
-          padding: const EdgeInsets.all(AppSpacing.md),
+        // Clean Navy Earnings Hero Card with Period Dropdown + Date Picker
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF0D1E42), Color(0xFF17346E)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 12,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SectionHeader(
-                title: 'Earnings Filter',
-                subtitle: 'Backend-confirmed ledger periods',
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
+              Row(
                 children: [
-                  ...EarningsPeriodFilter.values.map((p) {
-                    final selected = summary.period == p;
-                    return ChoiceChip(
-                      key: Key('earnings_period_${p.apiValue}'),
-                      label: Text(p.label),
-                      selected: selected,
-                      onSelected: (_) => onPeriodSelected(p),
-                      selectedColor: AppColors.brandBlue900,
-                      backgroundColor: AppColors.surfaceSubtle,
-                      labelStyle: textTheme.labelMedium?.copyWith(
-                        color: selected
-                            ? AppColors.surfaceWhite
-                            : AppColors.textPrimary,
-                        fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: Text(
+                      'Total Earnings',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        fontWeight: FontWeight.w600,
                       ),
-                    );
-                  }),
-                  ActionChip(
-                    key: const Key('earnings_date_range_btn'),
-                    avatar: const Icon(Icons.date_range_outlined, size: 16),
-                    label: Text(_dateRangeLabel()),
-                    onPressed: onPickDateRange,
-                  ),
-                  if (summary.fromDate != null && summary.toDate != null)
-                    ActionChip(
-                      key: const Key('earnings_clear_date_btn'),
-                      avatar: const Icon(Icons.close_rounded, size: 15),
-                      label: const Text('Reset Dates'),
-                      onPressed: onClearDateRange,
                     ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.2),
+                      ),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<EarningsPeriodFilter>(
+                        key: const Key('earnings_period_dropdown'),
+                        value: summary.period,
+                        dropdownColor: const Color(0xFF0D1E42),
+                        iconEnabledColor: Colors.white,
+                        isDense: true,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        items: EarningsPeriodFilter.values
+                            .map(
+                              (p) => DropdownMenuItem(
+                                value: p,
+                                child: Text(p.label),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) onPeriodSelected(val);
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                summary.configured
+                    ? formatInr(o.totalEarnings, currency: summary.currency)
+                    : '₹0',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Trips in Period',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.72),
+                              fontSize: 11,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${summary.deliveredCountInPeriod} Done',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'All-Time Trips',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.72),
+                              fontSize: 11,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${summary.totalCompletedDeliveries} Done',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  InkWell(
+                    key: const Key('earnings_date_range_btn'),
+                    onTap: onPickDateRange,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.date_range_outlined,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _dateRangeLabel(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (summary.fromDate != null && summary.toDate != null) ...[
+                    const SizedBox(width: 8),
+                    InkWell(
+                      key: const Key('earnings_clear_date_btn'),
+                      onTap: onClearDateRange,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.close_rounded,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ],
@@ -78,54 +246,30 @@ class EarningsOverviewSection extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         if (!summary.configured)
           AppCard(
-            backgroundColor: AppColors.warningBg,
             padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.info_outline_rounded,
-                      color: AppColors.warning,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Earnings & Payout Ledger Pending Backend Setup',
-                        style: textTheme.titleSmall?.copyWith(
-                          color: AppColors.warning,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  summary.unavailableReason ??
-                      'Earnings & settlement calculations await backend tariff & payout configuration. Completed deliveries remain tracked accurately.',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textPrimary,
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.brandBlue900.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: AppColors.brandBlue900,
+                    size: 20,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 6,
-                  children: [
-                    AppStatusBadge(
-                      label:
-                          'Completed in Period: ${summary.deliveredCountInPeriod}',
-                      tone: AppStatusTone.info,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Trip earnings & payout breakdowns update automatically as you complete deliveries.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w500,
                     ),
-                    AppStatusBadge(
-                      label:
-                          'Total Completed: ${summary.totalCompletedDeliveries}',
-                      tone: AppStatusTone.success,
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),

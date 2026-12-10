@@ -112,30 +112,23 @@ class HistorySummaryCard extends StatelessWidget {
               ),
             ],
           ),
-          if (reason != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
+          if (reason != null &&
+              item.historyCategory != DeliveryHistoryCategory.expired) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              item.cancellation != null
+                  ? '${item.cancellation!.cancelledByLabel} Cancelled: $reason'
+                  : item.failure != null
+                      ? '${item.failure!.categoryLabel}: $reason'
+                      : reason,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodySmall?.copyWith(
                 color: item.historyCategory == DeliveryHistoryCategory.failed
-                    ? AppColors.errorBg
-                    : AppColors.surfaceSubtle,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              child: Text(
-                item.cancellation != null
-                    ? '${item.cancellation!.cancelledByLabel} Cancelled: $reason'
-                    : item.failure != null
-                        ? '${item.failure!.categoryLabel}: $reason'
-                        : reason,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w500,
-                ),
+                    ? AppColors.error
+                    : AppColors.textSecondary,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],

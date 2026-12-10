@@ -246,7 +246,7 @@ class _EarningsDashboardScreenState
                   border: Border.all(color: AppColors.borderLight),
                 ),
                 child: Text(
-                  'Self-service withdrawals & automatic bank payouts are disabled until backend RazorpayX/settlement rails are activated.',
+                  'Bank payouts are settled automatically to your verified bank account after completed trips.',
                   style: textTheme.labelSmall?.copyWith(
                     color: AppColors.textMuted,
                   ),
