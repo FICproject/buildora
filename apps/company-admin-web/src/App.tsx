@@ -13,6 +13,7 @@ import { OrdersPage } from './pages/OrdersPage';
 import { PricingPromotionsPage } from './pages/PricingPromotionsPage';
 import { WebsiteContentPage } from './pages/WebsiteContentPage';
 import { CustomersPage, DeliveryLogisticsPage } from './pages/CustomersLogisticsPage';
+import { DeliveryPartnersPage } from './pages/delivery-partners';
 import { FinancePage, ReportsPage } from './pages/FinanceReportsPage';
 import { WarehouseDetailPage } from './pages/WarehouseDetailPage';
 import { GlobalLogsPage } from './pages/GlobalLogsPage';
@@ -85,6 +86,7 @@ export function App() {
           <Route path="pricing" element={<PricingPromotionsPage />} />
           <Route path="customers" element={<CustomersPage />} />
           <Route path="delivery" element={<DeliveryLogisticsPage />} />
+          <Route path="delivery-partners" element={<DeliveryPartnersPage />} />
           <Route path="finance" element={<FinancePage />} />
           <Route path="content" element={<WebsiteContentPage />} />
           <Route path="team" element={<TeamAccessPage />} />

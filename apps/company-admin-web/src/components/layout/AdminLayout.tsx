@@ -82,6 +82,7 @@ export function resolveActiveNavPath(pathname: string, items: NavItem[]): string
 const NAV_ITEMS: NavItem[] = [
   { path: '/', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" />, permission: 'dashboard:read', group: 'Command' },
   { path: '/vendors', label: 'Vendors', icon: <Store className="w-4 h-4" />, permission: 'vendors:read', group: 'Supply & Orders' },
+  { path: '/delivery-partners', label: 'Delivery Partners', icon: <Truck className="w-4 h-4" />, permission: 'delivery:read', group: 'Supply & Orders' },
   {
     path: '/product-approvals',
     label: 'Product Approvals',
