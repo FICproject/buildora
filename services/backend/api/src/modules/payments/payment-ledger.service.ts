@@ -18,6 +18,10 @@ import { realtimeBus } from '../realtime/realtime-bus';
 import { DEFAULT_TENANT_ID, vendorOrders } from '../vendors/controllers/vendor.controller';
 import { orderSyncService } from '../orders/services/order-sync.service';
 import { validateAndPriceCheckout, CheckoutPricingInput } from '../checkout/checkout-pricing.util';
+import {
+  isCustomerSeedDemo,
+  sanitizeCustomerName,
+} from '../customer/customer-profile.util';
 
 export type LedgerPaymentStatus =
   | 'INITIATED'
@@ -461,12 +465,37 @@ export async function createAuthoritativeOrder(params: {
       (deliverySpeed === 'ASAP_60' ? 'Within 60 minutes' : 'Tomorrow 8:00 AM - 11:00 AM');
 
     const paymentStatus = isFullWalletOrder ? 'PAID' : 'PENDING';
+    // Resolve authoritative customer name from backend customer profile
+    const cleanPhoneLookup = String(customerPhone || '').replace(/\D/g, '').slice(-10);
+    let profileRecord: any = companyAdminDataService.customers.get(customerId);
+    if (!profileRecord && cleanPhoneLookup) {
+      profileRecord = Array.from(companyAdminDataService.customers.values()).find(
+        (c) => String(c.phone || '').replace(/\D/g, '').slice(-10) === cleanPhoneLookup
+      );
+    }
+    if (!profileRecord && companyAdminPersistenceService.isDbConnected()) {
+      profileRecord = await CompanyCustomerModel.findOne({
+        $or: [
+          { id: customerId },
+          ...(cleanPhoneLookup ? [{ phone: cleanPhoneLookup }, { phone: `+91${cleanPhoneLookup}` }] : []),
+        ],
+      })
+        .lean()
+        .exec();
+    }
+    const seedDemo = isCustomerSeedDemo(customerId, cleanPhoneLookup);
+    const authoritativeProfileName = sanitizeCustomerName(profileRecord?.name, seedDemo);
+    const fallbackRecipientName = sanitizeCustomerName(params.body.deliveryAddress?.recipientName, seedDemo);
+    const fallbackParamName = sanitizeCustomerName(params.customerName, seedDemo);
+    const resolvedCustomerName =
+      authoritativeProfileName || fallbackParamName || fallbackRecipientName || 'Verified Customer';
+
     newOrder = {
       id,
       orderNumber,
       tenantId,
       customerId,
-      customerName: params.customerName || params.body.deliveryAddress?.recipientName || 'Buildora Customer',
+      customerName: resolvedCustomerName,
       customerPhone,
       customerEmail: params.customerEmail,
       createdAt,

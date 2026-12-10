@@ -33,6 +33,39 @@ export function sanitizeCustomerName(rawName: any, isSeedDemo = false): string {
   return trimmed;
 }
 
+export function validateCustomerFullName(rawName: any): {
+  valid: boolean;
+  name: string;
+  error?: string;
+} {
+  const trimmed = String(rawName ?? '').trim().replace(/\s+/g, ' ');
+  if (!trimmed) {
+    return { valid: false, name: '', error: 'Full name is required.' };
+  }
+  if (trimmed.length < 2) {
+    return { valid: false, name: '', error: 'Full name must be at least 2 characters.' };
+  }
+  if (isSyntheticCustomerName(trimmed, false)) {
+    return { valid: false, name: '', error: 'Please enter your actual full name.' };
+  }
+  // Must contain at least one Unicode letter (supports Indian regional languages, spaces, dots, hyphens, apostrophes)
+  if (!/\p{L}/u.test(trimmed)) {
+    return {
+      valid: false,
+      name: '',
+      error: 'Full name cannot contain only numbers or special characters.',
+    };
+  }
+  if (/[^\p{L}\p{M}\s.'-]/u.test(trimmed)) {
+    return {
+      valid: false,
+      name: '',
+      error: 'Full name may only contain letters, spaces, dots, apostrophes, and hyphens.',
+    };
+  }
+  return { valid: true, name: trimmed };
+}
+
 export function sanitizeCustomerEmail(rawEmail: any, isSeedDemo = false): string {
   const normalized = String(rawEmail || '').trim().toLowerCase();
   if (!normalized || isSyntheticCustomerEmail(normalized, isSeedDemo)) {

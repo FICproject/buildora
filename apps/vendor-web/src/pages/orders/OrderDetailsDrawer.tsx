@@ -373,9 +373,11 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({
               <p className="text-[10px] text-[#78716C]">Order Date & Time</p>
               <p className="font-medium">{new Date(order.createdAt).toLocaleString('en-IN')}</p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-[10px] text-[#78716C]">Vendor Order Ref</p>
-              <p className="font-mono text-[11px] truncate">{order.id}</p>
+              <p className="font-mono text-[11px] font-medium text-[#1C1917] whitespace-normal break-words [overflow-wrap:anywhere] select-all">
+                {order.id}
+              </p>
             </div>
             <div>
               <p className="text-[10px] text-[#78716C]">Current Status</p>

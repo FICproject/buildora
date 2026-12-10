@@ -961,7 +961,7 @@ export class OrdersController {
       },
       customerId,
       customerPhone,
-      customerName: cust?.name || body.deliveryAddress?.recipientName || 'Buildora Customer',
+      customerName: cust?.name || body.deliveryAddress?.recipientName || '',
       customerEmail: cust?.email || body.customerEmail,
       tenantId,
       idempotencyKey: idemKey,

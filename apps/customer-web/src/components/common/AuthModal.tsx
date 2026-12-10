@@ -9,10 +9,12 @@ import {
   AlertCircle,
   RotateCcw,
   Terminal,
+  User,
 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { useAuthStore } from '../../store/useAuthStore';
+import { validateCustomerFullName } from '../../utils/customerProfile';
 
 export interface AuthModalProps {
   isOpen?: boolean;
@@ -30,12 +32,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
     authPromptReason,
     requestOtp,
     verifyOtp,
+    updateProfile,
   } = useAuthStore();
 
   const isOpen = propIsOpen !== undefined ? propIsOpen : storeIsOpen;
 
-  const [step, setStep] = useState<'PHONE' | 'OTP'>('PHONE');
+  const [step, setStep] = useState<'PHONE' | 'OTP' | 'NAME_CONFIRM'>('PHONE');
+  const [fullName, setFullName] = useState('');
+  const [nameTouched, setNameTouched] = useState(false);
   const [phone, setPhone] = useState('');
+  const [nameMismatch, setNameMismatch] = useState<{
+    existingName: string;
+    submittedName: string;
+    redirectTo?: string | null;
+  } | null>(null);
   const [otpDigits, setOtpDigits] = useState<string[]>(EMPTY_OTP_DIGITS);
   const [devOtp, setDevOtp] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -55,6 +65,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
 
   const resetModalState = () => {
     setStep('PHONE');
+    setNameTouched(false);
+    setNameMismatch(null);
     setOtpDigits([...EMPTY_OTP_DIGITS]);
     setDevOtp(null);
     setErrorMsg('');
@@ -107,10 +119,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
 
   const cleanOtp = otpDigits.join('');
   const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+  const nameValidation = validateCustomerFullName(fullName);
+  const isPhoneValid = /^[6-9]\d{9}$/.test(cleanPhone);
 
   const sendOtpRequest = async () => {
     if (isSubmittingRef.current || isLoading) return;
-    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+    setNameTouched(true);
+    if (!nameValidation.valid) {
+      setErrorMsg(nameValidation.error || 'Please enter your full name.');
+      return;
+    }
+    if (!isPhoneValid) {
       setErrorMsg('Please enter a valid 10-digit Indian mobile number.');
       return;
     }
@@ -247,12 +266,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
     setErrorMsg('');
     setIsLoading(true);
     try {
-      const res = await verifyOtp(cleanPhone, cleanOtp);
+      const res = await verifyOtp(cleanPhone, cleanOtp, nameValidation.name);
       if (res.success) {
+        if (res.nameMismatch) {
+          setNameMismatch({
+            existingName: res.nameMismatch.existingName,
+            submittedName: res.nameMismatch.submittedName,
+            redirectTo: res.redirectTo,
+          });
+          setStep('NAME_CONFIRM');
+          return;
+        }
         setSuccessMsg('Signed in successfully! Continuing...');
         const nextRoute = res.redirectTo;
         setTimeout(() => {
           closeAuthModal(false);
+          setFullName('');
           setPhone('');
           resetModalState();
           if (nextRoute) {
@@ -266,6 +295,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
       setErrorMsg('Network error during OTP verification. Please try again.');
     } finally {
       isSubmittingRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  const handleConfirmNameChoice = async (updateToSubmitted: boolean) => {
+    if (!nameMismatch || isLoading) return;
+    setIsLoading(true);
+    setErrorMsg('');
+    try {
+      if (updateToSubmitted) {
+        await updateProfile({ name: nameMismatch.submittedName }, { throwOnError: true });
+      }
+      const nextRoute = nameMismatch.redirectTo;
+      setSuccessMsg('Signed in successfully! Continuing...');
+      setTimeout(() => {
+        closeAuthModal(false);
+        setFullName('');
+        setPhone('');
+        resetModalState();
+        if (nextRoute) {
+          navigate(nextRoute);
+        }
+      }, 150);
+    } catch {
+      setErrorMsg('Could not update your profile name, continuing with your existing name.');
+      const nextRoute = nameMismatch.redirectTo;
+      setTimeout(() => {
+        closeAuthModal(false);
+        setFullName('');
+        setPhone('');
+        resetModalState();
+        if (nextRoute) {
+          navigate(nextRoute);
+        }
+      }, 900);
+    } finally {
       setIsLoading(false);
     }
   };
@@ -292,7 +357,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
         {step === 'PHONE' ? (
           <form onSubmit={handleSendOtp} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 block">
+              <label htmlFor="auth-full-name" className="text-xs font-bold text-slate-700 block">
+                Full Name
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="auth-full-name"
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => {
+                    setFullName(e.target.value);
+                    setErrorMsg('');
+                  }}
+                  onBlur={() => setNameTouched(true)}
+                  placeholder="Enter your full name"
+                  className={`w-full pl-10 pr-4 py-2.5 text-sm font-semibold border rounded-xl focus:outline-none focus:ring-2 ${
+                    nameTouched && !nameValidation.valid
+                      ? 'border-rose-400 focus:ring-rose-500'
+                      : 'border-slate-300 focus:ring-brand-blue-500'
+                  }`}
+                  autoFocus
+                />
+              </div>
+              {nameTouched && !nameValidation.valid && (
+                <p className="text-[11px] font-semibold text-rose-600">{nameValidation.error}</p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="auth-mobile-number" className="text-xs font-bold text-slate-700 block">
                 Mobile Number
               </label>
               <div className="relative">
@@ -300,6 +395,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
                   +91
                 </span>
                 <input
+                  id="auth-mobile-number"
                   type="tel"
                   inputMode="numeric"
                   maxLength={10}
@@ -310,9 +406,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
                   }}
                   placeholder="Enter 10-digit mobile number"
                   className="w-full pl-12 pr-4 py-2.5 text-sm font-bold border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-blue-500 tracking-wide"
-                  autoFocus
                 />
               </div>
+              {phone.length > 0 && !isPhoneValid && (
+                <p className="text-[11px] font-semibold text-rose-600">
+                  Enter a valid 10-digit Indian mobile number starting with 6-9.
+                </p>
+              )}
             </div>
 
             {errorMsg && (
@@ -327,7 +427,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
               size="lg"
               className="w-full font-black shadow-md"
               isLoading={isLoading}
-              disabled={isLoading || cleanPhone.length !== 10}
+              disabled={isLoading || !nameValidation.valid || !isPhoneValid}
               leftIcon={<Smartphone className="w-4 h-4" />}
             >
               Continue
@@ -338,6 +438,45 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen: propIsOpen, onClos
               <span>Instant OTP Verification &bull; Safe &amp; Encrypted</span>
             </div>
           </form>
+        ) : step === 'NAME_CONFIRM' && nameMismatch ? (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-brand-blue-50 border border-brand-blue-200 text-slate-800 space-y-1.5">
+              <p className="font-bold text-sm text-brand-blue-950">Confirm Profile Name</p>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Your account already has the saved name{' '}
+                <strong className="text-slate-900">{nameMismatch.existingName}</strong>. Would you like
+                to keep it or update your profile to{' '}
+                <strong className="text-slate-900">{nameMismatch.submittedName}</strong>?
+              </p>
+            </div>
+            {errorMsg && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                {errorMsg}
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                disabled={isLoading}
+                onClick={() => handleConfirmNameChoice(false)}
+                className="font-bold"
+              >
+                Keep {nameMismatch.existingName}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                isLoading={isLoading}
+                onClick={() => handleConfirmNameChoice(true)}
+                className="font-bold"
+              >
+                Update to {nameMismatch.submittedName}
+              </Button>
+            </div>
+          </div>
         ) : (
           <form onSubmit={handleVerify} className="space-y-4">
             <p className="text-slate-600">

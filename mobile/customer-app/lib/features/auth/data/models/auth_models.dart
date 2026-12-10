@@ -22,7 +22,7 @@ class CustomerUserModel extends CustomerUser {
   factory CustomerUserModel.fromJson(Map<String, dynamic> json) {
     return CustomerUserModel(
       id: (json['id'] ?? '').toString(),
-      name: (json['name'] ?? 'Buildora Customer').toString(),
+      name: (json['name'] ?? '').toString(),
       phone: (json['phone'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
       isPhoneVerified: json['isPhoneVerified'] as bool? ?? true,
@@ -87,6 +87,16 @@ class OtpRequestResult {
   }
 }
 
+class NameMismatchInfo {
+  final String existingName;
+  final String submittedName;
+
+  const NameMismatchInfo({
+    required this.existingName,
+    required this.submittedName,
+  });
+}
+
 /// Response returned by `POST /api/v1/auth/verify-otp`.
 class AuthSessionResult {
   final bool success;
@@ -96,6 +106,7 @@ class AuthSessionResult {
   final int? expiresIn;
   final int? refreshExpiresIn;
   final CustomerUserModel? user;
+  final NameMismatchInfo? nameMismatch;
 
   const AuthSessionResult({
     required this.success,
@@ -105,10 +116,23 @@ class AuthSessionResult {
     this.expiresIn,
     this.refreshExpiresIn,
     this.user,
+    this.nameMismatch,
   });
 
   factory AuthSessionResult.fromJson(Map<String, dynamic> json) {
     final userRaw = json['user'];
+    final mismatchRaw = json['nameMismatch'];
+    NameMismatchInfo? parsedMismatch;
+    if (mismatchRaw is Map<String, dynamic>) {
+      final existing = (mismatchRaw['existingName'] ?? '').toString().trim();
+      final submitted = (mismatchRaw['submittedName'] ?? '').toString().trim();
+      if (existing.isNotEmpty && submitted.isNotEmpty) {
+        parsedMismatch = NameMismatchInfo(
+          existingName: existing,
+          submittedName: submitted,
+        );
+      }
+    }
     return AuthSessionResult(
       success: json['success'] as bool? ?? false,
       message: (json['message'] ?? 'Authentication successful').toString(),
@@ -119,6 +143,7 @@ class AuthSessionResult {
       user: userRaw is Map<String, dynamic>
           ? CustomerUserModel.fromJson(userRaw)
           : null,
+      nameMismatch: parsedMismatch,
     );
   }
 }

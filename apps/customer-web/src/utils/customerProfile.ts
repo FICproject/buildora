@@ -18,6 +18,39 @@ export function cleanCustomerName(rawName: unknown, isSeedDemo = false): string 
   return trimmed;
 }
 
+export function validateCustomerFullName(rawName: unknown): {
+  valid: boolean;
+  name: string;
+  error?: string;
+} {
+  const trimmed = String(rawName ?? '').trim().replace(/\s+/g, ' ');
+  if (!trimmed) {
+    return { valid: false, name: '', error: 'Please enter your full name.' };
+  }
+  if (trimmed.length < 2) {
+    return { valid: false, name: '', error: 'Full name must be at least 2 characters.' };
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower === 'buildora customer' || lower === 'arjun verma') {
+    return { valid: false, name: '', error: 'Please enter your actual full name.' };
+  }
+  if (!/\p{L}/u.test(trimmed)) {
+    return {
+      valid: false,
+      name: '',
+      error: 'Full name cannot contain only numbers or special characters.',
+    };
+  }
+  if (/[^\p{L}\p{M}\s.'-]/u.test(trimmed)) {
+    return {
+      valid: false,
+      name: '',
+      error: 'Full name may only contain letters, spaces, dots, apostrophes, and hyphens.',
+    };
+  }
+  return { valid: true, name: trimmed };
+}
+
 export function cleanCustomerEmail(rawEmail: unknown, isSeedDemo = false): string {
   const trimmed = String(rawEmail || '').trim();
   if (!trimmed) return '';

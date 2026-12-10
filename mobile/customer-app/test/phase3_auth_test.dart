@@ -224,7 +224,7 @@ void main() {
         (server) => server.reply(403, {
           'message': 'Your account has been suspended by Buildora Compliance.',
         }),
-        data: {'phone': '9999999999', 'otp': '1234'},
+        data: {'phone': '9999999999', 'otp': '1234', 'name': 'Rajesh Kumar'},
       );
 
       final container = ProviderContainer(
@@ -236,6 +236,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
+      container.read(loginProvider.notifier).updateFullName('Rajesh Kumar');
       container.read(loginProvider.notifier).updatePhone('9876543210');
       final firstOk = await container.read(loginProvider.notifier).submit();
       expect(firstOk, isFalse);
@@ -361,12 +362,14 @@ void main() {
       expect(find.byKey(const Key('orders_guest_prompt')), findsOneWidget);
       await tester.tap(find.byKey(const Key('orders_login_cta')));
       await tester.pumpAndSettle();
-      expect(find.text('Sign in to Your Account'), findsOneWidget);
+      expect(find.text('Welcome to BUILDORA 60'), findsOneWidget);
+      expect(find.byKey(const Key('auth_name_input')), findsOneWidget);
 
       // Invalid phone inline validation check
       await tester.enterText(
+          find.byKey(const Key('auth_name_input')), 'Rajesh Kumar');
+      await tester.enterText(
           find.byKey(const Key('auth_phone_input')), '12345');
-      await tester.tap(find.byKey(const Key('login_submit_otp_btn')));
       await tester.pump();
       expect(find.text('Enter a valid 10-digit Indian mobile number.'),
           findsOneWidget);
@@ -374,6 +377,7 @@ void main() {
       // Valid Indian mobile -> navigates to OTP Verification screen
       await tester.enterText(
           find.byKey(const Key('auth_phone_input')), '9876543210');
+      await tester.pump();
       await tester.tap(find.byKey(const Key('login_submit_otp_btn')));
       await tester.pumpAndSettle();
 
@@ -552,8 +556,9 @@ void main() {
 
       expect(find.text('Create Account'), findsNothing);
       await tester.enterText(
+          find.byKey(const Key('auth_name_input')), 'Rajesh Kumar');
+      await tester.enterText(
           find.byKey(const Key('auth_phone_input')), '501234567');
-      await tester.tap(find.byKey(const Key('login_submit_otp_btn')));
       await tester.pump();
 
       expect(

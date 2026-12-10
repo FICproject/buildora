@@ -26,17 +26,20 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
 
   @override
   void initState() {
     super.initState();
-    final initialPhone = ref.read(loginProvider).phoneInput;
-    _phoneController = TextEditingController(text: initialPhone);
+    final initialState = ref.read(loginProvider);
+    _nameController = TextEditingController(text: initialState.fullNameInput);
+    _phoneController = TextEditingController(text: initialState.phoneInput);
   }
 
   @override
   void dispose() {
+    _nameController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
@@ -131,7 +134,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                             // Main Heading
                             Text(
-                              'Sign in to Your Account',
+                              'Welcome to BUILDORA 60',
                               textAlign: TextAlign.center,
                               style: Theme.of(context)
                                   .textTheme
@@ -146,7 +149,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                             // Subtitle
                             Text(
-                              'Access your orders, wallet, saved addresses\nand more.',
+                              'Sign in to access your Buildora account, orders, and saved details.',
                               textAlign: TextAlign.center,
                               style: Theme.of(context)
                                   .textTheme
@@ -185,6 +188,90 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                             const SizedBox(height: AppSpacing.xxl),
 
+                            // Full Name Label
+                            Text(
+                              'Full Name',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelLarge
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF0F172A),
+                                  ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+
+                            TextField(
+                              key: const Key('auth_name_input'),
+                              controller: _nameController,
+                              enabled: !loginState.isLoading,
+                              keyboardType: TextInputType.name,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              onChanged: notifier.updateFullName,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: 'Enter your full name',
+                                hintStyle: const TextStyle(
+                                  color: Color(0xFF94A3B8),
+                                  fontWeight: FontWeight.w400,
+                                ),
+                                prefixIcon: const Icon(
+                                  Icons.person_outline_rounded,
+                                  size: 20,
+                                  color: Color(0xFF64748B),
+                                ),
+                                filled: true,
+                                fillColor: Colors.white,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 15,
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: loginState.fullNameError != null
+                                        ? AppColors.error
+                                        : const Color(0xFFE2E8F0),
+                                    width: 1.2,
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: loginState.fullNameError != null
+                                        ? AppColors.error
+                                        : AppColors.brandBlue800,
+                                    width: 1.6,
+                                  ),
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(
+                                    color: Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            if (loginState.fullNameError != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                loginState.fullNameError!,
+                                style: const TextStyle(
+                                  color: AppColors.error,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+
+                            const SizedBox(height: AppSpacing.md),
+
                             // Mobile Number Label
                             Text(
                               'Mobile Number',
@@ -198,7 +285,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                             const SizedBox(height: AppSpacing.sm),
 
-                            // Single clean Mobile Number Input
+                            // Mobile Number Input with +91 prefix
                             TextField(
                               key: const Key('auth_phone_input'),
                               controller: _phoneController,
@@ -212,22 +299,44 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 LengthLimitingTextInputFormatter(15),
                               ],
                               onChanged: notifier.updatePhone,
-                              onSubmitted: (_) => _handleSubmitOtp(),
+                              onSubmitted: (_) {
+                                if (loginState.isFormValid) {
+                                  _handleSubmitOtp();
+                                }
+                              },
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.textPrimary,
                               ),
                               decoration: InputDecoration(
-                                hintText: 'Enter mobile number',
+                                hintText: 'Enter 10-digit mobile number',
                                 hintStyle: const TextStyle(
                                   color: Color(0xFF94A3B8),
                                   fontWeight: FontWeight.w400,
                                 ),
-                                prefixIcon: const Icon(
-                                  Icons.phone_outlined,
-                                  size: 20,
-                                  color: Color(0xFF64748B),
+                                prefixIcon: const Padding(
+                                  padding: EdgeInsets.only(
+                                    left: 14,
+                                    right: 8,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '+91',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF334155),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                prefixIconConstraints: const BoxConstraints(
+                                  minWidth: 0,
+                                  minHeight: 0,
                                 ),
                                 filled: true,
                                 fillColor: Colors.white,
@@ -287,20 +396,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                             const SizedBox(height: AppSpacing.lg),
 
-                            // Primary Solid Orange CTA
+                            // Primary CTA
                             SizedBox(
                               height: 52,
                               child: ElevatedButton(
                                 key: const Key('login_submit_otp_btn'),
-                                onPressed: loginState.isLoading
-                                    ? null
-                                    : _handleSubmitOtp,
+                                onPressed:
+                                    loginState.isLoading || !loginState.isFormValid
+                                        ? null
+                                        : _handleSubmitOtp,
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.brandOrange500,
                                   foregroundColor: Colors.white,
                                   disabledBackgroundColor: AppColors
                                       .brandOrange500
-                                      .withValues(alpha: 0.65),
+                                      .withValues(alpha: 0.45),
+                                  disabledForegroundColor:
+                                      Colors.white.withValues(alpha: 0.85),
                                   elevation: 0,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
@@ -324,10 +436,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           ),
                                         ),
                                       )
-                                    : const Text('Login / Sign Up with OTP'),
+                                    : const Text('Continue'),
                               ),
                             ),
-                            const SizedBox(height: 150),
+                            const SizedBox(height: AppSpacing.md),
+                            const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.verified_user_outlined,
+                                  size: 16,
+                                  color: Color(0xFF059669),
+                                ),
+                                SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    'Instant OTP Verification • Safe & Encrypted',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF64748B),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 120),
                           ],
                         ),
                       ),

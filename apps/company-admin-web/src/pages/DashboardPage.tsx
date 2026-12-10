@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Store,
@@ -13,6 +13,9 @@ import {
   ArrowRight,
   Bell,
   RefreshCw,
+  Filter,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 import { adminApi, formatINR, formatDate, formatDateTime } from '../services/adminApi';
 import { useAdminAuthStore } from '../store/useAdminAuthStore';
@@ -83,6 +86,29 @@ const OverviewSummaryCard: React.FC<SummaryCardProps> = ({
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [period, setPeriod] = useState('30d');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFilterOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  const selectedPreset = DATE_PRESETS.find((p) => p.id === period) || DATE_PRESETS[2];
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<any>(null);
@@ -154,21 +180,55 @@ export const DashboardPage: React.FC = () => {
         title="Company Overview"
         description="Monitor your vendors, approvals, orders and payments in one place."
         actions={
-          <div className="flex flex-wrap items-center gap-1 bg-white border border-[#E8E5D9] rounded-lg p-1 shadow-card max-w-full">
-            {DATE_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setPeriod(p.id)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                  period === p.id
-                    ? 'bg-[#EFD30B] text-[#1A1A19] font-semibold'
-                    : 'text-[#6F6E65] hover:text-[#25251F] hover:bg-[#F2F0E8]'
-                }`}
+          <div ref={filterRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setFilterOpen((prev) => !prev)}
+              aria-expanded={filterOpen}
+              aria-haspopup="listbox"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-[#E8E5D9] hover:border-[#D5D1C2] shadow-card text-xs font-semibold text-[#25251F] transition-colors cursor-pointer"
+            >
+              <Filter className="w-3.5 h-3.5 text-[#6F6E65]" />
+              <span>Filter:</span>
+              <span className="px-2 py-0.5 rounded bg-[#EFD30B] text-[#1A1A19] font-bold">
+                {selectedPreset.label}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-[#6F6E65] transition-transform ${filterOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {filterOpen && (
+              <div
+                role="listbox"
+                aria-label="Date range filter"
+                className="absolute right-0 mt-1.5 w-48 bg-white border border-[#E8E5D9] rounded-xl shadow-lg py-1 z-30"
               >
-                {p.label}
-              </button>
-            ))}
+                {DATE_PRESETS.map((p) => {
+                  const isActive = period === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onClick={() => {
+                        setPeriod(p.id);
+                        setFilterOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+                        isActive
+                          ? 'bg-[#FEFCE8] text-[#1A1A19] font-bold'
+                          : 'text-[#25251F] hover:bg-[#F2F0E8] font-medium'
+                      }`}
+                    >
+                      <span>{p.label}</span>
+                      {isActive && <Check className="w-3.5 h-3.5 text-[#1A1A19]" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         }
       />

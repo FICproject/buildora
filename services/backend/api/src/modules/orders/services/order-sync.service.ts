@@ -649,7 +649,7 @@ class OrderSyncService {
         vendorId,
         tenantId,
         customerId: order.customerId,
-        customerName: order.customerName || addr.recipientName || 'Site Customer',
+        customerName: order.customerName || addr.recipientName || 'Verified Customer',
         customerPhone: order.customerPhone || addr.mobile || '',
         deliveryAddress:
           typeof addr === 'object'
@@ -657,7 +657,7 @@ class OrderSyncService {
             : {
                 id: 'addr-order',
                 type: 'WORK',
-                recipientName: order.customerName || 'Site Customer',
+                recipientName: order.customerName || 'Verified Customer',
                 mobile: order.customerPhone || '',
                 building: addressText,
                 street: '',

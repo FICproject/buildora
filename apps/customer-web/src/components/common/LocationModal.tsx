@@ -31,6 +31,7 @@ export type AddressModalStep =
 export const LocationModal: React.FC = () => {
   const {
     isModalOpen,
+    editingAddress,
     closeLocationModal,
     pincode,
     locality,
@@ -39,7 +40,7 @@ export const LocationModal: React.FC = () => {
     selectSavedAddress
   } = useLocationStore();
 
-  const { user, addresses, addAddress } = useAuthStore();
+  const { user, addresses, addAddress, updateAddress } = useAuthStore();
 
   // Active Wizard Step: SELECT_ADDRESS (1) | SEARCH_LOCATION (2 & 3) | LOCATION_DETAILS (4)
   const [step, setStep] = useState<AddressModalStep>('SELECT_ADDRESS');
@@ -81,36 +82,65 @@ export const LocationModal: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null);
 
-  // Synchronize state whenever modal opens or addresses change
+  // Synchronize state whenever modal opens or editingAddress changes
   useEffect(() => {
-    if (isModalOpen) {
-      setFormError(null);
-      setFieldErrors({});
-      setSearchError(null);
-      setSaveSuccessMessage(null);
-      setSearchQuery('');
-      setSuggestions([]);
-      setHasSearched(false);
+    if (!isModalOpen) return;
+    setFormError(null);
+    setFieldErrors({});
+    setSearchError(null);
+    setSaveSuccessMessage(null);
+    setSearchQuery('');
+    setSuggestions([]);
+    setHasSearched(false);
 
-      const validAddrs = (addresses || []).filter(Boolean);
-      if (validAddrs.length > 0) {
-        setStep('SELECT_ADDRESS');
-        const active =
-          validAddrs.find((a) => a.id === selectedAddressId) ||
-          validAddrs.find((a) => a.isDefault) ||
-          validAddrs[0];
-        setSelectedAddrId(active?.id || '');
-      } else {
-        // If no addresses yet, present Select Address with prominent Add New Address option
-        setStep('SELECT_ADDRESS');
-        setSelectedAddrId('');
+    if (editingAddress) {
+      setStep('MANUAL_ADDRESS');
+      setAddrType(editingAddress.type || 'HOME');
+      setBuilding(editingAddress.building || '');
+      setApartmentName('');
+      setStreet(editingAddress.street || '');
+      setAreaLocality(editingAddress.area || '');
+      setLandmark(editingAddress.landmark || '');
+      setCity(editingAddress.city || '');
+      setStateName(editingAddress.state || '');
+      setSelectedPincode(editingAddress.pincode || '');
+      setReceiverName(editingAddress.recipientName || user?.name || '');
+      setReceiverPhone(
+        (editingAddress.mobile || user?.phone || '').replace(/\D/g, '').slice(-10)
+      );
+      if (editingAddress.latitude && editingAddress.longitude) {
+        setSelectedLat(editingAddress.latitude);
+        setSelectedLng(editingAddress.longitude);
       }
-
-      // Pre-fill user defaults
-      setReceiverName(user?.name || '');
-      setReceiverPhone(user?.phone ? user.phone.replace(/\D/g, '').slice(-10) : '');
+      return;
     }
-  }, [isModalOpen, addresses, selectedAddressId, user]);
+
+    const validAddrs = (addresses || []).filter(Boolean);
+    if (validAddrs.length > 0) {
+      setStep('SELECT_ADDRESS');
+      const active =
+        validAddrs.find((a) => a.id === selectedAddressId) ||
+        validAddrs.find((a) => a.isDefault) ||
+        validAddrs[0];
+      setSelectedAddrId(active?.id || '');
+    } else {
+      setStep('SELECT_ADDRESS');
+      setSelectedAddrId('');
+    }
+
+    setBuilding('');
+    setApartmentName('');
+    setStreet('');
+    setAreaLocality('');
+    setLandmark('');
+    setCity('');
+    setStateName('');
+    setSelectedPincode('');
+    setAddrType('HOME');
+    setReceiverName(user?.name || '');
+    setReceiverPhone(user?.phone ? user.phone.replace(/\D/g, '').slice(-10) : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isModalOpen, editingAddress]);
 
   // Handle Search Input with debounce and stale-request cancellation
   useEffect(() => {
@@ -314,6 +344,22 @@ export const LocationModal: React.FC = () => {
         fullAddress: formattedFull
       };
 
+      if (editingAddress) {
+        await updateAddress(editingAddress.id, {
+          ...newAddrPayload,
+          isDefault: editingAddress.isDefault,
+          latitude: editingAddress.latitude,
+          longitude: editingAddress.longitude,
+        });
+        setSaveSuccessMessage('Address updated successfully!');
+        setIsSaving(false);
+        setTimeout(() => {
+          closeLocationModal();
+          setSaveSuccessMessage(null);
+        }, 350);
+        return;
+      }
+
       await addAddress(newAddrPayload);
 
       // Fetch the updated addresses to find the new ID or fall back to newest
@@ -424,7 +470,9 @@ export const LocationModal: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              if (step === 'LOCATION_DETAILS' || step === 'MANUAL_ADDRESS') {
+              if (editingAddress) {
+                closeLocationModal();
+              } else if (step === 'LOCATION_DETAILS' || step === 'MANUAL_ADDRESS') {
                 setStep('SEARCH_LOCATION');
               } else {
                 setStep('SELECT_ADDRESS');
@@ -436,7 +484,11 @@ export const LocationModal: React.FC = () => {
             <ArrowLeft className="w-5 h-5" />
           </button>
           <h3 className="text-lg font-bold text-slate-900 leading-tight">
-            {step === 'MANUAL_ADDRESS' ? 'Enter Address Manually' : 'Add Address Details'}
+            {editingAddress
+              ? 'Edit Address Details'
+              : step === 'MANUAL_ADDRESS'
+              ? 'Enter Address Manually'
+              : 'Add Address Details'}
           </h3>
         </div>
         <button

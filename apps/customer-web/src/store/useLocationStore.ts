@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { SERVICEABLE_PINCODES, checkBengaluruServiceability, ServiceabilityResult } from '@buildora/constants';
+import { Address } from '@buildora/types';
 import { api } from '../services/api';
 
 export interface LocationState {
@@ -15,6 +16,7 @@ export interface LocationState {
   warehouseName: string;
   dispatchStatus: 'ACTIVE_DISPATCH' | 'SCHEDULED_DISPATCH' | 'UNDER_VERIFICATION' | 'UNSERVICEABLE';
   isModalOpen: boolean;
+  editingAddress: Address | null;
   isLoading: boolean;
   lastVerifiedAt: string;
 
@@ -26,6 +28,7 @@ export interface LocationState {
   detectCurrentLocation: () => Promise<{ success: boolean; message: string }>;
   selectSavedAddress: (address: { id?: string; label?: string; fullAddress?: string; pincode: string; locality?: string; city?: string }) => Promise<void>;
   openLocationModal: () => void;
+  openEditAddressModal: (address: Address) => void;
   closeLocationModal: () => void;
 }
 
@@ -46,6 +49,7 @@ export const useLocationStore = create<LocationState>()(
       selectedAddressLabel: null,
       selectedAddressFull: null,
       isModalOpen: false,
+      editingAddress: null,
       isLoading: false,
       lastVerifiedAt: new Date().toISOString(),
 
@@ -215,8 +219,9 @@ export const useLocationStore = create<LocationState>()(
         }
       },
 
-      openLocationModal: () => set({ isModalOpen: true }),
-      closeLocationModal: () => set({ isModalOpen: false })
+      openLocationModal: () => set({ isModalOpen: true, editingAddress: null }),
+      openEditAddressModal: (address) => set({ isModalOpen: true, editingAddress: address }),
+      closeLocationModal: () => set({ isModalOpen: false, editingAddress: null })
     }),
     {
       name: 'buildora-location-storage'

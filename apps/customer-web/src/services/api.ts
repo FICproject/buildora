@@ -808,10 +808,14 @@ export const api = {
 
   async verifyOtp(
     phone: string,
-    otp: string
+    otp: string,
+    name?: string,
+    confirmNameUpdate?: boolean
   ): Promise<{
     success: boolean;
     message: string;
+    isNewCustomer?: boolean;
+    nameMismatch?: { existingName: string; submittedName: string };
     token?: string;
     refreshToken?: string;
     expiresIn?: number;
@@ -819,7 +823,12 @@ export const api = {
     statusCode?: number;
     user?: CustomerProfile;
   }> {
-    return postJson('/auth/verify-otp', { phone, otp });
+    return postJson('/auth/verify-otp', {
+      phone,
+      otp,
+      ...(name && name.trim() ? { name: name.trim() } : {}),
+      ...(confirmNameUpdate ? { confirmNameUpdate: true } : {}),
+    });
   },
 
   async refreshAuthSession(refreshToken: string): Promise<{
@@ -949,6 +958,33 @@ export const api = {
       {
         method: 'POST',
         body: JSON.stringify(address)
+      },
+      null
+    );
+  },
+
+  async updateAddress(id: string, address: Partial<Address>): Promise<Address | null> {
+    if (!getStoredToken()) {
+      return null;
+    }
+    return request<Address | null>(
+      `/customer/addresses/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(address)
+      },
+      null
+    );
+  },
+
+  async setDefaultAddress(id: string): Promise<Address[] | null> {
+    if (!getStoredToken()) {
+      return null;
+    }
+    return request<Address[] | null>(
+      `/customer/addresses/${encodeURIComponent(id)}/default`,
+      {
+        method: 'PATCH'
       },
       null
     );

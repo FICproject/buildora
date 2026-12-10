@@ -24,7 +24,9 @@ import {
   DispatchAssignmentModel,
   VendorInvoiceModel,
   CompanySystemAlertModel,
+  PlatformOrderModel,
 } from '../../../database/platform-persistence.service';
+import { isCustomerSeedDemo, sanitizeCustomerName } from '../../customer/customer-profile.util';
 import { taxonomyService } from '../../catalogue/services/taxonomy.service';
 import {
   DEFAULT_TENANT_ID,
@@ -401,6 +403,9 @@ export class CompanyAdminDataService implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     await this.hydrateFromMongo();
+    await this.backfillHistoricalOrderCustomerNames().catch((err) =>
+      this.logger.warn(`Historical order customer name backfill skipped: ${err?.message || err}`)
+    );
   }
 
   private seedInitialData(): void {
@@ -2522,6 +2527,103 @@ export class CompanyAdminDataService implements OnModuleInit {
     };
   }
 
+  private isGenericPlaceholderCustomerName(rawName: any, customerId?: string, phone?: string): boolean {
+    const trimmed = String(rawName || '').trim();
+    if (!trimmed) return true;
+    const lower = trimmed.toLowerCase().replace(/\s+/g, ' ');
+    if (lower === 'customer' || lower === 'site customer' || lower === 'verified customer') {
+      return true;
+    }
+    return !sanitizeCustomerName(trimmed, isCustomerSeedDemo(customerId, phone));
+  }
+
+  resolveOrderCustomerDisplayName(ord: any): string {
+    const seedDemo = isCustomerSeedDemo(ord?.customerId, ord?.customerPhone);
+    const directClean = sanitizeCustomerName(ord?.customerName, seedDemo);
+    if (directClean && !this.isGenericPlaceholderCustomerName(directClean, ord?.customerId, ord?.customerPhone)) {
+      return directClean;
+    }
+    if (ord?.customerId) {
+      const cust = this.customers.get(String(ord.customerId));
+      const profileClean = sanitizeCustomerName(cust?.name, seedDemo);
+      if (profileClean) {
+        return profileClean;
+      }
+    }
+    const addrName = sanitizeCustomerName(ord?.deliveryAddress?.recipientName, seedDemo);
+    return addrName || 'Customer';
+  }
+
+  async backfillHistoricalOrderCustomerNames(): Promise<{
+    updatedOrders: number;
+    updatedVendorOrders: number;
+    unmappedOrderIds: string[];
+  }> {
+    let updatedOrders = 0;
+    let updatedVendorOrders = 0;
+    const unmappedOrderIds: string[] = [];
+
+    const resolveFromProfileOnly = (ord: any): string | null => {
+      if (!ord?.customerId) return null;
+      const cust = this.customers.get(String(ord.customerId));
+      if (!cust) return null;
+      const seedDemo = isCustomerSeedDemo(cust.id, cust.phone);
+      const profileName = sanitizeCustomerName(cust.name, seedDemo);
+      return profileName || null;
+    };
+
+    for (const ord of dbStore.orders) {
+      const anyOrd = ord as any;
+      if (!this.isGenericPlaceholderCustomerName(anyOrd.customerName, anyOrd.customerId, anyOrd.customerPhone)) {
+        continue;
+      }
+      const realName = resolveFromProfileOnly(anyOrd);
+      if (realName) {
+        anyOrd.customerName = realName;
+        updatedOrders += 1;
+        await platformPersistenceService.upsert(PlatformOrderModel, anyOrd, 'id', {
+          throwOnError: false,
+          retries: 1,
+        });
+      } else {
+        unmappedOrderIds.push(anyOrd.orderNumber || anyOrd.id);
+      }
+    }
+
+    for (const vo of vendorOrders) {
+      const anyVo = vo as any;
+      if (!this.isGenericPlaceholderCustomerName(anyVo.customerName, anyVo.customerId, anyVo.customerPhone)) {
+        continue;
+      }
+      const realName = resolveFromProfileOnly(anyVo);
+      if (realName) {
+        anyVo.customerName = realName;
+        updatedVendorOrders += 1;
+      }
+    }
+
+    for (const extra of this.tenantOrders) {
+      if (!this.isGenericPlaceholderCustomerName(extra.customerName, extra.customerId, extra.customerPhone)) {
+        continue;
+      }
+      const realName = resolveFromProfileOnly(extra);
+      if (realName) {
+        extra.customerName = realName;
+        updatedOrders += 1;
+      } else {
+        unmappedOrderIds.push(extra.orderNumber || extra.id);
+      }
+    }
+
+    if (updatedOrders > 0 || updatedVendorOrders > 0) {
+      this.logger.log(
+        `Backfilled customerName on ${updatedOrders} orders and ${updatedVendorOrders} vendor orders (unmapped: ${unmappedOrderIds.length})`
+      );
+    }
+
+    return { updatedOrders, updatedVendorOrders, unmappedOrderIds };
+  }
+
   getTenantOrders(tenantId: string) {
     const results: any[] = [];
     const seen = new Set<string>();
@@ -2535,7 +2637,7 @@ export class CompanyAdminDataService implements OnModuleInit {
           ...ord,
           tenantId: DEFAULT_TENANT_ID,
           totalAmount: anyOrd.totalAmount ?? ord.grandTotal ?? 0,
-          customerName: anyOrd.customerName || addr?.recipientName || 'Customer',
+          customerName: this.resolveOrderCustomerDisplayName(anyOrd),
           customerPhone: anyOrd.customerPhone || addr?.mobile || '',
           deliveryAddress:
             typeof addr === 'string'
@@ -2562,7 +2664,7 @@ export class CompanyAdminDataService implements OnModuleInit {
           ...vo,
           tenantId: DEFAULT_TENANT_ID,
           totalAmount: Number(computedTotal || 0),
-          customerName: anyVo.customerName || addr?.recipientName || 'Customer',
+          customerName: this.resolveOrderCustomerDisplayName(anyVo),
           customerPhone: anyVo.customerPhone || addr?.mobile || '',
           paymentStatus: anyVo.paymentStatus || 'PAID',
           dispatchInfo: assignment || null,
@@ -2575,6 +2677,7 @@ export class CompanyAdminDataService implements OnModuleInit {
       if (extra.tenantId === tenantId && !seen.has(extra.id)) {
         results.push({
           ...extra,
+          customerName: this.resolveOrderCustomerDisplayName(extra),
           dispatchInfo: this.dispatchAssignments.get(extra.id) || null,
         });
       }

@@ -72,10 +72,16 @@ interface AuthStoreState {
     devOtp?: string;
     devOtpHint?: string;
   }>;
-  verifyOtp: (phone: string, otp: string) => Promise<{
+  verifyOtp: (
+    phone: string,
+    otp: string,
+    name?: string,
+    confirmNameUpdate?: boolean
+  ) => Promise<{
     success: boolean;
     message: string;
     redirectTo?: string | null;
+    nameMismatch?: { existingName: string; submittedName: string };
   }>;
   logout: () => void;
   updateProfile: (
@@ -83,9 +89,9 @@ interface AuthStoreState {
     options?: { throwOnError?: boolean }
   ) => Promise<void>;
   addAddress: (address: Omit<Address, 'id'>) => Promise<void>;
-  updateAddress: (id: string, address: Partial<Address>) => void;
+  updateAddress: (id: string, address: Partial<Address>) => Promise<void>;
   deleteAddress: (id: string) => Promise<void>;
-  setDefaultAddress: (id: string) => void;
+  setDefaultAddress: (id: string) => Promise<void>;
   deductWalletBalance: (amount: number) => void;
   addWalletBalance: (amount: number) => void;
   setWalletBalance: (balance: number) => void;
@@ -200,9 +206,9 @@ export const useAuthStore = create<AuthStoreState>()(
         }
       },
 
-      verifyOtp: async (phone, otp) => {
+      verifyOtp: async (phone, otp, name, confirmNameUpdate) => {
         try {
-          const res = await api.verifyOtp(phone, otp);
+          const res = await api.verifyOtp(phone, otp, name, confirmNameUpdate);
           if (res.success && res.user && res.token) {
             const pending = get().pendingAction;
             const dest = get().intendedDestination;
@@ -278,6 +284,7 @@ export const useAuthStore = create<AuthStoreState>()(
               success: true,
               message: res.message || 'Signed in successfully!',
               redirectTo,
+              nameMismatch: res.nameMismatch,
             };
           }
           return { success: false, message: res.message || 'Invalid OTP' };
@@ -359,7 +366,20 @@ export const useAuthStore = create<AuthStoreState>()(
         });
       },
 
-      updateAddress: (id, updated) => {
+      updateAddress: async (id, updated) => {
+        try {
+          const remote = await api.updateAddress(id, updated);
+          if (remote && remote.id) {
+            set((state) => ({
+              addresses: state.addresses.map((addr) =>
+                addr.id === id ? { ...addr, ...remote } : addr
+              ),
+            }));
+            return;
+          }
+        } catch {
+          // Fallback to local state update
+        }
         set((state) => ({
           addresses: state.addresses.map((addr) =>
             addr.id === id ? { ...addr, ...updated } : addr
@@ -378,7 +398,16 @@ export const useAuthStore = create<AuthStoreState>()(
         }));
       },
 
-      setDefaultAddress: (id) => {
+      setDefaultAddress: async (id) => {
+        try {
+          const updatedList = await api.setDefaultAddress(id);
+          if (Array.isArray(updatedList) && updatedList.length > 0) {
+            set({ addresses: updatedList });
+            return;
+          }
+        } catch {
+          // Fallback to local state update
+        }
         set((state) => ({
           addresses: state.addresses.map((addr) => ({
             ...addr,

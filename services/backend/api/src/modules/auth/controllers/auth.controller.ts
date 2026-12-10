@@ -33,6 +33,7 @@ import {
   resolveCustomerNameParts,
   sanitizeCustomerEmail,
   sanitizeCustomerName,
+  validateCustomerFullName,
 } from '../../customer/customer-profile.util';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
@@ -140,12 +141,19 @@ function enforceIpRateLimit(key: string): void {
 @Controller('api/v1/auth')
 export class AuthController {
   @Post('request-otp')
-  async requestOtp(@Body() body: { phone?: string }, @Req() req?: any) {
+  async requestOtp(@Body() body: { phone?: string; name?: string }, @Req() req?: any) {
     enforceIpRateLimit(`send:${getClientIp(req)}`);
 
     const cleanPhone = String(body?.phone || '').replace(/\D/g, '').slice(-10);
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
       throw new BadRequestException('Please provide a valid 10-digit Indian mobile number.');
+    }
+
+    if (body?.name !== undefined && String(body.name).trim() !== '') {
+      const nameCheck = validateCustomerFullName(body.name);
+      if (!nameCheck.valid) {
+        throw new BadRequestException(nameCheck.error || 'Please enter a valid full name.');
+      }
     }
 
     const now = Date.now();
@@ -252,6 +260,7 @@ export class AuthController {
       firstName?: string;
       lastName?: string;
       email?: string;
+      confirmNameUpdate?: boolean;
     },
     @Req() req?: any
   ) {
@@ -260,6 +269,13 @@ export class AuthController {
     const cleanPhone = String(body?.phone || '').replace(/\D/g, '').slice(-10);
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
       throw new BadRequestException('Please provide a valid 10-digit Indian mobile number.');
+    }
+
+    if (body?.name !== undefined && String(body.name).trim() !== '') {
+      const nameCheck = validateCustomerFullName(body.name);
+      if (!nameCheck.valid) {
+        throw new BadRequestException(nameCheck.error || 'Please enter a valid full name.');
+      }
     }
 
     const cleanOtp = String(body?.otp || '').trim();
@@ -360,6 +376,36 @@ export class AuthController {
     );
     const providedEmail = sanitizeCustomerEmail(body?.email, isSeedDemo);
 
+    let nameMismatch: { existingName: string; submittedName: string } | undefined;
+
+    if (existing && providedNameParts.name) {
+      const existingCleanName = sanitizeCustomerName(existing.name, isSeedDemo);
+      if (!existingCleanName) {
+        // Existing record had no real name yet (e.g. legacy OTP-only signup) -> populate safely
+        existing.name = providedNameParts.name;
+        existing.firstName = providedNameParts.firstName;
+        existing.lastName = providedNameParts.lastName;
+        existing.updatedAt = new Date().toISOString();
+        companyAdminDataService.customers.set(existing.id, existing);
+        await companyAdminPersistenceService.upsert(CompanyCustomerModel, existing);
+      } else if (existingCleanName.toLowerCase() !== providedNameParts.name.toLowerCase()) {
+        if (body?.confirmNameUpdate === true) {
+          existing.name = providedNameParts.name;
+          existing.firstName = providedNameParts.firstName;
+          existing.lastName = providedNameParts.lastName;
+          existing.updatedAt = new Date().toISOString();
+          companyAdminDataService.customers.set(existing.id, existing);
+          await companyAdminPersistenceService.upsert(CompanyCustomerModel, existing);
+        } else {
+          // Preserve existing saved name and return mismatch for explicit confirmation
+          nameMismatch = {
+            existingName: existingCleanName,
+            submittedName: providedNameParts.name,
+          };
+        }
+      }
+    }
+
     const customerRecord: any = existing || {
       id: customerId,
       tenantId: 'tenant-buildora-blr',
@@ -423,6 +469,8 @@ export class AuthController {
     return {
       success: true,
       message: 'Authentication successful',
+      isNewCustomer: !existing,
+      ...(nameMismatch ? { nameMismatch } : {}),
       token: accessToken,
       refreshToken,
       expiresIn,

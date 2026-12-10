@@ -4,6 +4,7 @@ import '../../../../constants/app_constants.dart';
 import '../../../../core/auth/auth_foundation_notifier.dart';
 import '../../../../providers/core_providers.dart';
 import '../../data/datasources/auth_remote_datasource.dart';
+import '../../data/models/auth_models.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/customer_user.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -104,6 +105,7 @@ class AuthDraftNotifier extends Notifier<AuthDraftState> {
   void saveLoginDraft({
     required AuthCountry country,
     required String phoneDigits,
+    String fullName = '',
     String? redirectTo,
     String? devOtp,
     int cooldownSeconds = 30,
@@ -113,6 +115,7 @@ class AuthDraftNotifier extends Notifier<AuthDraftState> {
       isRegistrationFlow: false,
       selectedCountry: country,
       phoneDigits: phoneDigits,
+      fullName: fullName,
       redirectTo: redirectTo ?? state.redirectTo,
       devOtp: devOtp,
       clearDevOtp: devOtp == null,
@@ -187,6 +190,8 @@ final authDraftProvider =
 class LoginState {
   final AuthFlowPhase phase;
   final AuthCountry country;
+  final String fullNameInput;
+  final String? fullNameError;
   final String phoneInput;
   final String? phoneError;
   final String? serverError;
@@ -195,6 +200,8 @@ class LoginState {
   const LoginState({
     this.phase = AuthFlowPhase.unauthenticated,
     this.country = AuthCountry.india,
+    this.fullNameInput = '',
+    this.fullNameError,
     this.phoneInput = '',
     this.phoneError,
     this.serverError,
@@ -203,9 +210,16 @@ class LoginState {
 
   bool get isLoading => phase == AuthFlowPhase.loading;
 
+  bool get isFormValid =>
+      LoginNotifier.validateFullName(fullNameInput) == null &&
+      country.validateMobile(phoneInput) == null;
+
   LoginState copyWith({
     AuthFlowPhase? phase,
     AuthCountry? country,
+    String? fullNameInput,
+    String? fullNameError,
+    bool clearFullNameError = false,
     String? phoneInput,
     String? phoneError,
     bool clearPhoneError = false,
@@ -216,6 +230,9 @@ class LoginState {
     return LoginState(
       phase: phase ?? this.phase,
       country: country ?? this.country,
+      fullNameInput: fullNameInput ?? this.fullNameInput,
+      fullNameError:
+          clearFullNameError ? null : (fullNameError ?? this.fullNameError),
       phoneInput: phoneInput ?? this.phoneInput,
       phoneError: clearPhoneError ? null : (phoneError ?? this.phoneError),
       serverError: clearServerError ? null : (serverError ?? this.serverError),
@@ -227,8 +244,36 @@ class LoginState {
 class LoginNotifier extends Notifier<LoginState> {
   bool _requestInFlight = false;
 
+  static String? validateFullName(String raw) {
+    final trimmed = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (trimmed.isEmpty) {
+      return 'Please enter your full name.';
+    }
+    if (trimmed.length < 2) {
+      return 'Full name must be at least 2 characters.';
+    }
+    final lower = trimmed.toLowerCase();
+    if (lower == 'buildora customer' || lower == 'arjun verma') {
+      return 'Please enter your actual full name.';
+    }
+    final hasLetter = RegExp(r'[A-Za-z\u0900-\u0D7F]').hasMatch(trimmed);
+    if (!hasLetter) {
+      return 'Full name cannot contain only numbers or special characters.';
+    }
+    return null;
+  }
+
   @override
   LoginState build() => const LoginState();
+
+  void updateFullName(String value) {
+    state = state.copyWith(
+      fullNameInput: value,
+      clearFullNameError: true,
+      clearServerError: true,
+      phase: AuthFlowPhase.unauthenticated,
+    );
+  }
 
   void selectCountry(AuthCountry country) {
     state = state.copyWith(
@@ -250,7 +295,8 @@ class LoginNotifier extends Notifier<LoginState> {
         : digits;
     state = state.copyWith(
       phoneInput: clipped,
-      clearPhoneError: true,
+      phoneError: clipped.isEmpty ? null : state.country.validateMobile(clipped),
+      clearPhoneError: clipped.isEmpty || state.country.validateMobile(clipped) == null,
       clearServerError: true,
       phase: AuthFlowPhase.unauthenticated,
     );
@@ -259,20 +305,26 @@ class LoginNotifier extends Notifier<LoginState> {
   Future<bool> submit({String? redirectTo}) async {
     if (_requestInFlight || state.isLoading) return false;
 
+    final nameValidation = validateFullName(state.fullNameInput);
     final phoneValidation = state.country.validateMobile(state.phoneInput);
-    if (phoneValidation != null) {
+    if (nameValidation != null || phoneValidation != null) {
       state = state.copyWith(
         phase: AuthFlowPhase.error,
+        fullNameError: nameValidation,
+        clearFullNameError: nameValidation == null,
         phoneError: phoneValidation,
+        clearPhoneError: phoneValidation == null,
         clearServerError: true,
         shakeKey: state.shakeKey + 1,
       );
       return false;
     }
 
+    final cleanName = state.fullNameInput.trim().replaceAll(RegExp(r'\s+'), ' ');
     _requestInFlight = true;
     state = state.copyWith(
       phase: AuthFlowPhase.loading,
+      clearFullNameError: true,
       clearPhoneError: true,
       clearServerError: true,
     );
@@ -284,6 +336,7 @@ class LoginNotifier extends Notifier<LoginState> {
       ref.read(authDraftProvider.notifier).saveLoginDraft(
             country: state.country,
             phoneDigits: state.phoneInput,
+            fullName: cleanName,
             redirectTo: redirectTo,
             devOtp: result.devOtp,
             cooldownSeconds: result.cooldownSeconds,
@@ -426,7 +479,8 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
         : digits;
     state = state.copyWith(
       phoneInput: clipped,
-      clearPhoneError: true,
+      phoneError: clipped.isEmpty ? null : state.country.validateMobile(clipped),
+      clearPhoneError: clipped.isEmpty || state.country.validateMobile(clipped) == null,
       clearServerError: true,
       phase: AuthFlowPhase.unauthenticated,
     );
@@ -539,6 +593,7 @@ class OtpVerificationState {
   final String? successMessage;
   final bool isResending;
   final int shakeKey;
+  final NameMismatchInfo? nameMismatch;
 
   const OtpVerificationState({
     this.phase = AuthFlowPhase.otpSent,
@@ -548,6 +603,7 @@ class OtpVerificationState {
     this.successMessage,
     this.isResending = false,
     this.shakeKey = 0,
+    this.nameMismatch,
   });
 
   bool get isVerifying => phase == AuthFlowPhase.verifyingOtp;
@@ -565,6 +621,8 @@ class OtpVerificationState {
     bool clearSuccess = false,
     bool? isResending,
     int? shakeKey,
+    NameMismatchInfo? nameMismatch,
+    bool clearNameMismatch = false,
   }) {
     return OtpVerificationState(
       phase: phase ?? this.phase,
@@ -576,6 +634,8 @@ class OtpVerificationState {
           clearSuccess ? null : (successMessage ?? this.successMessage),
       isResending: isResending ?? this.isResending,
       shakeKey: shakeKey ?? this.shakeKey,
+      nameMismatch:
+          clearNameMismatch ? null : (nameMismatch ?? this.nameMismatch),
     );
   }
 }
@@ -677,10 +737,10 @@ class OtpVerificationNotifier extends Notifier<OtpVerificationState> {
     );
 
     try {
-      await ref.read(authRepositoryProvider).verifyOtp(
+      final session = await ref.read(authRepositoryProvider).verifyOtp(
             phone: draft.phoneDigits,
             otp: cleanOtp,
-            name: draft.isRegistrationFlow && draft.fullName.trim().isNotEmpty
+            name: draft.fullName.trim().isNotEmpty
                 ? draft.fullName.trim()
                 : null,
             email: draft.isRegistrationFlow && draft.email.trim().isNotEmpty
@@ -691,6 +751,8 @@ class OtpVerificationNotifier extends Notifier<OtpVerificationState> {
       state = state.copyWith(
         phase: AuthFlowPhase.authenticated,
         successMessage: 'Mobile number verified! Signing you in...',
+        nameMismatch: session.nameMismatch,
+        clearNameMismatch: session.nameMismatch == null,
         clearError: true,
       );
       return true;
@@ -761,6 +823,25 @@ class OtpVerificationNotifier extends Notifier<OtpVerificationState> {
       return false;
     } finally {
       _resendingLock = false;
+    }
+  }
+
+  Future<void> confirmProfileNameUpdate(String newName) async {
+    final trimmed = newName.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (trimmed.isEmpty) return;
+    try {
+      final updated = await ref
+          .read(authRemoteDataSourceProvider)
+          .updateProfile(<String, dynamic>{'name': trimmed});
+      if (updated != null && updated.name.trim().isNotEmpty) {
+        ref
+            .read(authFoundationProvider.notifier)
+            .updateDisplayName(updated.name);
+      }
+    } catch (_) {
+      // Keep existing authenticated session if profile update fails
+    } finally {
+      state = state.copyWith(clearNameMismatch: true);
     }
   }
 }

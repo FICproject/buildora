@@ -178,8 +178,8 @@ export const CartPage: React.FC = () => {
             : targetSaved.type === 'CONSTRUCTION_SITE'
               ? 'Job Site'
               : 'Home',
-        recipientName: targetSaved.recipientName || user?.name || 'Buildora Customer',
-        mobile: targetSaved.mobile || user?.phone || '9876543210',
+        recipientName: targetSaved.recipientName || user?.name || '',
+        mobile: targetSaved.mobile || user?.phone || '',
         email: user?.email,
         building: targetSaved.building || 'Site Project',
         street: targetSaved.street || locality || 'Main Road',
@@ -195,8 +195,8 @@ export const CartPage: React.FC = () => {
     return {
       type: 'HOME',
       label: selectedAddressLabel || 'Home',
-      recipientName: user?.name || 'Buildora Customer',
-      mobile: user?.phone || '9876543210',
+      recipientName: user?.name || '',
+      mobile: user?.phone || '',
       email: user?.email,
       building: selectedAddressFull ? selectedAddressFull.split(',')[0].trim() : '',
       street: '',

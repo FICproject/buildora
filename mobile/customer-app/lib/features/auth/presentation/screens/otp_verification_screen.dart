@@ -129,12 +129,41 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     FocusScope.of(context).unfocus();
     final ok = await ref.read(otpVerificationProvider.notifier).verifyOtp();
     if (ok && mounted) {
-      final reduceMotion = MediaQuery.disableAnimationsOf(context);
-      await Future<void>.delayed(
-        reduceMotion
-            ? const Duration(milliseconds: 80)
-            : const Duration(milliseconds: 650),
-      );
+      final mismatch = ref.read(otpVerificationProvider).nameMismatch;
+      if (mismatch != null) {
+        final shouldUpdate = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Confirm Profile Name'),
+            content: Text(
+              'Your account already has the saved name "${mismatch.existingName}". Would you like to keep it or update your profile to "${mismatch.submittedName}"?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text('Keep ${mismatch.existingName}'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: Text('Update to ${mismatch.submittedName}'),
+              ),
+            ],
+          ),
+        );
+        if (shouldUpdate == true) {
+          await ref
+              .read(otpVerificationProvider.notifier)
+              .confirmProfileNameUpdate(mismatch.submittedName);
+        }
+      } else {
+        final reduceMotion = MediaQuery.disableAnimationsOf(context);
+        await Future<void>.delayed(
+          reduceMotion
+              ? const Duration(milliseconds: 80)
+              : const Duration(milliseconds: 650),
+        );
+      }
       if (!mounted) return;
       final dest = ref.read(authDraftProvider).redirectTo;
       ref.read(authDraftProvider.notifier).resetAll();

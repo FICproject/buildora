@@ -4982,6 +4982,19 @@ export class CompanyAdminController {
 
   // ==================== 5. ORDERS & RETURNS ====================
 
+  @Post('orders/backfill-customer-names')
+  async backfillOrderCustomerNames(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
+  ) {
+    this.requireAdmin(authHeader, 'orders:manage', headerTenantId);
+    const report = await companyAdminDataService.backfillHistoricalOrderCustomerNames();
+    return {
+      success: true,
+      data: report,
+    };
+  }
+
   @Get('orders')
   listOrders(
     @Headers('authorization') authHeader?: string,
