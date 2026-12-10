@@ -1,2 +1,1 @@
-// Placeholder for delivery-partners view module
-export {};
+export { DeliveryPartnerKycPanel } from './DeliveryPartnerKycPanel';

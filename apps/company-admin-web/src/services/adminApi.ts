@@ -1126,6 +1126,57 @@ export const adminApi = {
       body: JSON.stringify(payload),
     }),
 
+  // Delivery Partner KYC Verification & Re-upload Workflow
+  getDeliveryPartnerKycList: (kycStatus?: string) =>
+    rawRequest<any>(
+      kycStatus && kycStatus !== 'ALL'
+        ? `/company-admin/delivery-partners?kycStatus=${encodeURIComponent(kycStatus)}`
+        : '/company-admin/delivery-partners'
+    ),
+  getDeliveryPartnerKycDetail: (id: string) =>
+    rawRequest<any>(`/company-admin/delivery-partners/${encodeURIComponent(id)}`),
+  reviewDeliveryPartnerDocument: (
+    id: string,
+    docId: string,
+    payload: { status: 'APPROVED' | 'REJECTED' | 'REUPLOAD_REQUIRED'; rejectionReason?: string }
+  ) =>
+    rawRequest<any>(
+      `/company-admin/delivery-partners/${encodeURIComponent(id)}/kyc/${encodeURIComponent(docId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+  verifyDeliveryPartnerApplication: (
+    id: string,
+    payload: {
+      decision: 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'RESUBMISSION_REQUIRED' | 'SUSPENDED';
+      reason?: string;
+      remarks?: string;
+    }
+  ) =>
+    rawRequest<any>(`/company-admin/delivery-partners/${encodeURIComponent(id)}/verify`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  fetchDeliveryPartnerDocBlob: async (id: string, docId: string): Promise<Blob> => {
+    const { accessToken, user } = useAdminAuthStore.getState();
+    const tenantId = user?.tenantId || ADMIN_APP_CONFIG.defaultTenantId;
+    const res = await fetch(
+      `${API_BASE}/company-admin/delivery-partners/${encodeURIComponent(id)}/kyc/${encodeURIComponent(docId)}/file`,
+      {
+        headers: {
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          ...(tenantId ? { 'x-tenant-id': tenantId } : {}),
+        },
+      }
+    );
+    if (!res.ok) {
+      throw new Error('Unable to load protected KYC document.');
+    }
+    return res.blob();
+  },
+
   // Finance
   getFinanceOverview: () => rawRequest<any>('/company-admin/finance/overview'),
   getRazorpayConfig: () => rawRequest<any>('/payments/razorpay/config'),

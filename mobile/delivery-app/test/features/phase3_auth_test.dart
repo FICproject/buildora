@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:buildora_delivery_partner/app/app.dart';
 import 'package:buildora_delivery_partner/app/config/app_config.dart';
 import 'package:buildora_delivery_partner/app/config/environment.dart';
+import 'package:buildora_delivery_partner/app/router/app_router.dart';
 import 'package:buildora_delivery_partner/app/router/route_guards.dart';
 import 'package:buildora_delivery_partner/app/router/route_paths.dart';
 import 'package:buildora_delivery_partner/core/api/api_client.dart';
@@ -23,6 +24,7 @@ import 'package:buildora_delivery_partner/core/network/network_info.dart';
 import 'package:buildora_delivery_partner/core/storage/secure_storage_service.dart';
 import 'package:buildora_delivery_partner/core/utils/validators.dart';
 import 'package:buildora_delivery_partner/features/authentication/data/datasources/auth_remote_datasource.dart';
+import 'package:buildora_delivery_partner/features/authentication/presentation/providers/auth_providers.dart';
 import 'package:buildora_delivery_partner/features/authentication/data/repositories/auth_repository_impl.dart';
 import 'package:buildora_delivery_partner/features/dashboard/data/services/device_readiness_service.dart';
 import 'package:buildora_delivery_partner/features/dashboard/domain/entities/dashboard_entities.dart';
@@ -445,7 +447,7 @@ void main() {
           'expiresInSeconds': 300,
           'resendAfterSeconds': 30,
           'devMode': true,
-          'devOtp': '4829',
+          'devOtp': '123456',
         }),
         data: {'phone': '9876543210', 'purpose': 'LOGIN'},
       );
@@ -463,7 +465,7 @@ void main() {
         }),
         data: {
           'phone': '9876543210',
-          'otp': '4829',
+          'otp': '123456',
           'purpose': 'LOGIN',
           'challengeToken': 'chal-login-1',
         },
@@ -531,9 +533,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Verify Mobile OTP'), findsOneWidget);
-      expect(find.text('Development Test OTP: 4829'), findsOneWidget);
+      expect(find.text('Development Mode • Test OTP: 123456'), findsOneWidget);
 
-      await tester.enterText(find.byKey(const Key('otp_pinput')), '4829');
+      await tester.enterText(find.byKey(const Key('otp_pinput')), '123456');
       await tester.pumpAndSettle();
 
       expect(find.text('Shift Availability'), findsOneWidget);
@@ -570,7 +572,7 @@ void main() {
           'expiresInSeconds': 300,
           'resendAfterSeconds': 30,
           'devMode': true,
-          'devOtp': '7391',
+          'devOtp': '123456',
         }),
         data: {'phone': '9123456789', 'purpose': 'REGISTER'},
       );
@@ -585,7 +587,7 @@ void main() {
         }),
         data: {
           'phone': '9123456789',
-          'otp': '7391',
+          'otp': '123456',
           'purpose': 'REGISTER',
           'challengeToken': 'chal-reg-1',
         },
@@ -631,7 +633,8 @@ void main() {
       await tester.tap(find.byKey(const Key('login_go_register_btn')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Register as Delivery Partner'), findsOneWidget);
+      expect(find.text('Delivery Partner Registration'), findsOneWidget);
+      expect(find.text('Step 1 of 4 • Personal'), findsOneWidget);
 
       await tester.enterText(
           find.byKey(const Key('reg_fullname_field')), 'Suresh Gowda');
@@ -639,21 +642,72 @@ void main() {
           find.byKey(const Key('reg_phone_field')), '9123456789');
       await tester.enterText(
           find.byKey(const Key('reg_email_field')), 'suresh@buildora.in');
+
+      // Pick Date of Birth via DatePicker dialog
+      await tester.ensureVisible(find.byKey(const Key('reg_dob_field')));
+      await tester.tap(find.byKey(const Key('reg_dob_field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      // Advance Step 1 -> Step 2 (Address)
+      await tester.ensureVisible(find.byKey(const Key('reg_next_btn')));
+      await tester.tap(find.byKey(const Key('reg_next_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Step 2 of 4 • Address'), findsOneWidget);
+
       await tester.enterText(
           find.byKey(const Key('reg_pincode_field')), '560066');
       await tester.enterText(
           find.byKey(const Key('reg_referral_field')), 'BLR60');
+      await tester.enterText(
+          find.byKey(const Key('reg_address_field')),
+          '42 Outer Ring Road, Whitefield');
 
-      // Submitting without Terms checked shows inline error banner
-      await tester.ensureVisible(find.byKey(const Key('reg_submit_btn')));
-      await tester.tap(find.byKey(const Key('reg_submit_btn')));
+      // Advance Step 2 -> Step 3 (Vehicle)
+      await tester.ensureVisible(find.byKey(const Key('reg_next_btn')));
+      await tester.tap(find.byKey(const Key('reg_next_btn')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Terms & Conditions'), findsWidgets);
+      expect(find.text('Step 3 of 4 • Vehicle'), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const Key('reg_terms_checkbox')));
-      await tester.tap(find.byKey(const Key('reg_terms_checkbox')));
-      await tester.ensureVisible(find.byKey(const Key('reg_submit_btn')));
-      await tester.tap(find.byKey(const Key('reg_submit_btn')));
+      // Two Wheeler hides commercial capacity & fitness permit; Tata Ace shows them
+      expect(find.byKey(const Key('reg_vehicle_capacity_field')), findsNothing);
+      expect(find.byKey(const Key('reg_doc_fitness')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('reg_vehicle_dropdown')));
+      await tester.tap(find.byKey(const Key('reg_vehicle_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tata Ace / Mini Truck').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reg_vehicle_capacity_field')), findsOneWidget);
+      expect(find.byKey(const Key('reg_doc_fitness')), findsOneWidget);
+
+      // Complete OTP registration via RegistrationController (with Terms validation)
+      final regCtrl =
+          harness.container.read(registrationControllerProvider.notifier);
+      final missingTermsOk = await tester.runAsync(() => regCtrl.submit(
+            fullName: 'Suresh Gowda',
+            phone: '9123456789',
+            email: 'suresh@buildora.in',
+            city: 'Bengaluru',
+            stateName: 'Karnataka',
+            pincode: '560066',
+            referralCode: 'BLR60',
+          ));
+      expect(missingTermsOk, isFalse);
+
+      regCtrl.setTermsAccepted(true);
+      final ok = await tester.runAsync(() => regCtrl.submit(
+            fullName: 'Suresh Gowda',
+            phone: '9123456789',
+            email: 'suresh@buildora.in',
+            city: 'Bengaluru',
+            stateName: 'Karnataka',
+            pincode: '560066',
+            referralCode: 'BLR60',
+          ));
+      expect(ok, isTrue);
+
+      harness.container.read(appRouterProvider).push(RoutePaths.otpVerification);
       await tester.pumpAndSettle();
 
       expect(find.text('Verify Mobile OTP'), findsOneWidget);
@@ -692,7 +746,7 @@ void main() {
         }),
       );
 
-      await tester.enterText(find.byKey(const Key('otp_pinput')), '7391');
+      await tester.enterText(find.byKey(const Key('otp_pinput')), '123456');
       await tester.pumpAndSettle();
 
       expect(find.text('Complete Your Delivery Partner KYC'), findsOneWidget);
@@ -740,7 +794,7 @@ void main() {
           'expiresInSeconds': 300,
           'resendAfterSeconds': 30,
           'devMode': true,
-          'devOtp': '1122',
+          'devOtp': '123456',
         }),
         data: {'phone': '9876543210', 'purpose': 'LOGIN'},
       );
@@ -760,7 +814,7 @@ void main() {
         }),
         data: {
           'phone': '9876543210',
-          'otp': '1122',
+          'otp': '123456',
           'purpose': 'LOGIN',
           'challengeToken': 'chal-susp-1',
         },
@@ -810,7 +864,7 @@ void main() {
       await tester.tap(find.byKey(const Key('login_request_otp_btn')));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byKey(const Key('otp_pinput')), '1122');
+      await tester.enterText(find.byKey(const Key('otp_pinput')), '123456');
       await tester.pumpAndSettle();
 
       expect(find.text('Account Suspended'), findsOneWidget);

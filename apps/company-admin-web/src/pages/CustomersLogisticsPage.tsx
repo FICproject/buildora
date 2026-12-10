@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Users, Truck, MapPin, Plus, Navigation } from 'lucide-react';
+import { DeliveryPartnerKycPanel } from './delivery-partners';
 import { adminApi, formatINR, formatDateTime } from '../services/adminApi';
 import {
   PageHeader,
@@ -363,6 +364,8 @@ export const DeliveryLogisticsPage: React.FC = () => {
           </Button>
         }
       />
+
+      <DeliveryPartnerKycPanel />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Dispatch Queue */}

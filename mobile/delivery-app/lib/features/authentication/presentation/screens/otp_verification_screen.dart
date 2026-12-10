@@ -9,7 +9,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../providers/auth_providers.dart';
 import '../widgets/auth_scaffold.dart';
 
-/// 4-digit OTP Verification screen supporting both Login and Registration completion.
+/// 6-digit OTP Verification screen supporting both Login and Registration completion.
 class OtpVerificationScreen extends ConsumerStatefulWidget {
   const OtpVerificationScreen({super.key});
 
@@ -67,8 +67,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     return AuthScaffold(
       title: 'Verify Mobile OTP',
       subtitle: draft.phoneDigits.isNotEmpty
-          ? 'Enter the 4-digit verification code sent to +91 ${draft.phoneDigits}.'
-          : 'Enter the 4-digit verification code sent to your mobile number.',
+          ? 'Enter the 6-digit verification code sent to +91 ${draft.phoneDigits}.'
+          : 'Enter the 6-digit verification code sent to your mobile number.',
       showBackButton: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -87,7 +87,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                 ),
               ),
               child: Text(
-                'Development Test OTP: ${draft.devOtpHint}',
+                'Development Mode • Test OTP: ${draft.devOtpHint}',
                 textAlign: TextAlign.center,
                 style: textTheme.bodySmall?.copyWith(
                   color: AppColors.brandOrange600,
@@ -108,7 +108,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
             hasError: otpState.errorMessage != null,
             onChanged: (code) {
               controller.updateOtp(code);
-              if (code.length == 4) {
+              if (code.length == 6) {
                 _verifyOtp();
               }
             },
@@ -117,8 +117,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
           AppButton(
             key: const Key('otp_verify_btn'),
             label: draft.purpose == 'REGISTER'
-                ? 'Verify & Create Account'
-                : 'Verify & Sign In',
+                ? 'Verify OTP & Submit'
+                : 'Verify OTP',
             isLoading: otpState.isVerifying,
             onPressed: otpState.isVerifying ? null : _verifyOtp,
           ),
@@ -201,19 +201,19 @@ class _OtpBoxInputState extends State<_OtpBoxInput> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final activeIndex = widget.value.length.clamp(0, 3);
+    final activeIndex = widget.value.length.clamp(0, 5);
 
     return GestureDetector(
       onTap: () => widget.focusNode.requestFocus(),
       child: SizedBox(
-        height: 62,
+        height: 58,
         child: Stack(
           alignment: Alignment.center,
           children: [
             IgnorePointer(
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: List.generate(4, (index) {
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: List.generate(6, (index) {
                   final char =
                       index < widget.value.length ? widget.value[index] : '';
                   final isActive =
@@ -224,26 +224,30 @@ class _OtpBoxInputState extends State<_OtpBoxInput> {
                           ? AppColors.brandBlue900
                           : AppColors.borderLight;
 
-                  return AnimatedContainer(
-                    duration: const Duration(milliseconds: 140),
-                    width: 58,
-                    height: 60,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: char.isNotEmpty || isActive
-                          ? AppColors.surfaceWhite
-                          : AppColors.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: borderColor,
-                        width: isActive ? 2 : 1.5,
-                      ),
-                    ),
-                    child: Text(
-                      char,
-                      style: textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        height: 56,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: char.isNotEmpty || isActive
+                              ? AppColors.surfaceWhite
+                              : AppColors.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: borderColor,
+                            width: isActive ? 2 : 1.5,
+                          ),
+                        ),
+                        child: Text(
+                          char,
+                          style: textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
                       ),
                     ),
                   );
@@ -260,7 +264,7 @@ class _OtpBoxInputState extends State<_OtpBoxInput> {
                 autofillHints: const [AutofillHints.oneTimeCode],
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(4),
+                  LengthLimitingTextInputFormatter(6),
                 ],
                 onChanged: widget.onChanged,
                 decoration: const InputDecoration(

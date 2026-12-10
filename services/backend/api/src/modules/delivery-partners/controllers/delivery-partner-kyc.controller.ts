@@ -313,7 +313,11 @@ export class DeliveryPartnerKycController {
         ...(reqId ? { requestId: reqId } : {}),
         version: (prev.version || 1) + 1,
         uploadedAt: stored.uploadedAt,
-        verificationStatus: 'PENDING',
+        verificationStatus:
+          prev.verificationStatus === 'REJECTED' ||
+          prev.verificationStatus === 'REUPLOAD_REQUIRED'
+            ? 'RESUBMITTED'
+            : 'PENDING',
         previousVersions: [archivedVersion, ...(prev.previousVersions || [])]
       };
       existingDocs[existingIdx] = newDoc;
@@ -350,15 +354,30 @@ export class DeliveryPartnerKycController {
         )
       : partner.kycDocumentRequests;
 
-    const nextKycStatus =
-      partner.kycStatus === 'REJECTED' || partner.kycStatus === 'RESUBMISSION_REQUIRED'
+    const hasRemainingCorrections =
+      existingDocs.some(
+        (d) =>
+          d.verificationStatus === 'REJECTED' ||
+          d.verificationStatus === 'REUPLOAD_REQUIRED'
+      ) ||
+      (updatedRequests || []).some(
+        (r) => r.isMandatory && (r.status === 'NOT_UPLOADED' || r.status === 'REJECTED')
+      );
+
+    const isReuploadCompletion =
+      partner.kycStatus === 'RESUBMISSION_REQUIRED' && !hasRemainingCorrections;
+
+    const nextKycStatus = isReuploadCompletion
+      ? 'UNDER_REVIEW'
+      : partner.kycStatus === 'REJECTED' || partner.kycStatus === 'RESUBMISSION_REQUIRED'
         ? partner.kycStatus
         : 'DRAFT';
 
     const updatedPartner = await deliveryPartnerPersistenceService.updatePartner(partner.id, {
       kycDocuments: existingDocs,
       ...(updatedRequests ? { kycDocumentRequests: updatedRequests } : {}),
-      kycStatus: nextKycStatus
+      kycStatus: nextKycStatus,
+      ...(isReuploadCompletion ? { status: 'PENDING_VERIFICATION', rejectionReason: undefined } : {})
     });
 
     return {

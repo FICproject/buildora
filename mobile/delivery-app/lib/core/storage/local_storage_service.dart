@@ -63,4 +63,24 @@ class LocalStorageService {
       throw const StorageException('Unable to persist notification setting.');
     }
   }
+
+  static const String _regDraftKey = 'dp_registration_draft_v1';
+
+  String? get registrationDraftJson => _prefs.getString(_regDraftKey);
+
+  Future<void> saveRegistrationDraftJson(String json) async {
+    try {
+      await _prefs.setString(_regDraftKey, json);
+    } catch (_) {
+      // Non-fatal draft cache failure
+    }
+  }
+
+  Future<void> clearRegistrationDraft() async {
+    try {
+      await _prefs.remove(_regDraftKey);
+    } catch (_) {
+      // Non-fatal
+    }
+  }
 }

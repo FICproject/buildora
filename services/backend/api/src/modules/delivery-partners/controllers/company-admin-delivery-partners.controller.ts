@@ -21,7 +21,10 @@ import {
 import { companyAdminSecurityService } from '../../company-admin/services/company-admin-security.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
 import { storageService } from '../../vendors/services/storage.service';
-import { sanitizePartnerKycResponse } from '../delivery-partner-kyc.util';
+import {
+  computeMissingSubmissionItems,
+  sanitizePartnerKycResponse
+} from '../delivery-partner-kyc.util';
 import {
   DeliveryPartnerProfileRecord,
   deliveryPartnerPersistenceService
@@ -117,12 +120,15 @@ export class CompanyAdminDeliveryPartnersController {
     const partner = await this.loadTenantPartner(id, tenantId);
 
     const decision = String(body?.status || '').trim().toUpperCase();
-    if (decision !== 'APPROVED' && decision !== 'REJECTED') {
-      throw new BadRequestException('Document decision must be APPROVED or REJECTED.');
+    if (decision !== 'APPROVED' && decision !== 'REJECTED' && decision !== 'REUPLOAD_REQUIRED') {
+      throw new BadRequestException(
+        'Document decision must be APPROVED, REJECTED, or REUPLOAD_REQUIRED.'
+      );
     }
     const reason = String(body?.rejectionReason || '').trim();
-    if (decision === 'REJECTED' && !reason) {
-      throw new BadRequestException('Please provide a rejectionReason when rejecting a document.');
+    const isNeedsCorrection = decision === 'REJECTED' || decision === 'REUPLOAD_REQUIRED';
+    if (isNeedsCorrection && !reason) {
+      throw new BadRequestException('Please provide a reason when requesting re-upload or rejecting a document.');
     }
 
     const nowIso = new Date().toISOString();
@@ -132,10 +138,11 @@ export class CompanyAdminDeliveryPartnersController {
       throw new NotFoundException('KYC document not found.');
     }
 
+    const docStatus = decision as 'APPROVED' | 'REJECTED' | 'REUPLOAD_REQUIRED';
     docs[idx] = {
       ...docs[idx],
-      verificationStatus: decision,
-      rejectionReason: decision === 'REJECTED' ? reason : undefined,
+      verificationStatus: docStatus,
+      rejectionReason: isNeedsCorrection ? reason : undefined,
       reviewedAt: nowIso,
       reviewedBy: admin.email || admin.sub
     };
@@ -146,7 +153,7 @@ export class CompanyAdminDeliveryPartnersController {
             ? {
                 ...r,
                 status: decision === 'APPROVED' ? ('APPROVED' as const) : ('REJECTED' as const),
-                rejectionReason: decision === 'REJECTED' ? reason : undefined,
+                rejectionReason: isNeedsCorrection ? reason : undefined,
                 updatedAt: nowIso
               }
             : r
@@ -156,7 +163,7 @@ export class CompanyAdminDeliveryPartnersController {
     const updated = await deliveryPartnerPersistenceService.updatePartner(partner.id, {
       kycDocuments: docs,
       ...(requests ? { kycDocumentRequests: requests } : {}),
-      ...(decision === 'REJECTED'
+      ...(isNeedsCorrection
         ? {
             kycStatus: 'RESUBMISSION_REQUIRED',
             status: 'KYC_PENDING',
@@ -165,15 +172,29 @@ export class CompanyAdminDeliveryPartnersController {
         : { kycStatus: partner.kycStatus === 'SUBMITTED' ? 'UNDER_REVIEW' : partner.kycStatus })
     });
 
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: `PARTNER_DOC_${decision}`,
+      module: 'Delivery',
+      entityType: 'DELIVERY_PARTNER_DOCUMENT',
+      entityId: docId,
+      details: `Admin set ${docs[idx].title} (${partner.fullName}) to ${decision}${reason ? `: ${reason}` : ''}.`
+    });
+
     realtimeBus.emitToDeliveryPartner(
       partner.id,
       'delivery_partner.kyc.updated',
       {
         partnerId: partner.id,
         docId,
-        documentStatus: decision,
+        docType: docs[idx].docType,
+        documentTitle: docs[idx].title,
+        documentStatus: docStatus,
         kycStatus: updated!.kycStatus,
-        rejectionReason: decision === 'REJECTED' ? reason : null
+        rejectionReason: isNeedsCorrection ? reason : null
       },
       tenantId
     );
@@ -279,15 +300,31 @@ export class CompanyAdminDeliveryPartnersController {
       nextStatus = 'PENDING_VERIFICATION';
       nextKycStatus = 'UNDER_REVIEW';
     } else if (decision === 'APPROVED') {
+      const missing = computeMissingSubmissionItems(partner);
+      if (missing.length > 0) {
+        throw new BadRequestException(
+          `Cannot approve application yet. Missing or unverified items: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? ` (+${missing.length - 4} more)` : ''}.`
+        );
+      }
+      const unapprovedDocs = (partner.kycDocuments || []).filter(
+        (d) => d.verificationStatus !== 'APPROVED'
+      );
+      if (unapprovedDocs.length > 0) {
+        throw new BadRequestException(
+          `Please verify and approve all uploaded documents before final approval: ${unapprovedDocs.map((d) => d.title).join(', ')}.`
+        );
+      }
+      const unresolvedRequests = (partner.kycDocumentRequests || []).filter(
+        (r) => r.isMandatory && r.status !== 'APPROVED'
+      );
+      if (unresolvedRequests.length > 0) {
+        throw new BadRequestException(
+          `Unresolved document re-upload requests remain: ${unresolvedRequests.map((r) => r.documentName).join(', ')}.`
+        );
+      }
       nextStatus = 'APPROVED';
       nextKycStatus = 'APPROVED';
-      updatedDocs = (partner.kycDocuments || []).map((d) => ({
-        ...d,
-        verificationStatus: 'APPROVED' as const,
-        rejectionReason: undefined,
-        reviewedAt: d.reviewedAt || nowIso,
-        reviewedBy: d.reviewedBy || admin.email || admin.sub
-      }));
+      updatedDocs = partner.kycDocuments;
     } else if (decision === 'REJECTED') {
       nextStatus = 'REJECTED';
       nextKycStatus = 'REJECTED';

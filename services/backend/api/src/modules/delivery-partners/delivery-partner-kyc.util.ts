@@ -441,7 +441,7 @@ export function computeMissingSubmissionItems(record: DeliveryPartnerProfileReco
     const match = docs.find((d) => d.docType === reqDocType);
     if (!match) {
       missing.push(`Upload: ${PARTNER_DOC_TITLES[reqDocType]}`);
-    } else if (match.verificationStatus === 'REJECTED') {
+    } else if (match.verificationStatus === 'REJECTED' || match.verificationStatus === 'REUPLOAD_REQUIRED') {
       missing.push(`Replace Rejected Document: ${PARTNER_DOC_TITLES[reqDocType]}`);
     }
   }

@@ -4,8 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/error_mapper.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../shared/providers/core_providers.dart';
+import '../../../kyc/domain/entities/kyc_entities.dart';
+import '../../../kyc/domain/repositories/kyc_repository.dart';
+import '../../../kyc/presentation/providers/kyc_providers.dart';
 import '../../data/datasources/auth_remote_datasource.dart';
 import '../../data/repositories/auth_repository_impl.dart';
+import '../../domain/entities/delivery_partner_user.dart';
 import '../../domain/repositories/auth_repository.dart';
 
 final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>((ref) {
@@ -18,6 +22,90 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
     tokenStorage: ref.watch(tokenStorageProvider),
   );
 });
+
+/// Complete 4-step registration data carried through OTP verification and final submission.
+class FullRegistrationBundle {
+  final String fullName;
+  final String phoneDigits;
+  final String? email;
+  final String dateOfBirth;
+  final String gender;
+
+  final String stateName;
+  final String district;
+  final String city;
+  final String pincode;
+  final String fullAddress;
+  final String? landmark;
+  final String? referralCode;
+
+  final String vehicleType;
+  final String vehicleRegistrationNumber;
+  final String vehicleBrand;
+  final String vehicleModel;
+  final String? vehicleCapacityKg;
+  final String drivingLicenceNumber;
+  final String drivingLicenceCategory;
+  final String drivingLicenceExpiry;
+
+  final String aadhaarNumber;
+  final String panNumber;
+
+  final String bankAccountHolderName;
+  final String bankAccountNumber;
+  final String bankIfsc;
+  final String bankName;
+
+  final PickedDocumentFile? profilePhotoDoc;
+  final PickedDocumentFile? aadhaarFrontDoc;
+  final PickedDocumentFile? aadhaarBackDoc;
+  final PickedDocumentFile? panCardDoc;
+  final PickedDocumentFile? drivingLicenceDoc;
+  final PickedDocumentFile? vehiclePhotoDoc;
+  final PickedDocumentFile? rcDoc;
+  final PickedDocumentFile? insuranceDoc;
+  final PickedDocumentFile? fitnessPermitDoc;
+  final PickedDocumentFile? bankProofDoc;
+
+  const FullRegistrationBundle({
+    required this.fullName,
+    required this.phoneDigits,
+    this.email,
+    required this.dateOfBirth,
+    required this.gender,
+    required this.stateName,
+    required this.district,
+    required this.city,
+    required this.pincode,
+    required this.fullAddress,
+    this.landmark,
+    this.referralCode,
+    required this.vehicleType,
+    required this.vehicleRegistrationNumber,
+    required this.vehicleBrand,
+    required this.vehicleModel,
+    this.vehicleCapacityKg,
+    required this.drivingLicenceNumber,
+    required this.drivingLicenceCategory,
+    required this.drivingLicenceExpiry,
+    required this.aadhaarNumber,
+    required this.panNumber,
+    required this.bankAccountHolderName,
+    required this.bankAccountNumber,
+    required this.bankIfsc,
+    required this.bankName,
+    this.profilePhotoDoc,
+    this.aadhaarFrontDoc,
+    this.aadhaarBackDoc,
+    this.panCardDoc,
+    this.drivingLicenceDoc,
+    this.vehiclePhotoDoc,
+    this.rcDoc,
+    this.insuranceDoc,
+    this.fitnessPermitDoc,
+    this.bankProofDoc,
+  });
+}
 
 /// Shared authentication draft carried between Login / Register / OTP Verification.
 class AuthFlowDraft extends Equatable {
@@ -35,6 +123,8 @@ class AuthFlowDraft extends Equatable {
   final String? pincode;
   final String? referralCode;
   final bool termsAccepted;
+  final FullRegistrationBundle? registrationBundle;
+  final DeliveryPartnerUser? createdPartner;
 
   const AuthFlowDraft({
     this.phoneDigits = '',
@@ -49,6 +139,8 @@ class AuthFlowDraft extends Equatable {
     this.pincode,
     this.referralCode,
     this.termsAccepted = false,
+    this.registrationBundle,
+    this.createdPartner,
   });
 
   AuthFlowDraft copyWith({
@@ -66,6 +158,8 @@ class AuthFlowDraft extends Equatable {
     String? pincode,
     String? referralCode,
     bool? termsAccepted,
+    FullRegistrationBundle? registrationBundle,
+    DeliveryPartnerUser? createdPartner,
   }) {
     return AuthFlowDraft(
       phoneDigits: phoneDigits ?? this.phoneDigits,
@@ -82,6 +176,8 @@ class AuthFlowDraft extends Equatable {
       pincode: pincode ?? this.pincode,
       referralCode: referralCode ?? this.referralCode,
       termsAccepted: termsAccepted ?? this.termsAccepted,
+      registrationBundle: registrationBundle ?? this.registrationBundle,
+      createdPartner: createdPartner ?? this.createdPartner,
     );
   }
 
@@ -133,6 +229,7 @@ class AuthFlowDraftNotifier extends Notifier<AuthFlowDraft> {
     required String challengeToken,
     required int resendAfterSeconds,
     String? devOtpHint,
+    FullRegistrationBundle? registrationBundle,
   }) {
     state = AuthFlowDraft(
       phoneDigits: phoneDigits,
@@ -147,6 +244,7 @@ class AuthFlowDraftNotifier extends Notifier<AuthFlowDraft> {
       pincode: pincode,
       referralCode: referralCode,
       termsAccepted: termsAccepted,
+      registrationBundle: registrationBundle,
     );
   }
 
@@ -161,6 +259,10 @@ class AuthFlowDraftNotifier extends Notifier<AuthFlowDraft> {
       devOtpHint: devOtpHint,
       clearDevOtpHint: devOtpHint == null,
     );
+  }
+
+  void markAccountCreated(DeliveryPartnerUser partner) {
+    state = state.copyWith(createdPartner: partner);
   }
 
   void clear() {
@@ -345,6 +447,50 @@ class RegistrationController extends Notifier<RegistrationFormState> {
       return false;
     }
   }
+
+  Future<bool> submitFullRegistration(FullRegistrationBundle bundle) async {
+    if (!state.termsAccepted) {
+      state = state.copyWith(
+        errorMessage:
+            'Please accept the Terms & Conditions and Privacy Policy to continue.',
+      );
+      return false;
+    }
+
+    final cleanPhone = Validators.normalizeIndianMobile(bundle.phoneDigits);
+    state = state.copyWith(isSubmitting: true, clearError: true);
+    try {
+      final otpResult = await ref.read(authRepositoryProvider).requestOtp(
+            phone: cleanPhone,
+            purpose: 'REGISTER',
+          );
+
+      ref.read(authFlowDraftProvider.notifier).startRegistration(
+            fullName: bundle.fullName.trim(),
+            phoneDigits:
+                otpResult.phone.isNotEmpty ? otpResult.phone : cleanPhone,
+            email: bundle.email?.trim(),
+            city: bundle.city.trim(),
+            stateName: bundle.stateName.trim(),
+            pincode: bundle.pincode.trim(),
+            referralCode: bundle.referralCode?.trim(),
+            termsAccepted: true,
+            challengeToken: otpResult.challengeToken,
+            resendAfterSeconds: otpResult.resendAfterSeconds,
+            devOtpHint: otpResult.devMode ? otpResult.devOtp : null,
+            registrationBundle: bundle,
+          );
+
+      state = state.copyWith(isSubmitting: false);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isSubmitting: false,
+        errorMessage: ErrorMapper.toSafeUserMessage(e),
+      );
+      return false;
+    }
+  }
 }
 
 final registrationControllerProvider =
@@ -432,13 +578,13 @@ class OtpVerificationController extends Notifier<OtpVerificationState> {
 
   void updateOtp(String code) {
     final cleaned = code.replaceAll(RegExp(r'\D'), '');
-    final clipped = cleaned.length > 4 ? cleaned.substring(0, 4) : cleaned;
+    final clipped = cleaned.length > 6 ? cleaned.substring(0, 6) : cleaned;
     state = state.copyWith(otp: clipped, clearError: true);
   }
 
   Future<bool> verifyAndSignIn() async {
     final draft = ref.read(authFlowDraftProvider);
-    final codeError = Validators.otpCode(state.otp, length: 4);
+    final codeError = Validators.otpCode(state.otp, length: 6);
     if (codeError != null) {
       state = state.copyWith(errorMessage: codeError);
       return false;
@@ -453,37 +599,168 @@ class OtpVerificationController extends Notifier<OtpVerificationState> {
     state = state.copyWith(isVerifying: true, clearError: true);
     try {
       final repo = ref.read(authRepositoryProvider);
-      final verifyRes = await repo.verifyOtp(
-        phone: draft.phoneDigits,
-        otp: state.otp,
-        purpose: draft.purpose,
-        challengeToken: draft.challengeToken,
-      );
+      DeliveryPartnerUser? resolvedPartner = draft.createdPartner;
 
-      late final OtpVerifyResult sessionResult;
       if (draft.purpose == 'REGISTER') {
-        final regToken = verifyRes.registrationToken;
-        if (regToken == null || regToken.isEmpty) {
-          throw StateError('Missing registration verification token.');
-        }
-        sessionResult = await repo.registerPartner(
-          RegisterPartnerPayload(
-            fullName: draft.fullName ?? '',
+        if (resolvedPartner == null) {
+          final verifyRes = await repo.verifyOtp(
             phone: draft.phoneDigits,
-            email: draft.email,
-            city: draft.city ?? '',
-            state: draft.state ?? '',
-            pincode: draft.pincode ?? '',
-            referralCode: draft.referralCode,
-            termsAccepted: draft.termsAccepted,
-            registrationToken: regToken,
-          ),
-        );
+            otp: state.otp,
+            purpose: draft.purpose,
+            challengeToken: draft.challengeToken,
+          );
+          final regToken = verifyRes.registrationToken;
+          if (regToken == null || regToken.isEmpty) {
+            throw StateError('Missing registration verification token.');
+          }
+          final regRes = await repo.registerPartner(
+            RegisterPartnerPayload(
+              fullName: draft.fullName ?? '',
+              phone: draft.phoneDigits,
+              email: draft.email,
+              city: draft.city ?? '',
+              state: draft.state ?? '',
+              pincode: draft.pincode ?? '',
+              referralCode: draft.referralCode,
+              termsAccepted: draft.termsAccepted,
+              registrationToken: regToken,
+            ),
+          );
+          resolvedPartner = regRes.partner;
+          if (resolvedPartner != null) {
+            ref
+                .read(authFlowDraftProvider.notifier)
+                .markAccountCreated(resolvedPartner);
+          }
+        }
+
+        final bundle = draft.registrationBundle;
+        if (bundle != null && resolvedPartner != null) {
+          final kycRepo = ref.read(kycRepositoryProvider);
+          final uploads = <({
+            String docType,
+            PickedDocumentFile? file,
+            String? docNumber,
+          })>[
+            (
+              docType: 'PROFILE_PHOTO',
+              file: bundle.profilePhotoDoc,
+              docNumber: null,
+            ),
+            (
+              docType: 'AADHAAR_FRONT',
+              file: bundle.aadhaarFrontDoc,
+              docNumber: bundle.aadhaarNumber,
+            ),
+            (
+              docType: 'AADHAAR_BACK',
+              file: bundle.aadhaarBackDoc,
+              docNumber: null,
+            ),
+            (
+              docType: 'PAN_CARD',
+              file: bundle.panCardDoc,
+              docNumber: bundle.panNumber,
+            ),
+            (
+              docType: 'DRIVING_LICENCE_FRONT',
+              file: bundle.drivingLicenceDoc,
+              docNumber: bundle.drivingLicenceNumber,
+            ),
+            (
+              docType: 'VEHICLE_RC',
+              file: bundle.rcDoc,
+              docNumber: bundle.vehicleRegistrationNumber,
+            ),
+            (
+              docType: 'INSURANCE',
+              file: bundle.insuranceDoc,
+              docNumber: null,
+            ),
+            (
+              docType: 'POLLUTION_CERTIFICATE',
+              file: bundle.fitnessPermitDoc,
+              docNumber: null,
+            ),
+            (
+              docType: 'ADDITIONAL',
+              file: bundle.vehiclePhotoDoc,
+              docNumber: null,
+            ),
+            (
+              docType: 'BANK_PROOF',
+              file: bundle.bankProofDoc,
+              docNumber: null,
+            ),
+          ];
+
+          for (final item in uploads) {
+            if (item.file != null) {
+              await kycRepo.uploadDocument(
+                docType: item.docType,
+                file: item.file!,
+                docNumber: item.docNumber,
+              );
+            }
+          }
+
+          final addressLine = bundle.landmark != null &&
+                  bundle.landmark!.trim().isNotEmpty
+              ? '${bundle.fullAddress.trim()}, Landmark: ${bundle.landmark!.trim()}'
+              : bundle.fullAddress.trim();
+
+          await kycRepo.saveOrSubmitOnboarding(
+            OnboardingUpsertPayload(
+              mode: 'SUBMIT',
+              personalInfo: PartnerPersonalInfo(
+                fullName: bundle.fullName.trim(),
+                dateOfBirth: bundle.dateOfBirth.trim(),
+                gender: bundle.gender.trim().toUpperCase(),
+                phone: bundle.phoneDigits,
+                email: bundle.email?.trim() ?? '',
+                residentialAddress: addressLine,
+                state: bundle.stateName.trim(),
+                district: bundle.district.trim(),
+                city: bundle.city.trim(),
+                pincode: bundle.pincode.trim(),
+              ),
+              aadhaarNumber: bundle.aadhaarNumber.trim(),
+              panNumber: bundle.panNumber.trim().toUpperCase(),
+              licenceNumber:
+                  bundle.drivingLicenceNumber.trim().toUpperCase(),
+              licenceHolderName: bundle.fullName.trim(),
+              licenceExpiryDate: bundle.drivingLicenceExpiry.trim(),
+              licenceCategory: bundle.drivingLicenceCategory.trim(),
+              vehicleType: bundle.vehicleType.trim(),
+              vehicleRegistrationNumber:
+                  bundle.vehicleRegistrationNumber.trim().toUpperCase(),
+              vehicleMakeModel:
+                  '${bundle.vehicleBrand.trim()} ${bundle.vehicleModel.trim()}'
+                      .trim(),
+              bankAccountHolderName: bundle.bankAccountHolderName.trim(),
+              bankName: bundle.bankName.trim(),
+              bankAccountNumber: bundle.bankAccountNumber.trim(),
+              bankIfsc: bundle.bankIfsc.trim().toUpperCase(),
+              termsAccepted: true,
+            ),
+          );
+
+          final refreshed = await repo.fetchSession();
+          if (refreshed.authenticated && refreshed.partner != null) {
+            resolvedPartner = refreshed.partner;
+          }
+        }
       } else {
-        sessionResult = verifyRes;
+        final verifyRes = await repo.verifyOtp(
+          phone: draft.phoneDigits,
+          otp: state.otp,
+          purpose: draft.purpose,
+          challengeToken: draft.challengeToken,
+        );
+        resolvedPartner = verifyRes.partner;
       }
 
-      final partner = sessionResult.partner;
+      final partner = resolvedPartner;
       if (partner == null || !partner.isDeliveryPartnerRole) {
         state = state.copyWith(
           isVerifying: false,
@@ -492,6 +769,7 @@ class OtpVerificationController extends Notifier<OtpVerificationState> {
         return false;
       }
 
+      await ref.read(localStorageProvider).clearRegistrationDraft();
       ref.read(authSessionProvider.notifier).applyAuthenticatedPartner(partner);
       ref.read(authFlowDraftProvider.notifier).clear();
       _countdownTimer?.cancel();

@@ -10,6 +10,7 @@ import '../../../../core/widgets/app_error_view.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../shared/providers/core_providers.dart';
 import '../../../../shared/widgets/buildora_delivery_logo.dart';
+import '../../data/services/document_picker_service.dart';
 import '../../domain/entities/kyc_entities.dart';
 import '../providers/kyc_providers.dart';
 
@@ -31,6 +32,80 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
       if (!mounted) return;
       ref.read(kycWorkflowControllerProvider.notifier).loadKyc();
     });
+  }
+
+  Future<void> _reuploadSpecificDocument(
+    BuildContext context,
+    KycUploadedDocument doc,
+  ) async {
+    final source = await showModalBottomSheet<KycDocumentSource>(
+      context: context,
+      backgroundColor: AppColors.surfaceWhite,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Re-upload ${doc.title}',
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_rounded),
+                title: const Text('Take Photo'),
+                onTap: () => Navigator.of(ctx).pop(KycDocumentSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_rounded),
+                title: const Text('Choose from Gallery'),
+                onTap: () => Navigator.of(ctx).pop(KycDocumentSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.upload_file_rounded),
+                title: const Text('Select File (JPG, PNG, PDF)'),
+                onTap: () => Navigator.of(ctx).pop(KycDocumentSource.file),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    final controller = ref.read(kycWorkflowControllerProvider.notifier);
+    final ok = await controller.pickAndUploadDocument(
+      docType: doc.docType,
+      source: source,
+      requestId: doc.requestId,
+    );
+    if (!mounted) return;
+    if (ok) {
+      await controller.loadKyc();
+      await ref.read(authSessionProvider.notifier).restoreSession();
+      if (!mounted) return;
+      ScaffoldMessenger.of(this.context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Document Re-uploaded Successfully. Your updated document has been submitted for verification.',
+          ),
+        ),
+      );
+    } else {
+      final err = ref.read(kycWorkflowControllerProvider).errorMessage;
+      ScaffoldMessenger.of(this.context).showSnackBar(
+        SnackBar(
+          content: Text(err ?? 'Failed to re-upload document. Please try again.'),
+        ),
+      );
+    }
   }
 
   @override
@@ -298,12 +373,32 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
                                   Padding(
                                     padding: const EdgeInsets.only(top: 4),
                                     child: Text(
-                                      'Action: ${doc.rejectionReason}',
+                                      'Reason: ${doc.rejectionReason}',
                                       style: textTheme.bodySmall?.copyWith(
                                         color: AppColors.error,
                                       ),
                                     ),
                                   ),
+                                if (doc.isRejected) ...[
+                                  const SizedBox(height: 6),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: OutlinedButton.icon(
+                                      key: Key('kyc_reupload_${doc.docType}'),
+                                      onPressed: kycState.isSubmitting
+                                          ? null
+                                          : () => _reuploadSpecificDocument(
+                                                context,
+                                                doc,
+                                              ),
+                                      icon: const Icon(
+                                        Icons.upload_file_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Re-upload'),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -358,9 +453,9 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
         return const _StatusVisual(
           badgeLabel: 'APPROVED',
           tone: AppStatusTone.success,
-          title: 'KYC Approved',
+          title: 'Approved',
           subtitle:
-              'Your identity, driving licence, vehicle capacity, and payout bank details are verified.',
+              'Your account has been approved. You can now access your Delivery Partner Dashboard.',
           icon: Icons.verified_rounded,
           bgColor: AppColors.safetyGreenBg,
           fgColor: AppColors.safetyGreen,
@@ -369,42 +464,44 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
         return const _StatusVisual(
           badgeLabel: 'REJECTED',
           tone: AppStatusTone.error,
-          title: 'Verification Rejected',
+          title: 'Rejected',
           subtitle:
-              'Please review the Admin rejection reason below and resubmit corrected documents.',
+              'Please review the Admin rejection reason below and follow the next permitted action.',
           icon: Icons.cancel_outlined,
           bgColor: AppColors.errorBg,
           fgColor: AppColors.error,
         );
       case 'RESUBMISSION_REQUIRED':
         return const _StatusVisual(
-          badgeLabel: 'RESUBMISSION REQUIRED',
+          badgeLabel: 'RE-UPLOAD REQUIRED',
           tone: AppStatusTone.warning,
-          title: 'Corrections Required',
+          title: 'Document Re-upload Required',
           subtitle:
-              'Admin requested updated or additional KYC documents before approval.',
+              'Admin requested an updated document. Use the Re-upload button on the highlighted document below.',
           icon: Icons.edit_document,
           bgColor: AppColors.brandOrange50,
           fgColor: AppColors.brandOrange600,
         );
       case 'UNDER_REVIEW':
-        return const _StatusVisual(
-          badgeLabel: 'UNDER REVIEW',
+        final hasResubmitted = s.documents.any((d) => d.isResubmitted);
+        return _StatusVisual(
+          badgeLabel: hasResubmitted ? 'UNDER RE-VERIFICATION' : 'UNDER REVIEW',
           tone: AppStatusTone.info,
-          title: 'Verification Under Review',
-          subtitle:
-              'The BUILDORA 60 verification team is reviewing your documents.',
+          title: hasResubmitted ? 'Under Re-verification' : 'Pending Approval',
+          subtitle: hasResubmitted
+              ? 'Your updated document has been submitted and is being reviewed.'
+              : 'Your registration is submitted and waiting for Admin verification.',
           icon: Icons.manage_search_rounded,
           bgColor: AppColors.brandBlue50,
           fgColor: AppColors.brandBlue900,
         );
       case 'SUBMITTED':
         return const _StatusVisual(
-          badgeLabel: 'SUBMITTED',
+          badgeLabel: 'PENDING FOR APPROVAL',
           tone: AppStatusTone.info,
-          title: 'KYC Submitted',
+          title: 'Registration Submitted Successfully',
           subtitle:
-              'Your KYC package has been received and queued for Admin review.',
+              'Your documents are under verification. We will update your application status once the verification is complete.',
           icon: Icons.hourglass_top_rounded,
           bgColor: AppColors.brandOrange50,
           fgColor: AppColors.brandOrange500,

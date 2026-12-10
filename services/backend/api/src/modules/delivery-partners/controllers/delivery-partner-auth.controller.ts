@@ -194,8 +194,7 @@ export class DeliveryPartnerAuthController {
     const devMode = isDeliveryPartnerDevOtpMode();
 
     let smsDelivered = false;
-    const smsConfigured = vendorNotificationService.getOtpProviderStatus().smsConfigured;
-    if (!devMode || smsConfigured) {
+    if (!devMode) {
       const smsRes = await vendorNotificationService.sendSms({
         phone,
         message: `Your BUILDORA 60 Delivery Partner OTP is ${otp}. Valid for 5 minutes. Do not share this code with anyone.`,
@@ -203,7 +202,7 @@ export class DeliveryPartnerAuthController {
       } as any);
       smsDelivered = smsRes.delivered;
 
-      if (!smsDelivered && !devMode) {
+      if (!smsDelivered) {
         throw new ServiceUnavailableException(
           'Unable to send OTP SMS right now. Please try again shortly.'
         );
@@ -270,8 +269,8 @@ export class DeliveryPartnerAuthController {
     if (!isValidIndianMobile(phone)) {
       throw new BadRequestException('Please provide a valid 10-digit mobile number.');
     }
-    if (!/^\d{4}$/.test(otp)) {
-      throw new BadRequestException('Please enter the valid 4-digit OTP.');
+    if (!/^\d{4,6}$/.test(otp)) {
+      throw new BadRequestException('Please enter the valid 6-digit OTP.');
     }
     if (rawPurpose !== 'LOGIN' && rawPurpose !== 'REGISTER') {
       throw new BadRequestException('OTP verification purpose must be LOGIN or REGISTER.');

@@ -262,7 +262,10 @@ export function isDeliveryPartnerDevOtpMode(): boolean {
 }
 
 export function generateDeliveryPartnerOtp(): string {
-  return String(crypto.randomInt(1000, 10000));
+  if (isDeliveryPartnerDevOtpMode()) {
+    return '123456';
+  }
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 export function hashDeliveryPartnerOtp(

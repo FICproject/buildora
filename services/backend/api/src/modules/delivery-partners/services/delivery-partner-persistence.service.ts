@@ -74,7 +74,7 @@ export interface PartnerKycDocumentVersion {
   docNumberEncrypted?: string;
   docNumberMasked?: string;
   uploadedAt: string;
-  verificationStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
+  verificationStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REUPLOAD_REQUIRED' | 'RESUBMITTED';
   rejectionReason?: string;
   reviewedAt?: string;
   reviewedBy?: string;
@@ -95,7 +95,7 @@ export interface PartnerKycDocumentRecord {
   requestId?: string;
   version: number;
   uploadedAt: string;
-  verificationStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
+  verificationStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REUPLOAD_REQUIRED' | 'RESUBMITTED';
   rejectionReason?: string;
   reviewedAt?: string;
   reviewedBy?: string;

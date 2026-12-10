@@ -21,6 +21,7 @@ class AppTextField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final Widget? prefixIcon;
   final Widget? suffixIcon;
+  final BoxConstraints? suffixIconConstraints;
   final bool readOnly;
   final bool enabled;
   final int maxLines;
@@ -40,6 +41,7 @@ class AppTextField extends StatelessWidget {
     this.onSubmitted,
     this.prefixIcon,
     this.suffixIcon,
+    this.suffixIconConstraints,
     this.readOnly = false,
     this.enabled = true,
     this.maxLines = 1,
@@ -72,6 +74,7 @@ class AppTextField extends StatelessWidget {
             errorText: errorText,
             prefixIcon: prefixIcon,
             suffixIcon: suffixIcon,
+            suffixIconConstraints: suffixIconConstraints,
           ),
         ),
       ],

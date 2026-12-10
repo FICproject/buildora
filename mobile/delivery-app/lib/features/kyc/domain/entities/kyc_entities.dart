@@ -334,7 +334,10 @@ class KycUploadedDocument extends Equatable {
     required this.downloadPath,
   });
 
-  bool get isRejected => verificationStatus == 'REJECTED';
+  bool get isRejected =>
+      verificationStatus == 'REJECTED' ||
+      verificationStatus == 'REUPLOAD_REQUIRED';
+  bool get isResubmitted => verificationStatus == 'RESUBMITTED';
   bool get isApproved => verificationStatus == 'APPROVED';
 
   @override
