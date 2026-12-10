@@ -6,6 +6,7 @@ import '../../../../app/theme/app_spacing.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../shared/widgets/indian_location_picker.dart';
 import '../providers/kyc_providers.dart';
 
 /// Step 1: Personal Information (prefills verified registration fields and extends DOB/Address/District).
@@ -197,6 +198,29 @@ class _PersonalInformationStepState
                       label: 'City *',
                       controller: _cityCtrl,
                       enabled: widget.allowEdit,
+                      suffixIcon: widget.allowEdit
+                          ? IconButton(
+                              icon: const Icon(Icons.arrow_drop_down_rounded),
+                              onPressed: () async {
+                                final opts = kIndianStatesAndDistricts[
+                                        _stateCtrl.text.trim()] ??
+                                    kIndianStatesAndDistricts.values
+                                        .expand((e) => e)
+                                        .toList();
+                                final picked = await showSearchableLocationPicker(
+                                  context: context,
+                                  title: 'Select City',
+                                  options: opts,
+                                  currentValue: _cityCtrl.text.trim(),
+                                );
+                                if (picked != null) {
+                                  _cityCtrl.text = picked;
+                                  controller.updateForm(
+                                      (f) => f.copyWith(city: picked));
+                                }
+                              },
+                            )
+                          : null,
                       validator: (v) =>
                           Validators.requiredField(v, label: 'City'),
                       onChanged: (v) =>
@@ -207,6 +231,29 @@ class _PersonalInformationStepState
                       label: 'District',
                       controller: _districtCtrl,
                       enabled: widget.allowEdit,
+                      suffixIcon: widget.allowEdit
+                          ? IconButton(
+                              icon: const Icon(Icons.arrow_drop_down_rounded),
+                              onPressed: () async {
+                                final opts = kIndianStatesAndDistricts[
+                                        _stateCtrl.text.trim()] ??
+                                    kIndianStatesAndDistricts.values
+                                        .expand((e) => e)
+                                        .toList();
+                                final picked = await showSearchableLocationPicker(
+                                  context: context,
+                                  title: 'Select District',
+                                  options: opts,
+                                  currentValue: _districtCtrl.text.trim(),
+                                );
+                                if (picked != null) {
+                                  _districtCtrl.text = picked;
+                                  controller.updateForm(
+                                      (f) => f.copyWith(district: picked));
+                                }
+                              },
+                            )
+                          : null,
                       onChanged: (v) =>
                           controller.updateForm((f) => f.copyWith(district: v)),
                     );
@@ -236,6 +283,25 @@ class _PersonalInformationStepState
                       label: 'State *',
                       controller: _stateCtrl,
                       enabled: widget.allowEdit,
+                      suffixIcon: widget.allowEdit
+                          ? IconButton(
+                              icon: const Icon(Icons.arrow_drop_down_rounded),
+                              onPressed: () async {
+                                final picked = await showSearchableLocationPicker(
+                                  context: context,
+                                  title: 'Select State / UT',
+                                  options:
+                                      kIndianStatesAndDistricts.keys.toList(),
+                                  currentValue: _stateCtrl.text.trim(),
+                                );
+                                if (picked != null) {
+                                  _stateCtrl.text = picked;
+                                  controller.updateForm(
+                                      (f) => f.copyWith(state: picked));
+                                }
+                              },
+                            )
+                          : null,
                       validator: (v) =>
                           Validators.requiredField(v, label: 'State'),
                       onChanged: (v) =>

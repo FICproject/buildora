@@ -8,6 +8,7 @@ import '../../../../app/theme/app_spacing.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../shared/widgets/indian_location_picker.dart';
 import '../providers/auth_providers.dart';
 import '../widgets/auth_scaffold.dart';
 
@@ -179,6 +180,26 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     hint: 'Bengaluru',
                     controller: _cityController,
                     textInputAction: TextInputAction.next,
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.arrow_drop_down_rounded),
+                      tooltip: 'Choose City',
+                      onPressed: () async {
+                        final stateCities = kIndianStatesAndDistricts[
+                                _stateController.text.trim()] ??
+                            kIndianStatesAndDistricts.values
+                                .expand((e) => e)
+                                .toList();
+                        final picked = await showSearchableLocationPicker(
+                          context: context,
+                          title: 'Select City / District',
+                          options: stateCities,
+                          currentValue: _cityController.text.trim(),
+                        );
+                        if (picked != null) {
+                          _cityController.text = picked;
+                        }
+                      },
+                    ),
                     validator: (v) =>
                         Validators.requiredField(v, label: 'City'),
                   ),
@@ -191,6 +212,26 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     hint: 'Karnataka',
                     controller: _stateController,
                     textInputAction: TextInputAction.next,
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.arrow_drop_down_rounded),
+                      tooltip: 'Choose State',
+                      onPressed: () async {
+                        final picked = await showSearchableLocationPicker(
+                          context: context,
+                          title: 'Select State / UT',
+                          options: kIndianStatesAndDistricts.keys.toList(),
+                          currentValue: _stateController.text.trim(),
+                        );
+                        if (picked != null) {
+                          _stateController.text = picked;
+                          final cities = kIndianStatesAndDistricts[picked] ?? [];
+                          if (cities.isNotEmpty &&
+                              !cities.contains(_cityController.text.trim())) {
+                            _cityController.text = cities.first;
+                          }
+                        }
+                      },
+                    ),
                     validator: (v) =>
                         Validators.requiredField(v, label: 'State'),
                   ),

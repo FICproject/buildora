@@ -523,7 +523,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 80));
       await tester.pumpAndSettle();
 
-      expect(find.text('Delivery Partner Login'), findsOneWidget);
+      expect(find.text('DELIVERY PARTNER'), findsOneWidget);
 
       await tester.enterText(
           find.byKey(const Key('login_phone_field')), '9876543210');
@@ -550,7 +550,7 @@ void main() {
       await tester.tap(find.text('Logout'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Delivery Partner Login'), findsOneWidget);
+      expect(find.text('DELIVERY PARTNER'), findsOneWidget);
       expect(harness.storage.store[AppConstants.secureAccessTokenKey], isNull);
     });
 
@@ -720,7 +720,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 80));
       await tester.pumpAndSettle();
 
-      expect(find.text('Delivery Partner Login'), findsOneWidget);
+      expect(find.text('DELIVERY PARTNER'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -821,7 +821,7 @@ void main() {
       await tester.tap(find.byKey(const Key('account_status_logout_btn')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Delivery Partner Login'), findsOneWidget);
+      expect(find.text('DELIVERY PARTNER'), findsOneWidget);
     });
   });
 }
