@@ -71,6 +71,7 @@ export interface PartnerKycDocumentVersion {
   mimeType: string;
   storageKey: string;
   storageProvider: string;
+  fileDataBase64?: string;
   docNumberEncrypted?: string;
   docNumberMasked?: string;
   uploadedAt: string;
@@ -90,6 +91,7 @@ export interface PartnerKycDocumentRecord {
   mimeType: string;
   storageKey: string;
   storageProvider: string;
+  fileDataBase64?: string;
   docNumberEncrypted?: string;
   docNumberMasked?: string;
   requestId?: string;

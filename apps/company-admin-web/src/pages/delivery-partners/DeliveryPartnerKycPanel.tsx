@@ -140,11 +140,12 @@ export const DeliveryPartnerKycPanel: React.FC = () => {
     }
   };
 
-  const pInfo = selected?.personalInfo || selected?.partner || {};
-  const vInfo = selected?.vehicleDetails || {};
-  const idInfo = selected?.identityInfo || {};
-  const dlInfo = selected?.drivingLicence || {};
-  const bankInfo = selected?.bankDetails || {};
+  const ob = selected?.onboarding || {};
+  const pInfo = ob.personalInfo || selected?.personalInfo || selected?.partner || {};
+  const vInfo = ob.vehicleDetails || selected?.vehicleDetails || {};
+  const idInfo = ob.identityInfo || selected?.identityInfo || {};
+  const dlInfo = ob.drivingLicence || selected?.drivingLicence || {};
+  const bankInfo = ob.bankDetails || selected?.bankDetails || {};
   const docs: any[] = selected?.documents || [];
   const reuploadedDocs = docs.filter((d) => d.verificationStatus === 'RESUBMITTED');
 

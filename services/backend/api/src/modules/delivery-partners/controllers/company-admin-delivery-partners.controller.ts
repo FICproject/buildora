@@ -101,11 +101,19 @@ export class CompanyAdminDeliveryPartnersController {
     if (!doc) {
       throw new NotFoundException('Requested KYC document not found.');
     }
-    const { filePath, mimeType } = storageService.getPartnerDocumentFilePath(doc.storageKey);
-    res.setHeader('Content-Type', mimeType);
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Disposition', `inline; filename="${doc.fileName.replace(/"/g, '')}"`);
-    return res.sendFile(filePath);
+    try {
+      const { filePath, mimeType } = storageService.getPartnerDocumentFilePath(doc.storageKey);
+      res.setHeader('Content-Type', mimeType);
+      return res.sendFile(filePath);
+    } catch {
+      if (doc.fileDataBase64) {
+        res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
+        return res.send(Buffer.from(doc.fileDataBase64, 'base64'));
+      }
+      throw new NotFoundException('Requested KYC document file is unavailable.');
+    }
   }
 
   @Patch(':id/kyc/:docId')

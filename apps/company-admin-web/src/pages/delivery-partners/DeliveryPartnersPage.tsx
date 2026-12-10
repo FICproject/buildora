@@ -217,6 +217,33 @@ export const DeliveryPartnersPage: React.FC = () => {
     }
   };
 
+  const handleBulkApproveDocs = async (partnerId: string) => {
+    const pendingDocs = (selected?.documents || []).filter(
+      (d: any) => d.verificationStatus !== 'APPROVED'
+    );
+    if (pendingDocs.length === 0) return;
+    setBusyId(`bulk-${partnerId}`);
+    try {
+      let latest: any = selected;
+      for (const doc of pendingDocs) {
+        const res = await adminApi.reviewDeliveryPartnerDocument(partnerId, doc.id, {
+          status: 'APPROVED',
+        });
+        latest = res?.data || res || latest;
+      }
+      setSelected(latest);
+      pushToast({
+        title: 'Bulk Approve Complete',
+        message: `${pendingDocs.length} document(s) approved.`,
+      });
+      void loadList(true);
+    } catch (err: any) {
+      pushToast({ title: 'Bulk Approve Failed', message: err?.message, variant: 'error' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const submitReasonAction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reasonModal || !reasonText.trim()) return;
@@ -274,11 +301,12 @@ export const DeliveryPartnersPage: React.FC = () => {
     }
   };
 
-  const pInfo = selected?.personalInfo || selected?.partner || {};
-  const vInfo = selected?.vehicleDetails || {};
-  const idInfo = selected?.identityInfo || {};
-  const dlInfo = selected?.drivingLicence || {};
-  const bankInfo = selected?.bankDetails || {};
+  const ob = selected?.onboarding || {};
+  const pInfo = ob.personalInfo || selected?.personalInfo || selected?.partner || {};
+  const vInfo = ob.vehicleDetails || selected?.vehicleDetails || {};
+  const idInfo = ob.identityInfo || selected?.identityInfo || {};
+  const dlInfo = ob.drivingLicence || selected?.drivingLicence || {};
+  const bankInfo = ob.bankDetails || selected?.bankDetails || {};
   const docs: any[] = selected?.documents || [];
   const reuploadedDocs = docs.filter((d) => d.verificationStatus === 'RESUBMITTED');
 
@@ -371,7 +399,7 @@ export const DeliveryPartnersPage: React.FC = () => {
               <tbody className="divide-y divide-[#E8E5D9]">
                 {pageItems.map((item) => {
                   const p = item.partner || item;
-                  const veh = item.vehicleDetails || {};
+                  const veh = item.onboarding?.vehicleDetails || item.vehicleDetails || {};
                   const kycStatus = String(item.kycStatus || p.kycStatus || 'NOT_SUBMITTED');
                   const acctStatus = String(item.accountStatus || p.status || 'KYC_PENDING');
                   const hasResubmitted = (item.documents || []).some(
@@ -533,9 +561,20 @@ export const DeliveryPartnersPage: React.FC = () => {
             )}
 
             <div className="space-y-2">
-              <p className="font-bold text-sm text-[#1F1F1C]">
-                KYC Documents ({docs.length})
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold text-sm text-[#1F1F1C]">
+                  KYC Documents ({docs.length})
+                </p>
+                {docs.some((d) => d.verificationStatus !== 'APPROVED') && (
+                  <Button
+                    size="sm"
+                    disabled={busyId === `bulk-${selected.partner.id}`}
+                    onClick={() => void handleBulkApproveDocs(selected.partner.id)}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Bulk Approve
+                  </Button>
+                )}
+              </div>
               {docs.length === 0 ? (
                 <p className="text-[#6F6E65]">No documents uploaded yet.</p>
               ) : (
@@ -569,30 +608,32 @@ export const DeliveryPartnersPage: React.FC = () => {
                           <Eye className="w-3.5 h-3.5" /> Preview
                         </Button>
                         {doc.verificationStatus !== 'APPROVED' && (
-                          <Button
-                            size="sm"
-                            disabled={busyId === doc.id}
-                            onClick={() => void handleApproveDoc(selected.partner.id, doc)}
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Approve
-                          </Button>
+                          <>
+                            <Button
+                              size="sm"
+                              disabled={busyId === doc.id}
+                              onClick={() => void handleApproveDoc(selected.partner.id, doc)}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={busyId === doc.id}
+                              onClick={() => {
+                                setReasonText('');
+                                setReasonModal({
+                                  mode: 'DOC_REUPLOAD',
+                                  partnerId: selected.partner.id,
+                                  docId: doc.id,
+                                  docTitle: doc.title,
+                                });
+                              }}
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" /> Request Re-upload
+                            </Button>
+                          </>
                         )}
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={busyId === doc.id}
-                          onClick={() => {
-                            setReasonText('');
-                            setReasonModal({
-                              mode: 'DOC_REUPLOAD',
-                              partnerId: selected.partner.id,
-                              docId: doc.id,
-                              docTitle: doc.title,
-                            });
-                          }}
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" /> Request Re-upload
-                        </Button>
                       </div>
                     </div>
                   </div>
