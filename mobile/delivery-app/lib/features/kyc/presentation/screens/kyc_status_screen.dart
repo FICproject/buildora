@@ -202,6 +202,8 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: AppSpacing.md),
+                _RegistrationMilestoneCard(snapshot: snap),
                 if (snap.additionalRequests.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.md),
                   AppCard(
@@ -479,4 +481,110 @@ class _StatusVisual {
     required this.bgColor,
     required this.fgColor,
   });
+}
+
+class _RegistrationMilestoneCard extends StatelessWidget {
+  final KycStatusSnapshot snapshot;
+
+  const _RegistrationMilestoneCard({required this.snapshot});
+
+  @override
+  Widget build(BuildContext context) {
+    final kyc = snapshot.kycStatus.toUpperCase();
+    final acct = snapshot.accountStatus.toUpperCase();
+    final isSubmitted = kyc == 'SUBMITTED' ||
+        kyc == 'UNDER_REVIEW' ||
+        kyc == 'APPROVED' ||
+        kyc == 'VERIFIED';
+    final isApproved = kyc == 'APPROVED' || kyc == 'VERIFIED';
+    final isActivated = acct == 'ACTIVE' || acct == 'APPROVED';
+
+    final stages = [
+      (
+        label: 'Registration Submitted',
+        done: true,
+        active: !isSubmitted && !isApproved,
+      ),
+      (
+        label: 'KYC Verification',
+        done: isApproved,
+        active: isSubmitted && !isApproved,
+      ),
+      (
+        label: 'Vehicle Verification',
+        done: isApproved,
+        active: isSubmitted && !isApproved,
+      ),
+      (
+        label: 'Admin Approval',
+        done: isApproved,
+        active: isSubmitted && !isApproved,
+      ),
+      (
+        label: 'Account Activated',
+        done: isActivated,
+        active: isApproved && !isActivated,
+      ),
+    ];
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Verification Progress',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ...stages.map((s) {
+            final color = s.done
+                ? AppColors.safetyGreen
+                : s.active
+                    ? AppColors.brandOrange500
+                    : AppColors.textMuted;
+            final icon = s.done
+                ? Icons.check_circle_rounded
+                : s.active
+                    ? Icons.hourglass_top_rounded
+                    : Icons.radio_button_unchecked_rounded;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  Icon(icon, size: 18, color: color),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      s.label,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontWeight: s.done || s.active
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: s.done || s.active
+                                ? AppColors.textPrimary
+                                : AppColors.textMuted,
+                          ),
+                    ),
+                  ),
+                  Text(
+                    s.done
+                        ? 'Completed'
+                        : s.active
+                            ? 'In Progress'
+                            : 'Pending',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
 }

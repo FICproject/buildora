@@ -28,9 +28,9 @@ class AppConfig {
     required this.tenantId,
     required this.firebaseConfigured,
     required this.enableDebugLogs,
-    this.connectTimeout = const Duration(seconds: 20),
-    this.receiveTimeout = const Duration(seconds: 30),
-    this.sendTimeout = const Duration(seconds: 20),
+    this.connectTimeout = const Duration(seconds: 35),
+    this.receiveTimeout = const Duration(seconds: 45),
+    this.sendTimeout = const Duration(seconds: 30),
   });
 
   /// Socket.IO base origin derived by stripping trailing `/api/v1` from [apiBaseUrl].
@@ -41,8 +41,10 @@ class AppConfig {
   String get socketNamespaceUrl => '$socketBaseUrl/realtime';
 
   factory AppConfig.fromEnvironment({bool? isAndroidOverride}) {
-    const rawEnv =
-        String.fromEnvironment('APP_ENV', defaultValue: 'development');
+    // When launching on physical hardware or from an IDE without `--dart-define=APP_ENV`,
+    // avoid falling into Android Emulator loopback (`10.0.2.2:3000`) which always times out;
+    // explicit `--dart-define=APP_ENV=development` or `API_BASE_URL=...` still targets local backend.
+    const rawEnvDefined = String.fromEnvironment('APP_ENV', defaultValue: '');
     const rawApiUrl = String.fromEnvironment('API_BASE_URL', defaultValue: '');
     const rawStagingUrl =
         String.fromEnvironment('STAGING_API_BASE_URL', defaultValue: '');
@@ -53,6 +55,11 @@ class AppConfig {
     const rawDebugLogs =
         String.fromEnvironment('ENABLE_DEBUG_LOGS', defaultValue: '');
 
+    final rawEnv = rawEnvDefined.isNotEmpty
+        ? rawEnvDefined
+        : (kReleaseMode
+            ? 'production'
+            : (rawApiUrl.isNotEmpty ? 'development' : 'staging'));
     final env = AppEnvironment.fromString(rawEnv);
     final isAndroid = isAndroidOverride ??
         (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
@@ -68,9 +75,10 @@ class AppConfig {
       resolvedUrl = _normalizeApiUrl(rawApiUrl.trim());
     } else if (env == AppEnvironment.production) {
       resolvedUrl = defaultProdUrl;
-    } else if (env == AppEnvironment.staging &&
-        rawStagingUrl.trim().isNotEmpty) {
-      resolvedUrl = _normalizeApiUrl(rawStagingUrl.trim());
+    } else if (env == AppEnvironment.staging) {
+      resolvedUrl = rawStagingUrl.trim().isNotEmpty
+          ? _normalizeApiUrl(rawStagingUrl.trim())
+          : defaultProdUrl;
     } else {
       resolvedUrl = defaultDevUrl;
     }

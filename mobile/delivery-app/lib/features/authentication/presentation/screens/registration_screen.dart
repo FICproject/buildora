@@ -181,7 +181,11 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     controller: _cityController,
                     textInputAction: TextInputAction.next,
                     suffixIcon: IconButton(
-                      icon: const Icon(Icons.arrow_drop_down_rounded),
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: const Icon(Icons.arrow_drop_down_rounded, size: 20),
                       tooltip: 'Choose City',
                       onPressed: () async {
                         final stateCities = kIndianStatesAndDistricts[
@@ -213,7 +217,11 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     controller: _stateController,
                     textInputAction: TextInputAction.next,
                     suffixIcon: IconButton(
-                      icon: const Icon(Icons.arrow_drop_down_rounded),
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: const Icon(Icons.arrow_drop_down_rounded, size: 20),
                       tooltip: 'Choose State',
                       onPressed: () async {
                         final picked = await showSearchableLocationPicker(
