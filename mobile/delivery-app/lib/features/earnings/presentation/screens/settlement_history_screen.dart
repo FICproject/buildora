@@ -101,31 +101,39 @@ class _SettlementHistoryScreenState
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: _statusOptions.map((st) {
-                      final selected = state.settlementStatusFilter == st;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          key: Key('settlement_filter_${st.toLowerCase()}'),
-                          label: Text(st),
-                          selected: selected,
-                          onSelected: (_) =>
-                              controller.loadSettlements(status: st),
-                          selectedColor: AppColors.brandBlue900,
-                          backgroundColor: AppColors.surfaceSubtle,
-                          labelStyle:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: selected
-                                        ? AppColors.surfaceWhite
-                                        : AppColors.textPrimary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                        ),
-                      );
-                    }).toList(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.borderLight),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      key: const Key('settlement_status_dropdown'),
+                      value: _statusOptions.contains(state.settlementStatusFilter)
+                          ? state.settlementStatusFilter
+                          : _statusOptions.first,
+                      isExpanded: true,
+                      isDense: true,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                      items: _statusOptions
+                          .map(
+                            (st) => DropdownMenuItem(
+                              value: st,
+                              child: Text(st),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          controller.loadSettlements(status: val);
+                        }
+                      },
+                    ),
                   ),
                 ),
               ],
@@ -152,9 +160,10 @@ class _SettlementHistoryScreenState
                           icon: Icons.account_balance_outlined,
                           title: settlements?.supported == true
                               ? 'No Settlement Records'
-                              : 'Settlement Batches Unavailable',
-                          message: settlements?.unavailableReason ??
-                              'No settlement records match the selected filters.',
+                              : 'No Settlements Yet',
+                          message: settlements?.supported == true
+                              ? 'No settlement records match the selected filters.'
+                              : 'Your payout settlement batches will appear here once trips are settled.',
                           actionLabel: 'Refresh',
                           onAction: () => controller.loadSettlements(),
                         ),
