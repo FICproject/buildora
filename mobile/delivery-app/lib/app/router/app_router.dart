@@ -11,6 +11,7 @@ import '../../features/customer_delivery/presentation/screens/delivery_completio
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
 import '../../features/delivery_requests/presentation/screens/delivery_request_detail_screen.dart';
 import '../../features/delivery_requests/presentation/screens/delivery_requests_screen.dart';
+import '../../features/delivery_requests/presentation/widgets/incoming_delivery_popup.dart';
 import '../../features/earnings/presentation/screens/earnings_dashboard_screen.dart';
 import '../../features/earnings/presentation/screens/settlement_detail_screen.dart';
 import '../../features/earnings/presentation/screens/settlement_history_screen.dart';
@@ -112,13 +113,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return Scaffold(
-            body: navigationShell,
-            bottomNavigationBar: AppBottomNavFoundation(
-              currentIndex: navigationShell.currentIndex,
-              onDestinationSelected: (idx) => navigationShell.goBranch(
-                idx,
-                initialLocation: idx == navigationShell.currentIndex,
+          return IncomingDeliveryPopupListener(
+            child: Scaffold(
+              body: navigationShell,
+              bottomNavigationBar: AppBottomNavFoundation(
+                currentIndex: navigationShell.currentIndex,
+                onDestinationSelected: (idx) => navigationShell.goBranch(
+                  idx,
+                  initialLocation: idx == navigationShell.currentIndex,
+                ),
               ),
             ),
           );

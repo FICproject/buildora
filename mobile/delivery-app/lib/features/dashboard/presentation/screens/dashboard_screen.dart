@@ -10,12 +10,7 @@ import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../shared/providers/core_providers.dart';
 import '../../../../shared/widgets/buildora_delivery_logo.dart';
 import '../providers/dashboard_providers.dart';
-import '../widgets/availability_card.dart';
-import '../widgets/dashboard_header_card.dart';
-import '../widgets/delivery_summary_section.dart';
-import '../widgets/device_readiness_card.dart';
-import '../widgets/earnings_and_performance_section.dart';
-import '../widgets/recent_activity_and_alerts_section.dart';
+import '../widgets/partner_home_overview.dart';
 
 /// Phase 5 Delivery Partner Home Dashboard & Shift Availability Screen.
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -163,52 +158,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                         ),
                       ),
                     ],
-                    DashboardHeaderCard(
-                      partner: snap.partner,
-                      onProfileTap: () => context.go(RoutePaths.profile),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    AvailabilityCard(
-                      availability: snap.availability,
+                    PartnerHomeOverview(
+                      snap: snap,
                       readiness: dash.readiness,
-                      isToggling: dash.isTogglingAvailability,
+                      socketState: dash.socketState,
+                      isTogglingAvailability: dash.isTogglingAvailability,
                       availabilityError: dash.availabilityError,
                       availabilitySuccessMessage:
                           dash.availabilitySuccessMessage,
-                      onToggleRequested: controller.toggleAvailability,
-                      onOpenLocationSettings: controller.openLocationSettings,
-                      onOpenAppSettings: controller.openAppSettings,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    DeviceReadinessCard(
-                      readiness: dash.readiness,
-                      socketState: dash.socketState,
+                      onToggleAvailability: controller.toggleAvailability,
                       onRequestLocationPermission:
                           controller.requestLocationPermission,
                       onOpenLocationSettings: controller.openLocationSettings,
                       onOpenAppSettings: controller.openAppSettings,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    DeliverySummarySection(
-                      today: snap.todaySummary,
-                      delivery: snap.deliverySummary,
-                      activeSummary: snap.activeDeliverySummary,
-                      onOpenDeliveriesTab: () =>
-                          context.go(RoutePaths.deliveryRequests),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    EarningsAndPerformanceSection(
-                      earnings: snap.earnings,
-                      performance: snap.performance,
-                      onOpenEarningsTab: () => context.go(RoutePaths.earnings),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    RecentActivityAndAlertsSection(
-                      alerts: snap.alerts,
-                      recentActivity: snap.recentActivity,
-                      onOpenNotifications: () =>
-                          context.push(RoutePaths.notifications),
-                      onOpenHistory: () => context.go(RoutePaths.history),
                     ),
                   ],
                 ),

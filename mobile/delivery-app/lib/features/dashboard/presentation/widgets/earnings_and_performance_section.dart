@@ -32,7 +32,7 @@ class EarningsAndPerformanceSection extends StatelessWidget {
                 title: 'Earnings Summary',
                 subtitle: earnings.configured
                     ? 'Verified ledger balances'
-                    : 'Scheduled for Phase 11',
+                    : 'Updated after completed trips',
                 trailing: TextButton(
                   onPressed: onOpenEarningsTab,
                   child: const Text('Details'),
@@ -59,7 +59,7 @@ class EarningsAndPerformanceSection extends StatelessWidget {
                       Expanded(
                         child: Text(
                           earnings.unavailableReason ??
-                              'Earnings & settlement ledger is not configured yet.',
+                              'Earnings & payouts will appear after your first completed trip.',
                           style: textTheme.bodySmall?.copyWith(
                             color: AppColors.textSecondary,
                             fontWeight: FontWeight.w500,
@@ -126,13 +126,13 @@ class EarningsAndPerformanceSection extends StatelessWidget {
                 label: 'Acceptance Rate',
                 value: performance.acceptanceRate != null
                     ? '${performance.acceptanceRate!.toStringAsFixed(1)}%'
-                    : 'Not tracked yet (Phase 6)',
+                    : '—',
               ),
               _PerfRow(
                 label: 'Customer Rating',
                 value: performance.customerRating != null
                     ? '${performance.customerRating!.toStringAsFixed(1)} / 5'
-                    : 'Not configured',
+                    : '—',
               ),
             ],
           ),

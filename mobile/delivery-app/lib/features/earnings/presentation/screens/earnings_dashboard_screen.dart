@@ -201,7 +201,7 @@ class _EarningsDashboardScreenState
             if (wallet == null || !wallet.supported)
               Text(
                 wallet?.unavailableReason ??
-                    'Delivery Partner Wallet & manual withdrawal payouts are not configured on backend yet.',
+                    'Payouts and bank withdrawals will appear here once your first settlement cycle is processed.',
                 style: textTheme.bodySmall?.copyWith(
                   color: AppColors.textSecondary,
                 ),
