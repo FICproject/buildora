@@ -22,7 +22,9 @@ import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { storageService } from '../../vendors/services/storage.service';
 import { deliveryDispatchOfferService } from '../../delivery/services/delivery-dispatch-offer.service';
+import { vehicleEligibilityService } from '../../delivery/services/vehicle-eligibility.service';
 import { deliveryLocationService } from '../../delivery-partners/services/delivery-location.service';
+import { deliveryPartnerPersistenceService } from '../../delivery-partners/services/delivery-partner-persistence.service';
 import { dbStore } from '../../../database/store';
 import { taxonomyService } from '../../catalogue/services/taxonomy.service';
 import {
@@ -6577,6 +6579,139 @@ export class CompanyAdminController {
     return { success: true, data: partner };
   }
 
+  @Get('delivery/vehicle-configs')
+  async getVehicleConfigs(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
+  ) {
+    const { tenantId } = this.requireAdmin(authHeader, 'delivery:manage', headerTenantId);
+    const configs = await vehicleEligibilityService.listConfigs();
+    const partners = await deliveryPartnerPersistenceService.listByTenant(tenantId);
+    const countByCode = new Map<string, { total: number; approved: number; online: number }>();
+    for (const p of partners) {
+      const code = vehicleEligibilityService.normalizeVehicleCode(p.vehicleDetails?.vehicleType);
+      if (!code) continue;
+      const cur = countByCode.get(code) || { total: 0, approved: 0, online: 0 };
+      cur.total += 1;
+      const statusOk = p.status === 'APPROVED' || p.status === 'ACTIVE';
+      const kycOk = p.kycStatus === 'APPROVED' || p.kycStatus === 'VERIFIED';
+      if (statusOk && kycOk) cur.approved += 1;
+      if (statusOk && kycOk && p.availabilityStatus === 'ONLINE') cur.online += 1;
+      countByCode.set(code, cur);
+    }
+    return {
+      success: true,
+      data: configs.map((c) => ({
+        ...c,
+        partnerStats: countByCode.get(c.code) || { total: 0, approved: 0, online: 0 },
+      })),
+    };
+  }
+
+  @Patch('delivery/vehicle-configs/:code')
+  async updateVehicleConfig(
+    @Param('code') code: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Body()
+    body?: {
+      maxWeightKg?: number;
+      maxLengthCm?: number;
+      maxWidthCm?: number;
+      maxHeightCm?: number;
+      maxPackageCount?: number | null;
+      supportedCategories?: string[];
+      isActive?: boolean;
+    },
+    @Req() req?: any
+  ) {
+    const { admin, tenantId } = this.requireAdmin(authHeader, 'delivery:manage', headerTenantId);
+    const updated = await vehicleEligibilityService.updateConfig(code, body || {}, admin.name);
+    companyAdminDataService.recordAuditLog({
+      tenantId,
+      actorId: admin.sub,
+      actorName: admin.name,
+      actorRole: admin.role,
+      action: 'VEHICLE_CAPACITY_CONFIG_UPDATED',
+      module: 'Delivery',
+      entityType: 'VehicleCapacityConfig',
+      entityId: updated.code,
+      details: `${updated.label} updated: maxWeightKg=${updated.maxWeightKg}, active=${updated.isActive}`,
+      ipAddress: req?.ip,
+    });
+    realtimeBus.emitToAdmin('vehicle_config.updated', updated, tenantId);
+    return { success: true, data: updated };
+  }
+
+  @Get('delivery/assignments-overview')
+  async getSmartAssignmentsOverview(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') headerTenantId?: string
+  ) {
+    const { tenantId } = this.requireAdmin(authHeader, 'delivery:manage', headerTenantId);
+    const [offers, partners, configs] = await Promise.all([
+      deliveryDispatchOfferService.listOffers(tenantId),
+      deliveryPartnerPersistenceService.listByTenant(tenantId),
+      vehicleEligibilityService.listConfigs(),
+    ]);
+
+    const partnerSummaries = partners.map((p) => {
+      const code = vehicleEligibilityService.normalizeVehicleCode(p.vehicleDetails?.vehicleType);
+      const workload = deliveryDispatchOfferService.getActiveWorkloadCount(p.id);
+      const docs = Array.isArray((p as any).kycDocuments) ? (p as any).kycDocuments : [];
+      const rcOk = docs.some(
+        (d: any) =>
+          (d.docType === 'VEHICLE_RC' || d.documentType === 'VEHICLE_RC' || d.type === 'VEHICLE_RC' || d.type === 'RC') &&
+          (d.verificationStatus === 'APPROVED' || d.status === 'APPROVED' || d.status === 'VERIFIED')
+      );
+      const insOk = docs.some(
+        (d: any) =>
+          (d.docType === 'INSURANCE' || d.docType === 'VEHICLE_INSURANCE' || d.documentType === 'VEHICLE_INSURANCE' || d.type === 'VEHICLE_INSURANCE' || d.type === 'INSURANCE') &&
+          (d.verificationStatus === 'APPROVED' || d.status === 'APPROVED' || d.status === 'VERIFIED')
+      );
+      const vAny = (p.vehicleDetails || {}) as any;
+      const dlExpiry = (p as any).drivingLicence?.expiryDate || vAny.drivingLicenceValidity || vAny.drivingLicenceExpiry;
+      const dlExpired = dlExpiry ? Date.parse(dlExpiry) < Date.now() : false;
+      return {
+        id: p.id,
+        fullName: p.fullName,
+        phone: p.phone,
+        status: p.status,
+        kycStatus: p.kycStatus,
+        availabilityStatus: p.availabilityStatus || 'ONLINE',
+        vehicleType: p.vehicleDetails?.vehicleType || null,
+        vehicleCode: code,
+        registrationNumber: p.vehicleDetails?.registrationNumber || null,
+        maxPayloadKg: vAny.maxPayloadKg || null,
+        rcApproved: Boolean(rcOk),
+        insuranceApproved: Boolean(insOk),
+        drivingLicenceExpiry: dlExpiry || null,
+        drivingLicenceExpired: dlExpired,
+        activeWorkload: workload,
+      };
+    });
+
+    const partnerNameMap = new Map(partners.map((p) => [p.id, p.fullName]));
+    const enrichedOffers = offers.map((o) => ({
+      ...o,
+      currentTargetPartnerName: o.currentTargetPartnerId
+        ? partnerNameMap.get(o.currentTargetPartnerId) || o.currentTargetPartnerId
+        : null,
+      assignedPartnerName: o.assignedPartnerId
+        ? partnerNameMap.get(o.assignedPartnerId) || o.assignedPartnerId
+        : null,
+    }));
+
+    return {
+      success: true,
+      data: {
+        offers: enrichedOffers,
+        partners: partnerSummaries,
+        configs,
+      },
+    };
+  }
+
   @Post('delivery/assign')
   async assignDelivery(
     @Headers('authorization') authHeader?: string,
@@ -6586,10 +6721,10 @@ export class CompanyAdminController {
       orderId: string;
       vendorOrderId?: string;
       partnerId: string;
-      vehicleNumber: string;
+      vehicleNumber?: string;
       vehicleType?: string;
-      driverName: string;
-      driverPhone: string;
+      driverName?: string;
+      driverPhone?: string;
       dispatchHub?: string;
       estimatedDispatchTime?: string;
       estimatedArrivalTime?: string;
@@ -6602,25 +6737,78 @@ export class CompanyAdminController {
     if (!body?.orderId || !body?.partnerId) {
       throw new BadRequestException('orderId and partnerId are required.');
     }
-    const partner = companyAdminDataService.deliveryPartners.get(body.partnerId);
-    if (!partner || partner.tenantId !== tenantId) {
+
+    const registeredPartner = await deliveryPartnerPersistenceService.findById(body.partnerId);
+    const fleetPartner = companyAdminDataService.deliveryPartners.get(body.partnerId);
+    if (!registeredPartner && (!fleetPartner || fleetPartner.tenantId !== tenantId)) {
       throw new NotFoundException('Delivery partner not found in company.');
     }
-    const resData = await fulfilmentLifecycleService.assignDispatchVehicle(tenantId, {
-      orderIdOrNumber: body.orderId,
-      vendorOrderId: body.vendorOrderId,
-      partnerId: body.partnerId,
-      driverName: body.driverName,
-      driverPhone: body.driverPhone,
-      vehicleNumber: body.vehicleNumber || 'KA-01-BLD-6060',
-      vehicleType: body.vehicleType,
-      dispatchHub: body.dispatchHub,
-      estimatedDispatchTime: body.estimatedDispatchTime,
-      estimatedArrivalTime: body.estimatedArrivalTime,
-      reassignReason: body.reassignReason,
-      actorName: admin.name,
-    });
-    partner.activeDeliveries += 1;
+    if (registeredPartner && (registeredPartner.tenantId || DEFAULT_TENANT_ID) !== tenantId) {
+      throw new NotFoundException('Delivery partner not found in company.');
+    }
+
+    const vo = (vendorOrders || []).find(
+      (item: any) =>
+        (item.tenantId || DEFAULT_TENANT_ID) === tenantId &&
+        (body.vendorOrderId
+          ? item.id === body.vendorOrderId
+          : item.orderNumber === body.orderId || item.id === body.orderId)
+    );
+
+    if (registeredPartner) {
+      const load = vehicleEligibilityService.computeOrderLoadRequirements(
+        (vo as any)?.items || [],
+        (item: any) =>
+          (dbStore.products || []).find(
+            (p: any) => p.id === item.productId || p.sku === item.sku
+          )
+      );
+      const activeWorkload = deliveryDispatchOfferService.getActiveWorkloadCount(registeredPartner.id);
+      const eligibility = vehicleEligibilityService.evaluatePartnerEligibility(
+        registeredPartner,
+        load,
+        activeWorkload
+      );
+      if (!eligibility.eligible) {
+        throw new BadRequestException(
+          `Partner ${registeredPartner.fullName} is not eligible: ${eligibility.reasons.join(' ')}`
+        );
+      }
+    }
+
+    const lockKey = vo?.id || body.vendorOrderId || body.orderId;
+    const resData = await deliveryDispatchOfferService.withClaimLock(lockKey, () =>
+      fulfilmentLifecycleService.assignDispatchVehicle(tenantId, {
+        orderIdOrNumber: body.orderId,
+        vendorOrderId: body.vendorOrderId || vo?.id,
+        partnerId: body.partnerId,
+        driverName: body.driverName || registeredPartner?.fullName || fleetPartner?.contactPerson || 'Delivery Partner',
+        driverPhone: body.driverPhone || registeredPartner?.phone || fleetPartner?.phone || '',
+        vehicleNumber:
+          body.vehicleNumber ||
+          registeredPartner?.vehicleDetails?.registrationNumber ||
+          'KA-01-BLD-6060',
+        vehicleType:
+          body.vehicleType ||
+          registeredPartner?.vehicleDetails?.vehicleLabel ||
+          registeredPartner?.vehicleDetails?.vehicleType,
+        dispatchHub: body.dispatchHub,
+        estimatedDispatchTime: body.estimatedDispatchTime,
+        estimatedArrivalTime: body.estimatedArrivalTime,
+        reassignReason: body.reassignReason,
+        actorName: admin.name,
+      })
+    );
+    if (fleetPartner) {
+      fleetPartner.activeDeliveries += 1;
+    }
+    if (registeredPartner) {
+      await deliveryPartnerPersistenceService.updatePartner(registeredPartner.id, {
+        availabilityStatus: 'BUSY',
+        availabilityUpdatedAt: new Date().toISOString(),
+        lastAssignedAt: new Date().toISOString(),
+      } as any);
+    }
     companyAdminDataService.recordAuditLog({
       tenantId,
       actorId: admin.sub,

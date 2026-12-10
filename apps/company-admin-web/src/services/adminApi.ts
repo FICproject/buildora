@@ -1067,6 +1067,14 @@ export const adminApi = {
 
   // Delivery & Logistics
   getDeliveryOverview: () => rawRequest<any>('/company-admin/delivery/overview'),
+  getVehicleConfigs: () => rawRequest<any>('/company-admin/delivery/vehicle-configs'),
+  updateVehicleConfig: (code: string, payload: any) =>
+    rawRequest<any>(`/company-admin/delivery/vehicle-configs/${encodeURIComponent(code)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getSmartAssignmentsOverview: () =>
+    rawRequest<any>('/company-admin/delivery/assignments-overview'),
   createDeliveryPartner: (payload: any) =>
     rawRequest<any>('/company-admin/delivery/partners', {
       method: 'POST',

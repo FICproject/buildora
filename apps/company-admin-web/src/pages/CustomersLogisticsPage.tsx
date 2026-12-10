@@ -11,6 +11,7 @@ import {
   statusBadgeVariant,
   useToastStore,
 } from '../components/ui';
+import { VehicleAssignmentConfigSection } from '../components/VehicleAssignmentConfigSection';
 
 export const CustomersPage: React.FC = () => {
   const pushToast = useToastStore((s) => s.push);
@@ -833,6 +834,8 @@ export const DeliveryLogisticsPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <VehicleAssignmentConfigSection onAssigned={loadData} />
     </div>
   );
 };

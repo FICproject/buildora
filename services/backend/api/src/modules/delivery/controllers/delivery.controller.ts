@@ -22,6 +22,7 @@ import {
   deliveryDispatchOfferService,
   DispatchOfferRecord,
 } from '../services/delivery-dispatch-offer.service';
+import { vehicleEligibilityService } from '../services/vehicle-eligibility.service';
 import { deliveryPickupService } from '../services/delivery-pickup.service';
 import { deliveryCustomerService } from '../services/delivery-customer.service';
 import { deliveryHistoryService } from '../services/delivery-history.service';
@@ -651,9 +652,31 @@ export class DeliveryController {
         ['READY_FOR_PICKUP', 'READY_FOR_DISPATCH'].includes(voStatus) &&
         offer?.status === 'OPEN'
       ) {
-        const weightKg = this.computeOrderWeightKg(vo, shipment);
-        if (partnerMaxWeight > 0 && weightKg > partnerMaxWeight) {
+        if (
+          offer.currentTargetPartnerId &&
+          offer.currentTargetPartnerId !== actor.id &&
+          offer.assignmentState === 'REQUEST_SENT'
+        ) {
           continue;
+        }
+        if (offer.requiresManualReview || offer.assignmentState === 'PENDING_ASSIGNMENT') {
+          continue;
+        }
+        if (actor.profile) {
+          const load = vehicleEligibilityService.computeOrderLoadRequirements(vo.items || []);
+          const eligibility = vehicleEligibilityService.evaluatePartnerEligibility(
+            actor.profile,
+            load,
+            activeCount
+          );
+          if (!eligibility.eligible) {
+            continue;
+          }
+        } else {
+          const weightKg = this.computeOrderWeightKg(vo, shipment);
+          if (partnerMaxWeight > 0 && weightKg > partnerMaxWeight) {
+            continue;
+          }
         }
         pendingRequests.push(
           this.buildPartnerRequestPayload(vo, shipment, offer, actor)
@@ -979,6 +1002,20 @@ export class DeliveryController {
           );
         }
 
+        if (livePartner) {
+          const load = vehicleEligibilityService.computeOrderLoadRequirements(vo.items || []);
+          const eligibility = vehicleEligibilityService.evaluatePartnerEligibility(
+            livePartner,
+            load,
+            activeCount
+          );
+          if (!eligibility.eligible) {
+            throw new ForbiddenException(
+              eligibility.reasons[0] || 'Your vehicle or account is not eligible for this order.'
+            );
+          }
+        }
+
         const existingOffer = await deliveryDispatchOfferService.findByVendorOrderId(vo.id);
         if (existingOffer) {
           const refreshedOffer =
@@ -988,6 +1025,15 @@ export class DeliveryController {
           }
           if (refreshedOffer.status === 'EXPIRED') {
             throw new GoneException('This delivery request has expired.');
+          }
+          if (
+            refreshedOffer.currentTargetPartnerId &&
+            refreshedOffer.currentTargetPartnerId !== actor.id &&
+            refreshedOffer.assignmentState === 'REQUEST_SENT'
+          ) {
+            throw new ConflictException(
+              'This delivery request is currently offered to another delivery partner.'
+            );
           }
           if (refreshedOffer.rejectedBy.some((r) => r.partnerId === actor.id)) {
             throw new ConflictException('You have already declined this delivery request.');
@@ -1014,7 +1060,8 @@ export class DeliveryController {
         await deliveryPartnerPersistenceService.updatePartner(livePartner.id, {
           availabilityStatus: 'BUSY',
           availabilityUpdatedAt: nowIso,
-        });
+          lastAssignedAt: nowIso,
+        } as any);
         realtimeBus.emitToDeliveryPartner(
           livePartner.id,
           'delivery_partner.availability.updated',

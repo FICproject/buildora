@@ -25,6 +25,7 @@ import {
 import { companyAdminDataService } from '../../company-admin/services/company-admin-data.service';
 import { companyAdminPersistenceService } from '../../company-admin/services/company-admin-persistence.service';
 import { deliveryDispatchOfferService } from '../../delivery/services/delivery-dispatch-offer.service';
+import { vehicleEligibilityService } from '../../delivery/services/vehicle-eligibility.service';
 import { deliveryPartnerPersistenceService } from '../../delivery-partners/services/delivery-partner-persistence.service';
 import { platformNotificationService } from '../../notifications/platform-notification.service';
 import { realtimeBus } from '../../realtime/realtime-bus';
@@ -1340,48 +1341,49 @@ class FulfilmentLifecycleService {
       order: vo,
     }, tenantId);
 
-    const onlinePartnerIds = eligiblePartners
-      .filter((p) => p.isRegisteredOnlineRider)
-      .map((p) => p.id);
-    const offer = await deliveryDispatchOfferService.ensureOfferOpen(
-      vo,
-      tenantId,
-      onlinePartnerIds
-    );
-    for (const pid of onlinePartnerIds) {
-      realtimeBus.emitToDeliveryPartner(
-        pid,
-        'delivery.request.created',
-        {
-          vendorOrderId: vo.id,
-          orderNumber: vo.orderNumber,
-          shipmentId: shipment.id,
-          pickupWarehouseName: pickupCtx.pickupWarehouseName,
-          pickupArea: pickupCtx.city,
-          pickupPincode: pickupCtx.pincode,
-          totalWeightKg: shipment.totalWeightKg ?? null,
-          expiresAt: offer.expiresAt || null,
-        },
-        tenantId
-      );
-      await platformNotificationService.dispatch({
-        tenantId,
-        recipientRole: 'DELIVERY_PARTNER',
-        recipientId: pid,
-        type: 'ORDER',
-        title: `New Delivery Request #${vo.orderNumber}`,
-        message: `Pickup at ${pickupCtx.pickupWarehouseName} (${shipment.totalWeightKg || 0} kg). Respond before expiry.`,
-        severity: 'INFO',
-        actionUrl: `/delivery-requests`,
-        metadata: {
-          vendorOrderId: vo.id,
-          orderNumber: vo.orderNumber,
-          dedupKey: `dp-req-${vo.id}-${pid}`,
-        },
-      });
-    }
+    const smartResult = await this.triggerSmartVehicleDispatch(vo, shipment, tenantId);
+    const offer = smartResult.offer;
 
-    return { vendorOrder: vo, shipment, eligiblePartnersCount: eligiblePartners.length, offer };
+    return {
+      vendorOrder: vo,
+      shipment,
+      eligiblePartnersCount: smartResult.ranked.length || eligiblePartners.length,
+      offer,
+    };
+  }
+
+  private async triggerSmartVehicleDispatch(
+    vo: VendorOrder,
+    shipment: ShipmentRecord,
+    tenantId: string
+  ) {
+    const load = vehicleEligibilityService.computeOrderLoadRequirements(
+      (vo as any).items || [],
+      (item: any) =>
+        (dbStore.products || []).find(
+          (p: any) => p.id === item.productId || p.sku === item.sku
+        )
+    );
+    if (load.totalWeightKg <= 0 && Number(shipment.totalWeightKg || 0) > 0) {
+      load.totalWeightKg = Number(shipment.totalWeightKg);
+      load.requiresManualReview = false;
+      load.manualReviewReason = undefined;
+    }
+    const partners = await deliveryPartnerPersistenceService.listByTenant(tenantId);
+    return deliveryDispatchOfferService.initiateRankedDispatch(
+      {
+        id: vo.id,
+        orderNumber: vo.orderNumber,
+        tenantId,
+        readyForPickupAt: (vo as any).readyForPickupAt,
+        readyForDispatchAt: (vo as any).readyForDispatchAt,
+        pickupLat: (vo as any).pickupLocation?.lat,
+        pickupLng: (vo as any).pickupLocation?.lng,
+        vendorName: (vo as any).vendorName,
+      },
+      load,
+      partners
+    );
   }
 
   async vendorConfirmPicking(
@@ -1741,29 +1743,8 @@ class FulfilmentLifecycleService {
     );
 
     const tenantId = vo.tenantId || masterOrder?.tenantId || 'tenant-buildora-blr';
-    const eligible = this.matchEligibleDeliveryPartners(
-      tenantId,
-      (vo as any).pickupLocation?.pincode,
-      masterOrder?.deliveryAddress?.pincode || vo.deliveryAddress?.pincode,
-      Number(shipment.totalWeightKg || 50)
-    );
-    const onlineIds = eligible.filter((p) => p.isRegisteredOnlineRider).map((p) => p.id);
-    const offer = await deliveryDispatchOfferService.ensureOfferOpen(vo, tenantId, onlineIds);
-    for (const pid of onlineIds) {
-      realtimeBus.emitToDeliveryPartner(
-        pid,
-        'delivery.request.created',
-        {
-          vendorOrderId: vo.id,
-          orderNumber: vo.orderNumber,
-          shipmentId: shipment.id,
-          pickupWarehouseName: pickupInfo.pickupWarehouseName,
-          totalWeightKg: shipment.totalWeightKg ?? null,
-          expiresAt: offer.expiresAt || null,
-        },
-        tenantId
-      );
-    }
+    const smartResult = await this.triggerSmartVehicleDispatch(vo, shipment, tenantId);
+    const offer = smartResult.offer;
 
     return { vendorOrder: vo, shipment, offer };
   }
