@@ -650,7 +650,54 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
 
+      // Next is blocked until Step 1 mobile OTP is verified
+      await tester.ensureVisible(find.byKey(const Key('reg_next_btn')));
+      await tester.tap(find.byKey(const Key('reg_next_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Step 1 of 4 • Personal'), findsOneWidget);
+      expect(
+        find.text('Please verify your mobile number via OTP before continuing.'),
+        findsOneWidget,
+      );
+
+      // Send OTP in Step 1 -> Verify 123456 -> OTP Verified badge
+      await tester.ensureVisible(find.byKey(const Key('reg_send_otp_btn')));
+      await tester.tap(find.byKey(const Key('reg_send_otp_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Development Mode • Test OTP: 123456'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('reg_otp_field')), '123456');
+      await tester.ensureVisible(find.byKey(const Key('reg_verify_otp_btn')));
+      await tester.tap(find.byKey(const Key('reg_verify_otp_btn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reg_otp_verified_badge')), findsOneWidget);
+
       // Advance Step 1 -> Step 2 (Address)
+      await tester.ensureVisible(find.byKey(const Key('reg_next_btn')));
+      await tester.tap(find.byKey(const Key('reg_next_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Step 2 of 4 • Address'), findsOneWidget);
+
+      // Changing mobile number back on Step 1 resets OTP verification
+      await tester.ensureVisible(find.byKey(const Key('reg_back_btn')));
+      await tester.tap(find.byKey(const Key('reg_back_btn')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const Key('reg_phone_field')), '9123456788');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reg_otp_verified_badge')), findsNothing);
+
+      // Re-verify original number and advance to Step 2
+      await tester.enterText(
+          find.byKey(const Key('reg_phone_field')), '9123456789');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('reg_send_otp_btn')));
+      await tester.tap(find.byKey(const Key('reg_send_otp_btn')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('reg_otp_field')), '123456');
+      await tester.ensureVisible(find.byKey(const Key('reg_verify_otp_btn')));
+      await tester.tap(find.byKey(const Key('reg_verify_otp_btn')));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('reg_next_btn')));
       await tester.tap(find.byKey(const Key('reg_next_btn')));
       await tester.pumpAndSettle();

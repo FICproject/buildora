@@ -385,6 +385,116 @@ class RegistrationFormState extends Equatable {
   List<Object?> get props => [termsAccepted, isSubmitting, errorMessage];
 }
 
+Future<DeliveryPartnerUser?> _completeRegistrationBundle({
+  required Ref ref,
+  required AuthRepository repo,
+  required RegisterPartnerPayload registerPayload,
+  FullRegistrationBundle? bundle,
+  DeliveryPartnerUser? alreadyCreatedPartner,
+  void Function(DeliveryPartnerUser partner)? onPartnerCreated,
+}) async {
+  var resolvedPartner = alreadyCreatedPartner;
+  if (resolvedPartner == null) {
+    final regRes = await repo.registerPartner(registerPayload);
+    resolvedPartner = regRes.partner;
+    if (resolvedPartner != null) {
+      onPartnerCreated?.call(resolvedPartner);
+    }
+  }
+
+  if (bundle != null && resolvedPartner != null) {
+    final kycRepo = ref.read(kycRepositoryProvider);
+    final uploads = <({
+      String docType,
+      PickedDocumentFile? file,
+      String? docNumber,
+    })>[
+      (docType: 'PROFILE_PHOTO', file: bundle.profilePhotoDoc, docNumber: null),
+      (
+        docType: 'AADHAAR_FRONT',
+        file: bundle.aadhaarFrontDoc,
+        docNumber: bundle.aadhaarNumber,
+      ),
+      (docType: 'AADHAAR_BACK', file: bundle.aadhaarBackDoc, docNumber: null),
+      (docType: 'PAN_CARD', file: bundle.panCardDoc, docNumber: bundle.panNumber),
+      (
+        docType: 'DRIVING_LICENCE_FRONT',
+        file: bundle.drivingLicenceDoc,
+        docNumber: bundle.drivingLicenceNumber,
+      ),
+      (
+        docType: 'VEHICLE_RC',
+        file: bundle.rcDoc,
+        docNumber: bundle.vehicleRegistrationNumber,
+      ),
+      (docType: 'INSURANCE', file: bundle.insuranceDoc, docNumber: null),
+      (
+        docType: 'POLLUTION_CERTIFICATE',
+        file: bundle.fitnessPermitDoc,
+        docNumber: null,
+      ),
+      (docType: 'ADDITIONAL', file: bundle.vehiclePhotoDoc, docNumber: null),
+      (docType: 'BANK_PROOF', file: bundle.bankProofDoc, docNumber: null),
+    ];
+
+    for (final item in uploads) {
+      if (item.file != null) {
+        await kycRepo.uploadDocument(
+          docType: item.docType,
+          file: item.file!,
+          docNumber: item.docNumber,
+        );
+      }
+    }
+
+    final addressLine = bundle.landmark != null &&
+            bundle.landmark!.trim().isNotEmpty
+        ? '${bundle.fullAddress.trim()}, Landmark: ${bundle.landmark!.trim()}'
+        : bundle.fullAddress.trim();
+
+    await kycRepo.saveOrSubmitOnboarding(
+      OnboardingUpsertPayload(
+        mode: 'SUBMIT',
+        personalInfo: PartnerPersonalInfo(
+          fullName: bundle.fullName.trim(),
+          dateOfBirth: bundle.dateOfBirth.trim(),
+          gender: bundle.gender.trim().toUpperCase(),
+          phone: bundle.phoneDigits,
+          email: bundle.email?.trim() ?? '',
+          residentialAddress: addressLine,
+          state: bundle.stateName.trim(),
+          district: bundle.district.trim(),
+          city: bundle.city.trim(),
+          pincode: bundle.pincode.trim(),
+        ),
+        aadhaarNumber: bundle.aadhaarNumber.trim(),
+        panNumber: bundle.panNumber.trim().toUpperCase(),
+        licenceNumber: bundle.drivingLicenceNumber.trim().toUpperCase(),
+        licenceHolderName: bundle.fullName.trim(),
+        licenceExpiryDate: bundle.drivingLicenceExpiry.trim(),
+        licenceCategory: bundle.drivingLicenceCategory.trim(),
+        vehicleType: bundle.vehicleType.trim(),
+        vehicleRegistrationNumber:
+            bundle.vehicleRegistrationNumber.trim().toUpperCase(),
+        vehicleMakeModel:
+            '${bundle.vehicleBrand.trim()} ${bundle.vehicleModel.trim()}'.trim(),
+        bankAccountHolderName: bundle.bankAccountHolderName.trim(),
+        bankName: bundle.bankName.trim(),
+        bankAccountNumber: bundle.bankAccountNumber.trim(),
+        bankIfsc: bundle.bankIfsc.trim().toUpperCase(),
+        termsAccepted: true,
+      ),
+    );
+
+    final refreshed = await repo.fetchSession();
+    if (refreshed.authenticated && refreshed.partner != null) {
+      resolvedPartner = refreshed.partner;
+    }
+  }
+
+  return resolvedPartner;
+}
+
 class RegistrationController extends Notifier<RegistrationFormState> {
   @override
   RegistrationFormState build() => const RegistrationFormState();
@@ -481,6 +591,65 @@ class RegistrationController extends Notifier<RegistrationFormState> {
             registrationBundle: bundle,
           );
 
+      state = state.copyWith(isSubmitting: false);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isSubmitting: false,
+        errorMessage: ErrorMapper.toSafeUserMessage(e),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> completeVerifiedRegistration({
+    required FullRegistrationBundle bundle,
+    required String registrationToken,
+  }) async {
+    if (!state.termsAccepted) {
+      state = state.copyWith(
+        errorMessage:
+            'Please accept the Terms & Conditions and Privacy Policy to continue.',
+      );
+      return false;
+    }
+
+    final cleanPhone = Validators.normalizeIndianMobile(bundle.phoneDigits);
+    state = state.copyWith(isSubmitting: true, clearError: true);
+    try {
+      final repo = ref.read(authRepositoryProvider);
+      final draft = ref.read(authFlowDraftProvider);
+      final partner = await _completeRegistrationBundle(
+        ref: ref,
+        repo: repo,
+        registerPayload: RegisterPartnerPayload(
+          fullName: bundle.fullName.trim(),
+          phone: cleanPhone,
+          email: bundle.email?.trim(),
+          city: bundle.city.trim(),
+          state: bundle.stateName.trim(),
+          pincode: bundle.pincode.trim(),
+          referralCode: bundle.referralCode?.trim(),
+          termsAccepted: true,
+          registrationToken: registrationToken,
+        ),
+        bundle: bundle,
+        alreadyCreatedPartner: draft.createdPartner,
+        onPartnerCreated: (p) =>
+            ref.read(authFlowDraftProvider.notifier).markAccountCreated(p),
+      );
+
+      if (partner == null || !partner.isDeliveryPartnerRole) {
+        state = state.copyWith(
+          isSubmitting: false,
+          errorMessage: 'Access denied: invalid Delivery Partner account role.',
+        );
+        return false;
+      }
+
+      await ref.read(localStorageProvider).clearRegistrationDraft();
+      ref.read(authSessionProvider.notifier).applyAuthenticatedPartner(partner);
+      ref.read(authFlowDraftProvider.notifier).clear();
       state = state.copyWith(isSubmitting: false);
       return true;
     } catch (e) {

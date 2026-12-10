@@ -1,11 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../app/router/route_paths.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
+import '../../../../core/errors/error_mapper.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
@@ -121,7 +122,21 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   final _phoneCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _dobCtrl = TextEditingController();
+  final _otpCtrl = TextEditingController();
   String _gender = 'MALE';
+
+  // Step 1 Inline Mobile OTP state
+  bool _otpSent = false;
+  bool _isSendingOtp = false;
+  bool _isVerifyingOtp = false;
+  bool _isPhoneVerified = false;
+  String? _verifiedPhone;
+  String? _challengeToken;
+  String? _registrationToken;
+  String? _devOtpHint;
+  String? _otpError;
+  int _resendSeconds = 0;
+  Timer? _resendTimer;
 
   // Step 2: Address
   final _stateCtrl = TextEditingController(text: 'Karnataka');
@@ -239,10 +254,12 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _fullNameCtrl.dispose();
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
     _dobCtrl.dispose();
+    _otpCtrl.dispose();
     _stateCtrl.dispose();
     _districtCtrl.dispose();
     _cityCtrl.dispose();
@@ -368,12 +385,153 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     }
   }
 
+  void _startResendCooldown(int seconds) {
+    _resendTimer?.cancel();
+    final safe = seconds > 0 ? seconds : 30;
+    setState(() => _resendSeconds = safe);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendSeconds = 0);
+      } else {
+        setState(() => _resendSeconds -= 1);
+      }
+    });
+  }
+
+  void _onPhoneChanged(String value) {
+    final normalized = Validators.normalizeIndianMobile(value);
+    if (_isPhoneVerified || _otpSent) {
+      if (_verifiedPhone != normalized ||
+          normalized.length < 10) {
+        _resendTimer?.cancel();
+        setState(() {
+          _isPhoneVerified = false;
+          _verifiedPhone = null;
+          _registrationToken = null;
+          _challengeToken = null;
+          _otpSent = false;
+          _devOtpHint = null;
+          _otpError = null;
+          _resendSeconds = 0;
+          _otpCtrl.clear();
+        });
+      }
+    } else {
+      setState(() {});
+    }
+  }
+
+  Future<void> _sendStep1Otp() async {
+    FocusScope.of(context).unfocus();
+    final phoneErr = Validators.indianMobile(_phoneCtrl.text);
+    if (phoneErr != null) {
+      setState(() => _otpError = phoneErr);
+      return;
+    }
+    final cleanPhone = Validators.normalizeIndianMobile(_phoneCtrl.text);
+    setState(() {
+      _isSendingOtp = true;
+      _otpError = null;
+      _stepError = null;
+    });
+    try {
+      final res = await ref.read(authRepositoryProvider).requestOtp(
+            phone: cleanPhone,
+            purpose: 'REGISTER',
+          );
+      if (!mounted) return;
+      setState(() {
+        _isSendingOtp = false;
+        _otpSent = true;
+        _challengeToken = res.challengeToken;
+        _devOtpHint = res.devMode ? res.devOtp : null;
+        _otpCtrl.clear();
+      });
+      _startResendCooldown(res.resendAfterSeconds);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSendingOtp = false;
+        _otpError = ErrorMapper.toSafeUserMessage(e);
+      });
+    }
+  }
+
+  Future<void> _verifyStep1Otp() async {
+    FocusScope.of(context).unfocus();
+    if (!_otpSent || (_challengeToken?.isEmpty ?? true)) {
+      setState(() => _otpError = 'Please request an OTP first.');
+      return;
+    }
+    final otpErr = Validators.otpCode(_otpCtrl.text, length: 6);
+    if (otpErr != null) {
+      setState(() => _otpError = otpErr);
+      return;
+    }
+    final cleanPhone = Validators.normalizeIndianMobile(_phoneCtrl.text);
+    setState(() {
+      _isVerifyingOtp = true;
+      _otpError = null;
+      _stepError = null;
+    });
+    try {
+      final res = await ref.read(authRepositoryProvider).verifyOtp(
+            phone: cleanPhone,
+            otp: _otpCtrl.text.trim(),
+            purpose: 'REGISTER',
+            challengeToken: _challengeToken,
+          );
+      if (!mounted) return;
+      if (res.phoneVerified &&
+          res.registrationToken != null &&
+          res.registrationToken!.isNotEmpty) {
+        _resendTimer?.cancel();
+        setState(() {
+          _isVerifyingOtp = false;
+          _isPhoneVerified = true;
+          _verifiedPhone = cleanPhone;
+          _registrationToken = res.registrationToken;
+          _otpError = null;
+        });
+      } else {
+        setState(() {
+          _isVerifyingOtp = false;
+          _otpError = 'OTP verification failed. Please try again.';
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVerifyingOtp = false;
+        _otpError = ErrorMapper.toSafeUserMessage(e);
+      });
+    }
+  }
+
   bool _validateCurrentStep() {
     setState(() => _stepError = null);
     if (_currentStep < 4) {
       final formValid =
           _stepFormKeys[_currentStep].currentState?.validate() ?? false;
       if (!formValid) return false;
+    }
+
+    if (_currentStep == 0) {
+      final currentPhone = Validators.normalizeIndianMobile(_phoneCtrl.text);
+      if (!_isPhoneVerified ||
+          _verifiedPhone != currentPhone ||
+          (_registrationToken?.isEmpty ?? true)) {
+        setState(() {
+          _stepError =
+              'Please verify your mobile number via OTP before continuing.';
+        });
+        return false;
+      }
     }
 
     if (_currentStep == 2) {
@@ -482,13 +640,22 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       bankProofDoc: _bankProofDoc,
     );
 
-    final ok = await ref
-        .read(registrationControllerProvider.notifier)
-        .submitFullRegistration(bundle);
-
-    if (ok && mounted) {
-      context.push(RoutePaths.otpVerification);
+    final currentPhone = Validators.normalizeIndianMobile(_phoneCtrl.text);
+    if (!_isPhoneVerified ||
+        _verifiedPhone != currentPhone ||
+        (_registrationToken?.isEmpty ?? true)) {
+      setState(() {
+        _stepError = 'Please verify your mobile number via OTP before submitting.';
+      });
+      return;
     }
+
+    await ref
+        .read(registrationControllerProvider.notifier)
+        .completeVerifiedRegistration(
+          bundle: bundle,
+          registrationToken: _registrationToken!,
+        );
   }
 
   void _showTermsDialog() {
@@ -657,20 +824,225 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             validator: (v) => Validators.personName(v),
           ),
           const SizedBox(height: AppSpacing.md),
-          AppTextField(
-            key: const Key('reg_phone_field'),
-            label: 'Mobile Number (+91) *',
-            hint: '10-digit mobile number',
-            controller: _phoneCtrl,
-            keyboardType: TextInputType.phone,
-            textInputAction: TextInputAction.next,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(10),
-            ],
-            prefixIcon: const Icon(Icons.phone_android_rounded),
-            validator: Validators.indianMobile,
+          Text(
+            'Mobile Number (+91) *',
+            style: Theme.of(context).textTheme.titleSmall,
           ),
+          const SizedBox(height: AppSpacing.xs + 2),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextFormField(
+                  key: const Key('reg_phone_field'),
+                  controller: _phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  onChanged: _onPhoneChanged,
+                  validator: Validators.indianMobile,
+                  decoration: const InputDecoration(
+                    hintText: '10-digit mobile',
+                    prefixText: '+91  ',
+                    prefixStyle: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.brandBlue900,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              SizedBox(
+                height: 52,
+                child: ElevatedButton(
+                  key: const Key('reg_send_otp_btn'),
+                  onPressed: (Validators.indianMobile(_phoneCtrl.text) ==
+                              null &&
+                          !_isSendingOtp &&
+                          !_isPhoneVerified)
+                      ? _sendStep1Otp
+                      : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.brandBlue900,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: _isSendingOtp
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          _isPhoneVerified
+                              ? 'Verified'
+                              : (_otpSent ? 'Sent' : 'Send OTP'),
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                ),
+              ),
+            ],
+          ),
+          if (_isPhoneVerified) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              key: const Key('reg_otp_verified_badge'),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.safetyGreenBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.safetyGreen),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.verified_rounded,
+                    color: AppColors.safetyGreen,
+                    size: 18,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      'OTP Verified (+91 $_verifiedPhone)',
+                      style: const TextStyle(
+                        color: AppColors.safetyGreenDark,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else if (_otpSent) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.borderLight),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_devOtpHint != null && _devOtpHint!.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.brandOrange50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppColors.brandOrange500.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Text(
+                        'Development Mode • Test OTP: $_devOtpHint',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AppColors.brandOrange600,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  if (_otpError != null) ...[
+                    AuthErrorBanner(message: _otpError!),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          key: const Key('reg_otp_field'),
+                          controller: _otpCtrl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
+                          ],
+                          decoration: const InputDecoration(
+                            hintText: 'Enter 6-digit OTP',
+                            prefixIcon: Icon(Icons.lock_outline_rounded),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      SizedBox(
+                        height: 52,
+                        child: ElevatedButton(
+                          key: const Key('reg_verify_otp_btn'),
+                          onPressed: _isVerifyingOtp ? null : _verifyStep1Otp,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.brandOrange500,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: _isVerifyingOtp
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'Verify OTP',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: _resendSeconds > 0
+                        ? Text(
+                            'Resend OTP in 00:${_resendSeconds.toString().padLeft(2, '0')}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          )
+                        : TextButton(
+                            key: const Key('reg_resend_otp_btn'),
+                            onPressed: _isSendingOtp ? null : _sendStep1Otp,
+                            child: const Text('Resend OTP'),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ] else if (_otpError != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            AuthErrorBanner(message: _otpError!),
+          ],
           const SizedBox(height: AppSpacing.md),
           AppTextField(
             key: const Key('reg_email_field'),
