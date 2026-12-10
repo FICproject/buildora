@@ -18,132 +18,50 @@ class HistorySummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final (badgeLabel, badgeTone) = categoryBadgeMeta(item.historyCategory);
-    final reason = item.primaryReason;
 
     return AppCard(
       key: Key('history_card_${item.vendorOrderId}'),
       onTap: onTap,
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: 12,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '#${item.orderNumber}',
-                      style: textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.isMultiVendorSplit
-                          ? '${item.vendorName} • Split ${item.vendorOrderId}'
-                          : item.vendorName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  '#${item.orderNumber}',
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
               AppStatusBadge(label: badgeLabel, tone: badgeTone),
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: AppColors.textMuted,
+              ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: 6),
           Text(
-            item.productSummary,
-            maxLines: 2,
+            '${item.pickup.warehouseName} → ${item.delivery.area}',
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: textTheme.bodyMedium?.copyWith(
+            style: textTheme.bodySmall?.copyWith(
               color: AppColors.textPrimary,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: 6),
           Row(
-            children: [
-              const Icon(
-                Icons.storefront_outlined,
-                size: 15,
-                color: AppColors.brandBlue700,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '${item.pickup.warehouseName} (${item.pickup.area})',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              const Icon(
-                Icons.location_on_outlined,
-                size: 15,
-                color: AppColors.brandOrange500,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  item.delivery.area,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (reason != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: item.historyCategory == DeliveryHistoryCategory.failed
-                    ? AppColors.errorBg
-                    : AppColors.surfaceSubtle,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              child: Text(
-                item.cancellation != null
-                    ? '${item.cancellation!.cancelledByLabel} Cancelled: $reason'
-                    : item.failure != null
-                        ? '${item.failure!.categoryLabel}: $reason'
-                        : reason,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: 12,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 formatHistoryTimestamp(item.eventTimestamp),
@@ -151,21 +69,28 @@ class HistorySummaryCard extends StatelessWidget {
                   color: AppColors.textMuted,
                 ),
               ),
-              Text(
-                '${item.packageCount} pkg${item.totalWeightKg != null ? ' • ${item.totalWeightKg!.toStringAsFixed(1)} kg' : ''}',
-                style: textTheme.labelSmall?.copyWith(
-                  color: AppColors.textMuted,
-                ),
-              ),
-              if (item.metrics.partnerEarningConfigured &&
-                  item.metrics.partnerEarning != null)
-                Text(
-                  '₹${item.metrics.partnerEarning!.toStringAsFixed(0)}',
-                  style: textTheme.labelSmall?.copyWith(
-                    color: AppColors.safetyGreenDark,
-                    fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  Text(
+                    '${item.packageCount} pkg${item.totalWeightKg != null ? ' • ${item.totalWeightKg!.toStringAsFixed(1)} kg' : ''}',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
+                  if (item.metrics.partnerEarningConfigured &&
+                      item.metrics.partnerEarning != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '₹${item.metrics.partnerEarning!.toStringAsFixed(0)}',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: AppColors.safetyGreenDark,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ],
           ),
         ],
