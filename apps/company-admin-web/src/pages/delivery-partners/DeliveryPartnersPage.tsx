@@ -83,7 +83,8 @@ export const DeliveryPartnersPage: React.FC = () => {
     if (!silent) setLoading(true);
     try {
       const res = await adminApi.getDeliveryPartnerKycList('ALL');
-      setPartners(res?.data || []);
+      const list = Array.isArray(res) ? res : (res?.data || []);
+      setPartners(list);
     } catch (err: any) {
       if (!silent) {
         pushToast({
@@ -168,7 +169,7 @@ export const DeliveryPartnersPage: React.FC = () => {
   const openPartnerDetail = async (id: string) => {
     try {
       const res = await adminApi.getDeliveryPartnerKycDetail(id);
-      setSelected(res?.data || null);
+      setSelected(res?.data || res || null);
     } catch (err: any) {
       pushToast({
         title: 'Unable to load partner details',
@@ -206,7 +207,7 @@ export const DeliveryPartnersPage: React.FC = () => {
       const res = await adminApi.reviewDeliveryPartnerDocument(partnerId, doc.id, {
         status: 'APPROVED',
       });
-      setSelected(res?.data || null);
+      setSelected(res?.data || res || null);
       pushToast({ title: 'Document Approved', message: `${doc.title} marked APPROVED.` });
       void loadList(true);
     } catch (err: any) {
@@ -227,7 +228,7 @@ export const DeliveryPartnersPage: React.FC = () => {
           reasonModal.docId,
           { status: 'REUPLOAD_REQUIRED', rejectionReason: reasonText.trim() }
         );
-        setSelected(res?.data || null);
+        setSelected(res?.data || res || null);
         pushToast({
           title: 'Re-upload Requested',
           message: `Partner notified to re-upload ${reasonModal.docTitle || 'document'}.`,
@@ -237,7 +238,7 @@ export const DeliveryPartnersPage: React.FC = () => {
           decision: 'REJECTED',
           reason: reasonText.trim(),
         });
-        setSelected(res?.data || null);
+        setSelected(res?.data || res || null);
         pushToast({ title: 'Application Rejected', message: 'Delivery Partner notified.' });
       }
       setReasonModal(null);
@@ -256,7 +257,7 @@ export const DeliveryPartnersPage: React.FC = () => {
       const res = await adminApi.verifyDeliveryPartnerApplication(partnerId, {
         decision: 'APPROVED',
       });
-      setSelected(res?.data || null);
+      setSelected(res?.data || res || null);
       pushToast({
         title: 'Partner Approved & Activated',
         message: 'Delivery Partner account is now ACTIVE for dispatch.',

@@ -33,7 +33,7 @@ export const DeliveryPartnerKycPanel: React.FC = () => {
     if (!silent) setLoading(true);
     try {
       const res = await adminApi.getDeliveryPartnerKycList(filter);
-      setPartners(res?.data || []);
+      setPartners(Array.isArray(res) ? res : (res?.data || []));
     } catch (err: any) {
       if (!silent) {
         pushToast({ title: 'Failed to load KYC queue', message: err?.message, variant: 'error' });
@@ -50,7 +50,7 @@ export const DeliveryPartnerKycPanel: React.FC = () => {
   const openPartnerDetail = async (id: string) => {
     try {
       const res = await adminApi.getDeliveryPartnerKycDetail(id);
-      setSelected(res?.data || null);
+      setSelected(res?.data || res || null);
     } catch (err: any) {
       pushToast({ title: 'Unable to load partner details', message: err?.message, variant: 'error' });
     }
@@ -75,7 +75,7 @@ export const DeliveryPartnerKycPanel: React.FC = () => {
     setBusyId(doc.id);
     try {
       const res = await adminApi.reviewDeliveryPartnerDocument(partnerId, doc.id, { status: 'APPROVED' });
-      setSelected(res?.data || null);
+      setSelected(res?.data || res || null);
       pushToast({ title: 'Document Approved', message: `${doc.title} marked APPROVED.` });
       void loadList(true);
     } catch (err: any) {
@@ -96,7 +96,7 @@ export const DeliveryPartnerKycPanel: React.FC = () => {
           reasonModal.docId,
           { status: 'REUPLOAD_REQUIRED', rejectionReason: reasonText.trim() }
         );
-        setSelected(res?.data || null);
+        setSelected(res?.data || res || null);
         pushToast({
           title: 'Re-upload Requested',
           message: `Partner notified to re-upload ${reasonModal.docTitle || 'document'}.`,
@@ -106,7 +106,7 @@ export const DeliveryPartnerKycPanel: React.FC = () => {
           decision: 'REJECTED',
           reason: reasonText.trim(),
         });
-        setSelected(res?.data || null);
+        setSelected(res?.data || res || null);
         pushToast({ title: 'Application Rejected', message: 'Delivery Partner notified.' });
       }
       setReasonModal(null);
@@ -123,7 +123,7 @@ export const DeliveryPartnerKycPanel: React.FC = () => {
     setBusyId(partnerId);
     try {
       const res = await adminApi.verifyDeliveryPartnerApplication(partnerId, { decision: 'APPROVED' });
-      setSelected(res?.data || null);
+      setSelected(res?.data || res || null);
       pushToast({
         title: 'Partner Approved & Activated',
         message: 'Delivery Partner account is now ACTIVE for dispatch.',
